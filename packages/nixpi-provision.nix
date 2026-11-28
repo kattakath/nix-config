@@ -712,6 +712,8 @@ let
 
   vault-token = writeShellApplication {
     name = "nixpi-vault-token";
+    # Pinned PATH only: every command it runs is in runtimeInputs or an absolute system path (audited 2026-11-28).
+    inheritPath = false;
     runtimeInputs = [
       age
       age-plugin-yubikey
