@@ -155,27 +155,6 @@ in
         desc = "Weekly career-evidence discovery run. Silence = the run did not complete.";
       };
 
-      # WIRED in ANOTHER repo: kattakath/.github's canon-review-report.yml pings it
-      # (success = OK, failure = /fail). That workflow is dispatch-only: the cron lives
-      # in a claude.ai CLOUD scheduled task (canon-review skill, `7 12 * * *` UTC) that
-      # REST-dispatches it, so silence = the cloud run was missed or crashed, or the
-      # workflow died. heartbeat-workflow-parity reads only THIS repo's workflows, so,
-      # like evidence-discover, nothing here can check that pinger.
-      # grace 12 h, as grafana-rollup's: the ping lands at the END of a chain (cloud run,
-      # dispatch, workflow), and the cloud scheduler's lateness is UNMEASURED — 12 h
-      # absorbs hours of it while a dropped daily run still pages the same day.
-      kattakath-github-canon-review = {
-        schedule = "7 12 * * *";
-        timezone = "UTC";
-        grace = 43200;
-        tags = [
-          "kattakath-github"
-          "cloud"
-          "daily"
-        ];
-        desc = "Daily canon review (cloud task -> canon-review-report.yml -> issue-keeper). Silence = the cloud run was missed or crashed, or the workflow died.";
-      };
-
       # WIRED: the workflow's "Heartbeat ping" step (scheduled runs only). Cron must
       # equal .github/workflows/update-flake-lock.yml's (`23 4 * * 1`, Monday 04:23
       # UTC) — checks.<system>.heartbeat-workflow-parity asserts it. grace 1 day because that workflow's own header
