@@ -244,7 +244,9 @@
         "nixpkgs": [
           "nixpkgs"
         ],
-        "repo-kit": "repo-kit"
+        "repo-kit": [
+          "repo-kit"
+        ]
       },
       "locked": {
         "lastModified": 1795723131,
@@ -499,11 +501,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795691613,
-        "narHash": "sha256-nJhll/Xza4oPeq6gFSDge66Z3ApWB+fA2t8d11wIh4k=",
+        "lastModified": 1795888414,
+        "narHash": "sha256-E5BHWnD6iZlB1u6eQOiaNCIiKhbnH4lRUveBW7nG76w=",
         "owner": "ismailkattakath",
         "repo": "repo-kit",
-        "rev": "3b0b55ef58b50b30ba525849a3904383cabda082",
+        "rev": "d61c45febecf5743dfc9d4b8dd50adca0535fcfe",
         "type": "github"
       },
       "original": {
@@ -537,6 +539,7 @@
         "nixos-hardware": "nixos-hardware",
         "nixpkgs": "nixpkgs",
         "nixpkgs-claude-code": "nixpkgs-claude-code",
+        "repo-kit": "repo-kit",
         "terranix": "terranix",
         "treefmt-nix": "treefmt-nix"
       }

@@ -85,6 +85,7 @@ CLAUDE.md § Overview and [`hosts.md`](hosts.md).
 | `cf-zones-apply` | yes | yes |
 | `cf-zones-plan` | yes | yes |
 | `claude-otel-doctor` | yes |  |
+| `dependabot-generate` | yes | yes |
 | `design-tokens` | yes |  |
 | `docs-generate` | yes | yes |
 | `docs-shas-resolve` | yes | yes |
