@@ -309,6 +309,12 @@ in
     # `/plugin` or on claude.ai (`@synced`). The invariant #648 bought holds trivially:
     # Nix writes an `enabledPlugins` key only for the ids above, so every other
     # id keeps whatever the UI wrote, `false` included.
+    # RE-AFFIRMED 2026-11-28 by the operator, after an audit found 25 hand-enabled plugins
+    # (18 used over 90 days of transcripts). Declaring them was offered and declined:
+    # it would make their toggles non-durable again. The as-code gap that remains is a
+    # plugin whose MARKETPLACE Nix does not register (a fresh Mac cannot re-enable it);
+    # `claude-state-gc` reports exactly those. It is a report, not a check: the
+    # enabled set is runtime state that no eval can read and activation must not fail on.
     programs.claude-code.settings.enabledPlugins = lib.genAttrs (alwaysOnIds ++ operatorIds) (_: true);
 
     # ONE `marketplace add` per store-path marketplace, and nothing else. It
