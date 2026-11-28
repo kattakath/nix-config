@@ -1,8 +1,9 @@
 # agenix rules — declares each committed .age secret and who may decrypt it.
 # Consumed ONLY by the `agenix` CLI (agenix -e/-r), never imported into a system
 # config. Recipients are SSH public keys directly (age's SSH support, no
-# ssh-to-age step). TWO MODELS live here and the split is 1/4 — assume neither:
-# `cloudflared-token.age` ALONE is OPERATOR-ONLY (the operator's key, never
+# ssh-to-age step), plus the operator's YubiKeys (age-plugin-yubikey PIV recipients,
+# `yubikeys` below) on every file. TWO MODELS live here and the split is 1/4 — assume neither:
+# `cloudflared-token.age` ALONE is OPERATOR-ONLY (the operator's keys, never
 # decrypted on any host). The other FOUR — both `gh-app-*-key` files,
 # `gitlab-runner-token.age` and `chrome-enrollment-token.age` — are
 # HOST-DECRYPTED on `macos` at activation, via `age.secrets.*` (hosts/macos.nix,
@@ -17,6 +18,18 @@ let
   # editable. Single-sourced in ./operator-key.nix (also the fleet's authorizedKeys;
   # that file's header lists every consumer), so a key rotation is one edit there.
   operator = import ./operator-key.nix;
+  # The operator's YubiKeys (age-plugin-yubikey, PIV), so a LOST ~/.ssh/id_ed25519 no longer
+  # costs these secrets: decrypt with the key instead (docs/secrets-and-keychain.md § Recovery).
+  # PUBLIC recipients; the per-device identity STUB (a slot pointer, not a key) stays out of
+  # the repo at ~/.config/age/yubikey-agenix-<name>.txt. A spare key is one more entry here,
+  # then `agenix -r`. Encrypting to one needs only the plugin on PATH, never the device.
+  yubikeys = {
+    # YubiKey 5C, PIV retired slot 1, pin-policy once, touch-policy cached (2026-11-28).
+    primary = "age1yubikey1qgsdjkq9fm6yvuh3rxxu43dymdr8d03euuscvucglczxk0fpgdz6kjr284a";
+  };
+  # On EVERY secret, the host-decrypted ones too: it costs nothing (activation still decrypts
+  # with the host key; the YubiKey is never attached to it) and lets the operator recover them.
+  operatorKeys = [ operator ] ++ builtins.attrValues yubikeys;
   # macos host key (/etc/ssh/ssh_host_ed25519_key.pub) — re-checked 2026-08-23
   # (revived github-runner module) since the last pinned value here predated a
   # host-key rotation; verify against the live file before reusing this again.
@@ -28,9 +41,7 @@ in
   # `nix run .#nixpi-provision -- --token`); nixpi never decrypts it on-device (a fresh
   # SD flash rotates the host key — see the firmware-secrets capsule,
   # modules/features/firmware-secrets/).
-  "cloudflared-token.age".publicKeys = [
-    operator
-  ];
+  "cloudflared-token.age".publicKeys = operatorKeys;
   # macos self-hosted GitHub Actions runner's GitHub App private key, for the
   # `dontsell-ai` org (modules/darwin/github-runner.nix, local.macosGithubRunner).
   # 2026-08-23: upgraded from a static PAT to a GitHub App — every registration
@@ -55,10 +66,7 @@ in
   # yet: its key is still readable by the uid its agents run as — an open
   # follow-up, not an oversight here. Rotating the App key means re-encrypting BOTH,
   # with `age -R` and a recipient-tag check — never `agenix -e`.
-  "gh-app-dontsell-ai-key.age".publicKeys = [
-    operator
-    macos
-  ];
+  "gh-app-dontsell-ai-key.age".publicKeys = operatorKeys ++ [ macos ];
   # The fleet-wide CI GitHub App ("ismailkattakath-ci", `fleetAppId` in hosts/macos.nix, PUBLIC
   # so it installs beyond its owning personal account) — ONE key serves every
   # install: kattakath + a client org + dontsell-ai and the personal
@@ -91,10 +99,7 @@ in
   # before generating its replacement.
   # The name is unchanged from the file's creation ("fleet key") because the
   # role is unchanged; only the App behind it moved.
-  "gh-app-fleet-key.age".publicKeys = [
-    operator
-    macos
-  ];
+  "gh-app-fleet-key.age".publicKeys = operatorKeys ++ [ macos ];
   # The macos GitLab runner's glrt- authentication token (runner
   # named by gitlabRunner.runnerName in hosts/macos.nix), for local.tart.gitlabRunner
   # (modules/features/tart-vms/gitlab-runner.nix): HOST-decrypted at
@@ -102,10 +107,7 @@ in
   # start, so the token lives only here and in the runner's 0600 runtime
   # config. Minted once via `gitlab-runner register`; rotating = re-register,
   # re-encrypt. Content is the bare token, one line.
-  "gitlab-runner-token.age".publicKeys = [
-    operator
-    macos
-  ];
+  "gitlab-runner-token.age".publicKeys = operatorKeys ++ [ macos ];
   # Chrome Enterprise Core's browser ENROLLMENT token (local.chromeEnterprise,
   # modules/darwin/chrome-enterprise.nix): HOST-decrypted at activation and linked
   # to the one path Chrome reads without an MDM. It enrolls a browser into the
@@ -115,8 +117,5 @@ in
   # rotating = revoke there, copy the new one, re-encrypt. An already-enrolled
   # browser keeps working across a rotation — it holds its own device token.
   # Content is the bare token, one line.
-  "chrome-enrollment-token.age".publicKeys = [
-    operator
-    macos
-  ];
+  "chrome-enrollment-token.age".publicKeys = operatorKeys ++ [ macos ];
 }
