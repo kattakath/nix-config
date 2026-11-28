@@ -2087,6 +2087,34 @@ in
               python3 -I ${../../scripts/cachix-push-filters.py} ${self} --keep ${lib.escapeShellArg keep} ${lib.escapeShellArgs samples} > "$out"
             '';
 
+          # The CLI contract over every flake app, READ-ONLY and STATIC (it reads each built
+          # program, it never runs one). The contract's one home is kattakath/skills'
+          # nix-dev-toolkit skill; rules, the ratchet and why static: scripts/cli-contract.sh.
+          # The baseline (scripts/cli-contract-baseline.txt) holds today's accepted violations,
+          # so this fails only on NEW drift or on a fixed-but-still-listed line.
+          cli-contract =
+            let
+              mainProgram =
+                n:
+                if self'.packages ? ${n} then
+                  (if self'.packages.${n}.meta ? mainProgram then "1" else "0")
+                else
+                  "-";
+              rows = lib.mapAttrsToList (
+                n: a:
+                lib.concatStringsSep "\t" [
+                  n
+                  a.program
+                  (if (a.meta.description or "") != "" then "1" else "0")
+                  (mainProgram n)
+                ]
+              ) self'.apps;
+              tsv = pkgs.writeText "cli-contract-apps.tsv" (lib.concatStringsSep "\n" rows + "\n");
+            in
+            pkgs.runCommand "cli-contract" { nativeBuildInputs = [ pkgs.gnugrep ]; } ''
+              bash ${../../scripts/cli-contract.sh} ${tsv} ${../../scripts/cli-contract-baseline.txt} "$out"
+            '';
+
           # bump-watch.yml's LOCAL logic against a stubbed GraphQL read: every decide.jq state,
           # the 2 h threshold, a stable body for an unchanged situation, and exit 1 with no
           # output on a broken read. Its fixture is a real read of this repo (scripts/bump-watch/).
