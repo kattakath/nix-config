@@ -1809,6 +1809,10 @@ let
       inherit name;
       # The Keychain items packages/terranix-drift.nix hands this stack (names only).
       passthru.terranixDriftEnv = driftEnv;
+      # The caller's PATH does not leak in: everything this builder and its six stacks'
+      # snippets execute is in runtimeInputs (measured 2026-11-28: coreutils, grep, sed, jq,
+      # tofu and gh, nothing else), and a real plan of each stack proved it.
+      inheritPath = false;
       runtimeInputs = [
         tofu
         pkgs.coreutils

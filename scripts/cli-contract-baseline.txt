@@ -5,10 +5,6 @@ android-phone inherit-path
 cf-access-org-apply inherit-path
 cf-access-org-import inherit-path
 cf-access-org-plan inherit-path
-cf-ai-search-apply inherit-path
-cf-ai-search-plan inherit-path
-cf-mcp-portals-apply inherit-path
-cf-mcp-portals-plan inherit-path
 cf-tunnel-apply inherit-path
 cf-tunnel-destroy inherit-path
 cf-tunnel-import inherit-path
@@ -26,14 +22,6 @@ gcp-budget-apply inherit-path
 gcp-budget-plan inherit-path
 gcp-foundation-apply inherit-path
 gcp-foundation-plan inherit-path
-github-apply inherit-path
-github-plan inherit-path
-grafana-apply inherit-path
-grafana-plan inherit-path
-gws-chrome-apply inherit-path
-gws-chrome-plan inherit-path
-hc-checks-apply inherit-path
-hc-checks-plan inherit-path
 jobspy inherit-path
 jsonresume inherit-path
 launchd-doctor inherit-path
