@@ -38,8 +38,8 @@ answer, not a polite one — it moves your work onto him. The order is fixed:
    do not ask for `sudo -v`. Just issue the real command. (Verified 2026-09-15:
    `sudo darwin-rebuild switch` ran fine straight from a tool call.)
 2. **Only if a blocking mechanism forbids you** — a **deny rule**, a **managed setting**, or
-   a **blocking hook**, nothing else — hand it over, and then `pbcopy` it so he pastes
-   rather than types. Here the deny rule is the `permissions.deny` list in
+   a **blocking hook**, nothing else — hand it over: `ghostty-split --type-only -- <cmd>`
+   types it in a new Ghostty split below his pane, and he presses Enter. Here the deny rule is the `permissions.deny` list in
    `modules/home/claude-guardrails.nix` — the **secret-egress** families only, so re-read the
    file rather than quoting this line from memory: secret REVEAL (`secret reveal *`,
    `security find-*-password -w*`, and environment dumps — `env`, `printenv`, `set`,
@@ -74,8 +74,9 @@ are **not** reasons to delegate — 1–2 above is the whole list. When you do h
 over, say WHICH mechanism forbade you **and where it lives** (file and rule), so the claim
 is checkable rather than an excuse.
 
-Corollary: `pbcopy` is for the handover case and for values he must paste (secrets, OTPs,
-long strings — see § Redact). It is not a substitute for doing the work.
+Corollary: `pbcopy` is only for values he must paste (secrets via `secret copy`, OTPs, long
+strings — see § Redact). A command he must run or watch goes in `ghostty-split` (plain: it
+runs there; `--type-only`: he presses Enter). Neither is a substitute for doing the work.
 
 ## Project sessions — one named background session per repo
 
