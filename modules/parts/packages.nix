@@ -102,6 +102,9 @@ in
           # on each of the four apps. See packages/nixpi-provision.nix.
           nixpiKit = pkgs.callPackage ../../packages/nixpi-provision.nix {
             inherit orgName repoName;
+            # Every recipient of the vault file, from its ONE source (the agenix rules): the
+            # operator's SSH key AND his YubiKey, so a rotation keeps both.
+            vaultRecipients = (import ../../secrets/secrets.nix)."cloudflared-token.age".publicKeys;
           };
         in
         {
