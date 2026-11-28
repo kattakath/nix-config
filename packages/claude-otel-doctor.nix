@@ -11,6 +11,8 @@
 }:
 writeShellApplication {
   name = "claude-otel-doctor";
+  # Pinned PATH only: every command it runs is in runtimeInputs or an absolute system path (audited 2026-11-28).
+  inheritPath = false;
   runtimeInputs = [
     coreutils
     findutils

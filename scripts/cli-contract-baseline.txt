@@ -2,23 +2,15 @@
 # A RATCHET: delete a line when you fix it (the check fails while a fixed line remains), and
 # never add one for a new app. The contract: kattakath/skills' nix-dev-toolkit skill.
 android-phone inherit-path
-claude-otel-doctor inherit-path
-dependabot-generate inherit-path
-design-tokens inherit-path
 docs-generate inherit-path
 docs-shas-resolve inherit-path
 doctor-report inherit-path
 email-signature inherit-path
-jobspy inherit-path
 jsonresume inherit-path
-launchd-doctor inherit-path
 link-hook-types inherit-path
 nixos inherit-path
 nixpi-flash inherit-path
 nixpi-provision inherit-path
-nixpi-vault-token inherit-path
 nixpi-wifi-creds inherit-path
-remove-secret inherit-path
 rogers-gw inherit-path
 secret inherit-path
-set-secret inherit-path
