@@ -713,6 +713,14 @@ let
       # Re-encrypt a NEW connector token into the vault (secrets/cloudflared-token.age),
       # to the operator's own SSH key. Feed the token on stdin or via $TUNNEL_TOKEN —
       # e.g. from `cf-tunnel-apply`. Run from the repo root; commit the result.
+      case "''${1:-}" in
+        -h | --help)
+          echo "usage: nixpi-vault-token  (token on stdin, or in TUNNEL_TOKEN)"
+          echo "Re-encrypt a new nixpi connector token into secrets/cloudflared-token.age. Run from the repo root."
+          echo "Exit: 0 re-encrypted; 1 no token, not the repo root, or age failed."
+          exit 0
+          ;;
+      esac
       ${requireRepoRootFn}
       require_repo_root
 

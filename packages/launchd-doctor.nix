@@ -87,6 +87,13 @@ writeShellApplication {
     for arg in "$@"; do
       case "$arg" in
         --json) json=1 ;;
+        -h | --help)
+          echo "usage: launchd-doctor [--json]"
+          echo "Report fleet launchd drift both ways: declared-but-not-loaded and loaded-but-undeclared,"
+          echo "plus non-zero exits, log growth, disabled fleet labels and log orphans."
+          echo "Exit: 0 clean; 1 findings; 2 bad usage."
+          exit 0
+          ;;
         *)
           echo "usage: launchd-doctor [--json]" >&2
           exit 2

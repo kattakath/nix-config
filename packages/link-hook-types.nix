@@ -22,6 +22,15 @@ writeShellApplication {
   name = "link-hook-types";
   runtimeInputs = [ git ];
   text = ''
+    case "''${1:-}" in
+      -h | --help)
+        echo "usage: link-hook-types"
+        echo "Link .claude/hooks/node_modules to the hook-types store tree (a GC-rooted symlink), so the"
+        echo "TypeScript LSP resolves the same types the hook-types check uses. Run inside a nix-config checkout."
+        echo "Exit: 0 linked or skipped; 1 not a nix-config checkout."
+        exit 0
+        ;;
+    esac
     root=$(git rev-parse --show-toplevel 2>/dev/null) || {
       echo "link-hook-types: not inside a git checkout of nix-config; nothing linked" >&2
       exit 1

@@ -66,8 +66,8 @@ writeShellApplication {
 
     die() { echo "doctor-report: $*" >&2; exit 1; }
 
-    usage() {
-      cat >&2 <<'EOF'
+    print_usage() {
+      cat <<'EOF'
     usage: doctor-report rules
            doctor-report validate FILE [HYGIENE_SARIF]   (with both: FD-D-hygiene must match the SARIF)
            doctor-report hygiene-for SUBJECT_SHA [HYGIENE_SARIF]   (0 current, 3 stale = skipped object, 1 invalid)
@@ -77,9 +77,11 @@ writeShellApplication {
            doctor-report skeleton hygiene|fleet-doctor SUBJECT_SHA [REPO_URI] [BRANCH]
            doctor-report publish hygiene|fleet-doctor FILE
            doctor-report weekly               (validate + diff both latest runs; 1 = a broken run)
+    Exit codes are ADR-013's documented contract, kept as is: 0 pass/current, 1 invalid or a
+    broken run, 2 findings or vacuous (verdict), 3 stale (hygiene-for). -h, --help: this, exit 0.
     EOF
-      exit 1
     }
+    usage() { print_usage >&2; exit 1; }
 
     # Print each problem on its own line; any line fails the caller.
     report() {
@@ -376,6 +378,10 @@ writeShellApplication {
     cmd=''${1:-}
     [ $# -gt 0 ] && shift
     case $cmd in
+      -h | --help | help)
+        print_usage
+        exit 0
+        ;;
       rules)
         check_rules
         echo "catalogue ok: $(jq '[.rules[] | select(.doctor == "hygiene")] | length' "$rules") hygiene, $(jq '[.rules[] | select(.doctor == "fleet-doctor")] | length' "$rules") fleet-doctor rules" >&2

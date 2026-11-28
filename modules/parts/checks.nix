@@ -4610,6 +4610,14 @@ in
                 pkgs.coreutils
               ];
               text = ''
+                case "''${1:-}" in
+                  -h | --help)
+                    echo "usage: docs-shas-resolve"
+                    echo "Fail when a commit SHA cited in a tracked .md is not reachable from a remote ref."
+                    echo "Exit: 0 every cited SHA resolves; 1 a dead SHA, a shallow clone or no remote refs."
+                    exit 0
+                    ;;
+                esac
                 cd "$(git rev-parse --show-toplevel)"
                 if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
                   echo "docs-shas-resolve: shallow clone, cannot judge history (fetch-depth: 0)." >&2
@@ -4668,6 +4676,14 @@ in
               pkgs.coreutils
             ];
             text = ''
+              case "''${1:-}" in
+                -h | --help)
+                  echo "usage: docs-generate"
+                  echo "Rewrite every generated doc span (BEGIN/END GENERATED markers) from the flake as evaluated."
+                  echo "Exit: 0 rewritten; 1 a span's markers are missing."
+                  exit 0
+                  ;;
+              esac
               root=$(git rev-parse --show-toplevel)
               while IFS=$'\t' read -r name rel _ render begin end; do
                 doc="$root/$rel"

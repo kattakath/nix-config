@@ -52,6 +52,8 @@ let
       verb="''${1:-}"
       [ -n "$verb" ] || { usage; exit 64; }
       shift
+      # Help first: before the secrets check and the state dir, so it needs no Keychain.
+      case "$verb" in -h | --help | help) usage 2>&1; echo "Exit: 0 done; 1 failed; 64 bad usage."; exit 0 ;; esac
 
       dir="''${GMAIL_FILTERS_DIR:-''${XDG_CONFIG_HOME:-$HOME/.config}/nix-config/gmail}"
       file="$dir/config.jsonnet"
@@ -126,6 +128,7 @@ in
 writeShellApplication {
   name = "gmail-filters";
   text = ''
+    case "''${1:-}" in -h | --help | help) exec ${run}/bin/gmail-filters-run --help ;; esac
     # The client id and secret arrive only through `secret exec`'s environment, never argv —
     # and gmail-filters-run hands them to jq as $ENV, so they stay off argv there too.
     exec secret exec \

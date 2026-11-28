@@ -57,6 +57,14 @@
               pkgs.coreutils
             ];
             text = ''
+              case "''${1:-}" in
+                -h | --help)
+                  echo "usage: dependabot-generate"
+                  echo "Write .github/dependabot.yml from repo-kit's lib.dependabot (checked by dependabot-drift)."
+                  echo "Exit: 0 written; 1 not inside a git checkout."
+                  exit 0
+                  ;;
+              esac
               cd "$(git rev-parse --show-toplevel)"
               install -m 0644 ${dependabot} .github/dependabot.yml
               echo "wrote .github/dependabot.yml from repo-kit's lib.dependabot"
