@@ -49,9 +49,9 @@ next Monday's run supersedes it. Read the failed run's log, then:
 Opened by .github/workflows/bump-watch.yml, which closes this issue once a bump merges."
   args=(issue create --title "$TITLE" --body "$body")
   who=""
-  if [ -n "${ASSIGNEE_ID:-}" ]; then
-    who=$(gh api "user/$ASSIGNEE_ID" --jq .login 2>/dev/null) ||
-      { echo "::warning::bump-watch: could not resolve user $ASSIGNEE_ID; opening the issue unassigned"; who=""; }
+  if [ -n "${ASSIGNEE_ID:-}" ]; then # resolve the login now; never assign a bot
+    who=$(gh api "user/$ASSIGNEE_ID" --jq 'select(.type == "User") | .login' 2>/dev/null) || who=""
+    [ -n "$who" ] || echo "::warning::bump-watch: could not resolve user $ASSIGNEE_ID to a person; opening the issue unassigned"
   fi
   [ -n "$who" ] && args+=(--assignee "$who")
   gh "${args[@]}" || exit 1

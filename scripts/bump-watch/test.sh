@@ -11,7 +11,10 @@ mkdir -p "$T/bin"
 echo "$*" >> "$T/calls"
 case "$1 $2" in
   "api graphql") [ "$READ" = fail ] && exit 1; cat "$READ" ;;
-  "api user/"*) [ "${LOGIN:-}" = fail ] && exit 1; echo "${LOGIN:-ismailkattakath}" ;;
+  "api user/"*) # a real user object, filtered by the caller's --jq like gh does
+    [ "${LOGIN:-}" = fail ] && exit 1
+    filter=.; while [ $# -gt 0 ]; do [ "$1" = --jq ] && filter=$2; shift; done
+    printf '{"login":"%s","type":"%s"}' "${LOGIN:-ismailkattakath}" "${USER_TYPE:-User}" | jq -r "$filter" ;;
   "issue list") cat "$ISSUES" ;;
   "issue view") printf '%s\n' "$LAST" ;;
   "issue create" | "issue comment" | "issue close") echo "$*" >> "$T/writes" ;;
@@ -54,6 +57,10 @@ export LOGIN=fail; newest "$EJECTED"; noissue; run
 expect "assignee lookup fails: create unassigned" 0 "^issue create "
 grep -q -- '--assignee' "$T/writes" && { echo "FAIL assigned although the lookup failed"; fails=1; }
 unset LOGIN
+export LOGIN=ismailkattakath-ci USER_TYPE=Bot; newest "$EJECTED"; noissue; run
+expect "the id resolves to a bot: create unassigned" 0 "^issue create "
+grep -q -- '--assignee' "$T/writes" && { echo "FAIL assigned a bot"; fails=1; }
+unset LOGIN USER_TYPE
 newest "$EJECTED"; withissue
 LAST="#1137 https://github.com/kattakath/nix-config/pull/1137: ejected from the merge queue (failed_checks) and not re-armed; its checks are red."
 run;                                      expect "same state again: no write" 0 ""
