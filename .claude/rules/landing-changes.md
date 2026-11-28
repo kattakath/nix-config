@@ -33,8 +33,8 @@ The global rule says to check only what you touched. In this repo that means:
 | `.claude/hooks/**` | that hook's `.claude/hooks/tests/*.sh` |
 | `CLAUDE.md`, `docs/repo-map.md` or `docs/map/*.md` | `nix build --no-link .#checks.<system>.claude-md-budget`. Each file has its own byte budget, and several map files sit a few hundred bytes under theirs. `wc -c CLAUDE.md` alone misses them (2026-11-18: a six-line map note turned `main` RED) |
 
-Then the two leak gates from the global rule: `nix develop -c gitleaks git
---log-opts="origin/main..HEAD" --redact --no-banner`, plus the client-literal patterns.
+Then land with `ci-land` (global rule step 3): it runs both leak gates and pushes, over SSH
+when a workflow changed.
 
 ## Repo-specific traps
 

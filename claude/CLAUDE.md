@@ -394,18 +394,21 @@ agentic-jobseek's career evidence store.
 1. **Work in a worktree** off `origin/<default>`. Never branch the main checkout.
 2. **Check only what you touched.** For `.nix`, stage it, then `nix fmt` and build the
    output you changed. The full suite runs in CI on the push.
-3. **Leak gates, every push — the only mandatory pre-push step.** A push publishes every
-   pushed commit, and these repos are public. Run gitleaks over `origin/<default>..HEAD`.
-   Then run the Drive `client-literals.txt` patterns over the diff and the commit messages.
-4. **`git fetch && git rebase origin/<default> && git push origin HEAD:<default>`**, from a
-   Bash tool call. Workflow files go over SSH, because the gh token has no `workflow` scope.
-   **Never force-push the default branch:** the ruleset's `non_fast_forward` stays.
-5. **Don't wait — carry on with the next task.** The always-on **`ci-watch`** plugin's hook
+3. **Land with `ci-land`** (the `ci-watch` plugin's `scripts/ci-land`, from 1.3.0;
+   `ci-land --help`). It refuses a dirty tree, rebases onto `origin/<default>`, runs the
+   repo's `.ci-land/check` if it ships one, then the **leak gates — the only mandatory
+   pre-push step, and no flag skips them** (gitleaks + the client-literal patterns over the
+   pushed range; these repos are public), and pushes the exact sha it scanned, over SSH when
+   `.github/workflows` changed (the gh token has no `workflow` scope). **Never force-push the
+   default branch:** the ruleset's `non_fast_forward` stays, and ci-land never force-pushes.
+   A session started before ci-watch 1.3.0 lacks it on PATH: run it by its full
+   plugin-cache path.
+4. **Don't wait — carry on with the next task.** The always-on **`ci-watch`** plugin's hook
    watches every run the pushed sha triggered, and the session wakes on every outcome,
    labelled "Stop hook blocking error". **`GREEN` is a one-line FYI: note it and carry
    on.** `RED`, `NO_RUNS`, `STILL_RUNNING` or `WATCH_FAILED` need action: act on it with
    the plugin's skill and fix forward.
-6. **Follow-ups don't wait either.** `activate` runs straight away. A nixpi deploy is the one
+5. **Follow-ups don't wait either.** `activate` runs straight away. A nixpi deploy is the one
    exception: it waits for `warm-nixpi-cache`, so the Pi never builds.
 
 - **PR only when:** Ismail asks for one; the author is a bot, Dependabot or a fork (the merge
