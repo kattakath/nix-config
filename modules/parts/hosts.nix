@@ -149,8 +149,8 @@ in
     # Raspberry Pi 4 — the fleet's LIVE server, carrying its real site list
     # directly (config.fleet.hostedSites, modules/parts/identity.nix) since the
     # private [redacted] flake was retired 2026-09-15.
-    # No extraModules: hosts/nixpi.nix imports its own Pi hardware modules via
-    # mkNixos specialArgs.
+    # hosts/nixpi.nix imports its own Pi hardware modules via mkNixos specialArgs;
+    # the one extraModules entry is the break-glass login grant below.
     "nixpi" = mkNixos {
       system = "aarch64-linux";
       hostname = "nixpi";
@@ -158,6 +158,19 @@ in
       # null so a downstream consumer of `lib.mkNixos` cannot inherit it by
       # omission; the fleet's own hosts opt in here, where the host is declared.
       inherit hostedSites operatorSshKey;
+      # The SECOND login: the YubiKey's PIV key, so losing the Mac (and id_ed25519)
+      # is not a physical reflash. Granted here for the same reason as operatorSshKey;
+      # the key's why is in its file. nixos (127.0.0.1-only) does not need it.
+      extraModules = [
+        (
+          { loginName, ... }:
+          {
+            users.users.${loginName}.openssh.authorizedKeys.keys = [
+              (import ../../secrets/operator-yubikey-ssh.nix)
+            ];
+          }
+        )
+      ];
       # The slug registry local.serviceHeartbeat asserts against
       # (modules/parts/heartbeats.nix). Only nixpi pings among the HOSTS; the other
       # entries are pinged by workflows and a cloud routine.
