@@ -26,7 +26,6 @@ gcp-budget-apply inherit-path
 gcp-budget-plan inherit-path
 gcp-foundation-apply inherit-path
 gcp-foundation-plan inherit-path
-ghostty-split inherit-path
 github-apply inherit-path
 github-plan inherit-path
 grafana-apply inherit-path

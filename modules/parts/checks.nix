@@ -196,14 +196,6 @@ in
           # (`.data`), rewrites the home paths into the build's $TMPDIR, stubs the three
           # home-manager helpers (run/warnEcho/errorEcho), and asserts. darwin-only: the
           # script's jaq/coreutils are darwin store paths.
-          # ghostty-split against a stubbed osascript (packages/ghostty-split-test.sh): the
-          # command reaches AppleScript as argv, never inside the script text; argv quoting;
-          # --cwd; exit 69 when Ghostty is not running or has no window; --wait's status.
-          ghostty-split = pkgs.runCommand "ghostty-split-test" { nativeBuildInputs = [ pkgs.bash ]; } ''
-            set -o pipefail
-            bash ${../../packages/ghostty-split-test.sh} ${lib.getExe self'.packages.ghostty-split} | tee "$out"
-          '';
-
           claude-settings-merger =
             let
               hm = config.flake.darwinConfigurations.macos.config.home-manager.users.${loginName};
