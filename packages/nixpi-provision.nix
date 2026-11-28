@@ -33,8 +33,15 @@
   jq,
   orgName,
   repoName,
+  writeText,
+  age-plugin-yubikey,
+  # The vault file's recipients, from secrets/secrets.nix (passed by modules/parts/packages.nix).
+  vaultRecipients,
 }:
 let
+  recipientsFile = writeText "cloudflared-token-recipients.txt" (
+    builtins.concatStringsSep "\n" vaultRecipients + "\n"
+  );
   operatorKey = "$HOME/.ssh/id_ed25519";
   vault = "secrets/cloudflared-token.age";
 
@@ -707,11 +714,12 @@ let
     name = "nixpi-vault-token";
     runtimeInputs = [
       age
+      age-plugin-yubikey
       coreutils
     ];
     text = ''
       # Re-encrypt a NEW connector token into the vault (secrets/cloudflared-token.age),
-      # to the operator's own SSH key. Feed the token on stdin or via $TUNNEL_TOKEN —
+      # to every recipient secrets/secrets.nix lists for it (SSH key + YubiKey). Feed the token on stdin or via $TUNNEL_TOKEN —
       # e.g. from `cf-tunnel-apply`. Run from the repo root; commit the result.
       case "''${1:-}" in
         -h | --help)
@@ -737,7 +745,9 @@ let
         *) line="TUNNEL_TOKEN=$line" ;;
       esac
 
-      printf '%s\n' "$line" | age -e -R "$HOME/.ssh/id_ed25519.pub" -o ${vault}
+      # EVERY recipient secrets/secrets.nix lists (SSH key + YubiKey), never just the SSH key:
+      # encrypting to one alone would silently drop the YubiKey from the operator-only secret.
+      printf '%s\n' "$line" | age -e -R ${recipientsFile} -o ${vault}
       echo "nixpi-vault-token: re-encrypted ${vault} — commit it, then re-plant/rebuild."
     '';
   };
