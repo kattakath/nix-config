@@ -12,8 +12,8 @@ name: bump-watch
 #   bump merged -> close that issue
 #   read broken -> this run FAILS, with no write (the owner gets GitHub's failed-run mail)
 # Its own silence: a fleet.heartbeats check (nix-config-bump-watch), pinged below.
-# Logic, query and stubbed-gh cases: scripts/bump-watch/ (checks.<system>.bump-watch).
-# Pattern copied from kattakath/skills .github/workflows/markup-lsp-pin.yml.
+# Read + decision: scripts/bump-watch/ (decide.sh, decide.jq; checks.<system>.bump-watch).
+# The issue itself: kattakath/.github's shared issue-keeper action (its own tests).
 #
 # Off-the-shelf options considered: update-flake-lock's own `pr-assignees` input notifies
 # once, at open, and never on a red or an ejection; merge-queue ejection mail goes to the
@@ -43,15 +43,33 @@ jobs:
         with:
           persist-credentials: false
 
-      # ASSIGNEE_ID: the operator's immutable numeric id, the identity auto-merge.yml's
-      # author guard already matches. Not github.triggering_actor: on this repo's scheduled
-      # runs that is a bot (ismailkattakath-ci[bot], github-merge-queue[bot]; measured).
-      - name: Keep one issue in step with the newest bump PR
+      - name: Read and decide the newest bump PR's state
+        id: decide
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          ASSIGNEE_ID: "8927166"
-        run: bash scripts/bump-watch/watch.sh
+        run: bash scripts/bump-watch/decide.sh
+
+      # Only merged | stuck touch the issue; inflight, closed and none skip it, so a
+      # closed-unmerged PR leaves an open issue open. assignee-id is vars.OPERATOR_ID (the
+      # org variable infra/github/stack.nix derives). Not github.triggering_actor: on this
+      # repo's scheduled runs that is a bot (measured). Unset, it opens unassigned.
+      - name: Keep one issue in step with the newest bump PR
+        if: steps.decide.outputs.state == 'merged' || steps.decide.outputs.state == 'stuck'
+        uses: kattakath/.github/actions/issue-keeper@723ae79656b5155bd170287c3ec70327c4310956
+        with:
+          title: "update-flake-lock: the weekly input bump is stuck"
+          state: ${{ steps.decide.outputs.state == 'merged' && 'ok' || 'problem' }}
+          body: ${{ steps.decide.outputs.body }}
+          assignee-id: ${{ vars.OPERATOR_ID }}
+          details: |
+            Every flake input waits behind this PR: update-flake-lock opens one bump at a time and the
+            next Monday's run supersedes it. Read the failed run's log, then:
+            - names `hook-types-sdk-version`: bump packages/hook-types-node-modules.nix to the
+              claude-agent-sdk release whose claudeCodeVersion is the version the log names.
+            - names `claude-code-pin-exit`: the nixpkgs-claude-code input is dead. Drop it, its
+              update-flake-lock exclusion and the hook-types note (the log lists the files).
+            - anything else: fix forward on main, then re-arm: `gh pr merge --squash --auto <n>`.
 
       # Dead man's switch (healthchecks.io, project `fleet`; registry: fleet.heartbeats,
       # slug nix-config-bump-watch). SCHEDULE ONLY: the check proves the cron still fires,

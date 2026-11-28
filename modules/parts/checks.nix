@@ -2079,10 +2079,10 @@ in
               python3 -I ${../../scripts/cachix-push-filters.py} ${self} --keep ${lib.escapeShellArg keep} ${lib.escapeShellArgs samples} > "$out"
             '';
 
-          # bump-watch.yml's logic against a stubbed `gh` that logs every call: create
-          # (assigned / unassigned on a failed lookup), comment only on change, close on merge,
-          # no write while in flight or after a closed-unmerged PR, and exit 1 with no write on
-          # a broken read. Its fixture is a real read of this repo (scripts/bump-watch/).
+          # bump-watch.yml's LOCAL logic against a stubbed GraphQL read: every decide.jq state,
+          # the 2 h threshold, a stable body for an unchanged situation, and exit 1 with no
+          # output on a broken read. Its fixture is a real read of this repo (scripts/bump-watch/).
+          # The issue writes are kattakath/.github's issue-keeper, tested in that repo.
           bump-watch =
             pkgs.runCommand "bump-watch"
               {

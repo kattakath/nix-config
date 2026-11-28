@@ -1,7 +1,7 @@
 # Pure decision: the GraphQL read in, {state, number, msg} out. No I/O.
 #   state: merged | closed | inflight | stuck | none
 # The msg carries no age or timestamp, so the same situation yields the same text and
-# watch.sh comments only when the situation changes.
+# the issue-keeper comments only when the situation changes (it dedupes on the body).
 # Args: $now (epoch seconds), $stale (seconds).
 .data.repository.pullRequests.nodes
 | map(select(.isCrossRepository == false))
