@@ -26,3 +26,5 @@ github.com/kattakath/skills
 github.com/ismailkattakath/userscripts
 # orbit: the `kattakath-dotgithub` flake input (the github stack reads its rulesets, #1059), and its shared `gate` action gates this repo's merges
 github.com/kattakath/.github
+# orbit: reaches this flake as ircc-whatsapp-bot's `repo-kit` input (flake.nix follows), and it is the fleet repo shape (ADR-016) the fleet repos build on; lands by direct push
+github.com/ismailkattakath/repo-kit
