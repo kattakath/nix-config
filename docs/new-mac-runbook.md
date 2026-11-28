@@ -57,7 +57,9 @@ activate                 # from anywhere; self-elevates, prompts Touch ID
 Key custody is a personal choice, and this fleet's posture is that **a lost
 machine's keypair stays lost**. There is no recovery kit, no key transport, no
 passphrase-encrypted blob in iCloud. (There used to be — `key-backup`/`key-recover`,
-removed 2026-09-15 as early-days scaffolding.)
+removed 2026-09-15 as early-days scaffolding.) The agenix secrets survive a lost keypair
+anyway: since 2026-11-28 every one also has the operator's YubiKey as a recipient
+([`secrets-and-keychain.md` § Recovery](secrets-and-keychain.md#recovery--the-yubikey-recipient)).
 
 Nothing is unrecoverable, because nothing here is a *key to enter*. Every agenix
 secret is re-issuable by the vendor that minted it:
