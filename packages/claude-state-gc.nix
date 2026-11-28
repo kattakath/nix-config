@@ -53,11 +53,43 @@ writeShellApplication {
   ];
   text = ''
     prune=0
+    # Enabled plugins a fresh Mac could not get back. Plugin enablement is a runtime choice
+    # (modules/home/claude-plugins.nix, "NO SECOND LANE", re-affirmed by the operator
+    # 2026-11-28), so a hand-enabled plugin is fine as long as Nix REGISTERS its
+    # marketplace: a fresh Mac re-enables it with one /plugin click. The gap is a
+    # marketplace Nix does not declare. settings.json's extraKnownMarketplaces is the
+    # Nix-written set; `@synced` belongs to claude.ai account sync. Only this profile's
+    # settings are read: the work profile's org plugins are deliberately not Nix-declared.
+    # Prints one id per line. Returns 3 when settings.json is missing or unreadable: that
+    # is VACUOUS, never an empty (clean) answer.
+    settings="$HOME/.claude/settings.json"
+    plugin_gaps() {
+      [ -r "$settings" ] || return 3
+      # `|| rc=$?`, never a bare call then `rc=$?`: writeShellApplication runs under
+      # `set -e`, which would exit with jq's own code before the mapping below.
+      rc=0
+      jq -er '(.extraKnownMarketplaces // {} | keys) as $nix
+              | [.enabledPlugins // {} | to_entries[]
+                 | select(.value == true)
+                 | select((.key | split("@") | last) as $mp
+                          | $mp != "synced" and ($nix | index($mp) | not))
+                 | .key] | .[]' "$settings" 2>/dev/null || rc=$?
+      # jq -e exits 4 on empty output and 1 on a null/false last value: both mean
+      # "parsed, no gap". 2 and 5 mean the file did not parse.
+      case "$rc" in 0 | 1 | 4) return 0 ;; *) return 3 ;; esac
+    }
+
     case "''${1:-}" in
       --prune) prune=1 ;;
       "" | --dry-run) ;;
+      # The machine-readable form fleet-doctor § E12 reads. Exit 0 = the list (maybe
+      # empty), 3 = vacuous.
+      --plugins)
+        plugin_gaps
+        exit $?
+        ;;
       *)
-        echo "usage: claude-state-gc [--dry-run | --prune]" >&2
+        echo "usage: claude-state-gc [--dry-run | --prune | --plugins]" >&2
         exit 2
         ;;
     esac
@@ -127,31 +159,19 @@ writeShellApplication {
       echo "transcripts (~/.claude/projects): $(du -sh "$HOME/.claude/projects" 2>/dev/null | cut -f1) — NOT pruned, reported only"
     fi
 
-    # REPORTED, NEVER PRUNED: enabled plugins a fresh Mac could not get back. Plugin
-    # enablement is a runtime choice (modules/home/claude-plugins.nix, "NO SECOND LANE",
-    # re-affirmed by the operator 2026-11-28), so a hand-enabled plugin is fine as long as
-    # Nix REGISTERS its marketplace. A fresh Mac then re-enables it with one /plugin
-    # click. The gap is a marketplace Nix does not declare. settings.json's
-    # extraKnownMarketplaces is the Nix-written set; `@synced` belongs to claude.ai
-    # account sync. Only this profile's settings are read: the work profile's org
-    # plugins are deliberately not Nix-declared.
-    settings="$HOME/.claude/settings.json"
-    if [ -r "$settings" ]; then
-      echo
-      echo "== enabled plugins whose marketplace Nix does not register =="
-      gap=$(jq -r '(.extraKnownMarketplaces // {} | keys) as $nix
-                   | .enabledPlugins // {} | to_entries[]
-                   | select(.value == true)
-                   | (.key | split("@") | last) as $mp
-                   | select($mp != "synced" and ($nix | index($mp) | not))
-                   | "  \(.key)  (marketplace \($mp) is not in local.claudePlugins.marketplaces)"' "$settings" 2>/dev/null) ||
-        gap="  (could not read $settings)"
+    # REPORTED, NEVER PRUNED: plugin_gaps (top of the script). A missing or unreadable
+    # settings.json is said out loud, never skipped: silence would read as "no gap".
+    echo
+    echo "== enabled plugins whose marketplace Nix does not register =="
+    if gap=$(plugin_gaps); then
       if [ -n "$gap" ]; then
-        printf '%s\n' "$gap"
+        printf '%s\n' "$gap" | sed 's/^/  /'
         echo "  fix: declare the marketplace in Nix, or install the plugin from claude.ai (@synced)"
       else
         echo "  none"
       fi
+    else
+      echo "  NOT CHECKED: $settings is missing or unreadable"
     fi
 
     if [ "$prune" -eq 0 ] && { [ "$count" -gt 0 ] || [ "$clones" -gt 0 ]; }; then
