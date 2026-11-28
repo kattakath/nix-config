@@ -13,6 +13,14 @@
 # Both tarballs are fixed-output fetches whose hash IS the registry's own
 # `dist.integrity` (sha512 SRI), so the pin is checkable with `npm view`.
 #
+# Why the SDK version is PINNED here, not derived from the claude-code macos picks: a
+# fixed-output fetch needs its hash before it runs, and the hash differs per version.
+# Deriving would need either a version → hash table (a second pin list, kept by hand) or
+# IFD (import-from-derivation: fetch the npm metadata at eval time, which the flake's
+# pure eval and CI's --no-build legs refuse). So the pin stays, and
+# checks.<system>.hook-types-sdk-version turns RED the moment it disagrees with the
+# picked claude-code.
+#
 # No peer dependencies: sdk.d.ts imports zod, @anthropic-ai/sdk and
 # @modelcontextprotocol/sdk, none of which the hooks touch; the tsconfig's
 # `skipLibCheck` silences their unresolved imports.
@@ -42,6 +50,9 @@ let
 in
 runCommand "hook-types-node-modules"
   {
+    # checks.<system>.cachix-push-filters tests the push filters against this REAL
+    # tarball path, so no script keeps a hand-copied sample of it.
+    passthru = { inherit agentSdk; };
     meta = {
       description = "node_modules (claude-agent-sdk + @types/node) that .claude/hooks/*.js type-check against";
       platforms = lib.platforms.all;
