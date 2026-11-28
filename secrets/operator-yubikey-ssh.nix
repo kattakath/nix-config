@@ -8,8 +8,13 @@
 #
 # Deliberately NOT the default identity: it is never loaded into the agent nor named in
 # ~/.ssh/config (OpenSSH offers agent-held keys first, so a default sk/PIV key would
-# either never be used or make every background SSH need a touch). Use it explicitly:
-#   ssh -I <libykcs11.dylib from nixpkgs yubico-piv-tool> -o IdentitiesOnly=yes …
+# either never be used or make every background SSH need a touch). Use it explicitly,
+# as proven 2026-11-28 (PIV PIN + touch; nixpi accepted "PIV Authentication"):
+#   ssh -F /dev/null -o IdentityAgent=none -o IdentityFile=none \
+#     -I "$(dirname "$(command -v yubico-piv-tool)")/../lib/libykcs11.dylib" \
+#     -o ProxyCommand="cloudflared access ssh --hostname %h" ismail@nixpi.kattakath.com
+# IdentityFile=none matters: without it OpenSSH still tries ~/.ssh/id_ed25519 (its default
+# file). Do NOT add IdentitiesOnly=yes: with IdentityFile=none it drops the token keys too.
 #
 # NOT secrets/operator-key.nix: that key doubles as the agenix `operator` recipient, and
 # age takes only ssh-ed25519/ssh-rsa SSH recipients, not this ecdsa key.
