@@ -180,11 +180,14 @@ let
 
   wifi-creds = writeShellApplication {
     name = "nixpi-wifi-creds";
+    # Pinned PATH only: every command it runs is in runtimeInputs or an absolute system path (audited 2026-11-28).
+    inheritPath = false;
     runtimeInputs = [
       coreutils
       gnused
       gawk
       jq
+      gnugrep
     ];
     text = ''
       # Emit a wpa_supplicant.conf for nixpi. With no arguments it emits the operator's
