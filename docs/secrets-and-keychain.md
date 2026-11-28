@@ -39,8 +39,8 @@ operator-only, the rest host-decrypted. Assuming one model covers all of them is
 
 ### 1. `cloudflared-token.age` — operator-only
 
-`nixpi`'s Cloudflare tunnel token, encrypted to the **operator's keys alone**: `~/.ssh/id_ed25519`
-and his YubiKey (§ Recovery).
+`nixpi`'s Cloudflare tunnel token, encrypted to the **operator's keys alone**: `operatorKeys` in `secrets/secrets.nix`, the one
+list of them (§ Recovery).
 This is the **operator-only vault** model: the operator decrypts it on the Mac and plants it on
 nixpi's SD card FIRMWARE partition, where the in-tree `modules/features/firmware-secrets/`
 capsule's
@@ -114,7 +114,6 @@ only, with no `-sk` FIDO2 keys, which is why the YubiKey enters through the PIV 
 
 | Fact | Value |
 |---|---|
-| Device | YubiKey 5C, firmware 5.2.7 |
 | Slot | PIV retired slot 1, name `agenix-yubikey-primary`, pin-policy `once`, touch-policy `cached` |
 | PIN / PUK | set by the operator (not the factory defaults); held by him, never written here |
 | Management key | PIN-protected |

@@ -13,7 +13,7 @@
 # SYSTEM/SERVICE secrets are separate from this profile — FIVE agenix ciphertexts on
 # two models (secrets/secrets.nix is the count of record): nixpi's Cloudflare tunnel
 # token (secrets/cloudflared-token.age) is an
-# operator-only vault (encrypted to the operator's keys alone, SSH key + YubiKey, decrypted on the Mac,
+# operator-only vault (encrypted to the operator's keys alone, secrets/secrets.nix `operatorKeys`, decrypted on the Mac,
 # planted on the FAT FIRMWARE partition → /run/cloudflared-token) precisely BECAUSE
 # host-decryption would bind it to the SSH host key a fresh SD flash rotates (see
 # hosts/nixpi.nix); the three runner secrets (gh-app-dontsell-ai-key.age,

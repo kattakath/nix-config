@@ -726,7 +726,7 @@ let
     ];
     text = ''
       # Re-encrypt a NEW connector token into the vault (secrets/cloudflared-token.age),
-      # to every recipient secrets/secrets.nix lists for it (SSH key + YubiKey). Feed the token on stdin or via $TUNNEL_TOKEN —
+      # to every recipient secrets/secrets.nix lists for it (its `operatorKeys`). Feed the token on stdin or via $TUNNEL_TOKEN —
       # e.g. from `cf-tunnel-apply`. Run from the repo root; commit the result.
       case "''${1:-}" in
         -h | --help)
@@ -752,7 +752,7 @@ let
         *) line="TUNNEL_TOKEN=$line" ;;
       esac
 
-      # EVERY recipient secrets/secrets.nix lists (SSH key + YubiKey), never just the SSH key:
+      # EVERY recipient secrets/secrets.nix lists (`operatorKeys`), never just the SSH key:
       # encrypting to one alone would silently drop the YubiKey from the operator-only secret.
       printf '%s\n' "$line" | age -e -R ${recipientsFile} -o ${vault}
       echo "nixpi-vault-token: re-encrypted ${vault} — commit it, then re-plant/rebuild."

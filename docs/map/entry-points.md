@@ -391,7 +391,7 @@ public key they all share is single-sourced in **`secrets/operator-key.nix`** (a
 `authorizedKeys`, via `modules/parts/identity.nix` (`operatorSshKey`) → `mkNixos`), so a key rotation is one edit.
 
 - **Operator-only vault.** `secrets/cloudflared-token.age` (nixpi's Cloudflare tunnel token)
-  — encrypted to the **operator's keys alone** (SSH key + YubiKey): the operator decrypts it on the Mac to plant on
+  — encrypted to the **operator's keys alone** (`operatorKeys`, `secrets/secrets.nix`): the operator decrypts it on the Mac to plant on
   the SD card's FAT `FIRMWARE` partition, and it is NEVER decrypted on nixpi.
 - **Host-decrypted on `macos` at activation.** Recipients are operator **+ the `macos` host
   key**, landing in `/run/agenix/`: `gh-app-dontsell-ai-key.age` and `gh-app-fleet-key.age` (the

@@ -24,7 +24,7 @@ let
   # the repo at ~/.config/age/yubikey-agenix-<name>.txt. A spare key is one more entry here,
   # then `agenix -r`. Encrypting to one needs only the plugin on PATH, never the device.
   yubikeys = {
-    # YubiKey 5C, PIV retired slot 1, pin-policy once, touch-policy cached (2026-11-28).
+    # PIV retired slot 1, pin-policy once, touch-policy cached (2026-11-28).
     primary = "age1yubikey1qgsdjkq9fm6yvuh3rxxu43dymdr8d03euuscvucglczxk0fpgdz6kjr284a";
   };
   # On EVERY secret, the host-decrypted ones too: it costs nothing (activation still decrypts
