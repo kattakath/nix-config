@@ -1,6 +1,7 @@
 """Fail unless every cachix-action push site filters Anthropic's All-rights-reserved artifacts.
 
-Usage: cachix-push-filters.py ROOT SAMPLE...  (exit 1 on any unfiltered site, 0 otherwise).
+Usage: cachix-push-filters.py ROOT --keep KEEP SAMPLE...  (exit 1 on any unfiltered site, 0 otherwise).
+KEEP is one of OUR store paths that must stay cacheable (a filter must not swallow it).
 
 The kattakath Cachix is PUBLIC. claude-code (unfree, redistributable = false in nixpkgs), its
 `claude.zst` source, the npm @anthropic-ai/claude-agent-sdk tarball and our
@@ -16,13 +17,12 @@ import os
 import re
 import sys
 
-# A filter must not swallow everything: our own claude-* config paths stay cacheable.
-MUST_NOT_MATCH = "/nix/store/ak65kk5n94gfbkp231h0hywsibalm8sz-claude-managed-settings.json"
-
-if len(sys.argv) < 3:
-    print("cachix-push-filters: VACUOUS - pass ROOT and at least one protected store path", file=sys.stderr)
+# A filter must not swallow everything: our own claude-* config paths stay cacheable. The
+# real one (macos's claude-managed-settings.json) comes in as --keep, like the samples.
+if len(sys.argv) < 5 or sys.argv[2] != "--keep":
+    print("cachix-push-filters: VACUOUS - pass ROOT, --keep PATH and at least one protected store path", file=sys.stderr)
     sys.exit(1)
-root, SAMPLES = sys.argv[1], sys.argv[2:]
+root, MUST_NOT_MATCH, SAMPLES = sys.argv[1], sys.argv[3], sys.argv[4:]
 sites, bad = 0, []
 for dirpath, _, filenames in os.walk(os.path.join(root, ".github")):
     for name in filenames:

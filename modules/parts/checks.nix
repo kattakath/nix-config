@@ -2073,9 +2073,13 @@ in
                 hookTypes.agentSdk
                 hookTypes
               ];
+              # Ours, and it must stay cacheable: a filter that swallowed every claude-* path
+              # would also block it.
+              keep = builtins.unsafeDiscardStringContext "${self.darwinConfigurations.macos.config.system.build.claudeManagedSettings
+              }";
             in
             pkgs.runCommand "cachix-push-filters" { nativeBuildInputs = [ pkgs.python3 ]; } ''
-              python3 -I ${../../scripts/cachix-push-filters.py} ${self} ${lib.escapeShellArgs samples} > "$out"
+              python3 -I ${../../scripts/cachix-push-filters.py} ${self} --keep ${lib.escapeShellArg keep} ${lib.escapeShellArgs samples} > "$out"
             '';
 
           # bump-watch.yml's logic against a stubbed `gh` that logs every call: create
