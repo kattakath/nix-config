@@ -3742,7 +3742,7 @@ in
           # one the first time either message changed, and the thing being gated
           # (unbounded documentation growth) is identical for every row.
           #
-          # STILL NAMED `claude-md-budget`, though it now gates thirteen files.
+          # STILL NAMED `claude-md-budget`, though it now gates fourteen files.
           # Checked before keeping it (2026-10-02): no workflow names it. The
           # one required status check is nix-ci.yml's `gate`, whose linux leg
           # enumerates `.#checks.<system>` from the FLAKE rather than listing
@@ -3769,6 +3769,14 @@ in
               budgets = {
                 "CLAUDE.md" = {
                   path = ../../CLAUDE.md;
+                  limit = 40000;
+                };
+                # The GLOBAL memory file every session on the Mac loads (~/.claude/CLAUDE.md).
+                # Same 40,000 ceiling as the project file, and for the same reason: the
+                # context-lint limit, a hard external line rather than a headroom pick. That is
+                # why it sits only ~17% above today's 34,156 bytes, below the 25% floor above.
+                "claude/CLAUDE.md" = {
+                  path = ../../claude/CLAUDE.md;
                   limit = 40000;
                 };
                 "docs/repo-map.md" = {
