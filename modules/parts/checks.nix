@@ -4596,10 +4596,14 @@ in
           program = lib.getExe (
             pkgs.writeShellApplication {
               name = "docs-shas-resolve";
+              # Pinned PATH only: every command it runs is in runtimeInputs or an absolute system path (audited 2026-11-28).
+              inheritPath = false;
               runtimeInputs = [
                 pkgs.git
                 pkgs.gnugrep
                 pkgs.coreutils
+                pkgs.gnused
+                pkgs.findutils
               ];
               text = ''
                 case "''${1:-}" in
@@ -4662,10 +4666,13 @@ in
         program = lib.getExe (
           pkgs.writeShellApplication {
             name = "docs-generate";
+            # Pinned PATH only: every command it runs is in runtimeInputs or an absolute system path (audited 2026-11-28).
+            inheritPath = false;
             runtimeInputs = [
               pkgs.git
               pkgs.gawk
               pkgs.coreutils
+              pkgs.gnugrep
             ];
             text = ''
               case "''${1:-}" in
