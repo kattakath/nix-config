@@ -127,6 +127,33 @@ writeShellApplication {
       echo "transcripts (~/.claude/projects): $(du -sh "$HOME/.claude/projects" 2>/dev/null | cut -f1) — NOT pruned, reported only"
     fi
 
+    # REPORTED, NEVER PRUNED: enabled plugins a fresh Mac could not get back. Plugin
+    # enablement is a runtime choice (modules/home/claude-plugins.nix, "NO SECOND LANE",
+    # re-affirmed by the operator 2026-11-28), so a hand-enabled plugin is fine as long as
+    # Nix REGISTERS its marketplace. A fresh Mac then re-enables it with one /plugin
+    # click. The gap is a marketplace Nix does not declare. settings.json's
+    # extraKnownMarketplaces is the Nix-written set; `@synced` belongs to claude.ai
+    # account sync. Only this profile's settings are read: the work profile's org
+    # plugins are deliberately not Nix-declared.
+    settings="$HOME/.claude/settings.json"
+    if [ -r "$settings" ]; then
+      echo
+      echo "== enabled plugins whose marketplace Nix does not register =="
+      gap=$(jq -r '(.extraKnownMarketplaces // {} | keys) as $nix
+                   | .enabledPlugins // {} | to_entries[]
+                   | select(.value == true)
+                   | (.key | split("@") | last) as $mp
+                   | select($mp != "synced" and ($nix | index($mp) | not))
+                   | "  \(.key)  (marketplace \($mp) is not in local.claudePlugins.marketplaces)"' "$settings" 2>/dev/null) ||
+        gap="  (could not read $settings)"
+      if [ -n "$gap" ]; then
+        printf '%s\n' "$gap"
+        echo "  fix: declare the marketplace in Nix, or install the plugin from claude.ai (@synced)"
+      else
+        echo "  none"
+      fi
+    fi
+
     if [ "$prune" -eq 0 ] && { [ "$count" -gt 0 ] || [ "$clones" -gt 0 ]; }; then
       echo
       echo "dry run. re-run with --prune to delete the above."
