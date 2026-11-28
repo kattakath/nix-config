@@ -22,6 +22,7 @@
   curl,
   jq,
   coreutils,
+  gnused,
   librsvg,
   lib,
   # Raw resume.json URL baked at build time (modules/parts/identity.nix's jsonResumeUrl). null → no default,
@@ -41,11 +42,14 @@ let
 in
 writeShellApplication {
   name = "email-signature";
+  # Pinned PATH only: every command it runs is in runtimeInputs or an absolute system path (audited 2026-11-28).
+  inheritPath = false;
   runtimeInputs = [
     curl
     jq
     coreutils
     librsvg
+    gnused
   ];
   # SC2016: the jq filters intentionally contain `["$value"]` (DTCG key syntax) inside single
   # quotes — that `$value` is jq, not a shell variable, so the "expressions don't expand in

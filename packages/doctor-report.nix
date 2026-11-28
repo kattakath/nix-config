@@ -37,6 +37,8 @@
   jq,
   check-jsonschema,
   coreutils,
+  gnugrep,
+  gnused,
   catalogue,
   # The skeleton's default repositoryUri and the rules' informationUri base, and the
   # FD-D-hygiene componentId, from config.fleet (modules/parts/doctors.nix).
@@ -55,10 +57,14 @@ let
 in
 writeShellApplication {
   name = "doctor-report";
+  # Pinned PATH only: every command it runs is in runtimeInputs or an absolute system path (audited 2026-11-28).
+  inheritPath = false;
   runtimeInputs = [
     jq
     check-jsonschema
     coreutils
+    gnugrep
+    gnused
   ];
   text = ''
     rules="''${DOCTOR_RULES:-${catalogue}}"
