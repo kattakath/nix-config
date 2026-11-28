@@ -263,11 +263,11 @@
     "kattakath-dotgithub": {
       "flake": false,
       "locked": {
-        "lastModified": 1795884192,
-        "narHash": "sha256-6EaVgVWVVA9rE7VIasavixv+RKg6DXF/deZMq6Dl++E=",
+        "lastModified": 1795886252,
+        "narHash": "sha256-snS+LyjIhOnC8gTl8EQwjnyGsJcRHv+znDyMxs4RvE8=",
         "owner": "kattakath",
         "repo": ".github",
-        "rev": "723ae79656b5155bd170287c3ec70327c4310956",
+        "rev": "3a1a3c59c92aa76e77d52e52313499182feb4864",
         "type": "github"
       },
       "original": {
