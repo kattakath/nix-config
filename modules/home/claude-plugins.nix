@@ -85,6 +85,11 @@ let
   #             enabled only imperatively before). Each plugin's .lsp.json names a bare
   #             command, and those binaries come from default.nix's darwin-gated
   #             "Language servers" block, so the plugins belong where the binaries are.
+  #   canon-review  on-demand review of the fleet's recent commits against claude/CLAUDE.md
+  #             § Motto; trigger phrase "canon review". It runs locally so the client-literal
+  #             gate can read its list (2026-11-28, when the daily cloud run was retired).
+  #   tool-habits  was enabled only imperatively in ~/.claude/settings.json; declared here so
+  #             a fresh Mac gets it too (2026-11-28).
   operatorIds = lib.optionals isMacosHost [
     "ci-watch@kattakath"
     "slack-etiquette@kattakath"
@@ -93,6 +98,8 @@ let
     "markup-lsp@kattakath"
     "nixd@kattakath"
     "bash-language-server@kattakath"
+    "canon-review@kattakath"
+    "tool-habits@kattakath"
   ];
 
   # ONE predicate for "this marketplace is a store path", shared by the three
