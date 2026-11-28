@@ -1628,6 +1628,7 @@ in
                 nix-config-update-flake-lock = "update-flake-lock.yml";
                 nix-config-gitleaks = "gitleaks.yml";
                 nix-config-grafana-rollup = "grafana-rollup.yml";
+                nix-config-bump-watch = "bump-watch.yml";
               };
               # Scheduled workflows that deliberately ping NO heartbeat, each with its reason.
               # Every other workflow with a `cron:` must be a pinger above, so a new scheduled
@@ -1643,10 +1644,6 @@ in
                 # Housekeeping with no outcome to watch: a missed weekly prune only lets GHCR versions
                 # accumulate until the next run, and a failed run emails the owner.
                 "prune-devcontainer.yml" = "housekeeping; a missed run only defers deleting old image versions";
-                # The bump watcher. A failed run is its alarm (GitHub mails the owner); what it
-                # cannot report is its own silence, like mcp-portal-probe (FOLLOW-UP: a
-                # fleet.heartbeats entry + an hc-checks apply).
-                "bump-watch.yml" = "a failed run is the alert; a heartbeat waits on an hc-checks apply";
               };
               cronFiles = builtins.filter (n: lib.hasInfix "cron:" (builtins.readFile (dir + "/${n}"))) (
                 lib.attrNames (
