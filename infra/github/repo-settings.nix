@@ -234,14 +234,14 @@
       web_commit_signoff_required = false;
     };
     repo-kit = {
-      allow_auto_merge = false;
+      allow_auto_merge = true;
       allow_forking = true;
       allow_merge_commit = true;
       allow_rebase_merge = true;
       allow_squash_merge = true;
       allow_update_branch = false;
       default_branch = "main";
-      delete_branch_on_merge = false;
+      delete_branch_on_merge = true;
       description = "One repository shape for a Nix fleet: a shared devShell, formatting and checks, plus generated files that cannot drift.";
       has_discussions = false;
       has_issues = true;

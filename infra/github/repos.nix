@@ -32,5 +32,6 @@
     "website".main = 26397049;
     "design-system".main = 28197899;
     "free-rag".main = 26397055;
+    "repo-kit".main = 28300359;
   };
 }
