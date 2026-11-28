@@ -93,12 +93,13 @@ jobs:
           DRAFT: ${{ github.event.pull_request.draft }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
           AUTHOR_ID: ${{ github.event.pull_request.user.id }}
+          OPERATOR_ID: ${{ vars.OPERATOR_ID }}
           PR: ${{ github.event.pull_request.number }}
         run: |
           printf 'pr=%s event=%s draft=%s author=%s (id %s)\n' "$PR" "$EVENT" "$DRAFT" "$AUTHOR" "$AUTHOR_ID"
           if [ "$DRAFT" = "true" ]; then
             echo "arm will SKIP: PR is a draft (correct — arming a draft is the race #567 lost commits to)"
-          elif [ "$AUTHOR_ID" != "8927166" ]; then
+          elif [ -z "$OPERATOR_ID" ] || [ "$AUTHOR_ID" != "$OPERATOR_ID" ]; then
             echo "arm will SKIP: author is not the operator (correct — dependabot is armed by arm-dependabot.yml, the CI bot arms itself)"
           else
             echo "arm will RUN"
@@ -112,13 +113,15 @@ jobs:
     # is NOT usable: this repo lives under the `kattakath` owner while PRs are
     # authored by the `ismailkattakath` account. The guard also means a fork PR
     # never reaches the App-token step, which needs a secret a fork cannot read.
-    # The author is matched by immutable numeric id (8927166 = ismailkattakath),
+    # The author is matched by immutable numeric id (vars.OPERATOR_ID, the org variable
+    # infra/github/stack.nix derives from the operator noreply address; unset = "" = 0,
+    # so the guard fails CLOSED),
     # never by login: a login can be renamed and re-registered by someone else,
     # which would hand them this App token. claude.yml carries the same predicate;
     # change both together. The `explain` job above mirrors it.
     if: >-
       github.event.pull_request.draft == false &&
-      github.event.pull_request.user.id == 8927166
+      github.event.pull_request.user.id == vars.OPERATOR_ID
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
