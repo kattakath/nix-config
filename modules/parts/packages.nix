@@ -122,6 +122,11 @@ in
           launchd-doctor = pkgs.callPackage ../../packages/launchd-doctor.nix { };
           claude-state-gc = pkgs.callPackage ../../packages/claude-state-gc.nix { };
 
+          # Run a command in a new Ghostty split below the focused pane, in the operator's
+          # own shell: the "needs his terminal or his eyes" lane (global CLAUDE.md § Run it
+          # yourself). Also on PATH via home.packages on the operator's Mac.
+          ghostty-split = pkgs.callPackage ../../packages/ghostty-split.nix { };
+
           # Ad-hoc inspection CLI for the household's Rogers CGM4981 (RDK-B)
           # gateway, which exposes NO shell (22/23 closed, 161 silent; only
           # 80/443/53 answer). Speaks the contract in docs/rdkb-gateway-contract.md.
@@ -317,6 +322,12 @@ in
           type = "app";
           program = "${config.packages.claude-otel-doctor}/bin/claude-otel-doctor";
           meta.description = "Check the local Claude Code OTel Collector: launchd agent, OTLP port, events file";
+        };
+
+        ghostty-split = {
+          type = "app";
+          program = "${config.packages.ghostty-split}/bin/ghostty-split";
+          meta.description = "Run a command in a new Ghostty split below the focused pane (--cwd DIR, --wait for its exit status)";
         };
 
         launchd-doctor = {
