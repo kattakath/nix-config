@@ -1609,6 +1609,18 @@ let
             fleetRepo = repoName;
             inherit grafanaUrl resumeSiteRepo;
             rollupWriterSa = "${rollupWriterAccountId}@${gcpProjectId}.iam.gserviceaccount.com";
+            # The operator's immutable GitHub user id, PARSED from the one place it already
+            # lives: identityArgs.userEmail, GitHub's `<id>+<login>@users.noreply.github.com`
+            # address. Not a new literal, and not a fifth identityArgs field (a template
+            # consumer's identity stays four fields). A non-noreply address throws here.
+            operatorId =
+              let
+                m = builtins.match "([0-9]+)\\+[^@]+@users\\.noreply\\.github\\.com" config.fleet.identityArgs.userEmail;
+              in
+              if m == null then
+                throw "infra/github: identityArgs.userEmail is not a GitHub noreply address, so OPERATOR_ID cannot be derived"
+              else
+                builtins.head m;
           };
         }
       ];
