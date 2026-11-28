@@ -1643,6 +1643,10 @@ in
                 # Housekeeping with no outcome to watch: a missed weekly prune only lets GHCR versions
                 # accumulate until the next run, and a failed run emails the owner.
                 "prune-devcontainer.yml" = "housekeeping; a missed run only defers deleting old image versions";
+                # The bump watcher. A failed run is its alarm (GitHub mails the owner); what it
+                # cannot report is its own silence, like mcp-portal-probe (FOLLOW-UP: a
+                # fleet.heartbeats entry + an hc-checks apply).
+                "bump-watch.yml" = "a failed run is the alert; a heartbeat waits on an hc-checks apply";
               };
               cronFiles = builtins.filter (n: lib.hasInfix "cron:" (builtins.readFile (dir + "/${n}"))) (
                 lib.attrNames (
@@ -2073,6 +2077,26 @@ in
             pkgs.runCommand "cachix-push-filters" { nativeBuildInputs = [ pkgs.python3 ]; } ''
               python3 -I ${../../scripts/cachix-push-filters.py} ${self} ${lib.escapeShellArgs samples} > "$out"
             '';
+
+          # bump-watch.yml's logic against a stubbed `gh` that logs every call: create
+          # (assigned / unassigned on a failed lookup), comment only on change, close on merge,
+          # no write while in flight or after a closed-unmerged PR, and exit 1 with no write on
+          # a broken read. Its fixture is a real read of this repo (scripts/bump-watch/).
+          bump-watch =
+            pkgs.runCommand "bump-watch"
+              {
+                nativeBuildInputs = [
+                  pkgs.bash
+                  pkgs.jq
+                  pkgs.coreutils
+                  pkgs.gnugrep
+                ];
+              }
+              ''
+                cp -r ${../../scripts/bump-watch} bw
+                set -o pipefail
+                bash bw/test.sh | tee "$out"
+              '';
 
           docs-near-duplicates =
             pkgs.runCommand "docs-near-duplicates" { nativeBuildInputs = [ pkgs.python3 ]; }
