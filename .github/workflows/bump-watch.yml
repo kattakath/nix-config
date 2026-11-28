@@ -1,0 +1,52 @@
+name: bump-watch
+
+# The watcher for update-flake-lock's weekly bump PR, which no human watches: it is
+# App-authored, so ci-watch (pushes it saw) and GitHub's own notifications (the App
+# enqueued it) both miss a RED or an ejection, and EVERY flake input stalls behind it.
+# Measured 2026-11-28: healthy armed bumps merge in 4-10 min (7 of the last 8); the stuck
+# ones sat 37.8 h (#891), 53.7 h (#1137, ejected twice) and 5.9 days (#1131, then closed).
+#   bump stuck  -> open ONE issue, assigned (or comment on the open one when its last word
+#                  differs). Stuck = ejected from the merge queue and not re-armed, red out
+#                  of the queue, or open > 2 h and not queued (12x the slowest healthy one).
+#   bump merged -> close that issue
+#   read broken -> this run FAILS, with no write (the owner gets GitHub's failed-run mail)
+# Logic, query and stubbed-gh cases: scripts/bump-watch/ (checks.<system>.bump-watch).
+# Pattern copied from kattakath/skills .github/workflows/markup-lsp-pin.yml.
+#
+# Off-the-shelf options considered: update-flake-lock's own `pr-assignees` input notifies
+# once, at open, and never on a red or an ejection; merge-queue ejection mail goes to the
+# enqueuer (the App); actions/stale labels by age only and cannot see a red; fleet-doctor
+# only runs when someone runs it. None reports a stuck bump to a human by itself.
+
+on:
+  schedule:
+    - cron: "41 * * * *" # hourly, off the hour: GitHub delays and may drop runs queued at :00
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+concurrency:
+  group: bump-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # ASSIGNEE_ID: the operator's immutable numeric id, the identity auto-merge.yml's
+      # author guard already matches. Not github.triggering_actor: on this repo's scheduled
+      # runs that is a bot (ismailkattakath-ci[bot], github-merge-queue[bot]; measured).
+      - name: Keep one issue in step with the newest bump PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ASSIGNEE_ID: "8927166"
+        run: bash scripts/bump-watch/watch.sh

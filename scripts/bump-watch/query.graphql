@@ -1,0 +1,19 @@
+query($owner: String!, $name: String!, $head: String!) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(headRefName: $head, first: 3, orderBy: { field: CREATED_AT, direction: DESC }) {
+      nodes {
+        number
+        url
+        state
+        createdAt
+        isCrossRepository
+        isInMergeQueue
+        autoMergeRequest { enabledAt }
+        commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+        timelineItems(last: 10, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT]) {
+          nodes { __typename ... on RemovedFromMergeQueueEvent { createdAt reason } }
+        }
+      }
+    }
+  }
+}

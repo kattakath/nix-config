@@ -1,0 +1,107 @@
+{
+  "data": {
+    "repository": {
+      "pullRequests": {
+        "nodes": [
+          {
+            "number": 1137,
+            "url": "https://github.com/kattakath/nix-config/pull/1137",
+            "state": "MERGED",
+            "createdAt": "2026-11-23T14:49:08Z",
+            "isCrossRepository": false,
+            "isInMergeQueue": false,
+            "autoMergeRequest": null,
+            "commits": {
+              "nodes": [
+                {
+                  "commit": {
+                    "statusCheckRollup": {
+                      "state": "FAILURE"
+                    }
+                  }
+                }
+              ]
+            },
+            "timelineItems": {
+              "nodes": [
+                {
+                  "__typename": "RemovedFromMergeQueueEvent",
+                  "createdAt": "2026-11-23T14:52:17Z",
+                  "reason": "failed_checks"
+                },
+                {
+                  "__typename": "RemovedFromMergeQueueEvent",
+                  "createdAt": "2026-11-25T17:10:21Z",
+                  "reason": "failed_checks"
+                },
+                {
+                  "__typename": "RemovedFromMergeQueueEvent",
+                  "createdAt": "2026-11-25T20:29:40Z",
+                  "reason": "merged"
+                }
+              ]
+            }
+          },
+          {
+            "number": 1134,
+            "url": "https://github.com/kattakath/nix-config/pull/1134",
+            "state": "MERGED",
+            "createdAt": "2026-11-16T12:51:57Z",
+            "isCrossRepository": false,
+            "isInMergeQueue": false,
+            "autoMergeRequest": null,
+            "commits": {
+              "nodes": [
+                {
+                  "commit": {
+                    "statusCheckRollup": {
+                      "state": "SUCCESS"
+                    }
+                  }
+                }
+              ]
+            },
+            "timelineItems": {
+              "nodes": [
+                {
+                  "__typename": "RemovedFromMergeQueueEvent",
+                  "createdAt": "2026-11-16T12:55:13Z",
+                  "reason": "merged"
+                }
+              ]
+            }
+          },
+          {
+            "number": 1131,
+            "url": "https://github.com/kattakath/nix-config/pull/1131",
+            "state": "CLOSED",
+            "createdAt": "2026-11-09T12:58:47Z",
+            "isCrossRepository": false,
+            "isInMergeQueue": false,
+            "autoMergeRequest": null,
+            "commits": {
+              "nodes": [
+                {
+                  "commit": {
+                    "statusCheckRollup": {
+                      "state": "FAILURE"
+                    }
+                  }
+                }
+              ]
+            },
+            "timelineItems": {
+              "nodes": [
+                {
+                  "__typename": "RemovedFromMergeQueueEvent",
+                  "createdAt": "2026-11-09T13:00:48Z",
+                  "reason": "failed_checks"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}
