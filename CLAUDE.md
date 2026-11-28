@@ -16,12 +16,6 @@ the index routes that path to.
 The motto (`motto` + ten handles) lives ONCE: global [`claude/CLAUDE.md`](claude/CLAUDE.md)
 § Motto. Here: only what it means in this repo.
 
-Before writing custom Nix, a custom script, or a custom protocol: is there an existing
-nixpkgs/nix-darwin/home-manager option, a standard Unix/POSIX mechanism, or an established
-community pattern that already does this? Reach for that first, weighted roughly **2x** over
-building something bespoke — and when custom genuinely is warranted, say **why** the
-off-the-shelf option didn't fit, not just that one wasn't found.
-
 - **Mechanized, not just aspirational:** [`upstream-first`](.claude/rules/upstream-first.md)
   is this motto's enforcement — grep the pinned input's option surface and cite the result
   before proposing custom Nix. A hand-rolled `home.activation` shim that turns out to
