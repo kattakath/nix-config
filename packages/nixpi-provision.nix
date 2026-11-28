@@ -367,6 +367,8 @@ let
 
   provision = writeShellApplication {
     name = "nixpi-provision";
+    # Pinned PATH only: every command it runs is in runtimeInputs or an absolute system path (audited 2026-11-28).
+    inheritPath = false;
     runtimeInputs = [
       age
       coreutils
