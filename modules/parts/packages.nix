@@ -66,6 +66,9 @@ in
       # `nix run` instead of in CI.
       nixosRunner = pkgs.writeShellApplication {
         name = "nixos-run";
+        # Pinned PATH: the wrapper needs only coreutils, and upstream's run-nixos-vm prepends
+        # its own coreutils and calls qemu by store path (measured 2026-11-28 by booting it).
+        inheritPath = false;
         runtimeInputs = [ pkgs.coreutils ];
         text = ''
           # 0700 because this image is the guest's persistent root disk (its /home).
