@@ -17,7 +17,7 @@ import sys
 SAMPLES = [
     "/nix/store/1k0q3n9djm1dsbqbvbxfaqvnnskgbd4a-claude-code-2.1.322",
     "/nix/store/27k6ks52a36hd0783irswqrdriwk6gc3-claude.zst",
-    "/nix/store/afss2f65h2v8j5f0ir8kc1jqvzcysddx-claude-agent-sdk-0.3.330.tgz",
+    "/nix/store/dx1cnp5ymsnx52aldl5ahzhfi74qz1bh-claude-agent-sdk-0.3.332.tgz",
     "/nix/store/057934scb21b91d5a7zyh76fmhq87mgj-hook-types-node-modules",
 ]
 # A filter must not swallow everything: our own claude-* config paths stay cacheable.

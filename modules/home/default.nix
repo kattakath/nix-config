@@ -156,7 +156,7 @@ let
       { };
   # No overrideAttrs: the #80 `__noChroot = false` + `doInstallCheck = false` pair is
   # dead — neither recipe sets __noChroot any more, and this one built fresh with
-  # `--option sandbox true`, versionCheckPhase passing (2026-11-28, 2.1.330).
+  # `--option sandbox true`, versionCheckPhase passing (2026-11-28, re-run at 2.1.332).
   claudeCode =
     if
       pkgs.stdenv.hostPlatform.isDarwin

@@ -1507,6 +1507,28 @@ in
               echo "hook-types: $(ls hooks/*.js | wc -l | tr -d " ") hook scripts type-check (strict) against ${self'.packages.hook-types-node-modules.name}" > "$out"
             '';
 
+          # The hook types must describe the CLI macos actually runs. The SDK tarball's
+          # package.json carries `claudeCodeVersion`; this compares it with the version of
+          # macos's picked claude-code (local.claudeProfiles.package), whichever source the
+          # picker chose. RED on any claude-code move that leaves the SDK pin behind (it
+          # drifted once: SDK 0.3.330 against claude-code 2.1.332, 85469bac).
+          hook-types-sdk-version =
+            let
+              picked =
+                self.darwinConfigurations.macos.config.home-manager.users.${loginName}.local.claudeProfiles.package.version;
+            in
+            pkgs.runCommand "hook-types-sdk-version" { nativeBuildInputs = [ pkgs.jq ]; } ''
+              sdk=$(jq -er .claudeCodeVersion ${self'.packages.hook-types-node-modules}/@anthropic-ai/claude-agent-sdk/package.json)
+              if [ "$sdk" != "${picked}" ]; then
+                echo "hook-types-sdk-version: the claude-agent-sdk pin targets claude-code $sdk, macos runs ${picked}." >&2
+                echo "Bump packages/hook-types-node-modules.nix to the SDK release whose claudeCodeVersion is ${picked}" >&2
+                echo "(npm view @anthropic-ai/claude-agent-sdk@0.3.<patch> claudeCodeVersion dist.integrity)," >&2
+                echo "and its sample path in scripts/cachix-push-filters.py." >&2
+                exit 1
+              fi
+              echo "hook-types-sdk-version: SDK targets claude-code $sdk = macos's" > "$out"
+            '';
+
           # The `nixpkgs-claude-code` input's EXIT WATCHER. The input exists only while its
           # claude-code is newer than the weekly nixpkgs pin's (modules/home/default.nix's
           # picker); update-flake-lock holds it still, so the weekly bump catches up and this
