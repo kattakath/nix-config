@@ -39,7 +39,8 @@ answer, not a polite one — it moves your work onto him. The order is fixed:
    `sudo darwin-rebuild switch` ran fine straight from a tool call.)
 2. **Only if a blocking mechanism forbids you** — a **deny rule**, a **managed setting**, or
    a **blocking hook**, nothing else — hand it over: `ghostty-split --type-only -- <cmd>`
-   types it in a new Ghostty split below his pane, and he presses Enter. Here the deny rule is the `permissions.deny` list in
+   types it in a new Ghostty split below his pane, and he presses Enter (project-sessions'
+   bin/, on my Bash PATH while that plugin is enabled). Here the deny rule is the `permissions.deny` list in
    `modules/home/claude-guardrails.nix` — the **secret-egress** families only, so re-read the
    file rather than quoting this line from memory: secret REVEAL (`secret reveal *`,
    `security find-*-password -w*`, and environment dumps — `env`, `printenv`, `set`,
