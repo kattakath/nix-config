@@ -12,7 +12,10 @@
 # nix-config pins as an input or loads at runtime (a plugin marketplace, the
 # repo whose CI now runs a gate this one dropped) — is fleet even though it is a
 # published bundle, because a red there breaks this Mac. Each orbit line carries
-# its reason as a comment. An archived repo never goes here — the
+# its reason as a comment. The second exception: an operator-owned repo the operator
+# CHOSE to run under fleet rules (direct push to main, the leak gates, canon review),
+# though nothing here pins or loads it; its line names that choice and its date. An
+# archived repo never goes here — the
 # working copy outlives the repo, and a doctor sweeping it reports branches nobody
 # can merge. Retirement history lives in git log, not in this file.
 #
@@ -28,3 +31,5 @@ github.com/ismailkattakath/userscripts
 github.com/kattakath/.github
 # orbit: reaches this flake as ircc-whatsapp-bot's `repo-kit` input (flake.nix follows), and it is the fleet repo shape (ADR-016) the fleet repos build on; lands by direct push
 github.com/ismailkattakath/repo-kit
+# operator's choice 2026-11-28: run under fleet rules (direct push, leak gates, canon review); NOT orbit, nothing here pins or loads it
+github.com/ismailkattakath/agentic-jobseek
