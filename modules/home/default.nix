@@ -1229,9 +1229,6 @@ in
         signByDefault = true;
       };
       settings.gpg.ssh.allowedSignersFile = "${config.home.homeDirectory}/.config/git/allowed_signers";
-      # nixpkgs' ssh has FIDO2 (libfido2); Apple's does not, and the github.com block in
-      # programs.ssh below offers the YubiKey's ed25519-sk key. Darwin only, like that block.
-      settings.core.sshCommand = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin "${pkgs.openssh}/bin/ssh";
 
       # Per-namespace identity: see § Git identity include files above.
       # Unconditional, so local.inc's own nested `[includeIf …]` blocks decide.
@@ -1263,23 +1260,8 @@ in
         # so they are left to ssh_config(5). `enableDefaultConfig = false` stays.
         "*" = {
           AddKeysToAgent = "yes";
-          # git runs nixpkgs' ssh (core.sshCommand below), which does not know Apple's
-          # UseKeychain; IgnoreUnknown must precede it, and attrsets render sorted.
-          IgnoreUnknown = "UseKeychain";
           UseKeychain = "yes";
           IdentityFile = operatorPrivateKey;
-        };
-
-        # GitHub AUTH prefers the YubiKey's ed25519-sk key (a touch per connection);
-        # id_ed25519 from "*" is still offered after it, so an unattended push lands once
-        # the touch times out (~30 s). Signing is unchanged (id_ed25519): an sk signature
-        # needs a touch per commit and would block every background session's commit.
-        # The key file is a non-resident HANDLE (useless without the YubiKey), per-device,
-        # never committed. Apple's /usr/bin/ssh cannot sign with it ("No FIDO
-        # SecurityKeyProvider specified", measured 2026-11-28), hence core.sshCommand.
-        "github.com" = {
-          IdentityFile = "${sshDir}/id_ed25519_sk_github";
-          IdentitiesOnly = "yes";
         };
 
         # Local NixOS hosts (mDNS .local) — agent forwarding on for interactive
