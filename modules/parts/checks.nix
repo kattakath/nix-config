@@ -1523,7 +1523,7 @@ in
                 echo "hook-types-sdk-version: the claude-agent-sdk pin targets claude-code $sdk, macos runs ${picked}." >&2
                 echo "Bump packages/hook-types-node-modules.nix to the SDK release whose claudeCodeVersion is ${picked}" >&2
                 echo "(npm view @anthropic-ai/claude-agent-sdk@0.3.<patch> claudeCodeVersion dist.integrity)," >&2
-                echo "and its sample path in scripts/cachix-push-filters.py." >&2
+                echo "(cachix-push-filters reads the new tarball path itself; no sample to update)." >&2
                 exit 1
               fi
               echo "hook-types-sdk-version: SDK targets claude-code $sdk = macos's" > "$out"
@@ -2055,11 +2055,24 @@ in
           # threshold are in the script's header. Pure Python over the source, no network.
           # Every cachix-action push site must filter Anthropic's All-rights-reserved
           # artifacts out of the PUBLIC cache. The rule, the samples and why: the script header.
+          # The samples are the REAL protected store paths (macos's picked claude-code, its
+          # claude.zst source, the SDK tarball, hook-types-node-modules). Context is
+          # discarded: the regexes need only the names, and nothing here may build them.
           cachix-push-filters =
-            pkgs.runCommand "cachix-push-filters" { nativeBuildInputs = [ pkgs.python3 ]; }
-              ''
-                python3 -I ${../../scripts/cachix-push-filters.py} ${self} > "$out"
-              '';
+            let
+              claudeCode =
+                self.darwinConfigurations.macos.config.home-manager.users.${loginName}.local.claudeProfiles.package;
+              hookTypes = self'.packages.hook-types-node-modules;
+              samples = map (p: builtins.unsafeDiscardStringContext "${p}") [
+                claudeCode
+                claudeCode.src
+                hookTypes.agentSdk
+                hookTypes
+              ];
+            in
+            pkgs.runCommand "cachix-push-filters" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+              python3 -I ${../../scripts/cachix-push-filters.py} ${self} ${lib.escapeShellArgs samples} > "$out"
+            '';
 
           docs-near-duplicates =
             pkgs.runCommand "docs-near-duplicates" { nativeBuildInputs = [ pkgs.python3 ]; }

@@ -1,29 +1,28 @@
 """Fail unless every cachix-action push site filters Anthropic's All-rights-reserved artifacts.
 
-Usage: cachix-push-filters.py ROOT  (exit 1 on any unfiltered site, 0 otherwise).
+Usage: cachix-push-filters.py ROOT SAMPLE...  (exit 1 on any unfiltered site, 0 otherwise).
 
 The kattakath Cachix is PUBLIC. claude-code (unfree, redistributable = false in nixpkgs), its
 `claude.zst` source, the npm @anthropic-ai/claude-agent-sdk tarball and our
 hook-types-node-modules (which unpacks it) must never be pushed there. Every
 `cachix/cachix-action` step under .github/ therefore needs a `pushFilter` whose regex MATCHES
-each sample store-path name below. The test is semantic (the regex is run), so a filter that is
-present but broken still fails. Born 2026-11-25, when a composite action turned out to be a
-push site that a grep of .github/workflows/ alone had missed.
+each SAMPLE store path. The samples are the REAL paths, passed in by
+checks.<system>.cachix-push-filters from the evaluated flake, so a version bump can never
+leave a stale hand-copied sample here. The test is semantic (the regex is run), so a filter
+that is present but broken still fails. Born 2026-11-25, when a composite action turned out to
+be a push site that a grep of .github/workflows/ alone had missed.
 """
 import os
 import re
 import sys
 
-SAMPLES = [
-    "/nix/store/1k0q3n9djm1dsbqbvbxfaqvnnskgbd4a-claude-code-2.1.322",
-    "/nix/store/27k6ks52a36hd0783irswqrdriwk6gc3-claude.zst",
-    "/nix/store/dx1cnp5ymsnx52aldl5ahzhfi74qz1bh-claude-agent-sdk-0.3.332.tgz",
-    "/nix/store/057934scb21b91d5a7zyh76fmhq87mgj-hook-types-node-modules",
-]
 # A filter must not swallow everything: our own claude-* config paths stay cacheable.
 MUST_NOT_MATCH = "/nix/store/ak65kk5n94gfbkp231h0hywsibalm8sz-claude-managed-settings.json"
 
-root = sys.argv[1]
+if len(sys.argv) < 3:
+    print("cachix-push-filters: VACUOUS - pass ROOT and at least one protected store path", file=sys.stderr)
+    sys.exit(1)
+root, SAMPLES = sys.argv[1], sys.argv[2:]
 sites, bad = 0, []
 for dirpath, _, filenames in os.walk(os.path.join(root, ".github")):
     for name in filenames:
