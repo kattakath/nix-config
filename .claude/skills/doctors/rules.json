@@ -696,6 +696,17 @@
       "vacuousWhen": "gcloud returned no enabled API (not logged in, or the listing failed)"
     },
     {
+      "id": "FD-E12-unregistered-marketplace",
+      "doctor": "fleet-doctor",
+      "section": "fleet-doctor § E12",
+      "shortDescription": "An enabled, non-@synced Claude Code plugin comes from a marketplace Nix does not register, so a fresh Mac could not re-enable it",
+      "statusOnFinding": "warn",
+      "checkKey": "macos:unregistered-marketplaces",
+      "detect": "claude-state-gc --plugins at the subject SHA: true enabledPlugins of ~/.claude/settings.json whose marketplace is neither in its Nix-written extraKnownMarketplaces nor synced",
+      "evidence": ["the plugin ids"],
+      "vacuousWhen": "claude-state-gc --plugins exits 3 (settings.json missing or unreadable)"
+    },
+    {
       "id": "FD-F-main-behind",
       "doctor": "fleet-doctor",
       "section": "fleet-doctor § F",

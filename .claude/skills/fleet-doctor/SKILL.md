@@ -467,6 +467,21 @@ remedy is the operator's choice per API: disable it (`gcloud services disable`, 
 `--force`), or add it to the `services` map with its reason. A refusal that names a declared
 API means the undeclared one is a dependency: declare it.
 
+### E12. Plugins a fresh Mac could not re-enable (macos) — `FD-E12-unregistered-marketplace`
+
+Plugin enablement is a runtime choice (`modules/home/claude-plugins.nix`, "NO SECOND LANE",
+re-affirmed 2026-11-28), so a hand-enabled plugin is NOT a finding. One whose marketplace Nix
+does not register is: a fresh Mac has nowhere to re-enable it from. `claude-state-gc` owns
+the comparison; this step only runs it. Report only:
+
+```bash
+nix run "$snap#claude-state-gc" -- --plugins   # one id per line = one finding each; exit 3 = vacuous
+```
+
+Exit 3 (settings.json missing or unreadable) is VACUOUS, not clean. The remedy is the
+operator's per plugin: declare its marketplace in `local.claudePlugins.marketplaces`, or
+install it from claude.ai so it arrives as `@synced`.
+
 ### F. Host re-activation — `FD-F-*`
 
 **Audit** reports `FD-F-*` only. **Fix** re-activates, and only if repos touched in this run

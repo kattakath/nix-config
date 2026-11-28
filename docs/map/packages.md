@@ -191,7 +191,8 @@ Smaller, single-purpose CLIs:
   [`infra.md`](infra.md) § Drift detection.
 - **`claude-state-gc.nix`** — reports, and with `--prune` removes, the Claude Code runtime state
   no rebuild touches (orphaned plugin cache versions, interrupted-update clones), and reports
-  enabled plugins whose marketplace Nix does not register (a fresh Mac could not re-enable them). DRY RUN by
+  enabled plugins whose marketplace Nix does not register (a fresh Mac could not re-enable them;
+  `--plugins` prints just those, fleet-doctor § E12 runs it, exit 3 = vacuous). DRY RUN by
   default, never prunes transcripts; a CLI rather than a check or activation step because all
   of it is a property of the running machine.
 - **`resend-cli.nix`** — the official Resend CLI, not yet in nixpkgs so `npx`-wrapped and
