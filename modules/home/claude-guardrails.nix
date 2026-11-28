@@ -436,6 +436,9 @@ lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
       "calendar_create_event"
       "calendar_update_event"
       "calendar_delete_event"
+      # Drive trash (2026-11-28). The generic mcp__*__trash_* rule does NOT match it:
+      # the connector name is …__drive_trash_file, so "__trash_" never occurs.
+      "drive_trash_file"
       "calendar_respond_to_event"
       "chat_send_message"
       "chat_mark_as_read"
