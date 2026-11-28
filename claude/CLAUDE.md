@@ -124,8 +124,9 @@ lands. "How should I do this?" is itself a reuse decision.
 **`motto` is the umbrella: it means every row below.** Naming one handle (in a prompt, a
 review, a commit) means applying that **whole** row, the stricter part included. The
 standard anchor is where the rule starts, not all of it. There is no second umbrella word.
-This table is the **single source**: a team subset elsewhere links here and checks itself
-for drift against the block between the markers, so keep handle names byte-stable.
+This table is the **single source**: a team subset elsewhere copies rows of this table and
+checks each copied row's first four cells for an exact match here (it does not read the
+markers), so a row edit must reach that copy too, and handle names stay byte-stable.
 
 <!-- motto-handles:begin -->
 | Handle | Rule | Standard anchor | The stricter part the anchor misses | Home |
