@@ -54,7 +54,8 @@
 #     `devcontainer` container package is PUBLIC (irreversible; it bakes nothing
 #     non-redistributable since then, which ci-closures-redistributable keeps true).
 #
-# VARIABLE VALUES: derivable ones are declared (QUEUE_ENABLED, GRAFANA_URL, ROLLUP_WRITER_SA).
+# VARIABLE VALUES: derivable ones are declared (QUEUE_ENABLED, GRAFANA_URL, ROLLUP_WRITER_SA,
+# the org-level OPERATOR_ID).
 # The rest are per-person data (the no-data rule): the wrapper reads each from GitHub at run
 # time into a TF variable, so for those the stack owns EXISTENCE, not the value. A deleted
 # one fails the read, so the plan errors loudly instead of reading clean. CI_BOT_CLIENT_ID is
@@ -70,6 +71,8 @@
   # The userOwner repo whose Actions read RESUME_JSON_GIST (modules/parts/terranix.nix).
   resumeSiteRepo,
   grafanaUrl,
+  # The operator's numeric GitHub user id, derived (modules/parts/terranix.nix), never typed.
+  operatorId,
   rollupWriterSa,
   ...
 }:
@@ -465,6 +468,15 @@ in
     github_actions_organization_variable.ci_bot_client_id = {
       variable_name = "CI_BOT_CLIENT_ID";
       value = "\${var.ci_bot_client_id}";
+      visibility = "all";
+    };
+    # The ONE home workflows read the operator's id from (`vars.OPERATOR_ID`), in place of
+    # the 8927166 each guard and assignee typed. A DERIVABLE value, so declared outright
+    # (VARIABLE VALUES above); the daily terranix-drift plan reports a hand edit. Unset,
+    # `vars.OPERATOR_ID` is "" and coerces to 0 in an `==`, so an id guard fails CLOSED.
+    github_actions_organization_variable.operator_id = {
+      variable_name = "OPERATOR_ID";
+      value = operatorId;
       visibility = "all";
     };
   };
