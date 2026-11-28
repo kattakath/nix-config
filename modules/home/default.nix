@@ -744,6 +744,13 @@ in
     # and age (Homebrew's and agenix's own) finds a plugin recipient's plugin on PATH, both to
     # encrypt to it and to decrypt with the identity stub.
     ++ lib.optional isMacosHost pkgs.age-plugin-yubikey # `age-plugin-yubikey` — age's PIV plugin for the YubiKey agenix recipient (docs/secrets-and-keychain.md § Recovery)
+    # The YubiKey recovery steps (the operator's recovery card) need both: `ykman` to read
+    # the PIV state and unblock a PIN with the PUK; yubico-piv-tool for libykcs11, the
+    # PKCS#11 module the break-glass SSH key (secrets/operator-yubikey-ssh.nix) goes through.
+    ++ lib.optionals isMacosHost [
+      pkgs.yubikey-manager # `ykman` — YubiKey PIV/FIDO2 state, PIN/PUK unblock, slot management
+      pkgs.yubico-piv-tool # `yubico-piv-tool` + lib/libykcs11.dylib for `ssh -I` (break-glass SSH)
+    ]
     ++ lib.optionals isMacosHost [
       codecov-cli # Codecov CLI (`codecovcli`) — upload coverage reports / local upload from CI; reads the CODECOV_TOKEN env var (a Keychain secret, never in this repo)
     ]
