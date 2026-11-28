@@ -3,8 +3,9 @@ name: bump-watch
 # The watcher for update-flake-lock's weekly bump PR, which no human watches: it is
 # App-authored, so ci-watch (pushes it saw) and GitHub's own notifications (the App
 # enqueued it) both miss a RED or an ejection, and EVERY flake input stalls behind it.
-# Measured 2026-11-28: healthy armed bumps merge in 4-10 min (7 of the last 8); the stuck
-# ones sat 37.8 h (#891), 53.7 h (#1137, ejected twice) and 5.9 days (#1131, then closed).
+# Measured 2026-11-28: the 7 self-armed healthy bumps (#611 onward) merged in 3-10 min
+# (3m16s to 9m50s); the stuck ones sat 37.8 h (#891), 53.7 h (#1137, ejected twice) and
+# 5.9 days (#1131, then closed).
 #   bump stuck  -> open ONE issue, assigned (or comment on the open one when its last word
 #                  differs). Stuck = ejected from the merge queue and not re-armed, red out
 #                  of the queue, or open > 2 h and not queued (12x the slowest healthy one).
