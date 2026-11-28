@@ -261,7 +261,7 @@ its MCP comes only from claude.ai connectors.
 - **No plaintext secret in any `.nix`** — the store is world-readable.
 - **agenix secrets follow two models** (list: `secrets/secrets.nix`) — don't assume either:
   - **Operator-only:** `secrets/cloudflared-token.age` (nixpi's tunnel token) is encrypted to
-    the operator's `~/.ssh/id_ed25519` alone, decrypted on the Mac and planted on the SD card's
+    the operator's keys alone (`~/.ssh/id_ed25519` + his YubiKey, docs/secrets-and-keychain.md § Recovery), decrypted on the Mac and planted on the SD card's
     FIRMWARE partition. **`nixpi` never decrypts it** — a fresh SD flash rotates the host key.
   - **Host-decrypted on `macos` at activation:** `gh-app-dontsell-ai-key.age` and
     `gh-app-fleet-key.age` (GitHub App RS256 keys — the two runner lanes),
