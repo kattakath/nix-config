@@ -251,6 +251,31 @@ let
       ];
     };
 
+  # `--help` for every terranix wrapper (the CLI contract: kattakath/skills' nix-dev-toolkit
+  # skill). It is the FIRST line of each wrapper's text, so --help prints and exits 0 before any
+  # credential check, tofu call or state directory is touched. Checked by
+  # checks.<system>.cli-contract (static) and checks.<system>.terranix-help (it runs --help).
+  tofuHelp =
+    name:
+    let
+      action = nixpkgs.lib.last (nixpkgs.lib.splitString "-" name);
+    in
+    ''
+      case "''${1:-}" in
+        -h | --help)
+          cat <<'TOFUHELP'
+      ${name}: OpenTofu `${action}` for this stack's terranix render (state: its GCS backend).
+      Usage: nix develop -c nix run .#${name}
+        Run it bare first: a missing credential fails before tofu runs, and the error names
+        the exact `secret exec` line. Every stack has a -plan; run it before any -apply.
+        -h, --help   print this and exit 0 (runs nothing, touches no state)
+      Exit: 0 done; 1 failed or a guard refused. Docs: docs/map/infra.md
+      TOFUHELP
+          exit 0
+          ;;
+      esac
+    '';
+
   # writeShellApplication wrapper around `tofu <action>` for the rendered
   # nixpi tunnel config (guards on CLOUDFLARE_API_TOKEN, copies the read-only
   # rendered config out of the store first). On `apply`, it additionally prints the
@@ -309,6 +334,7 @@ let
       # 2026-10-02): "Access: Apps and Policies Edit" and "Notifications Edit",
       # both account-scoped. Neither has been exercised with a re-scoped token yet.
       text = ''
+        ${tofuHelp name}
         if [ -z "''${CLOUDFLARE_API_TOKEN:-}" ]; then
           echo "ERROR: CLOUDFLARE_API_TOKEN is unset." >&2
           echo "  Which handle: infra/cloudflare/nixpi-tunnel.nix, its ADOPTION IS IMPORT-FIRST block:" >&2
@@ -513,6 +539,7 @@ let
         pkgs.coreutils
       ];
       text = ''
+        ${tofuHelp "cf-tunnel-import"}
         if [ -z "''${CLOUDFLARE_API_TOKEN:-}" ]; then
           echo "ERROR: CLOUDFLARE_API_TOKEN is unset." >&2
           echo "  nix develop -c secret exec CLOUDFLARE_API_TOKEN=${cfTokenItem} -- nix run .#cf-tunnel-import" >&2
@@ -640,6 +667,7 @@ let
         pkgs.jq
       ];
       text = ''
+        ${tofuHelp name}
         if [ -z "''${CLOUDFLARE_API_TOKEN:-}" ]; then
           echo "ERROR: CLOUDFLARE_API_TOKEN is unset." >&2
           echo "  nix develop -c secret exec CLOUDFLARE_API_TOKEN=${cfTokenItem} -- nix run .#${name}" >&2
@@ -809,6 +837,7 @@ let
         pkgs.coreutils
       ];
       text = ''
+        ${tofuHelp "cf-access-org-import"}
         if [ -z "''${CLOUDFLARE_API_TOKEN:-}" ]; then
           echo "ERROR: CLOUDFLARE_API_TOKEN is unset." >&2
           echo "  nix develop -c secret exec CLOUDFLARE_API_TOKEN=${cfTokenItem} -- nix run .#cf-access-org-import" >&2
@@ -870,6 +899,7 @@ let
         pkgs.jq
       ];
       text = ''
+        ${tofuHelp name}
         if [ -z "''${CLOUDFLARE_API_TOKEN:-}" ]; then
           echo "ERROR: CLOUDFLARE_API_TOKEN is unset." >&2
           echo "  nix develop -c secret exec CLOUDFLARE_API_TOKEN=${cfTokenItem} -- nix run .#${name}" >&2
@@ -1210,6 +1240,7 @@ let
         pkgs.jq
       ];
       text = ''
+        ${tofuHelp name}
         adc="''${GOOGLE_APPLICATION_CREDENTIALS:-''${CLOUDSDK_CONFIG:-$HOME/.config/gcloud}/application_default_credentials.json}"
         if [ ! -f "$adc" ]; then
           echo "ERROR: no Application Default Credentials at $adc" >&2
@@ -1299,6 +1330,7 @@ let
         pkgs.jq
       ];
       text = ''
+        ${tofuHelp name}
         adc="''${CLOUDSDK_CONFIG:-$HOME/.config/gcloud}/application_default_credentials.json"
         if [ ! -f "$adc" ]; then
           echo "ERROR: no Application Default Credentials at $adc" >&2
@@ -1786,6 +1818,7 @@ let
         pkgs.gh
       ];
       text = ''
+        ${tofuHelp name}
         ${credentialCheck}
         ${vars}
 
@@ -2092,6 +2125,38 @@ in
       # (the stub prints the tree sha that real gh's --jq .sha would). Cases: main moved but
       # rulesets/ unchanged -> pass; rulesets/ changed -> refuse; an unreadable tree -> refuse
       # (fail closed, the negative control); the documented override -> pass.
+      # Every terranix wrapper's --help, RUN (unlike cli-contract, which only reads them): in the
+      # sandbox, with an empty HOME and no network. It must exit 0 with text on stdout and
+      # create nothing under HOME (no state dir), which also proves it reached no tofu, gh or
+      # gcloud call: any of those would fail here.
+      checks.terranix-help =
+        let
+          wrappers = nixpkgs.lib.filterAttrs (
+            n: _: builtins.match ".*-(plan|apply|import|destroy)" n != null
+          ) config.apps;
+          runs = nixpkgs.lib.concatStringsSep "\n" (
+            nixpkgs.lib.mapAttrsToList (n: a: "check ${n} ${a.program}") wrappers
+          );
+        in
+        (pkgsFor system).runCommand "terranix-help" { } ''
+          fails=0 n=0
+          check() {
+            local name=$1 prog=$2 h
+            h=$(mktemp -d)
+            n=$((n + 1))
+            if ! HOME=$h XDG_STATE_HOME=$h/state "$prog" --help > "$h.out" 2> "$h.err"; then
+              echo "FAIL $name: --help exited non-zero: $(head -c 300 "$h.err")"; fails=1; return
+            fi
+            [ -s "$h.out" ] || { echo "FAIL $name: --help printed nothing on stdout"; fails=1; return; }
+            [ -z "$(ls -A "$h")" ] || { echo "FAIL $name: --help created $(ls -A "$h") under HOME"; fails=1; return; }
+            grep -q "Usage: nix develop -c nix run .#$name" "$h.out" || { echo "FAIL $name: no usage line"; fails=1; return; }
+          }
+          ${runs}
+          [ "$n" -gt 0 ] || { echo "terranix-help: VACUOUS - no wrapper found"; exit 1; }
+          [ "$fails" = 0 ] || exit 1
+          echo "terranix-help: $n wrappers print --help on stdout, exit 0, touch no state" > "$out"
+        '';
+
       checks.github-templates-guard =
         let
           guard = pkgs.writeText "templates-guard.sh" (templatesGuard {
