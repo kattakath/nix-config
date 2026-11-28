@@ -401,8 +401,9 @@ agentic-jobseek's career evidence store.
    pushed range; these repos are public), and pushes the exact sha it scanned, over SSH when
    `.github/workflows` changed (the gh token has no `workflow` scope). **Never force-push the
    default branch:** the ruleset's `non_fast_forward` stays, and ci-land never force-pushes.
-   A session started before ci-watch 1.3.0 lacks it on PATH: run it by its full
-   plugin-cache path.
+   It is never on PATH (a plugin bin/ would make ci-watch uninstallable on claude.ai and
+   Cowork): the ci-watch skill gives its path, and keeps the steps by hand for where it
+   cannot run.
 4. **Don't wait — carry on with the next task.** The always-on **`ci-watch`** plugin's hook
    watches every run the pushed sha triggered, and the session wakes on every outcome,
    labelled "Stop hook blocking error". **`GREEN` is a one-line FYI: note it and carry
