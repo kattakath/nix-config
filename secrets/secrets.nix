@@ -14,7 +14,8 @@
 # Edit / re-key: docs/secrets-and-keychain.md § agenix (the AGENIX_RULES form,
 # inside `nix develop`; a bare `agenix -e secrets/<name>.age` fails).
 let
-  # operator (ismail) — ~/.ssh/id_ed25519.pub; backed up off-machine, kept
+  # operator (ismail) — ~/.ssh/id_ed25519.pub; NOT backed up (a lost keypair stays lost,
+  # docs/new-mac-runbook.md; the YubiKey below is the recovery recipient), kept
   # editable. Single-sourced in ./operator-key.nix (also the fleet's authorizedKeys;
   # that file's header lists every consumer), so a key rotation is one edit there.
   operator = import ./operator-key.nix;
