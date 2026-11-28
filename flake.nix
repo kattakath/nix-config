@@ -223,11 +223,17 @@
     ircc-whatsapp-bot.url = "github:kattakath/ircc-whatsapp-bot";
     ircc-whatsapp-bot.inputs.nixpkgs.follows = "nixpkgs";
     ircc-whatsapp-bot.inputs.flake-parts.follows = "flake-parts";
-    # Its pins come from repo-kit (the fleet repo shape); dedupe them onto ours rather
-    # than lock a second copy of each.
-    ircc-whatsapp-bot.inputs.repo-kit.inputs.nixpkgs.follows = "nixpkgs";
-    ircc-whatsapp-bot.inputs.repo-kit.inputs.flake-parts.follows = "flake-parts";
-    ircc-whatsapp-bot.inputs.repo-kit.inputs.treefmt-nix.follows = "treefmt-nix";
+    # Its pins come from repo-kit (the fleet repo shape): it follows OUR repo-kit below, so
+    # the fleet locks one repo-kit, not two.
+    ircc-whatsapp-bot.inputs.repo-kit.follows = "repo-kit";
+
+    # repo-kit, the fleet repo shape (ADR-016): read for its pure `lib.dependabot`
+    # generator (modules/parts/dependabot.nix). The flakeModule is NOT imported: this
+    # repo's other generated files have their own owners. Its own inputs dedupe onto ours.
+    repo-kit.url = "github:ismailkattakath/repo-kit";
+    repo-kit.inputs.nixpkgs.follows = "nixpkgs";
+    repo-kit.inputs.flake-parts.follows = "flake-parts";
+    repo-kit.inputs.treefmt-nix.follows = "treefmt-nix";
 
     # (local-rag was an input here until ADR-002 wave 6 ABSORBED it as a capsule
     # — modules/features/local-rag/. The local-first RAG stack: a loopback

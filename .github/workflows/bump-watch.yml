@@ -70,6 +70,8 @@ jobs:
               claude-agent-sdk release whose claudeCodeVersion is the version the log names.
             - names `claude-code-pin-exit`: the nixpkgs-claude-code input is dead. Drop it, its
               update-flake-lock exclusion and the hook-types note (the log lists the files).
+            - names `dependabot-drift`: repo-kit's shared Dependabot shape moved. On main, run
+              `nix run .#dependabot-generate` and commit the regenerated .github/dependabot.yml.
             - anything else: fix forward on main, then re-arm: `gh pr merge --squash --auto <n>`.
 
       # Dead man's switch (healthchecks.io, project `fleet`; registry: fleet.heartbeats,
