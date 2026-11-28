@@ -7,7 +7,8 @@
 #     explicit `@claude` mention keeps the trigger surface minimal.
 #   * Maintainer-only gate. The job `if:` requires BOTH `@claude` in the comment body AND
 #     the commenter being the maintainer, matched by immutable numeric user ID
-#     (8927166 = ismailkattakath) — never by login, which can be renamed and then
+#     (vars.OPERATOR_ID, an org variable infra/github/stack.nix derives; unset = "" = 0,
+#     so the gate fails CLOSED) — never by login, which can be renamed and then
 #     re-registered by a stranger. On a public repo anyone can comment `@claude`, so
 #     the ID check is what actually stops third parties from spending our API budget
 #     or steering Claude. Same operator predicate as auto-merge.yml's `auto-merge`
@@ -66,7 +67,7 @@ jobs:
     # a login or repository_owner). Both events share these payload paths.
     if: >-
       contains(github.event.comment.body, '@claude') &&
-      github.event.comment.user.id == 8927166
+      github.event.comment.user.id == vars.OPERATOR_ID
     runs-on: ubuntu-latest
     # GitHub's default is 360 min; a wedged agent run should not hold a runner that long.
     timeout-minutes: 60
