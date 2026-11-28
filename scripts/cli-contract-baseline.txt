@@ -2,15 +2,6 @@
 # A RATCHET: delete a line when you fix it (the check fails while a fixed line remains), and
 # never add one for a new app. The contract: kattakath/skills' nix-dev-toolkit skill.
 android-phone inherit-path
-cf-access-org-apply inherit-path
-cf-access-org-import inherit-path
-cf-access-org-plan inherit-path
-cf-tunnel-apply inherit-path
-cf-tunnel-destroy inherit-path
-cf-tunnel-import inherit-path
-cf-tunnel-plan inherit-path
-cf-zones-apply inherit-path
-cf-zones-plan inherit-path
 claude-otel-doctor inherit-path
 dependabot-generate inherit-path
 design-tokens inherit-path
@@ -18,10 +9,6 @@ docs-generate inherit-path
 docs-shas-resolve inherit-path
 doctor-report inherit-path
 email-signature inherit-path
-gcp-budget-apply inherit-path
-gcp-budget-plan inherit-path
-gcp-foundation-apply inherit-path
-gcp-foundation-plan inherit-path
 jobspy inherit-path
 jsonresume inherit-path
 launchd-doctor inherit-path

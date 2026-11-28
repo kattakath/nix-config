@@ -305,6 +305,8 @@ let
       '';
     in
     pkgs.writeShellApplication {
+      # Pinned PATH only (measured: everything it executes is in runtimeInputs).
+      inheritPath = false;
       inherit name;
       # The Keychain item packages/terranix-drift.nix hands this stack (names only).
       passthru.terranixDriftEnv.CLOUDFLARE_API_TOKEN = cfTokenItem;
@@ -533,6 +535,8 @@ let
       policyId = "b3bd8c38-e231-4203-ba6b-69fe16e498b3";
     in
     pkgs.writeShellApplication {
+      # Pinned PATH only (measured: everything it executes is in runtimeInputs).
+      inheritPath = false;
       name = "cf-tunnel-import";
       runtimeInputs = [
         pkgs.opentofu
@@ -656,6 +660,8 @@ let
       pkgs = pkgsFor system;
     in
     pkgs.writeShellApplication {
+      # Pinned PATH only (measured: everything it executes is in runtimeInputs).
+      inheritPath = false;
       inherit name;
       # The Keychain item packages/terranix-drift.nix hands this stack (names only).
       passthru.terranixDriftEnv.CLOUDFLARE_API_TOKEN = cfTokenItem;
@@ -831,6 +837,8 @@ let
       pkgs = pkgsFor system;
     in
     pkgs.writeShellApplication {
+      # Pinned PATH only (measured: everything it executes is in runtimeInputs).
+      inheritPath = false;
       name = "cf-access-org-import";
       runtimeInputs = [
         pkgs.opentofu
@@ -888,6 +896,8 @@ let
       minRecords = 20;
     in
     pkgs.writeShellApplication {
+      # Pinned PATH only (measured: everything it executes is in runtimeInputs).
+      inheritPath = false;
       inherit name;
       # The Keychain item packages/terranix-drift.nix hands this stack (names only).
       passthru.terranixDriftEnv.CLOUDFLARE_API_TOKEN = cfTokenItem;
@@ -1231,6 +1241,8 @@ let
       pkgs = pkgsFor system;
     in
     pkgs.writeShellApplication {
+      # Pinned PATH only (measured: everything it executes is in runtimeInputs).
+      inheritPath = false;
       inherit name;
       # No Keychain credential: ADC, which packages/terranix-drift.nix scopes for every stack.
       passthru.terranixDriftEnv = { };
@@ -1321,6 +1333,8 @@ let
       pkgs = pkgsFor system;
     in
     pkgs.writeShellApplication {
+      # Pinned PATH only (measured: everything it executes is in runtimeInputs).
+      inheritPath = false;
       inherit name;
       # No Keychain credential: ADC, which packages/terranix-drift.nix scopes for every stack.
       passthru.terranixDriftEnv = { };
