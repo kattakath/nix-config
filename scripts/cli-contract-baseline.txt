@@ -1,12 +1,15 @@
 # Accepted CLI-contract violations (checks.<system>.cli-contract), one "<app> <rule>" per line.
 # A RATCHET: delete a line when you fix it (the check fails while a fixed line remains), and
 # never add one for a new app. The contract: kattakath/skills' nix-dev-toolkit skill.
+# Host tools on purpose: adb/scrcpy are the Android SDK's platform-tools copy (packages/android-phone.nix header).
 android-phone inherit-path
+# Host tools: npm and the npm-installed resume/resumed CLIs; pinning means packaging them first.
 jsonresume inherit-path
+# Host nix: nix-store must be the daemon's own client, not a second pinned Nix.
 link-hook-types inherit-path
+# Debt, untested: the only real smoke boots the QEMU VM (nix run .#nixos).
 nixos inherit-path
+# Host nix (the daemon's own client) for the CI-image fetch; cmp would need diffutils too.
 nixpi-flash inherit-path
-nixpi-provision inherit-path
-rogers-gw inherit-path
 # Inherits ON PURPOSE (not debt): `secret exec … -- CMD` must hand CMD the caller's PATH.
 secret inherit-path
