@@ -221,6 +221,22 @@ in
         ];
         desc = "Daily Grafana KPI rollup into the history Sheet. Silence = the schedule did not fire or the job died.";
       };
+
+      # WIRED: .github/workflows/bump-watch.yml's "Heartbeat ping" step (scheduled runs
+      # only); same parity check. It watches the weekly bump PR, so its own silence would
+      # hide a stuck bump again. grace 6 h: the hourly run can start up to 6 h late
+      # (update-flake-lock's entry above), and a stuck bump costs hours, not minutes.
+      nix-config-bump-watch = {
+        schedule = "41 * * * *";
+        timezone = "UTC";
+        grace = 21600;
+        tags = [
+          "nix-config"
+          "ci"
+          "hourly"
+        ];
+        desc = "Hourly watcher of the weekly flake.lock bump PR. Silence = the schedule did not fire or the job died.";
+      };
     };
   };
 }
