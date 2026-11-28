@@ -740,6 +740,9 @@ in
     ++ lib.optional isMacosHost androidEmu
     # OPERATOR-ONLY (codecov-cli, and inngest/stripe-cli/wp-cli below): split in place so the
     # package order, and so the macos closure, is unchanged.
+    # OPERATOR-ONLY: the "needs his terminal or his eyes" lane (global CLAUDE.md § Run it
+    # yourself) is his policy, so a template consumer does not get it.
+    ++ lib.optional isMacosHost (pkgs.callPackage ../../packages/ghostty-split.nix { }) # `ghostty-split [--cwd DIR] [--wait] -- <shell line>|<argv…>` — run it in a new Ghostty split below the focused pane (packages/ghostty-split.nix)
     ++ lib.optionals isMacosHost [
       codecov-cli # Codecov CLI (`codecovcli`) — upload coverage reports / local upload from CI; reads the CODECOV_TOKEN env var (a Keychain secret, never in this repo)
     ]
