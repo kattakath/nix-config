@@ -115,7 +115,8 @@ More, each self-documenting in its header:
   so the Mac and the Pi substitute. Why it matters: [`hosts.md`](hosts.md).
 - `update-flake-lock.yml` — the scheduled counterpart to `/update-input`: a weekly
   `nix flake update` PR, opened with a GitHub App token so `nix-ci` actually runs on it, and
-  self-arming for auto-merge. `bump-watch.yml` (hourly) keeps ONE assigned issue open while
+  self-arming for auto-merge. `bump-watch.yml` (hourly) keeps ONE assigned issue (via the shared
+  issue-keeper action) open while
   that PR is ejected, red or stale (> 2 h), and closes it when a bump merges (`scripts/bump-watch/`).
 - **Heartbeats** — every scheduled workflow ends with a `Heartbeat ping` step (healthchecks.io
   dead man's switch, registry `fleet.heartbeats`) unless it is in the `unwatched` allowlist;
