@@ -50,16 +50,17 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: bash scripts/bump-watch/decide.sh
 
-      # Only merged | stuck touch the issue; inflight, closed and none skip it, so a
+      # decide.sh maps the state to the keeper action (merged -> ok, stuck -> problem, else
+      # skip; tested in test.sh). Inflight, closed and none skip the keeper, so a
       # closed-unmerged PR leaves an open issue open. assignee-id is vars.OPERATOR_ID (the
       # org variable infra/github/stack.nix derives). Not github.triggering_actor: on this
       # repo's scheduled runs that is a bot (measured). Unset, it opens unassigned.
       - name: Keep one issue in step with the newest bump PR
-        if: steps.decide.outputs.state == 'merged' || steps.decide.outputs.state == 'stuck'
+        if: steps.decide.outputs.action != 'skip'
         uses: kattakath/.github/actions/issue-keeper@723ae79656b5155bd170287c3ec70327c4310956
         with:
           title: "update-flake-lock: the weekly input bump is stuck"
-          state: ${{ steps.decide.outputs.state == 'merged' && 'ok' || 'problem' }}
+          state: ${{ steps.decide.outputs.action }}
           body: ${{ steps.decide.outputs.body }}
           assignee-id: ${{ vars.OPERATOR_ID }}
           details: |
