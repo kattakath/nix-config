@@ -11,10 +11,12 @@
 # either never be used or make every background SSH need a touch). Use it explicitly,
 # as proven 2026-11-28 (PIV PIN + touch; nixpi accepted "PIV Authentication"):
 #   ssh -F /dev/null -o IdentityAgent=none -o IdentityFile=none \
-#     -I "$(dirname "$(command -v yubico-piv-tool)")/../lib/libykcs11.dylib" \
+#     -I "$(dirname "$(readlink -f "$(command -v yubico-piv-tool)")")/../lib/libykcs11.dylib" \
 #     -o ProxyCommand="cloudflared access ssh --hostname %h" ismail@nixpi.kattakath.com
 # IdentityFile=none matters: without it OpenSSH still tries ~/.ssh/id_ed25519 (its default
 # file). Do NOT add IdentitiesOnly=yes: with IdentityFile=none it drops the token keys too.
+# readlink -f matters too: the Home Manager profile links only bin/, so lib/ is reached
+# through the real store path (on a new Mac, `nix shell nixpkgs#yubico-piv-tool` is fine).
 #
 # NOT secrets/operator-key.nix: that key doubles as the agenix `operator` recipient, and
 # age takes only ssh-ed25519/ssh-rsa SSH recipients, not this ecdsa key.
