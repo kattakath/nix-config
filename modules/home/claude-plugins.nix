@@ -90,6 +90,9 @@ let
   #             gate can read its list (2026-11-28, when the daily cloud run was retired).
   #   tool-habits  was enabled only imperatively in ~/.claude/settings.json; declared here so
   #             a fresh Mac gets it too (2026-11-28).
+  #   house-style  the operator's Google Doc / PDF builder; it needs this Mac's
+  #             $HOUSE_STYLE_PYTHON (modules/home/house-style.nix), so it is operator-only.
+  #             Missing until 2026-11-28, when a session ran its scripts from the clone.
   operatorIds = lib.optionals isMacosHost [
     "ci-watch@kattakath"
     "slack-etiquette@kattakath"
@@ -100,6 +103,7 @@ let
     "bash-language-server@kattakath"
     "canon-review@kattakath"
     "tool-habits@kattakath"
+    "house-style@kattakath"
   ];
 
   # ONE predicate for "this marketplace is a store path", shared by the three
