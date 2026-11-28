@@ -7,8 +7,6 @@ android-phone inherit-path
 jsonresume inherit-path
 # Host nix: nix-store must be the daemon's own client, not a second pinned Nix.
 link-hook-types inherit-path
-# Debt, untested: the only real smoke boots the QEMU VM (nix run .#nixos).
-nixos inherit-path
 # Host nix (the daemon's own client) for the CI-image fetch; cmp would need diffutils too.
 nixpi-flash inherit-path
 # Inherits ON PURPOSE (not debt): `secret exec … -- CMD` must hand CMD the caller's PATH.
