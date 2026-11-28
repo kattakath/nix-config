@@ -22,9 +22,13 @@ echo "bump-watch: $state: $msg" >&2
 
 # The issue-keeper dedupes on `body` and comments with exactly `body`, so each is a pure
 # function of the situation (no age, no timestamp): the same stuck PR yields the same text.
+# action = the issue-keeper's `state` input, or skip. Decided HERE (not inline in the
+# workflow's YAML) so test.sh covers it: only merged and stuck touch the issue; inflight,
+# closed (a closed-unmerged PR leaves an open issue open) and none skip it.
 case "$state" in
-  merged) body="Recovered: $msg. Flake inputs are moving again." ;;
-  *) body="$msg" ;;
+  merged) body="Recovered: $msg. Flake inputs are moving again." action=ok ;;
+  stuck) body="$msg" action=problem ;;
+  *) body="$msg" action=skip ;;
 esac
 out=${GITHUB_OUTPUT:-/dev/stdout}
-{ echo "state=$state"; echo "body=$body"; } >> "$out"
+{ echo "state=$state"; echo "action=$action"; echo "body=$body"; } >> "$out"
