@@ -28,6 +28,8 @@ let
 in
 writeShellApplication {
   name = "design-tokens";
+  # Pinned PATH only: every command it runs is in runtimeInputs or an absolute system path (audited 2026-11-28).
+  inheritPath = false;
   runtimeInputs = [
     curl
     jq

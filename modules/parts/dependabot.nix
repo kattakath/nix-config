@@ -52,6 +52,8 @@
         program = lib.getExe (
           pkgs.writeShellApplication {
             name = "dependabot-generate";
+            # Pinned PATH only: every command it runs is in runtimeInputs or an absolute system path (audited 2026-11-28).
+            inheritPath = false;
             runtimeInputs = [
               pkgs.git
               pkgs.coreutils

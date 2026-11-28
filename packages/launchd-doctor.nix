@@ -73,6 +73,8 @@
 }:
 writeShellApplication {
   name = "launchd-doctor";
+  # Pinned PATH only: every command it runs is in runtimeInputs or an absolute system path (audited 2026-11-28).
+  inheritPath = false;
   # SC2016: every `$name` inside a single-quoted jq program is jq's variable, not the shell's.
   excludeShellChecks = [ "SC2016" ];
   runtimeInputs = [
