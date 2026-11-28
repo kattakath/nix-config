@@ -124,6 +124,10 @@
         "get_file_permissions"
         "create_file"
         "copy_file"
+        # Moves a file to Trash (never a permanent delete; no delete_file exists upstream).
+        # Accepts drive.file, already granted, so no reconnect. Guarded: the
+        # mcp__*__trash_* ask rule + kattakath-workspace's write guard C18 (2026-11-28).
+        "trash_file"
       ];
     };
     docs = {
