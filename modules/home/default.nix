@@ -13,7 +13,7 @@
 # SYSTEM/SERVICE secrets are separate from this profile — FIVE agenix ciphertexts on
 # two models (secrets/secrets.nix is the count of record): nixpi's Cloudflare tunnel
 # token (secrets/cloudflared-token.age) is an
-# operator-only vault (encrypted to the operator's key alone, decrypted on the Mac,
+# operator-only vault (encrypted to the operator's keys alone, SSH key + YubiKey, decrypted on the Mac,
 # planted on the FAT FIRMWARE partition → /run/cloudflared-token) precisely BECAUSE
 # host-decryption would bind it to the SSH host key a fresh SD flash rotates (see
 # hosts/nixpi.nix); the three runner secrets (gh-app-dontsell-ai-key.age,
@@ -742,6 +742,10 @@ in
     # package order, and so the macos closure, is unchanged.
     # OPERATOR-ONLY: the "needs his terminal or his eyes" lane (global CLAUDE.md § Run it
     # yourself) is his policy, so a template consumer does not get it.
+    # OPERATOR-ONLY: the YubiKey is an agenix recipient of every secret (secrets/secrets.nix),
+    # and age (Homebrew's and agenix's own) finds a plugin recipient's plugin on PATH, both to
+    # encrypt to it and to decrypt with the identity stub.
+    ++ lib.optional isMacosHost pkgs.age-plugin-yubikey # `age-plugin-yubikey` — age's PIV plugin for the YubiKey agenix recipient (docs/secrets-and-keychain.md § Recovery)
     ++ lib.optional isMacosHost (pkgs.callPackage ../../packages/ghostty-split.nix { }) # `ghostty-split [--cwd DIR] [--wait] -- <shell line>|<argv…>` — run it in a new Ghostty split below the focused pane (packages/ghostty-split.nix)
     ++ lib.optionals isMacosHost [
       codecov-cli # Codecov CLI (`codecovcli`) — upload coverage reports / local upload from CI; reads the CODECOV_TOKEN env var (a Keychain secret, never in this repo)
