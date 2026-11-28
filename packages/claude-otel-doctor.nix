@@ -17,6 +17,14 @@ writeShellApplication {
   ];
   excludeShellChecks = [ "SC2016" ];
   text = ''
+    case "''${1:-}" in
+      -h | --help)
+        echo "usage: claude-otel-doctor"
+        echo "Check the local Claude Code OTel Collector: launchd agent, OTLP port, events file."
+        echo "Exit: 0 healthy; 1 a check failed."
+        exit 0
+        ;;
+    esac
     rc=0
     echo "=== claude-otel doctor ==="
 
