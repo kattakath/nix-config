@@ -11,6 +11,7 @@ name: bump-watch
 #                  of the queue, or open > 2 h and not queued (12x the slowest healthy one).
 #   bump merged -> close that issue
 #   read broken -> this run FAILS, with no write (the owner gets GitHub's failed-run mail)
+# Its own silence: a fleet.heartbeats check (nix-config-bump-watch), pinged below.
 # Logic, query and stubbed-gh cases: scripts/bump-watch/ (checks.<system>.bump-watch).
 # Pattern copied from kattakath/skills .github/workflows/markup-lsp-pin.yml.
 #
@@ -51,3 +52,21 @@ jobs:
           GH_REPO: ${{ github.repository }}
           ASSIGNEE_ID: "8927166"
         run: bash scripts/bump-watch/watch.sh
+
+      # Dead man's switch (healthchecks.io, project `fleet`; registry: fleet.heartbeats,
+      # slug nix-config-bump-watch). SCHEDULE ONLY: the check proves the cron still fires,
+      # and a manual run would mask a dead scheduler. A blind watcher (exit 1) pings /fail.
+      # Same step as update-flake-lock.yml's; the ping key is never echoed.
+      - name: Heartbeat ping
+        if: github.event_name == 'schedule' && (success() || failure())
+        env:
+          PING_KEY: ${{ secrets.HC_PING_KEY }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          if [ -z "$PING_KEY" ]; then
+            echo "::notice::HC_PING_KEY unset (fork?) - heartbeat skipped"
+            exit 0
+          fi
+          suffix=""
+          [ "$JOB_STATUS" = "success" ] || suffix="/fail"
+          curl -fsS -m 10 --retry 3 -o /dev/null "https://hc-ping.com/${PING_KEY}/nix-config-bump-watch${suffix}"
