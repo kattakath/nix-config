@@ -1910,6 +1910,33 @@ let
       ];
     };
 
+  # PIN LAG: apply-ruleset.sh writes the templates at that repo's HEAD, this render reads
+  # the locked rev. Applying a stale pin would roll every ruleset back with a plain in-place
+  # update, which neither prevent_destroy nor the drop guard sees. So github-apply refuses
+  # while the pin's rulesets/ differs from main's. It compares the rulesets/ TREE (one git
+  # tree sha per side, from the same API), not the commit: a push to that repo's workflows,
+  # tests or VERSION cannot stale a ruleset render (operator, 2026-11-28, after four
+  # render-neutral pin bumps in one afternoon). Fails closed when either tree is unreadable.
+  # Tested by checks.<system>.github-templates-guard with a stubbed gh.
+  templatesGuard =
+    { rev, name }:
+    ''
+      pin_tree=$(gh api "repos/${orgName}/.github/git/trees/${rev}:rulesets" --jq .sha) || pin_tree=""
+      live_tree=$(gh api "repos/${orgName}/.github/git/trees/main:rulesets" --jq .sha) || live_tree=""
+      if [ "''${GITHUB_ALLOW_STALE_TEMPLATES:-}" != "1" ]; then
+        if [ -z "$pin_tree" ] || [ -z "$live_tree" ]; then
+          echo "REFUSING: could not read the rulesets/ tree of kattakath-dotgithub (pin ${rev} or main); not applying blind." >&2
+          exit 1
+        fi
+        if [ "$pin_tree" != "$live_tree" ]; then
+          echo "REFUSING: the kattakath-dotgithub pin's rulesets/ is not that repo's main rulesets/ (tree $pin_tree, main $live_tree)." >&2
+          echo "  Bump it first (nix flake update kattakath-dotgithub), or override:" >&2
+          echo "    GITHUB_ALLOW_STALE_TEMPLATES=1 nix develop -c nix run .#${name}" >&2
+          exit 1
+        fi
+      fi
+    '';
+
   mkGithubTofu =
     {
       system,
@@ -1957,18 +1984,10 @@ let
         "UNLESS a 'removed' block with destroy = false names it (infra/github/stack.nix,"
         "retiredRepos): then the plan shows a FORGET and nothing on GitHub is deleted."
       ];
-      # PIN LAG: apply-ruleset.sh writes the templates at that repo's HEAD, this render
-      # reads the locked rev. Applying a stale pin would roll all rulesets back with a
-      # plain in-place update, which neither prevent_destroy nor the drop guard sees.
-      applyGuard = ''
-        live_rev=$(gh api "repos/${orgName}/.github/commits/main" --jq .sha)
-        if [ "$live_rev" != "${inputs.kattakath-dotgithub.rev}" ] && [ "''${GITHUB_ALLOW_STALE_TEMPLATES:-}" != "1" ]; then
-          echo "REFUSING: the kattakath-dotgithub pin is not that repo's main ($live_rev)." >&2
-          echo "  Bump it first (nix flake update kattakath-dotgithub), or override:" >&2
-          echo "    GITHUB_ALLOW_STALE_TEMPLATES=1 nix develop -c nix run .#${name}" >&2
-          exit 1
-        fi
-      '';
+      applyGuard = templatesGuard {
+        rev = inputs.kattakath-dotgithub.rev;
+        inherit name;
+      };
       # UNMODELLED RULESET FIELDS (infra/github/stack.nix header): provider 6.13.0 updates a
       # ruleset with a full PUT that omits three pull_request fields, and GitHub then sets
       # require_extra_approval_for_unattributed_changes to true (measured 2026-11-26). The
@@ -2062,8 +2081,48 @@ in
   };
 
   perSystem =
-    { config, system, ... }:
     {
+      config,
+      system,
+      pkgs,
+      ...
+    }:
+    {
+      # github-apply's templatesGuard, the SAME text the wrapper runs, against a stubbed gh
+      # (the stub prints the tree sha that real gh's --jq .sha would). Cases: main moved but
+      # rulesets/ unchanged -> pass; rulesets/ changed -> refuse; an unreadable tree -> refuse
+      # (fail closed, the negative control); the documented override -> pass.
+      checks.github-templates-guard =
+        let
+          guard = pkgs.writeText "templates-guard.sh" (templatesGuard {
+            rev = "PINREV";
+            name = "github-apply";
+          });
+        in
+        pkgs.runCommand "github-templates-guard" { nativeBuildInputs = [ pkgs.bash ]; } ''
+          mkdir bin
+          cat > bin/gh <<EOS
+          #!${pkgs.bash}/bin/bash
+          case "\$2" in
+            *trees/PINREV:rulesets) [ "\$PIN_TREE" = fail ] && exit 1; echo "\$PIN_TREE" ;;
+            *trees/main:rulesets) [ "\$LIVE_TREE" = fail ] && exit 1; echo "\$LIVE_TREE" ;;
+            *) echo "stub gh: unexpected \$*" >&2; exit 2 ;;
+          esac
+          EOS
+          chmod +x bin/gh
+          export PATH=$PWD/bin:$PATH
+          run() { PIN_TREE=$1 LIVE_TREE=$2 GITHUB_ALLOW_STALE_TEMPLATES=''${3:-} bash -euo pipefail ${guard} 2>err; }
+          fail() { echo "FAIL: $*"; cat err; exit 1; }
+          run aaa aaa || fail "same rulesets/ tree (main moved elsewhere) must pass"
+          if run aaa bbb; then fail "a changed rulesets/ tree must refuse"; fi
+          grep -q "is not that repo's main rulesets/" err || fail "the refusal must name the rulesets/ tree"
+          grep -q "nix flake update kattakath-dotgithub" err || fail "the refusal must keep its remedy"
+          if run fail aaa; then fail "an unreadable pin tree must refuse (fail closed)"; fi
+          if run aaa fail; then fail "an unreadable main tree must refuse (fail closed)"; fi
+          run aaa bbb 1 || fail "the documented override must pass"
+          echo "github-templates-guard: 5 cases pass" > "$out"
+        '';
+
       # Cloudflare tunnel provisioning apps (terranix -> OpenTofu), exposed as
       # packages too so `nix flake check` builds them and runs the
       # writeShellApplication shellcheck on each wrapper.
