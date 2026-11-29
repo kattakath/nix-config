@@ -12,7 +12,7 @@
 [![FlakeHub](https://img.shields.io/endpoint?url=https://flakehub.com/f/kattakath/nix-config/badge)](https://flakehub.com/flake/kattakath/nix-config)
 [![License](https://img.shields.io/github/license/kattakath/nix-config)](./LICENSE)
 
-> One declarative Nix flake for an aarch64 fleet: a nix-darwin Mac, a Raspberry Pi server, NixOS VMs and a devcontainer.
+> One declarative Nix flake for an aarch64 fleet: a nix-darwin Mac, a Raspberry Pi server, a NixOS build-vm and a devcontainer.
 
 Packages, dotfiles, services and system settings all come from this one flake. Platform
 differences live in composable modules, never in ad-hoc shell. User environments layer on with

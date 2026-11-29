@@ -158,8 +158,8 @@ mandatory `grace`; the render refuses both/neither, a bad slug, or more than the
 - **Provider:** `kristofferahl/healthchecksio`, **pinned exactly** in `infra/provider-pins.nix`
   (OpenTofu registry; nixpkgs does not package it). `tofu validate` was run against the real provider schema.
 - **Auth:** `HEALTHCHECKSIO_API_KEY` (the provider's own env var — not `HEALTHCHECKS_API_KEY`),
-  the project's read-write **API key**, via
-  `nix develop -c secret exec HEALTHCHECKSIO_API_KEY=hc:healthchecks.io:api -- nix run .#hc-checks-plan`.
+  the project's read-write **API key**. Run `nix run .#hc-checks-plan` bare: its ERROR prints
+  the `secret exec` line (item: `healthchecksApi`, `modules/_lib/keychain-items.nix`).
   Hosts hold a different credential, the **ping key**, which can only ping.
 - **Apps:** `hc-checks-plan` (read-only, run first) and `hc-checks-apply`. No import (the first
   apply creates the checks) and no destroy. Guards: refuses a render that **drops** a check state
@@ -168,13 +168,10 @@ mandatory `grace`; the render refuses both/neither, a bad slug, or more than the
 - **Alert channels:** empty `fleet.heartbeatChannels` (the default) means the project's email
   integration, found by a guarded data lookup that fails the plan if it is missing; set the
   option only to override with explicit UUIDs.
-- **Every check is wired (2026-11-02).** `nixpi-serving` ← nixpi's `service-heartbeat` (runitor);
-  each `nix-config-*` CI slug ← its workflow's "Heartbeat ping" step, on **scheduled** runs only
-  (#1032; the `pingers` map, slug + cron parity, and a `cron:` workflow with no pinger are all
-  gated by `checks.<system>.heartbeat-workflow-parity`); `evidence-discover` ← the agentic-jobseek cloud
-  routine, a different repo; `nix-config-terranix-drift` ← the Mac's daily drift agent (below). A
-  FUTURE entry still needs its pinger: a never-pinged check stays `new` and **never alerts**
-  (`Check.get_status`).
+- **Every check is wired.** Each entry's `WIRED:` comment in `modules/parts/heartbeats.nix`
+  names its pinger; the CI ones are [`ci.md`](ci.md)'s **Heartbeats** bullet, and the in-repo pingers are
+  gated by `checks.<system>.heartbeat-workflow-parity`. A FUTURE entry still needs its pinger:
+  a never-pinged check stays `new` and **never alerts** (`Check.get_status`).
 - State object `hc-checks/` in the shared encrypted bucket; the working dir is
   `$XDG_STATE_HOME/nix-config-hc-checks`.
 
