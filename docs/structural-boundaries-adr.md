@@ -141,10 +141,10 @@ a file in the class layer.
 
 They live in two places because there are two *owners*, and the location encodes the owner.
 
-| Location | Owner | Lifetime | Count today |
-|---|---|---|---|
-| `packages/` | the fleet | independent of any feature flag | 23 `.nix` + 3 dirs |
-| `modules/features/<name>/packages/` | that capsule | dies with the capsule | 22 files across **3** of 7 capsules |
+| Location | Owner | Lifetime |
+|---|---|---|
+| `packages/` | the fleet | independent of any feature flag |
+| `modules/features/<name>/packages/` | that capsule (`ls modules/features/*/packages` lists which) | dies with the capsule |
 
 **The rule for a new package, in one line:** if deleting exactly one capsule should delete this
 package too, it goes in that capsule's `packages/`; otherwise it goes in top-level `packages/`.
@@ -165,8 +165,8 @@ two a new file is — plus the precedent that the two-form split is upstream's o
 **Why this is not a wart.** It is the one shape the upstream spec names:
 numtide/blueprint's folder-structure reference writes the packages contract as a single line,
 `packages/<pname>(.nix|/default.nix)` — a flat `.nix` and a directory-with-`default.nix` are
-*both* blueprint's `packages/`, not a drift between two styles. This repo uses the flat form 23
-times (`packages/acpx.nix`) and the directory form twice (`packages/design-tokens/default.nix`,
+*both* blueprint's `packages/`, not a drift between two styles. This repo uses the flat form for
+most packages (`packages/acpx.nix`) and the directory form twice (`packages/design-tokens/default.nix`,
 `packages/email-signature/default.nix`), which is exactly that line exercised in both halves.
 Blueprint has no `features/` key at all, so the per-capsule `packages/` is this repo's own and
 rests on ADR-002 §2 instead: a capsule owning its packages is what replaces the satellite repo
@@ -227,7 +227,7 @@ This is the section to read before moving a file.
 | A capsule may not reach **out** by path | `ast-grep/rules/capsule-must-not-reach-out.yml` — `kind: path_expression`, `regex: '\.\.'`, `files: modules/features/**`, `severity: error` | **BUILD FAILS** (`checks.<system>.ast-grep`) |
 | `modules/home/` may not cross into `features/`, `parts/`, `hosts/`, `infra/` | `ast-grep/rules/home-must-not-cross-layers.yml` — same node kind, `regex: '\.\..*/(features\|parts\|hosts\|infra)/'`, `severity: error` | **BUILD FAILS** (same gate) |
 | Every `modules/features/*/` directory is actually imported | `checks.<system>.capsule-registry` (`modules/parts/capsules.nix:141`) — `readDir ../features` vs `config.capsules`, both directions | **BUILD FAILS** |
-| Each capsule's own module still evaluates | the capsule's own `checks/` — all 7 have one, 10 files total | **BUILD FAILS** |
+| Each capsule's own module still evaluates | the capsule's own `checks/` — every capsule has one (`ls modules/features/*/checks`) | **BUILD FAILS** |
 | No hardcoded `/Users/<name>` in a Nix *value* | `ast-grep/rules/nix-hardcoded-home-path.yml` | **BUILD FAILS** |
 | Every `docs/*.md` is named in an index | `checks.<system>.docs-indexed` (`grep -F`, not `lib.hasInfix` — see its own header) | **BUILD FAILS** |
 | Every `hosts/*.nix` is named in an index | `checks.<system>.hosts-documented` | **BUILD FAILS** |
