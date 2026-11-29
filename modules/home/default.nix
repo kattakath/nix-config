@@ -1027,9 +1027,8 @@ in
           # The claude.ai Microsoft 365 connector was denied here 2026-11-01 (tenant blocked
           # consent); lifted 2026-11-13 once the operator re-added it on claude.ai.
           #
-          # The operator's rule (2026-11-28), verbatim: "ABSOLUTELY THERE SHOULD NEVER BE AN
-          # OVERRIDE TO MY KATTAKAKATH GOOGLE WORKSPACE FIRST RULE UNDER NO CIRCUMSTANCES,
-          # AMONG WHICH NATIVE GOOGLE DOCS USAGE AND NEVER DOCX ROUTE IS THE CORE." So every
+          # The operator's Google rule (2026-11-28; verbatim in ./claude-guardrails.nix's
+          # `Skill(anthropic-skills:google-workspace)` deny, canon claude/CLAUDE.md). So every
           # claude.ai Google connector OTHER than Kattakath Workspace is denied: the personal
           # Gmail/Drive connectors wrote to the wrong account (2026-11-28). Names exactly as
           # ~/.claude.json's claudeAiMcpEverConnected spells them. NOT `claude.ai Claude Docs`
