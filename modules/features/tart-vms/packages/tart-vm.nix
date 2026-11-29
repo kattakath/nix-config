@@ -5,7 +5,7 @@
 #
 # Design principle: the IMAGE is operator-neutral (a generic `admin`/`admin`
 # setup user with SSH on — either pulled from a registry by digest, or baked
-# locally from an Apple IPSW with the vendored Packer template), and IDENTITY
+# locally from an Apple IPSW with the pinned Packer template), and IDENTITY
 # is injected at `tart-vm bootstrap` time (your login user, your flake, your
 # key). Disks and IPSWs never enter the Nix store — they live under
 # ~/.tart/vms/<name>.
@@ -28,7 +28,7 @@
   tart,
   packer,
   packer-plugin-tart,
-  # Path to the vendored Packer template used by `tart-vm bake` when --template
+  # Path to the pinned Packer template used by `tart-vm bake` when --template
   # is not given. Override via callPackage to bake a different macOS release.
   #
   # MANDATORY ARGUMENT, not a default — it was `? ../templates/vanilla-tahoe.pkr.hcl`
@@ -89,7 +89,7 @@ writeShellApplication {
       pull       clone a REGISTRY image, digest-pinned:
                  --image ghcr.io/... --digest sha256:...   [--force]
       bake       bake a generic golden image locally with Packer
-                 [--template PATH] [--force]   (default: vendored vanilla template)
+                 [--template PATH] [--force]   (default: pinned vanilla template)
       start      start detached, share a host dir, wait for the IP
                  [--no-share] [--dir NAME:PATH ...]
       stop       stop the VM
@@ -270,7 +270,7 @@ writeShellApplication {
       done
       [ -r "$template" ] || die "bake: template not readable: $template"
 
-      # The vendored template hardcodes its own vm_name; bake into that, then
+      # The pinned template hardcodes its own vm_name; bake into that, then
       # rename to the requested VM name (if one was given and differs).
       local built
       built="$(sed -n 's/^[[:space:]]*vm_name[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$template" | head -n1)"

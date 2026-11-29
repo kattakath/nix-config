@@ -138,8 +138,8 @@ Two ways to get a generic image — a trust decision, not a convenience one:
 | | `tart-vm pull` (registry) | `tart-vm bake` (local Packer build) |
 |---|---|---|
 | **Source** | cirruslabs' prebuilt images on ghcr.io | Apple's signed IPSW, fetched from Apple's CDN |
-| **Trust** | You trust cirruslabs' build pipeline | You trust only Apple + this repo's vendored template (readable HCL) |
-| **Pin** | `--digest sha256:…` is **required** — bare `:latest` is refused | Template is vendored + rev-pinned in this repo |
+| **Trust** | You trust cirruslabs' build pipeline | You trust only Apple + cirruslabs' template at a hash-pinned rev (readable HCL) |
+| **Pin** | `--digest sha256:…` is **required** — bare `:latest` is refused | Template is fetched at a pinned rev + hash |
 | **Time** | Minutes (a large download) | ~1h (full macOS install + scripted Setup Assistant) |
 | **Result** | Identical either way: setup user `admin`/`admin`, SSH on | Identical either way |
 
@@ -232,11 +232,11 @@ launchd.user.agents.tart-guest-agent.serviceConfig = {
 
 ## Golden-image bake
 
-`tart-vm bake` wraps `packer build` over a **vendored, rev-pinned** copy of
-cirruslabs' vanilla template
-([`templates/vanilla-tahoe.pkr.hcl`](./templates/vanilla-tahoe.pkr.hcl) —
-source repo, rev, license, and the one local delta are recorded in its
-header). The pinned
+`tart-vm bake` wraps `packer build` over cirruslabs' vanilla template,
+**fetched at a pinned rev + hash**
+([`packages/vanilla-tahoe-template.nix`](./packages/vanilla-tahoe-template.nix) —
+source repo, rev, license, and the one local delta, applied at build time, are
+recorded in its header). The pinned
 [`packer-plugin-tart`](./packages/packer-plugin-tart.nix) is pre-laid on
 `PACKER_PLUGIN_PATH`, so there is no `packer init` and no plugin download at
 bake time. The build fetches the macOS IPSW from Apple's CDN, boots it, and
@@ -252,19 +252,17 @@ nix run .#tart-vm -- bake dev --template ./my-fork.pkr.hcl
 
 Do not touch the VM window while it runs — the keystroke script is blind.
 
-### Refreshing the vendored template
+### Refreshing the template
 
 The `boot_command` is **release-specific**: it navigates *that* macOS
 release's Setup Assistant screens, so a newer IPSW usually needs a refreshed
-script. To refresh:
-
-1. Fetch the current template for your target release from
-   [cirruslabs/macos-image-templates](https://github.com/cirruslabs/macos-image-templates)
-   (`templates/vanilla-<release>.pkr.hcl`).
-2. Re-apply the one local delta (drop the unused `ansible` entry from
-   `required_plugins`).
-3. Update the header's `Rev:` line and, if the plugin floor moved, bump
-   [`packages/packer-plugin-tart.nix`](./packages/packer-plugin-tart.nix).
+script. To refresh, bump the rev + hash in
+[`packages/vanilla-tahoe-template.nix`](./packages/vanilla-tahoe-template.nix)
+(`nix store prefetch-file <raw URL at the new rev>` prints the hash; a new
+release also changes the file name in the URL). The build drops the `ansible`
+stanza with `--replace-fail`, so it fails loudly if upstream reshaped it. If the
+plugin floor moved, bump
+[`packages/packer-plugin-tart.nix`](./packages/packer-plugin-tart.nix) too.
 
 ## Commands
 
@@ -272,7 +270,7 @@ script. To refresh:
 |---|---|
 | `create` | `tart create --from-ipsw` + `tart set` cpu/ram (manual Setup Assistant path) |
 | `pull` | `tart clone` a registry image — **digest pin required**, `:latest` refused |
-| `bake` | Packer golden-image build from Apple's IPSW (vendored template) |
+| `bake` | Packer golden-image build from Apple's IPSW (pinned template) |
 | `start` | Detached `tart run` + VirtioFS dir share + DHCP IP wait |
 | `stop` / `ip` / `ssh` / `list` | What they say |
 | `doctor` | Exit-coded health checks (tart, packer+plugin, VM state, share dir) |
@@ -290,7 +288,7 @@ VM name is always a parameter: leading positional (`tart-vm start dev`) or
 - **Registry pulls are digest-pinned by force.** A moving tag (`:latest`
   included) can be repointed by the registry owner at any time; `pull`
   refuses to proceed without `--digest sha256:…`.
-- **Bake trusts less:** Apple's signed IPSW + a vendored, readable, rev-pinned
+- **Bake trusts less:** Apple's signed IPSW + a readable, hash-pinned
   HCL template + a hash-pinned plugin binary (checked against upstream's
   published SHA256SUMS).
 - Details and reporting: the repo-root [`SECURITY.md`](../../../SECURITY.md) —
@@ -461,8 +459,8 @@ the privileged `localnetworkhelper` or the RFC1918 pre-allow.
 
 ## License
 
-MIT © Ismail Kattakath — except
-[`templates/vanilla-tahoe.pkr.hcl`](./templates/vanilla-tahoe.pkr.hcl), which
-is vendored from MIT-licensed
+MIT © Ismail Kattakath — except the Packer template that
+[`packages/vanilla-tahoe-template.nix`](./packages/vanilla-tahoe-template.nix)
+fetches, which is MIT-licensed
 [cirruslabs/macos-image-templates](https://github.com/cirruslabs/macos-image-templates)
-(attribution in its header).
+(attribution in that file's header).

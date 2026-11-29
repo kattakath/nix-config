@@ -1,4 +1,4 @@
-# The vendored Packer template, validated OFFLINE against the pinned plugin.
+# The pinned Packer template (../packages/vanilla-tahoe-template.nix), validated OFFLINE against the pinned plugin.
 #
 # Carried over verbatim from github:kattakath/nix-tart-vms's own flake.nix
 # `checks.packer-template` (ADR-002 wave 5); only the two `${./…}` literals

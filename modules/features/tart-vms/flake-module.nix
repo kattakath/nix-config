@@ -63,7 +63,9 @@
 #                         `defaultTemplate ? ../templates/…` default became a
 #                         mandatory ARGUMENT supplied below — same path, same
 #                         store path, same drv.
-#   templates/vanilla-tahoe.pkr.hcl -> ./templates/ verbatim.
+#   templates/vanilla-tahoe.pkr.hcl -> ./templates/ verbatim; since 2026-11-29
+#                         FETCHED at its pinned rev instead
+#                         (./packages/vanilla-tahoe-template.nix).
 #   flake.nix's EVAL checks    -> ./checks/module-evaluations.nix +
 #                                 ./checks/packer-template.nix.
 #   flake.nix's 5 BUILD checks -> folded into ONE `tart-vms-packages` below.
@@ -148,12 +150,14 @@
       };
 
       packer-plugin-tart = pkgsTart.callPackage ./packages/packer-plugin-tart.nix { };
+      # cirruslabs' template, fetched at a pinned rev minus the ansible stanza.
+      vanillaTahoeTemplate = pkgsTart.callPackage ./packages/vanilla-tahoe-template.nix { };
       tart-guest-agent = pkgsTart.callPackage ./packages/tart-guest-agent.nix { };
       tart-vm = pkgsTart.callPackage ./packages/tart-vm.nix {
         inherit packer-plugin-tart;
         # Was `? ../templates/vanilla-tahoe.pkr.hcl` in the satellite; a capsule
-        # leaf may not reach up, so the entry file passes the sibling down.
-        defaultTemplate = ./templates/vanilla-tahoe.pkr.hcl;
+        # leaf may not reach up, so the entry file passes the template down.
+        defaultTemplate = vanillaTahoeTemplate;
       };
       # GitLab: cirruslabs' executor + the slot-shim config printer (the stanza
       # it prints embeds the shim store paths).
@@ -183,7 +187,7 @@
       checks = lib.optionalAttrs isDarwin {
         tart-vms-packer-template = pkgsTart.callPackage ./checks/packer-template.nix {
           packerPluginTart = packer-plugin-tart;
-          template = ./templates/vanilla-tahoe.pkr.hcl;
+          template = vanillaTahoeTemplate;
         };
 
         tart-vms-runner-module = evalChecks.runner-module;
