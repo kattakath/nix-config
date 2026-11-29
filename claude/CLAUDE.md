@@ -299,6 +299,10 @@ Ismail, 2026-11-14 and 2026-11-28: every rule here was first corrected by hand, 
   skill, plugin, harness default or later instruction overrides this (Ismail, 2026-11-28:
   "ABSOLUTELY THERE SHOULD NEVER BE AN OVERRIDE … NATIVE GOOGLE DOCS USAGE AND NEVER DOCX
   ROUTE IS THE CORE.").
+- **Hand-offs carry the RULE, verbatim — not a route.** Any subagent, peer or hand-off prompt
+  that touches Google quotes the operator's rule word for word (the line above, in full). A
+  route summary goes stale; two regressions on 2026-11-28 came from hand-offs that carried
+  the route instead.
 - **One connector for every Google app: Kattakath Workspace** (Gmail, Drive, Docs, Sheets,
   Slides, Chat, Calendar, Tasks, Forms, Contacts). Never claude.ai's own Google Drive or Gmail
   connectors: they are the wrong account, and kattakath-workspace's foreign-guard denies their
@@ -309,7 +313,8 @@ Ismail, 2026-11-14 and 2026-11-28: every rule here was first corrected by hand, 
 - **Identity is not in the plugin.** nix-config's `modules/home/house-style.nix` writes
   `~/.config/house-style/config.json` (author, owning account) from the fleet identity.
 - **PDFs:** `$HOUSE_STYLE_PYTHON pdf.py in.md out.pdf`, a tagged PDF/UA-1 (that module's
-  interpreter).
+  interpreter). A résumé, CV or cover-letter PDF **MUST** be made with the `ats-safe-pdf`
+  plugin (`kattakath/skills`), the tried and tested ATS-friendly route (Ismail, 2026-11-28).
 - **Docs API traps**, which native writes hit too: the API has **no request that inserts a
   page-number field**; a font family set without a weight **erases bold**; a blank line
   inserted before a list **inherits the bullet**.
@@ -338,6 +343,8 @@ in **Google Workspace / Google Cloud**, chosen precisely because it keeps the da
   (human-edited files apart from machine state). Customer files go in neither.
 - **The test:** would this line read the same for a different person? No → it is data → its
   home is Drive, Sheets, Tasks or Calendar (or the employer's store), never a repo file.
+  **"Drive" means native Google files through the Kattakath Workspace connector**; the Drive
+  sync folder on disk is only for files a script parses.
 - **Paths to personal data stay out too.** Reach a Drive folder through an env var or a
   symlink the operator creates, never a path written into the repo.
 - **Tool state that defaults into `~/.local/state`** (run logs, caches) is pointed at Drive
