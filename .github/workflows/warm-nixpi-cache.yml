@@ -17,7 +17,7 @@ name: warm-nixpi-cache
 #
 # THE MECHANISM IS THIS WORKFLOW — `warm` then `verify`. A real aarch64 Linux runner builds
 # the toplevel and cachix-action pushes the closure; `verify` then proves it landed. Afterwards BOTH the Mac and the
-# Pi substitute it and neither builds anything — the EPERM never enters the path.
+# Pi substitute it and neither builds anything.
 #
 # WHY NOT just reuse build-installers. That workflow already warms the closure, but
 # only as a side effect of building the ~5.7 GB sdImage for the Release, and only on
@@ -35,7 +35,7 @@ name: warm-nixpi-cache
 # THE NEGATIVE-CACHE TRAP, because it makes a WARMED cache look broken. If you
 # evaluate a nixpi change locally BEFORE this job has pushed it, Nix records the 404
 # in its narinfo negative cache for an hour (`narinfo-cache-negative-ttl`, default
-# 3600). For that hour the Mac keeps planning a BUILD — and hitting the caddy EPERM —
+# 3600). For that hour the Mac keeps planning a BUILD
 # even though Cachix now has the path. It is not a broken cache and not a reason to
 # build on the Pi: wait it out, or re-run with
 # `--narinfo-cache-negative-ttl 0`.
@@ -124,8 +124,7 @@ jobs:
   # This workflow exists to guarantee ONE property: the Pi can substitute
   # rather than build. Building proves it was MADE, not that Cachix received
   # it. A silent push failure leaves a GREEN run that authorises a deploy, the
-  # Mac then plans a build, hits the documented caddy EPERM on the native Linux
-  # builder, and the tempting fallback is building on the Pi: hazard #1, the
+  # Mac then plans a needless local build, and the tempting fallback is building on the Pi: hazard #1, the
   # physical-reflash one. Worse, the repo already documents a DIFFERENT, benign
   # cause for the same symptom (the 1h narinfo negative cache), which trains the
   # operator to wait it out.
