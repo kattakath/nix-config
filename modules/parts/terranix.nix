@@ -259,12 +259,16 @@ let
     name:
     let
       action = nixpkgs.lib.last (nixpkgs.lib.splitString "-" name);
+      # gcp-foundation is the one stack whose state is LOCAL on purpose (it creates the bucket
+      # every other backend lives in).
+      state =
+        if nixpkgs.lib.hasPrefix "gcp-foundation-" name then "local, on purpose" else "its GCS backend";
     in
     ''
       case "''${1:-}" in
         -h | --help)
           cat <<'TOFUHELP'
-      ${name}: OpenTofu `${action}` for this stack's terranix render (state: its GCS backend).
+      ${name}: OpenTofu `${action}` for this stack's terranix render (state: ${state}).
       Usage: nix develop -c nix run .#${name}
         Run it bare first: a missing credential fails before tofu runs, and the error names
         the exact `secret exec` line. Every stack has a -plan; run it before any -apply.
@@ -2139,10 +2143,6 @@ in
       ...
     }:
     {
-      # github-apply's templatesGuard, the SAME text the wrapper runs, against a stubbed gh
-      # (the stub prints the tree sha that real gh's --jq .sha would). Cases: main moved but
-      # rulesets/ unchanged -> pass; rulesets/ changed -> refuse; an unreadable tree -> refuse
-      # (fail closed, the negative control); the documented override -> pass.
       # Every terranix wrapper's --help, RUN (unlike cli-contract, which only reads them): in the
       # sandbox, with an empty HOME and no network. It must exit 0 with text on stdout and
       # create nothing under HOME (no state dir), which also proves it reached no tofu, gh or
@@ -2175,6 +2175,10 @@ in
           echo "terranix-help: $n wrappers print --help on stdout, exit 0, touch no state" > "$out"
         '';
 
+      # github-apply's templatesGuard, the SAME text the wrapper runs, against a stubbed gh
+      # (the stub prints the tree sha that real gh's --jq .sha would). Cases: main moved but
+      # rulesets/ unchanged -> pass; rulesets/ changed -> refuse; an unreadable tree -> refuse
+      # (fail closed, the negative control); the documented override -> pass.
       checks.github-templates-guard =
         let
           guard = pkgs.writeText "templates-guard.sh" (templatesGuard {
