@@ -60,10 +60,9 @@ The one-command path (`nix run .#nixpi-flash`, §4) handles acquisition for you:
   bullet), but this skips a heavy multi-GB build.
 - **default (no flag)** — `nix build` the sdImage. The Cachix warm substitutes the
   kernel/intermediates, but the *final* image assembly is an `aarch64-linux` build.
-  The client Mac can now do this locally on **Determinate's native Linux builder**
-  (except the step in `docs/map/hosts.md` § The one operation it cannot do),
-  but that runs on an ephemeral VM (sized by `determinateNix.determinateNixd.builder.memoryBytes`; raise it if the assembly OOMs), so a full SD-image assembly is
-  slow there — prefer `--release` unless you specifically want a from-source image.
+  The client Mac can do this locally on its **Linux builder** (`nix.linux-builder`;
+  sizing and limits: `docs/map/hosts.md` § The Linux builder), but that is an
+  on-demand VM, so a full SD-image assembly is slow there — prefer `--release` unless you specifically want a from-source image.
   (It also completes on any other aarch64-linux builder, e.g. the devcontainer.)
 - **`--image FILE.img.zst`** — flash a local prebuilt image you already have.
 
@@ -84,8 +83,8 @@ a multi-GB ext4 root — its `ls -l` size is the byte count you must see land on
 ## 3. Move the image to the Mac and verify it survived the copy
 
 This step only applies if you built the image on a **separate** aarch64-linux
-builder. If you used `--release` or built locally on the Mac (via Determinate's
-native Linux builder), the image is already on this machine — there is no copy to
+builder. If you used `--release` or built locally on the Mac (via its
+Linux builder), the image is already on this machine — there is no copy to
 verify, so skip straight to §4.
 
 When you did build on a remote box, copy the compressed image over and confirm the

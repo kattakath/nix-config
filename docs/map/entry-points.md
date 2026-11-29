@@ -227,8 +227,8 @@ Two things the check does that a naive `ast-grep scan` would not:
 
 **Honest limits.** ast-grep parses the Nix AST, so it *cannot* lint shell embedded in a
 `writeShellScriptBin` / `runCommand` / `writeShellApplication` string body — only the Nix around it.
-Workflow-YAML security lint is also deliberately out of scope: treefmt-nix already ships
-`programs.zizmor` for exactly that, and reinventing it as hand-written ast-grep patterns would
+Workflow-YAML security lint is also deliberately out of scope: `checks.<system>.zizmor` (a
+`pkgs.zizmor` run in `modules/parts/checks.nix`, [ci.md](ci.md)) owns it, and reinventing it as hand-written ast-grep patterns would
 be strictly worse.
 
 ### `deploy.nodes` — deploy-rs remote activation (magic rollback)

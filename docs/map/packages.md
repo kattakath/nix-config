@@ -150,7 +150,7 @@ Smaller, single-purpose CLIs:
   `config.packages.<name>`. `pb-conceal` is installed by the module but deliberately not
   published.
 - **`jobspy.nix`** — a `uv`-ephemeral wrapper CLI around the `python-jobspy`
-  library for scraping job boards.
+  library for scraping job boards: `jobspy` on PATH, or `nix run .#jobspy` (aarch64-darwin app).
 - **`jsonresume.nix`** — dual-engine `jsonresume <download|print|validate|markdown|text>`
   wrapper (`resumed` for PDF/validate, `resume-cli` where `resumed` falls short); see the
   `jsonresume-tailor` skill.
