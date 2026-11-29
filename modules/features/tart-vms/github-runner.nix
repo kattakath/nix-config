@@ -300,15 +300,10 @@ in
     # One GUI-session LaunchAgent per instance, in home-manager's
     # `launchd.agents` rather than nix-darwin's `launchd.user.agents`. Both put
     # the plist in ~/Library/LaunchAgents under gui/<uid>; only one REPAIRS it,
-    # and modules/darwin/launchd-sources.nix enumerates which. nix-darwin's
-    # activation is diff-gated in BOTH lanes (pinned nix-darwin
-    # modules/system/launchd.nix:19 and :37), so an UNCHANGED plist means the
-    # unload/copy/load body never runs and a unit macOS has dropped stays down
-    # until a human notices — which for an ephemeral CI lane means "0 runners
-    # registered", silently. Home Manager PROBES: pinned home-manager
-    # modules/launchd/default.nix:445-452 takes the `cmp -s` "unchanged" branch
-    # and still asks `agentIsLoaded` (:326-331, `launchctl print
-    # <domain>/<agentName>`), then boots out, installs and bootstraps.
+    # (Home Manager's), and modules/darwin/launchd-sources.nix enumerates which
+    # mechanism covers which source. On the other lane a dropped unit stays down
+    # until a human notices, which for an ephemeral CI lane means "0 runners
+    # registered", silently.
     #
     # Declared from THIS nix-darwin module (precedent:
     # modules/darwin/logging.nix's `file-rotation-logs` agent) rather than from a second,
