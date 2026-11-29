@@ -866,43 +866,41 @@ in
   # emulator bins go on PATH here, platform-tools via hosts/macos.nix. That adb is the
   # fleet's ONE adb (`ADB` below; hosts/macos.nix "Android: one adb"). `android-emu`
   # creates the AVD on first run and boots it — nothing is downloaded at run time.
-  home.sessionVariables = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin (
-    {
-      # rclip's default macOS path compiles a Core ML model, which needs `coremltools`,
-      # a dep nixpkgs strips (`pythonRemoveDeps` on darwin, rclip/package.nix) — so
-      # without this every real invocation dies on `No module named 'coremltools'`.
-      # Still needed at rclip 4.1.1: `use_coreml_for_visual_index()` is
-      # `IS_MACOS and not os.getenv("RCLIP_USE_ONNX_ON_MACOS")` (rclip/model_download.py).
-      # This selects the ONNX path, which needs no coremltools.
-      RCLIP_USE_ONNX_ON_MACOS = "1";
+  # macos-only, every one: each var serves an operator-only tool (rclip via local.mediaCli,
+  # the JSON Resume CLIs, the Android SDK) or the operator's own data (buku's DB).
+  home.sessionVariables = lib.mkIf isMacosHost {
+    # rclip's default macOS path compiles a Core ML model, which needs `coremltools`,
+    # a dep nixpkgs strips (`pythonRemoveDeps` on darwin, rclip/package.nix) — so
+    # without this every real invocation dies on `No module named 'coremltools'`.
+    # Still needed at rclip 4.1.1: `use_coreml_for_visual_index()` is
+    # `IS_MACOS and not os.getenv("RCLIP_USE_ONNX_ON_MACOS")` (rclip/model_download.py).
+    # This selects the ONNX path, which needs no coremltools.
+    RCLIP_USE_ONNX_ON_MACOS = "1";
 
-      # BASH_ENV (the secret loader) + the loader file itself are now set by
-      # local.keychainSecrets (the keychain-secrets capsule's HM module).
+    # BASH_ENV (the secret loader) + the loader file itself are now set by
+    # local.keychainSecrets (the keychain-secrets capsule's HM module).
 
-      # The JSON Resume CLIs (jsonresume.org, npm globals: `resumed` — the maintained
-      # tool this repo prefers — and legacy `resume-cli`) render PDFs via puppeteer,
-      # whose bundled browser auto-download is flaky (its chrome-headless-shell fetch
-      # corrupts, failing the `npm i`). So any `npm i` that pulls puppeteer skips the
-      # browser fetch, and puppeteer launches the Nix-pinned Chrome for Testing instead:
-      # PUPPETEER_EXECUTABLE_PATH is set once, in ./pinned-chrome.nix (macos only).
-      # Remotion is unaffected — it resolves its own browser, not these vars. The resume
-      # THEME still installs per-project (local node_modules), e.g. `npm i jsonresume-theme-macchiato`.
-      PUPPETEER_SKIP_DOWNLOAD = "true";
-    }
-    # macos-only: the Android SDK is operator-only, and buku's DB is the operator's own data.
-    // lib.optionalAttrs isMacosHost {
-      ANDROID_HOME = androidSdkRoot;
-      # The ONE adb every consumer uses (android-phone and scrcpy read ADB first).
-      ADB = "${androidPlatformTools}/adb";
+    # The JSON Resume CLIs (jsonresume.org, npm globals: `resumed` — the maintained
+    # tool this repo prefers — and legacy `resume-cli`) render PDFs via puppeteer,
+    # whose bundled browser auto-download is flaky (its chrome-headless-shell fetch
+    # corrupts, failing the `npm i`). So any `npm i` that pulls puppeteer skips the
+    # browser fetch, and puppeteer launches the Nix-pinned Chrome for Testing instead:
+    # PUPPETEER_EXECUTABLE_PATH is set once, in ./pinned-chrome.nix (macos only).
+    # Remotion is unaffected — it resolves its own browser, not these vars. The resume
+    # THEME still installs per-project (local node_modules), e.g. `npm i jsonresume-theme-macchiato`.
+    PUPPETEER_SKIP_DOWNLOAD = "true";
 
-      # Where buku keeps `bookmarks.db`. Pinned because buku otherwise scatters it into a
-      # platform-guessed data dir, and this DB is the single surviving copy of the merged
-      # Chrome+Brave bookmark set — it must live somewhere backed up and obvious, next to
-      # the other $HOME/Developer/local data dirs. $HOME-relative so it is
-      # username-portable; never a literal /Users/<name>.
-      BUKU_DEFAULT_DBDIR = "$HOME/Developer/local/bookmarks";
-    }
-  );
+    ANDROID_HOME = androidSdkRoot;
+    # The ONE adb every consumer uses (android-phone and scrcpy read ADB first).
+    ADB = "${androidPlatformTools}/adb";
+
+    # Where buku keeps `bookmarks.db`. Pinned because buku otherwise scatters it into a
+    # platform-guessed data dir, and this DB is the single surviving copy of the merged
+    # Chrome+Brave bookmark set — it must live somewhere backed up and obvious, next to
+    # the other $HOME/Developer/local data dirs. $HOME-relative so it is
+    # username-portable; never a literal /Users/<name>.
+    BUKU_DEFAULT_DBDIR = "$HOME/Developer/local/bookmarks";
+  };
 
   home.sessionPath = lib.optionals isMacosHost [
     "${androidSdkRoot}/emulator"
