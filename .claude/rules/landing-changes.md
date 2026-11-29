@@ -41,8 +41,6 @@ when a workflow changed.
 - **The main checkout's branch is what `activate` builds.** Push from a worktree, then
   `git -C <main checkout> merge --ff-only origin/main` before `activate`. Otherwise the
   activation builds the old commit and the fix reads as FAILED.
-- **Workflow edits need SSH:** `git push git@github.com:kattakath/nix-config.git HEAD:main`.
-  The `origin` remote is HTTPS, and the gh token has no `workflow` scope.
 - **nixpi:** never deploy before `warm-nixpi-cache` is green for the pushed sha, or the Mac
   plans a local build (`docs/map/hosts.md`). The Pi itself never builds (Rule 1d).
 - **A worktree-isolated session's Bash guard** refuses some gate commands as unprovable git
