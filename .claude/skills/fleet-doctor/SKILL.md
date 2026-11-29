@@ -107,7 +107,7 @@ D's own SARIF is filed separately under `hygiene/`.
 | Re-activating macos (`activate`) when its composing repos moved | Disk operations of any kind (`diskutil`, partitioning) |
 | Nixpi: **read-only reports only** (disk usage, E8's unit status) — no GC/activation/restart without an explicit ask (it's the live server; see `docs/nixpi-sd-flashing-runbook.md`) | Rotating secrets/tokens, editing `secrets/*.age`, anything with `secret set` |
 | E6–E9 (drift, heartbeats, nixpi units, cache warmth): **report only**, in every mode | Any `*-apply` (E6's remedy is a re-login or a reasoned plan, never an apply), `hc-checks-apply`, re-running a workflow |
-| — | `sudo nix-collect-garbage -d` on the host — a daily `nh clean all` (keep 3, 3-day window) collects on every host (`modules/_lib/store-retention.nix`, ADR-017), and `-d` drops **every** old generation, leaving no rollback target |
+| — | `sudo nix-collect-garbage -d` on the host — a daily `nh clean all` collects on every host (`modules/_lib/store-retention.nix`, ADR-017), and `-d` drops **every** old generation, leaving no rollback target |
 
 These map onto the global Git Safety Protocol (never commit unless asked,
 never force-push, never merge without explicit confirmation) — `fix` mode
@@ -162,6 +162,21 @@ sit open forever. (GitHub clears `autoMergeRequest` once the PR is enqueued, so 
 reads null too: nix-config #1036, 2026-11-02.) How drafting interacts with arming (it DROPS it; `ready_for_review` re-arms): see
 [`pr-title.md`](../../rules/pr-title.md) § CORRECTED 2026-10-02.
 
+**A Dependabot PR is armed from a schedule, not on open.** `auto-merge.yml` skips
+`dependabot[bot]` on purpose (a Dependabot run gets no App key); the repo's
+`arm-dependabot.yml` caller arms it on its cron, and GitHub delays or drops scheduled runs
+(measured 2026-11-29: a 6-hourly cron ran ~12 h apart). So an unarmed Dependabot PR is
+`FD-B-unarmed` only when an `arm-dependabot.yml` run **completed after the PR's
+`createdAt`** — the same "had its scheduled run since" test as E7's `new`:
+
+```bash
+gh run list --repo <owner>/<repo> --workflow arm-dependabot.yml --status completed --limit 1 --json createdAt,conclusion
+```
+
+No such run yet: not a finding (it is waiting). A `failure` run after it: a finding — name
+that run. The title rule (`FD-B-title`) does not apply to a bot-authored PR either: its
+title is the bot's, and `pr-title.md` governs operator commits.
+
 Read `autoMergeRequest.enabledBy.login`, not just the field's presence: it must
 be `app/ismailkattakath-ci`. Anything armed by `github-actions` means something
 used `GITHUB_TOKEN` — which merges SILENTLY and stops every `push: main`
@@ -207,8 +222,9 @@ FD-D whose findings come from a hygiene run for another subject.
 
 ### E. Garbage collection — `FD-E-disk-free`
 
-**Every host collects itself.** A daily `nh clean all --keep 3 --keep-since 3d`
-(`modules/_lib/store-retention.nix`, ADR-017) runs as `programs.nh.clean` on every host
+**Every host collects itself.** A daily `nh clean all` with the fleet's one retention policy
+(`modules/_lib/store-retention.nix`, ADR-017; read the values with
+`nix eval --file "$snap/modules/_lib/store-retention.nix" keep` and `keepSince`) runs as `programs.nh.clean` on every host
 (darwin: `modules/darwin/nix.nix`, launchd `org.nixos.nh-clean`), and
 `auto-optimise-store` hard-links duplicates as paths land. So this step is a **report**, and a hand-run collection is only for "I want the
 space back now" — not routine upkeep.
