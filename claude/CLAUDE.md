@@ -41,12 +41,9 @@ answer, not a polite one — it moves your work onto him. The order is fixed:
    a **blocking hook**, nothing else — hand it over: `ghostty-split --type-only -- <cmd>`
    types it in a new Ghostty split below his pane, and he presses Enter (project-sessions'
    bin/, on my Bash PATH while that plugin is enabled). Here the deny rule is the `permissions.deny` list in
-   `modules/home/claude-guardrails.nix` — the **secret-egress** families only, so re-read the
-   file rather than quoting this line from memory: secret REVEAL (`secret reveal *`,
-   `security find-*-password -w*`, and environment dumps — `env`, `printenv`, `set`,
-   `export`, `declare -x` and kin, EXACT match only, so `printenv NAME` and `env FOO=1 cmd`
-   stay allowed); decryption (`agenix -d*`, `age -d*`); and reads of decrypted secret paths
-   (`/run/agenix/**`, the tunnel/MCP state dirs, `~/.aws/sso/cache/**`). The same holds for
+   `modules/home/claude-guardrails.nix`: secret egress (reveal, environment dumps, decryption,
+   reads of decrypted secret paths) plus the two skills the Google rule denies. Re-read that
+   list rather than quoting this line from memory. The same holds for
    the root-owned MANAGED deny tier (`modules/darwin/claude-managed-settings.nix`) and for a
    project hook that BLOCKS (nix-config's bash guard: terranix destroy, building on nixpi,
    Rules 1c/1e/1f). A deny or block is mechanical; conversational authorization does not lift it.

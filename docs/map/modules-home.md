@@ -326,7 +326,8 @@ in the repo can catch that; see that fixture file's header for the measurement.
     the transcript — `secret reveal`, `security find-*-password -w`, since 2026-09-21
     `agenix -d` / `age -d` age decryption, and since 2026-10-21 exact-match environment dumps
     (`env`, `printenv`, `set`, `export`, … — the measured matcher table is in the file) —
-    `/run/agenix` and decrypted tunnel/SSO state) — never repo policy. Deny rules still
+    `/run/agenix` and decrypted tunnel/SSO state; since 2026-11-28 also the two skills the
+    operator's Google rule denies, NOT secret egress — why: the file) — never repo policy. Deny rules still
     apply in `bypassPermissions` (it skips prompts; a deny is not one), but they match the
     command text Claude writes, not `sh -c` or an absolute binary path — a floor, not a
     boundary. **No catch-all `Read(**)`**: a blanket Read deny disables Bash auto-approve
@@ -336,7 +337,7 @@ in the repo can catch that; see that fixture file's header for the measurement.
     file edits, raw `gcloud secrets` writes and force-push; ADDED the same day: reads of the
     OpenTofu state dirs not already denied. They prompt in every mode,
     `bypassPermissions` included, and become a deny in an unattended run. Only the
-    secret-egress families above stay deny.
+    `permissions.deny` list above stays deny.
   - `attribution = { commit = ""; pr = ""; sessionUrl = false; }` (2026-09-21) — mechanises
     `claude/CLAUDE.md` § Git authorship, which forbids `Co-Authored-By: Claude` trailers and
     "Generated with Claude Code" PR footers but had to be re-won each session against Claude
