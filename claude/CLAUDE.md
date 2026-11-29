@@ -300,25 +300,24 @@ Ismail, 2026-11-14 and 2026-11-28: every rule here was first corrected by hand, 
   that touches Google quotes the operator's rule word for word (the line above, in full). A
   route summary goes stale; two regressions on 2026-11-28 came from hand-offs that carried
   the route instead.
-- **One connector for every Google app: Kattakath Workspace** (Gmail, Drive, Docs, Sheets,
-  Slides, Chat, Calendar, Tasks, Forms, Contacts). Never claude.ai's own Google Drive or Gmail
-  connectors: they are the wrong account, and kattakath-workspace's foreign-guard denies their
-  writes.
+- **Kattakath Workspace's apps:** Gmail, Drive, Docs, Sheets, Slides, Chat, Calendar, Tasks,
+  Forms, Contacts. The other claude.ai Google connectors are denied (`deniedMcpServers`).
 - **One definition feeds every output.** The `house-style` plugin's `style.json` holds the
   fonts and colours. **Change the look there, never in a prompt**, and do not restate its
   values anywhere, including here.
 - **Identity is not in the plugin.** nix-config's `modules/home/house-style.nix` writes
   `~/.config/house-style/config.json` (author, owning account) from the fleet identity.
 - **PDFs:** `$HOUSE_STYLE_PYTHON pdf.py in.md out.pdf`, a tagged PDF/UA-1 (that module's
-  interpreter). A résumé, CV or cover-letter PDF **MUST** be made with the `ats-safe-pdf`
-  plugin (`kattakath/skills`), the tried and tested ATS-friendly route (Ismail, 2026-11-28).
+  interpreter).
 - **Docs API traps**, which native writes hit too: the API has **no request that inserts a
   page-number field**; a font family set without a weight **erases bold**; a blank line
   inserted before a list **inherits the bullet**.
 - **Check the rendered result, not the API reply:** export the Doc to PDF, confirm every
   diagram character comes from the one monospace font at one width (`font_probe.py`), then
   look at the pages.
-- **Résumés** render with `agentic-jobseek`'s own layout, on this style's fonts and tokens.
+- **Résumés, CVs and cover letters:** `agentic-jobseek`'s layout, rendered as a PDF that
+  **MUST** be made with the `ats-safe-pdf` plugin (`kattakath/skills`), the tried and tested
+  ATS-friendly route (Ismail, 2026-11-28).
 
 ## Redact secret values by default
 
