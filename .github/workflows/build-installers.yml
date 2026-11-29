@@ -57,6 +57,8 @@ on:
       # add secrets/*.age here — the vault (e.g. cloudflared-token.age) is
       # operator-planted on FIRMWARE post-flash and is not an image input.
       - "secrets/operator-key.nix"
+      # The break-glass key, granted at nixpi's mkNixos call (modules/parts/hosts.nix).
+      - "secrets/operator-yubikey-ssh.nix"
       - ".github/workflows/build-installers.yml"
       - ".github/workflows/build-installers-impl.yml"
   # A manual dispatch is BUILD-ONLY unless `publish` is ticked. Dispatching used to

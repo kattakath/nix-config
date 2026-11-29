@@ -66,6 +66,8 @@ on:
       - "sites/**"
       # Baked in as users.users.<login>.openssh.authorizedKeys.
       - "secrets/operator-key.nix"
+      # The break-glass key, granted at nixpi's mkNixos call (modules/parts/hosts.nix).
+      - "secrets/operator-yubikey-ssh.nix"
       - ".github/workflows/warm-nixpi-cache.yml"
   workflow_dispatch:
 
