@@ -18,7 +18,7 @@ const MODE = A.mode === 'fix' ? 'fix' : 'audit'
 const ROOT = A.root ? `the directory ${A.root} (a detached snapshot of origin/<default>)` : 'the CURRENT working directory'
 const SCOPE = A.scope ? `Limit the audit to: ${A.scope}.` : 'The whole repo; every rule in your dimension.'
 const RECENT = A.recent || 'origin/main~10..origin/main'
-const BASE = `You are running the nix-hygiene skill (.claude/skills/nix-hygiene/SKILL.md - read it first, it is the checklist) on kattakath/nix-config in ${ROOT}. ${SCOPE} The rules are the NH-* entries of .claude/skills/doctors/rules.json: tag every finding with its ruleId, and report coverage for EVERY rule in your dimension as {ruleId, inputsExamined} (0 = vacuous, never clean). READ-ONLY in this stage: do not edit files or change git state. Report only concrete, verified findings: path, the issue, the evidence the rule asks for (what you read or ran), and the proposed fix. Prefer delete/simplify over new abstraction; never propose feature work. Cite constructs, not line numbers, in proposed fix text. Exclude .claude/worktrees/ from every grep (it holds other checkouts and triples hit counts). Skip every span between <!-- BEGIN GENERATED: <name> and <!-- END GENERATED: <name> --> markers (ADR-014 section 3): hosts-documented, not you, owns those. Text outside the markers stays in scope even where a gate checks part of it.`
+const BASE = `You are running the nix-hygiene skill (.claude/skills/nix-hygiene/SKILL.md - read it first, it is the checklist) on kattakath/nix-config in ${ROOT}. ${SCOPE} The rules are the NH-* entries of .claude/skills/doctors/rules.json: tag every finding with its ruleId, and report coverage for EVERY rule in your dimension as {ruleId, inputsExamined} (0 = vacuous, never clean). READ-ONLY in this stage: do not edit files or change git state. Report only concrete, verified findings: path, the issue, the evidence the rule asks for (what you read or ran), and the proposed fix. Prefer delete/simplify over new abstraction; never propose feature work. Cite constructs, not line numbers, in proposed fix text. Give every finding a `construct`: the thing at fault by name (option path, binding, function, heading text, or the file's basename for a whole-file finding), worded so the SAME defect gets the SAME construct in any future run (it is the finding's identity across runs). Exclude .claude/worktrees/ from every grep (it holds other checkouts and triples hit counts). Skip every span between <!-- BEGIN GENERATED: <name> and <!-- END GENERATED: <name> --> markers (ADR-014 section 3): hosts-documented, not you, owns those. Text outside the markers stays in scope even where a gate checks part of it.`
 
 const DIMS = [
   { k: 'A-surface', p: 'Checklist A (surface inventory): CLAUDE.md one-liners vs docs/map/* sections vs actual paths; flake apps (modules/parts/packages.nix AND modules/parts/terranix.nix, plus capsule packages) vs packages/* vs runbook mentions, both directions; skills/commands/rules lists in CLAUDE.md vs .claude/ contents.' },
@@ -30,8 +30,14 @@ const DIMS = [
 ]
 
 const FIND = { type: 'object', properties: { findings: { type: 'array', items: { type: 'object', properties: {
-  id: { type: 'string' }, ruleId: { type: 'string', pattern: '^NH-[A-Z]-[a-z0-9-]+$' }, path: { type: 'string' }, issue: { type: 'string' }, evidence: { type: 'string' }, fix: { type: 'string' },
-  risk: { type: 'string', enum: ['safe', 'behavior-change'] } }, required: ['id', 'ruleId', 'path', 'issue', 'evidence', 'fix', 'risk'] } },
+  id: { type: 'string' }, ruleId: { type: 'string', pattern: '^NH-[A-Z]-[a-z0-9-]+$' }, path: { type: 'string' },
+  // The STABLE identity of the defect: the thing at fault by name (an option path, a let
+  // binding, a function, a heading's text, or the file's basename for a whole-file finding),
+  // never a line number or prose. Same defect, same construct, every run: it feeds
+  // `doctor-report fingerprint <ruleId> <path> <construct>`, so `diff` can say "persisting".
+  construct: { type: 'string', pattern: '^[^\\n]{1,120}$' },
+  issue: { type: 'string' }, evidence: { type: 'string' }, fix: { type: 'string' },
+  risk: { type: 'string', enum: ['safe', 'behavior-change'] } }, required: ['id', 'ruleId', 'path', 'construct', 'issue', 'evidence', 'fix', 'risk'] } },
   coverage: { type: 'array', items: { type: 'object', properties: { ruleId: { type: 'string' }, inputsExamined: { type: 'integer', minimum: 0 } }, required: ['ruleId', 'inputsExamined'] } } },
   required: ['findings', 'coverage'] }
 const VERD = { type: 'object', properties: { refuted: { type: 'boolean' }, reason: { type: 'string' } }, required: ['refuted', 'reason'] }
@@ -45,7 +51,8 @@ if (unaudited.length) log(`UNAUDITED (agent died): ${unaudited.join(', ')}`)
 const found = audits.filter(Boolean).flatMap(r => r.findings)
 const coverage = audits.filter(Boolean).flatMap(r => r.coverage)
 const seen = new Set(); const uniq = []
-for (const f of found) { const k = f.path + '|' + f.issue.slice(0, 60).toLowerCase(); if (!seen.has(k)) { seen.add(k); uniq.push(f) } }
+// Dedup on the stable identity, the same key the SARIF fingerprint uses.
+for (const f of found) { const k = f.ruleId + '|' + f.path + '|' + f.construct.toLowerCase(); if (!seen.has(k)) { seen.add(k); uniq.push(f) } }
 log(`${found.length} raw findings, ${uniq.length} after dedup`)
 
 phase('Verify')
@@ -99,4 +106,4 @@ const critic = await agent(`Completeness critic for a nix-hygiene pass on kattak
 
 // The main session turns this into SARIF (doctor-report skeleton + one result per NH rule):
 // confirmed -> kind fail, coverage with no confirmed finding -> pass, or notApplicable at 0.
-return { mode: MODE, unaudited, coverage, confirmed: confirmed.map(f => ({ id: f.id, ruleId: f.ruleId, path: f.path, issue: f.issue })), forHuman, dropped, fix, critic }
+return { mode: MODE, unaudited, coverage, confirmed: confirmed.map(f => ({ id: f.id, ruleId: f.ruleId, path: f.path, construct: f.construct, issue: f.issue })), forHuman, dropped, fix, critic }
