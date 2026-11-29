@@ -9,8 +9,11 @@ engine via its `lib.mkDarwin` — no fork needed. You own two small files:
 | `flake.nix` | your identity (`loginName` / `fullName` / `userEmail` / `domainName`) |
 | `hosts/macos.nix` | your host deltas — Homebrew apps, engine overrides |
 
-**Prerequisite:** [Determinate Nix](https://determinate.systems/nix-installer/)
-is installed (`curl -fsSL https://install.determinate.systems/nix | sh -s -- install --determinate`).
+**Prerequisite:** upstream Nix, installed with the NixOS project's
+[nix-installer](https://github.com/NixOS/experimental-nix-installer)
+(`curl -sSfL https://channels.nixos.org/nix-latest/nix-installer | sh -s -- install --enable-flakes`).
+The engine's `lib.mkDarwin` leaves nix-darwin managing Nix (`nix.enable`, its default), so a
+Determinate install is not supported.
 
 ## The 3 steps
 
@@ -48,7 +51,7 @@ Personal tokens live in the macOS **login Keychain** (`secret set <NAME>`), neve
 flake. To make them recoverable, opt into the GCP Secret Manager backend — every human here
 has a Google Workspace identity, so recovery is gated on that one login:
 
-1. Install Determinate Nix, `git init && git add -A`, `nix run .#macos` (the steps above).
+1. Install Nix, `git init && git add -A`, `nix run .#macos` (the steps above).
 2. In `hosts/macos.nix`, set
    `home-manager.users.<login>.local.keychainSecrets.backend.type = "gcp";` and re-activate.
    The project id is **not** written here — the commands read `gcloud config get-value project`.

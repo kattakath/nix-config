@@ -18,7 +18,7 @@ Declarative lifecycle + plug-and-play provisioning for
 [Tart](https://tart.run) **macOS guest VMs** on Apple Silicon, as a single Nix
 flake: one `tart-vm` CLI that creates/pulls/**bakes** a generic image,
 starts/stops/doctors it, and **bootstraps** it over SSH into *your* machine
-(your login user, Determinate Nix, your nix-darwin flake, your key). The host-side
+(your login user, upstream Nix, your nix-darwin flake, your key). The host-side
 `local.tart.vms.<name>` module was retired 2026-11-02 for having no consumer — see
 [`docs/macvm-readd-runbook.md`](../../../docs/macvm-readd-runbook.md) to restore it.
 
@@ -94,13 +94,12 @@ and no personal data is ever baked into a disk you might publish.
   > `toplevel/initrd` and a `cmdline` directly (`:60-62`): **no EFI, no boot disk
   > image.** It does still take a raw data disk for the writable store
   > (`virtualisation.vz.diskImage`, `:178`), so "no disk at all" would overstate
-  > it. Independent of both tart and Determinate's builder — worth knowing so
+  > it. Independent of both tart and the Mac's Linux builder — worth knowing so
   > anyone evaluating "Linux on Virtualization.framework" sees all three options.
   >
   > **And this Mac already runs a Linux guest on Virtualization.framework in
-  > production** — Determinate's native Linux builder
-  > (`modules/parts/compose.nix`, with its post-activation
-  > `determinate-nixd version | grep native-linux-builder` probe). The pattern is
+  > production** — nix-darwin's `nix.linux-builder`, which is nixpkgs'
+  > `darwin.linux-builder-vz` (`modules/darwin/nix.nix`). The pattern is
   > proven on this exact hardware, which is the fact the old line contradicted.
   >
   > (No URL needed fixing. Upstream moved `cirruslabs/tart` →
@@ -179,7 +178,7 @@ failed run resumes where it stopped):
 3. grants her a secure token (from the setup admin's), ensures the home dir,
 4. plants the authorized key, writes a `NOPASSWD` sudoers drop-in
    (host-driven re-activation has no TTY for a sudo prompt),
-5. installs Determinate Nix if missing,
+5. installs upstream Nix (the NixOS nix-installer) if missing,
 6. runs `nix run github:alice/nix-config#devvm` **as alice** (skipped if
    `/run/current-system` already exists; `--force-activate` overrides),
 7. rotates alice's password to a fresh random secret and prints it **once**

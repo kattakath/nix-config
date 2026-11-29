@@ -58,7 +58,7 @@
             '';
           }
         );
-        meta.description = "First activation of this Mac from the flake (after Determinate Nix)";
+        meta.description = "First activation of this Mac from the flake (after installing Nix)";
       };
     };
 }
