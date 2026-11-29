@@ -12,8 +12,9 @@
 # there so people CONSUME this engine instead of forking it, and a seam that drags
 # 929 lines of one person's machine is a seam people will fork around.
 #
-# WHAT IT DELIBERATELY DOES NOT DO. No hostName, no casks, no accounts, no
-# runners, no `local.*` feature flags. A consumer's own `extraModules` is where
+# WHAT IT DELIBERATELY DOES NOT DO. No hostName, no host casks (core.nix's
+# homebrew.nix still brings its cross-host ones), no accounts, no runners, no
+# `local.*` feature flags. A consumer's own `extraModules` is where
 # their machine gets described — that file is theirs, this one is the engine's.
 #
 # NOTE ON hostName. Left unset on purpose. nix-darwin defaults it, and the
