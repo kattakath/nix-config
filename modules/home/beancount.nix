@@ -28,8 +28,6 @@
 }:
 let
   cfg = config.local.beancount;
-  # Loopback port for on-demand Fava, exported as FAVA_PORT. Fava's own default.
-  favaPort = 5000;
   env = pkgs.python3.withPackages (
     ps:
     [
@@ -86,7 +84,6 @@ in
     home.sessionVariables = {
       BEANCOUNT_PYTHON = "${env}/bin/python3";
       BEANCOUNT_JOURNAL = cfg.journal;
-      FAVA_PORT = toString favaPort;
     };
   };
 }

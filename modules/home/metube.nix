@@ -32,8 +32,6 @@
 }:
 let
   cfg = config.local.meTube;
-  # How many yt-dlp downloads run at once. MeTube's own default.
-  maxConcurrentDownloads = 3;
   pkg = pkgs.callPackage ../../packages/metube.nix { };
   # Downloads must NOT live inside the state directory. main.py's
   # state_dir_guard returns 404 for any file whose real path is under
@@ -66,7 +64,6 @@ let
       export STATE_DIR=${lib.escapeShellArg stateDir}
       export TEMP_DIR=${lib.escapeShellArg "${rootDir}/tmp"}
       export CORS_ALLOWED_ORIGINS='*'
-      export MAX_CONCURRENT_DOWNLOADS=${toString maxConcurrentDownloads}
       # Age-gated YouTube needs a signed-in browser session. This is the
       # Chrome profile the extension runs in. `chrome` reads Chrome's Default
       # profile (the personal one), not the work profile. A one-element list is what

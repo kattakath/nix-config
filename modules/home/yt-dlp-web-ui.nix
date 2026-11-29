@@ -34,8 +34,6 @@ let
       downloader_path: ${lib.getExe pkgs.yt-dlp}
       local_database_path: ${stateDir}
       js_runtime_path: deno:${lib.getExe pkgs.deno}
-    logging:
-      enable_file_logging: false
   '';
   # Plain name, not `nix-yt-dlp-web-ui`: modules/home/launchd-launcher.nix
   # already renames arg0 to `nix-<agent>`, which is what Login Items and TCC
