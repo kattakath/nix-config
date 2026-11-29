@@ -4,10 +4,10 @@
   inputs = {
     # nixpkgs — ONE tree for every platform, pinned through FlakeHub's
     # `DeterminateSystems/nixpkgs-weekly` (2026-09-21): a weekly snapshot of
-    # nixos-unstable, the same tree Determinate's own NixOS module puts in the
-    # `nixpkgs` registry entry and the same one macos's nix.conf already names
-    # as `extra-nix-path`. So the three places a nixpkgs reference resolves — the
-    # flake, `nix run nixpkgs#…`, and `<nixpkgs>` — now agree. Cadence is weekly,
+    # nixos-unstable. nix-darwin pins the `nixpkgs` registry entry to this input
+    # and sets `NIX_PATH` to `nixpkgs=flake:nixpkgs` (its `nixpkgs.flake.*`
+    # defaults), so the three places a nixpkgs reference resolves — the flake,
+    # `nix run nixpkgs#…`, and `<nixpkgs>` — agree. Cadence is weekly,
     # not HEAD; update-flake-lock.yml bumps it like any other input (`0.1` is a
     # FlakeHub version constraint = latest 0.1.x). This is the FREE half of the
     # org-adoption guide's "point nixpkgs at a Determinate distribution" step —
@@ -269,8 +269,8 @@
     # 2.1.332 (task-ID reuse + lost-task fixes) behind 2.1.330.
     # EXIT: back to `nixpkgs-unstable` once it carries claude-code >= 2.1.332 (or drop
     # the input once the weekly pin does; checks.<system>.claude-code-pin-exit goes RED
-    # then). Held out of the weekly update-flake-lock bump while it tracks master (that
-    # workflow's updatable-inputs step says why).
+    # then). Held out of the weekly update-flake-lock bump (its `inputs-exclude`)
+    # while it tracks master.
     nixpkgs-claude-code = {
       url = "github:NixOS/nixpkgs/master";
       flake = false;
