@@ -1717,6 +1717,8 @@ in
               agentPingers = {
                 # the launchd agent nix-terranix-drift; its package holds the slug default
                 nix-config-terranix-drift = ../../packages/terranix-drift.nix;
+                # the launchd agent nix-jobseek-weekly; its module holds the slug
+                jobseek-weekly = ../../modules/home/jobseek-weekly.nix;
               };
               hb = config.fleet.heartbeats;
               agentLegs = lib.concatLists (
