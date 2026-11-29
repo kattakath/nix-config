@@ -519,9 +519,9 @@ in the repo can catch that; see that fixture file's header for the measurement.
   `python3.withPackages` env (members and measured versions: the module header)
   so the plugin's build code and `bean-check`/`fava` share an interpreter. Only the four CLIs
   reach PATH, plus `beancount-language-server` and `pricehist` (exchange rates for `build --prices`); the env's `python3` does not, so it shadows
-  nothing. Exports `BEANCOUNT_PYTHON`, `BEANCOUNT_JOURNAL` (default: a path under the
-  operator-made symlink `~/.local/share/ledger`, so no data path enters this repo) and
-  `FAVA_PORT`. **No launchd agent** — Fava runs on demand through the plugin's fava skill.
+  nothing. Exports `BEANCOUNT_PYTHON` and `BEANCOUNT_JOURNAL` (default: a path under the
+  operator-made symlink `~/.local/share/ledger`, so no data path enters this repo); Fava's
+  port is the plugin's own default. **No launchd agent** — Fava runs on demand through the plugin's fava skill.
   `smartImporter` (default false) adds smart_importer + scikit-learn to the same interpreter
   for the plugin's optional `suggest`.
   Upstream-first: neither home-manager nor nix-darwin models Beancount or Fava.
