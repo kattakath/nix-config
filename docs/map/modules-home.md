@@ -2,7 +2,7 @@ Part of the [repo map](../repo-map.md) — the full fleet architecture.
 
 ## `modules/home/`
 
-`modules/home/{default.nix,plugin-mcp.nix,pinned-chrome.nix,default-browser.nix,kdeconnect.nix,terminal-theme.nix,house-style.nix,terminal-app.nix,launchd-launcher.nix,containers.nix,beancount.nix,metube.nix,yt-dlp-web-ui.nix,macos-user-agents.nix,claude-otel.nix,fleet-gauges.nix,terranix-drift.nix,claude-bedrock-gate.nix,claude-brain.nix,claude-code-settings.nix,claude-plugins.nix,claude-guardrails.nix,claude-profiles.nix,tor-browser-backup-exclusion.nix}`
+`modules/home/{default.nix,plugin-mcp.nix,pinned-chrome.nix,default-browser.nix,kdeconnect.nix,terminal-theme.nix,house-style.nix,terminal-app.nix,launchd-launcher.nix,containers.nix,beancount.nix,metube.nix,yt-dlp-web-ui.nix,macos-user-agents.nix,claude-otel.nix,fleet-gauges.nix,terranix-drift.nix,jobseek-weekly.nix,claude-bedrock-gate.nix,claude-brain.nix,claude-code-settings.nix,claude-plugins.nix,claude-guardrails.nix,claude-profiles.nix,tor-browser-backup-exclusion.nix}`
 — the Home Manager profile loaded on every host, and **nothing else**: it is the `.nix` files,
 all home-manager, since `nix-cache.nix` and `nix-ld-libraries.nix` left on 2026-10-02
 (ADR-009 §9b) and `macos-user-agents.nix` arrived from `modules/darwin/core.nix` the
@@ -291,6 +291,9 @@ in the repo can catch that; see that fixture file's header for the measurement.
   Runbook: [`infra.md`](infra.md) § Drift detection.
   `default.nix` also installs `gmail-filters` (`packages/gmail-filters.nix`) in its `isMacosHost`
   list, because only the operator has the Drive filter file and the Keychain client.
+- **`jobseek-weekly.nix`** — `local.jobseekWeekly`: the `nix-jobseek-weekly` user agent,
+  Monday 07:00, pinging heartbeat `jobseek-weekly`. It passes PATH only; the env lives in
+  agentic-jobseek's `.envrc.local`.
 - **`claude-bedrock-gate.nix`** — **Bedrock routing's governance**: a `nix-bedrock-gate` shell
   hook that makes Claude Code's Bedrock routing conditional on an AWS identity actually
   resolving, instead of on `CLAUDE_CODE_USE_BEDROCK` merely existing.
@@ -326,7 +329,7 @@ in the repo can catch that; see that fixture file's header for the measurement.
     the transcript — `secret reveal`, `security find-*-password -w`, since 2026-09-21
     `agenix -d` / `age -d` age decryption, and since 2026-10-21 exact-match environment dumps
     (`env`, `printenv`, `set`, `export`, … — the measured matcher table is in the file) —
-    `/run/agenix` and decrypted tunnel/SSO state; since 2026-11-28 also the two skills the
+    `/run/agenix` and decrypted tunnel/SSO state; since 2026-11-28 also the skills the
     operator's Google rule denies, NOT secret egress — why: the file) — never repo policy. Deny rules still
     apply in `bypassPermissions` (it skips prompts; a deny is not one), but they match the
     command text Claude writes, not `sh -c` or an absolute binary path — a floor, not a
