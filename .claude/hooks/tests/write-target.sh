@@ -49,6 +49,9 @@ ck none /tmp/claude-501/-Users-x-repo/0f3a-session/scratchpad/wt/file.nix
 ck none "$P/modules/home/default.nix"
 ck none /Users/x/Developer/github.com/other/skills/plugins/a.js
 ck none /Users/x/Downloads/report.md
+# Silent HERE on purpose: a human .md (or .docx) into the Drive sync folder is DENIED by
+# kattakath-workspace's drive-sync-guard (3.5.0+), the one owner of that rule (operator's
+# Google rule, 2026-11-28). A second copy in this hook would drift from it.
 ck none /Users/x/Library/CloudStorage/GoogleDrive-a/My\ Drive/f.md
 ck none /Users/x/.claude/plans/p.md
 ck none "$P/docs/../CLAUDE.md"
