@@ -197,7 +197,7 @@ writeShellApplication {
     if gap=$(plugin_gaps); then
       if [ -n "$gap" ]; then
         printf '%s\n' "$gap" | sed 's/^/  /'
-        echo "  fix: declare the marketplace in Nix, or install the plugin from claude.ai (@synced)"
+        echo "  fix (claude.ai only, never Nix): install the plugin from claude.ai so it arrives as @synced, then remove the local install that shadows it"
       else
         echo "  none"
       fi
