@@ -2,19 +2,21 @@
 name: nixpi-firmware-provision
 description: >
   Provision the nixpi Raspberry Pi 4 SD card via the FAT FIRMWARE partition — the
-  Cloudflare connector token and Wi-Fi credentials that a fresh flash needs. Use when
+  Cloudflare connector token and Wi-Fi credentials that a fresh flash needs, plus the
+  optional heartbeat ping key and Grafana/Alloy env. Use when
   asked to "reflash nixpi", "flash the Pi", "plant the tunnel token", "update the
   connector token", "rotate the tunnel key", "set up / change nixpi Wi-Fi", "nixpi
   can't reach the tunnel after a reflash", "test a new SD card", "is this card fake", or
-  "the card got corrupt again". Everything is an all-Nix flake app
-  (`nix run .#nixpi-*`) on the macOS host; pairs with
+  "the card got corrupt again". The token and Wi-Fi go through the all-Nix flake apps
+  (`nix run .#nixpi-*`) on the macOS host; the optional heartbeat key and Alloy env are
+  planted with `secret exec` (see the body). Pairs with
   the in-tree firmware-secrets capsule, hosts/nixpi.nix, and
   docs/nixpi-sd-flashing-runbook.md.
 ---
 
 # nixpi firmware provisioning
 
-nixpi reads three operator-planted files off the SD card's FAT `FIRMWARE` partition at
+nixpi reads operator-planted files off the SD card's FAT `FIRMWARE` partition at
 boot (`local.firmwareProvisioning`, the in-tree
 `modules/features/firmware-secrets/` capsule),
 copying each into a root-only `/run` file before its consumer starts:

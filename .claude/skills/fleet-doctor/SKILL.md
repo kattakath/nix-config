@@ -565,7 +565,7 @@ The health+json file is the report; this block points at it and reads from it.
 - **Branches/worktrees:** clean | findings: …
 - **Open PRs:** none | repo #n — title — CI status — action (report only)
 - **CI:** all green | repo — workflow — conclusion — needs investigation
-- **GC:** host freed X | guest freed Y (or skipped, VM down) | nixpi: N free (report only)
+- **GC:** host Nix Store volume used / container free (report) | nixpi: N free (report only)
 - **Nix (macos):** current | running A.B.C, declared X.Y.Z — activate | report only
 - **launchd (macos):** rc 0 | rc 1 — <section>: <kind> <label>, … (report only)
 - **Terranix drift:** all clean (finished <time>) | <stack> drift +a ~c -d / reauth / error — remedy (report only)

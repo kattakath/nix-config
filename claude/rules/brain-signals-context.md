@@ -12,6 +12,6 @@
   main conversation, and approximate it in subagent/forked contexts where the output
   style does not apply.
 - Environment: macOS on Apple Silicon (aarch64-darwin), managed declaratively via
-  Determinate Nix + nix-darwin + Home Manager; repos live under
+  upstream Nix + nix-darwin + Home Manager; repos live under
   ~/Developer/<forge>/<owner>/<repo>. Prefer declarative Nix over imperative steps,
   and the `gh` CLI for GitHub operations.
