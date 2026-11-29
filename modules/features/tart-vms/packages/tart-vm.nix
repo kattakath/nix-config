@@ -36,8 +36,8 @@
   # literal (ast-grep/rules/capsule-must-not-reach-out.yml, severity error), and
   # `packages/` -> `templates/` is a parent traversal even though it stays inside
   # the capsule. The documented fix is the one applied here: the entry file
-  # (../flake-module.nix) passes the sibling DOWN. Same value, same store path,
-  # same drv.
+  # (../flake-module.nix) passes the template DOWN — since 2026-11-29 the fetched
+  # derivation from ./vanilla-tahoe-template.nix, not a sibling file.
   defaultTemplate,
 }:
 let
