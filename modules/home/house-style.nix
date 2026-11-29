@@ -37,7 +37,7 @@
 #     `ofl/googlesans`, read 2026-11-14). The PDF theme uses static cuts, including the 17pt
 #     optical size, so the plugin vendors its fonts and none is installed from here.
 #   * nixpkgs has every engine the scripts run on — `pandoc`, `typst`,
-#     `python3Packages.python-docx` — and those ARE used below. No package ships the style.
+#     `python3Packages.pdfminer-six` — and those ARE used below. No package ships the style.
 #
 # So the Lego is the plainest one: `pkgs.formats.json` renders an attrset and `xdg.configFile`
 # places it; plugin-mcp.nix renders desktop-commander's config with the same `pkgs.formats.json`.
@@ -55,8 +55,9 @@ let
       owner = names.googleAccount { inherit loginName domainName; };
     };
   };
+  # No python-docx: gdoc.py (Markdown -> .docx) is retired; Google Docs are written natively
+  # through the Kattakath Workspace connector (global CLAUDE.md § Document house style).
   python = pkgs.python3.withPackages (ps: [
-    ps.python-docx # gdoc.py
     ps.pdfminer-six # font_probe.py
   ]);
 in
