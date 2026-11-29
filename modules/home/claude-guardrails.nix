@@ -281,6 +281,16 @@ lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
     # permanently noisier session everywhere, which is how a floor gets turned
     # off wholesale by an irritated operator. The seven narrow `Read(...)` path
     # denies above are the shape that holds; a broad one would undo them.
+
+    # ── NOT secret egress: the operator's Google rule (2026-11-28) ──
+    # "ABSOLUTELY THERE SHOULD NEVER BE AN OVERRIDE TO MY KATTAKAKATH GOOGLE WORKSPACE FIRST
+    # RULE UNDER NO CIRCUMSTANCES, AMONG WHICH NATIVE GOOGLE DOCS USAGE AND NEVER DOCX ROUTE
+    # IS THE CORE." The claude.ai-synced anthropic-skills `google-workspace` (Drive/Docs via
+    # the non-Kattakath connectors) and `docx` (.docx files) are the two skills that route
+    # around it, so they are denied outright (operator's choice, this session). Spelling
+    # measured in a fresh bypass session; see the commit that added these lines.
+    "Skill(anthropic-skills:google-workspace)"
+    "Skill(anthropic-skills:docx)"
   ];
 
   # ── ASK, not deny (operator decision 2026-11-02) ──
