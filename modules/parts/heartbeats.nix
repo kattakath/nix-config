@@ -141,6 +141,22 @@ in
         desc = "nixpi self-test passes (Caddy answers, rootfs writable, required units active). Silence = not verified healthy.";
       };
 
+      # WIRED: the operator Mac's `nix-jobseek-weekly` agent (modules/home/jobseek-weekly.nix,
+      # under runitor) runs agentic-jobseek's weekly-strategy.sh. Success = exit 0 (the
+      # Apply List published); /fail = any other exit (that repo's ADR-0009 codes). A
+      # `period` for the same reason as terranix-drift: the agent fires Monday 07:00 LOCAL
+      # and launchd runs a missed calendar job on wake. grace 6 h (that repo's ask).
+      jobseek-weekly = {
+        period = 604800;
+        grace = 21600;
+        tags = [
+          "jobseek"
+          "macos"
+          "weekly"
+        ];
+        desc = "Weekly job-strategy run from the operator Mac. Silence = the agent did not run; /fail = preflight, run/gate or publish failed.";
+      };
+
       # WIRED in ANOTHER repo: agentic-jobseek's evidence-discover cloud routine pings
       # it. Monday 14:00 UTC.
       # grace 1 day: a weekly job that is a few hours late is not an incident.

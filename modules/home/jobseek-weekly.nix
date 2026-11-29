@@ -1,0 +1,87 @@
+# agentic-jobseek's weekly job-strategy run (that repo's ADR-0009) as a Home Manager
+# launchd agent, Monday 07:00 local. The launcher gives it arg0 `nix-jobseek-weekly`
+# (modules/home/launchd-launcher.nix).
+#
+# ✅ upstream option home-manager.launchd.agents exists → using it (the same lane as
+# modules/home/terranix-drift.nix); runitor is the healthchecks.io runner the fleet
+# already uses (packages/terranix-drift.nix), so no pinger is written here.
+#
+# What lives where — ONE home each:
+#   - The run itself (lite weekly, full team monthly; the script decides) and its contract
+#     (exit 0 published / 1 preflight / 2 run or gate / 3 publish refused): agentic-jobseek's
+#     scripts/weekly-strategy.sh.
+#   - Every env value, including the trusted Drive parent id: that repo's gitignored
+#     .envrc.local, which the script sources itself. This unit passes PATH and nothing else.
+#   - The heartbeat: fleet.heartbeats.jobseek-weekly (modules/parts/heartbeats.nix). runitor
+#     pings it with the fleet's one ping key: success on exit 0, /fail on any other exit.
+#   - Its run log: the script writes it to Drive; launchd's stdout/stderr go to
+#     ~/Library/Logs/jobseek-weekly.log (rotated by modules/darwin/logging.nix).
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+let
+  cfg = config.local.jobseekWeekly;
+  items = import ../_lib/keychain-items.nix;
+  home = config.home.homeDirectory;
+  run = pkgs.writeShellApplication {
+    name = "jobseek-weekly";
+    runtimeInputs = [ pkgs.runitor ];
+    text = ''
+      # --no-ping: run without touching the heartbeat (a manual check). Any other
+      # arguments go to the script, e.g. `jobseek-weekly --no-ping --dry-run`.
+      script=${lib.escapeShellArg cfg.script}
+      if [ "''${1:-}" = "--no-ping" ]; then
+        shift
+        exec "$script" "$@"
+      fi
+      # The ping key arrives only through `secret exec`'s environment, never argv.
+      exec ${config.home.profileDirectory}/bin/secret exec PING_KEY=${items.healthchecksPingKey} -- \
+        runitor -slug "jobseek-weekly" -on-nonzero-exit fail -- "$script" "$@"
+    '';
+  };
+in
+{
+  options.local.jobseekWeekly = {
+    enable = lib.mkEnableOption "agentic-jobseek's weekly job-strategy run (Monday 07:00 local)";
+    script = lib.mkOption {
+      type = lib.types.str;
+      default = "${home}/Developer/github.com/ismailkattakath/agentic-jobseek/scripts/weekly-strategy.sh";
+      description = "The checkout's weekly-strategy.sh. A runtime path: the run uses that repo's own .envrc.local.";
+    };
+  };
+
+  config = lib.mkIf cfg.enable {
+    home.packages = [ run ];
+    launchd.agents.jobseek-weekly = {
+      enable = true;
+      config = {
+        ProgramArguments = [ (lib.getExe run) ];
+        # Monday 07:00 local. A run missed while the Mac sleeps fires on wake (launchd's
+        # StartCalendarInterval semantics), which is why the heartbeat is a period.
+        StartCalendarInterval = [
+          {
+            Weekday = 1;
+            Hour = 7;
+            Minute = 0;
+          }
+        ];
+        # The script needs claude, nix, curl, osascript and secret. launchd hands an agent
+        # a bare PATH, so name the profile and system bins explicitly.
+        EnvironmentVariables.PATH = lib.concatStringsSep ":" [
+          "${config.home.profileDirectory}/bin"
+          "/run/current-system/sw/bin"
+          "/nix/var/nix/profiles/default/bin"
+          "/usr/bin"
+          "/bin"
+          "/usr/sbin"
+          "/sbin"
+        ];
+        StandardOutPath = "${home}/Library/Logs/jobseek-weekly.log";
+        StandardErrorPath = "${home}/Library/Logs/jobseek-weekly.log";
+      };
+    };
+  };
+}
