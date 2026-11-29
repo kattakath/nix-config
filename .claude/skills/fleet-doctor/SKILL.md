@@ -496,8 +496,11 @@ nix run "$snap#claude-state-gc" -- --plugins   # one id per line = one finding e
 ```
 
 Exit 3 (settings.json missing or unreadable) is VACUOUS, not clean. The remedy is the
-operator's per plugin: declare its marketplace in `local.claudePlugins.marketplaces`, or
-install it from claude.ai so it arrives as `@synced`.
+operator's, in claude.ai only: install the plugin there so it arrives as `@synced` (a local
+copy of the same name shadows the synced one, so the local install is what goes). Never
+remedy it in Nix: plugins, skills, connectors and their permissions are managed in
+claude.ai, one source of truth, changed live with no `activate` (operator, 2026-11-29;
+"NO SECOND LANE" above). A new `local.claudePlugins.marketplaces` entry is never the fix.
 
 ### F. Host re-activation — `FD-F-*`
 
