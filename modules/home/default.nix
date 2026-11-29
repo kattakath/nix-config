@@ -309,6 +309,7 @@ in
     ./terminal-app.nix # Terminal.app type + colours (all darwin)
     ./fleet-gauges.nix # hourly credential-expiry / security-alert / backup gauges (macos only)
     ./terranix-drift.nix # daily drift check over every terranix stack (macos only)
+    ./jobseek-weekly.nix # agentic-jobseek's weekly job-strategy run (macos only)
     ./pinned-chrome.nix # pinned Chrome for Testing + the page-tools browser-rail launchers (macos only)
     ./claude-otel.nix # local OTel Collector for Claude Code's routing-decision telemetry (macos only)
     # Makes ~/.claude/settings.json LAYERED — a real writable file the app and
@@ -469,6 +470,7 @@ in
   };
   # ADR-012 § 5 step 1. `package` comes from modules/parts/hosts.nix (engine-built).
   local.terranixDrift.enable = isMacosHost;
+  local.jobseekWeekly.enable = isMacosHost;
 
   # puppeteer's browser: Chrome for Testing pinned by nixpkgs, never the daily Chrome.
   # Operator Mac only: the closure is ~370 MiB. See pinned-chrome.nix.
