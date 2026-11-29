@@ -327,7 +327,8 @@ in
 
   # ---- Per-session MCP launchers (modules/home/plugin-mcp.nix,
   # home-manager options — set via home-manager.users)
-  # No Gmail launcher (retired 2026-11-01): email is the claude.ai Gmail connector.
+  # No Gmail launcher (retired 2026-11-01): email is Kattakath Workspace (gmail_*). The
+  # claude.ai Gmail connector is denied (deniedMcpServers, operator's Google rule 2026-11-28).
   #
   # A FUNCTION, not a bare attrset, matching modules/home/default.nix's own
   # signature: home-manager passes module args here (none read today).

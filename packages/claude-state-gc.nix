@@ -42,6 +42,7 @@
   findutils,
   jq,
   gnugrep,
+  curl,
 }:
 writeShellApplication {
   name = "claude-state-gc";
@@ -50,6 +51,7 @@ writeShellApplication {
     findutils
     jq
     gnugrep
+    curl
   ];
   text = ''
     prune=0
@@ -79,6 +81,25 @@ writeShellApplication {
       case "$rc" in 0 | 1 | 4) return 0 ;; *) return 3 ;; esac
     }
 
+    # Installed @kattakath plugins whose version LAGS kattakath/skills' `stable` (the ref the
+    # marketplace auto-updates from). A stale install was the live carrier of the 2026-11-28
+    # Google-rule incidents (the canon had moved; the plugin on disk had not). Read-only:
+    # prints "<plugin> installed=<v> stable=<v>" per lagging plugin. Returns 3 (VACUOUS) when
+    # the manifest is unreadable or stable cannot be read for ANY plugin, never "no lag".
+    plugin_lag() {
+      local manifest="$HOME/.claude/plugins/installed_plugins.json" ids id p inst st
+      [ -r "$manifest" ] || return 3
+      ids=$(jq -r '.plugins | keys[] | select(endswith("@kattakath"))' "$manifest" 2>/dev/null) || return 3
+      [ -n "$ids" ] || return 0
+      while IFS= read -r id; do
+        p=''${id%@kattakath}
+        inst=$(jq -r --arg id "$id" '.plugins[$id][0].version // empty' "$manifest")
+        st=$(curl -fsS -m 10 "https://raw.githubusercontent.com/kattakath/skills/stable/plugins/$p/.claude-plugin/plugin.json" 2>/dev/null | jq -r '.version // empty') || st=
+        [ -n "$st" ] || return 3
+        [ "$inst" = "$st" ] || echo "$p installed=''${inst:-?} stable=$st"
+      done <<< "$ids"
+    }
+
     case "''${1:-}" in
       --prune) prune=1 ;;
       "" | --dry-run) ;;
@@ -88,8 +109,14 @@ writeShellApplication {
         plugin_gaps
         exit $?
         ;;
+      # Machine-readable: lagging @kattakath plugins, one per line. 0 = list (maybe empty),
+      # 3 = vacuous (manifest or stable unreadable).
+      --lag)
+        plugin_lag
+        exit $?
+        ;;
       *)
-        echo "usage: claude-state-gc [--dry-run | --prune | --plugins]" >&2
+        echo "usage: claude-state-gc [--dry-run | --prune | --plugins | --lag]" >&2
         exit 2
         ;;
     esac
@@ -172,6 +199,19 @@ writeShellApplication {
       fi
     else
       echo "  NOT CHECKED: $settings is missing or unreadable"
+    fi
+
+    echo
+    echo "== installed @kattakath plugins behind kattakath/skills stable =="
+    if lag=$(plugin_lag); then
+      if [ -n "$lag" ]; then
+        printf '%s\n' "$lag" | sed 's/^/  /'
+        echo "  fix: claude plugin marketplace update kattakath && claude plugin update <name>@kattakath"
+      else
+        echo "  none"
+      fi
+    else
+      echo "  NOT CHECKED: installed_plugins.json unreadable or stable unreachable"
     fi
 
     if [ "$prune" -eq 0 ] && { [ "$count" -gt 0 ] || [ "$clones" -gt 0 ]; }; then
