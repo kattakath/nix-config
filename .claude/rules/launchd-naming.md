@@ -194,8 +194,8 @@ done
 ```
 
 **Expected hits, in full** — every `BARE-INTERP` line this audit prints on `macos` must match
-a row below, and every row is fine. The runner row is a glob that prints one line per
-`local.macosGithubRunner.count` instance, so the lines can outnumber the rows.
+a row below, and every row is fine. The last row is a rule, not a list: a hand list of our
+units drifted twice (ollama-metal-guard, clat-guard), so the evaluated config enumerates them.
 
 | Label | Why it is `/bin/sh` |
 |---|---|
@@ -203,11 +203,7 @@ a row below, and every row is fine. The runner row is a glob that prints one lin
 | `org.nixos.activate-agenix` | upstream agenix (§ Known upstream exceptions) |
 | `org.nixos.nix-daemon`, `org.nixos.linux-builder`, `org.nixos.nh-clean` | upstream nix-darwin (§ Known upstream exceptions) |
 | `org.nixos.darwin-store` | the Nix installer (§ Known upstream exceptions) |
-| `org.nixos.github-runner-macos-*` | **ours, and deliberate** — the boot-ordering exception above. **This row is `local.macosGithubRunner.count` lines, not one** (`…-dontsell-ai-NN`), which is why the lines can outnumber the rows. |
-| `org.nixos.ollama` | **ours, and deliberate** — same exception (`local.ollamaDaemon`, 2026-09-15). A `RunAtLoad` daemon serving from a store path; it runs as root against `/var/lib/ollama` and reads none of the TCC folders, so only BTM legibility is lost and the process after `exec` is still `ollama`. |
-| `org.nixos.ollama-metal-guard` | **ours, and deliberate** — same exception and the same module (`modules/darwin/ollama-daemon.nix`'s `launchd.daemons.ollama-metal-guard`). It was live on disk but missing from this table until 2026-09-22, which is how the prose count read "six" against a seven-line audit. |
-| `org.nixos.file-rotation-logs-system` | **ours, and deliberate — as of 2026-09-29.** It was NOT `sh` before, and that was the bug: a `RunAtLoad` daemon with a `/nix/store` `ProgramArguments[0]` sat at `runs = 1, exit 78 EX_CONFIG, job state = spawn failed`, so the root log rotator never ran once and `/var/log/ollama-daemon.log` reached 16 MB. Switched to `launchd.daemons.<name>.command` (`modules/darwin/logging.nix`). Root daemon writing `/var/log`; reads no TCC folder, so only BTM legibility is lost. |
-| `org.nixos.clat-guard` | **ours, and deliberate — as of 2026-10-16.** Same exception (`local.clatGuard`, `modules/darwin/clat-guard.nix`, which copies the ollama metal guard's shape): a `RunAtLoad` root daemon on a 30 s `StartInterval` that undoes a spurious CLAT46 (464XLAT) on dual-stack Wi-Fi. It reads no TCC folder, so only BTM legibility is lost, and the process after `exec` is `nix-clat-guard`. Missing from this table until the 2026-10-17 hygiene pass counted nine lines against eight. |
+| any other `org.nixos.<name>` | **ours, and deliberate** when `<name>` is a `launchd.daemons` unit in `modules/darwin/` that sets `.command`: the boot-ordering exception above, justified at the unit. List them (the upstream rows above show up too): `nix eval --json .#darwinConfigurations.macos.config.launchd.daemons --apply 'ds: builtins.filter (n: ds.${n}.command != "") (builtins.attrNames ds)'` |
 
 ## `arg0` carries the GROUPING, because the Label does not
 
