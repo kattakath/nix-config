@@ -11,7 +11,8 @@ rules:
   # 14 findings. The attack needs the checked-out tree (with the token persisted in
   # .git/config) to be UPLOADED as an artifact; no workflow here uploads one (grep
   # upload-artifact: 0 hits, 2026-11-14). FOLLOW-UP: persist-credentials: false on each
-  # checkout that never pushes (all but update-flake-lock.yml, which pushes the bump).
+  # checkout that never pushes. (update-flake-lock.yml has no checkout of its own since it
+  # became a thin caller: the reusable in kattakath/.github sets persist-credentials: false.)
   artipacked:
     ignore:
       - build-devcontainer-impl.yml
@@ -25,7 +26,6 @@ rules:
       - nix-ci-impl.yml
       - nix-ci.yml
       - no-build-change.yml
-      - update-flake-lock.yml
       - warm-nixpi-cache.yml
 
   # 8 findings, a style rule. Its fix (`./x` -> `$/x`) is REJECTED by the pinned

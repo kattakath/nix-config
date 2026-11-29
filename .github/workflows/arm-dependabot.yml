@@ -26,8 +26,9 @@
 # a delayed fuse.
 #
 # SO: a scheduled run, which is not a Dependabot event, keeps Actions secrets and can
-# mint the App token exactly as `update-flake-lock.yml`'s `app-token` step does. Same shape as that
-# file's own arming step (its "Arm auto-merge on the bump PR" step), and for the same stated reason: arming from a
+# mint the App token exactly as the reusable update-flake-lock workflow's `app-token` step does
+# (kattakath/.github, called by `update-flake-lock.yml`). Same shape as that workflow's own `land`
+# step, and for the same stated reason: arming from a
 # scheduled job a fork can never reach, rather than loosening a guard whose job is to
 # keep fork PRs away from the App-token step.
 name: arm-dependabot

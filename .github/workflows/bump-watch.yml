@@ -77,7 +77,7 @@ jobs:
       # Dead man's switch (healthchecks.io, project `fleet`; registry: fleet.heartbeats,
       # slug nix-config-bump-watch). SCHEDULE ONLY: the check proves the cron still fires,
       # and a manual run would mask a dead scheduler. A blind watcher (exit 1) pings /fail.
-      # Same step as update-flake-lock.yml's; the ping key is never echoed.
+      # Same step as the reusable update-flake-lock workflow's; the ping key is never echoed.
       - name: Heartbeat ping
         if: github.event_name == 'schedule' && (success() || failure())
         env:

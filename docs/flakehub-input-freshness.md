@@ -9,9 +9,10 @@ two cooperating pieces:
   (a weekly snapshot of nixos-unstable), a tarball: the branch/owner checks no-op,
   but the **30-day staleness** check still fires on `lastModified` — so it remains
   the alarm if the weekly bump below stalls.
-- **`.github/workflows/update-flake-lock.yml`.** Scheduled every Monday: updates the
-  root inputs its `updatable-inputs` step lists and opens a PR with the regenerated
-  `flake.lock`. That step holds some inputs back, so a bare `/update-input` (which bumps
+- **`.github/workflows/update-flake-lock.yml`.** Scheduled every Monday: a thin caller of
+  `kattakath/.github`'s reusable `update-flake-lock.yml`, which updates every root input
+  except the caller's `inputs-exclude` and opens a PR with the regenerated
+  `flake.lock`. Because it holds some inputs back, so a bare `/update-input` (which bumps
   everything) is NOT its manual twin — see the "kernel is HELD" paragraph of
   [`nixpi-nixos-hardware-migration.md`](nixpi-nixos-hardware-migration.md).
 
@@ -99,8 +100,8 @@ Watch the run in the BACKGROUND, never in the foreground
 A successful run either opens/updates a `…: bump flake inputs` PR (if any
 input moved) or no-ops (if everything was already current). Confirm the opened PR
 **shows `nix-ci` running** on it — that is the whole point of the App token; if
-CI is absent, re-check that both the checkout and the `update-flake-lock` steps
-receive `token: ${{ steps.app-token.outputs.token }}`.
+CI is absent, re-check the reusable workflow (`kattakath/.github`, at the SHA the caller
+pins): its checkout and `update-flake-lock` steps must receive the App token.
 
 ## Rotation / teardown
 
