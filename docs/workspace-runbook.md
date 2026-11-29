@@ -28,7 +28,7 @@ inventory, a verification command per item, and the two things that must never b
 | Admin-SDK automation identity | `ws-domain-admin@kattakath-family.iam.gserviceaccount.com` | account **declared**; its power is not — see §2, and §8 for its one job |
 | Terraform automation identity | `tofu-fleet@kattakath-family.iam.gserviceaccount.com` | **declared**, impersonated, no key |
 | Workspace-facing APIs | `admin`, `drive`, `gmail` | **declared** — in `infra/gcp/foundation.nix`'s `services`; §3's `gcloud services list` is the check |
-| Gmail for agents | the claude.ai Gmail connector, one account | **not** declared — claude.ai account state; the self-hosted Gmail MCP was retired 2026-11-01 |
+| Gmail for agents | Kattakath Workspace's `gmail_*` tools, the only lane; the claude.ai Gmail connector is denied (`deniedMcpServers` in `modules/home/default.nix`, operator's Google rule 2026-11-28) | the portal and its Gmail app are **declared** (`infra/cloudflare/mcp-portals.nix`, `workspace-mcp-apps.nix`); the claude.ai connector is account state |
 
 Everything marked *declared* re-plans clean. Everything else is in this document because there
 is nowhere else to put it.
