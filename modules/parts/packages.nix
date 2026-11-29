@@ -270,20 +270,20 @@ in
         # /home, so SSH keys and shell state — PERSISTS in the XDG state dir `nixosRunner` pins
         # above. Disposable, not ephemeral: `rm` that qcow2 to reset. The runner is a
         # darwin derivation (host.pkgs = aarch64-darwin); the aarch64-linux guest
-        # closure builds on Determinate's native Linux builder (enabled on the macos
-        # host) or is substituted from Cachix. run-nixos-vm is the qemu-vm.nix script
+        # closure builds on nix-darwin's `nix.linux-builder` (linux-builder-vz, enabled
+        # on the macos host) or is substituted from Cachix. run-nixos-vm is the qemu-vm.nix script
         # name for "nixos"; nixos-run is our wrapper around it.
         nixos = {
           type = "app";
           program = "${nixosRunner}/bin/nixos-run";
-          meta.description = "Boot the disposable, headless nixos dev VM in a QEMU window (SSH on 127.0.0.1:2222) — store rebuilt per boot, root disk PERSISTS at $XDG_STATE_HOME/nixos (guest builds on the native Linux builder)";
+          meta.description = "Boot the disposable, headless nixos dev VM in a QEMU window (SSH on 127.0.0.1:2222) — store rebuilt per boot, root disk PERSISTS at $XDG_STATE_HOME/nixos (guest builds on the Mac's Linux builder)";
         };
 
         # `nix run github:kattakath/nix-config#macos` — one-line first
         # activation of the macos nix-darwin host straight from the flake (the
         # darwin analog of nixpi's `nixos-rebuild switch --flake …#nixpi`).
-        # After Determinate Nix is installed but before darwin-rebuild is on
-        # PATH, this builds darwin-rebuild from the flake and `switch`es against
+        # After upstream Nix is installed (bootstrap.sh) but before darwin-rebuild
+        # is on PATH, this builds darwin-rebuild from the flake and `switch`es against
         # this SAME revision (${self}).
         #
         # It SELF-ELEVATES, because darwin-rebuild does NOT. Since nix-darwin's
@@ -316,7 +316,7 @@ in
               '';
             }
           );
-          meta.description = "First activation of the macos nix-darwin host from the flake (self-elevates via sudo/Touch ID; after Determinate Nix)";
+          meta.description = "First activation of the macos nix-darwin host from the flake (self-elevates via sudo/Touch ID; after installing Nix)";
         };
 
         claude-otel-doctor = {
