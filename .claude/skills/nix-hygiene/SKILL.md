@@ -16,7 +16,7 @@ ast-grep structural lint (`checks.<system>.ast-grep`), the `path:N` citation lin
 (`checks.<system>.line-refs-cite-constructs`), Stop gate + `/eval`
 (`git add` → `nix flake check`), CI `nix-ci.yml`.
 
-**The ast-grep floor is SIX rules, and every one `severity: error` — a match FAILS the
+**The ast-grep floor: every rule is `severity: error` — a match FAILS the
 build, it is not a review finding.** "Report-only" means only that it never rewrites a
 file (unlike treefmt); see `sgconfig.yml`. `ls ast-grep/rules/` is the inventory, and
 [`entry-points.md`](../../../docs/map/entry-points.md)'s ast-grep table describes each rule.
@@ -26,7 +26,7 @@ abandoned experiments, comment rot — then **fix** and **re-gate**.
 
 Canonical conventions + the path index: root [`CLAUDE.md`](../../../CLAUDE.md) (kept lean —
 under the 40k context-lint limit). The **full** fleet map lives in
-[`docs/map/`](../../../docs/map/) — eleven per-domain files behind the
+the per-domain files under [`docs/map/`](../../../docs/map/), behind the
 [`docs/repo-map.md`](../../../docs/repo-map.md) index — with
 [`docs/secrets-and-keychain.md`](../../../docs/secrets-and-keychain.md) for the secrets surface.
 ([`docs/mcp-gateway.md`](../../../docs/mcp-gateway.md) used to be the third — it is **history**
@@ -34,7 +34,8 @@ since 2026-10-02: the MCP gateway, `modules/shared/mcp.nix` and the old `mcp-pub
 all deleted. MCP lives in plugin `.mcp.json` files outside this repo, plus ONE Cloudflare MCP
 portal for Google's Workspace servers (since 2026-11-14). So the MCP surfaces here to audit are
 the launcher packages (`local.pluginMcp`, `packages/*-mcp.nix`), `checks.*.mcp-launcher-parity`,
-`deniedMcpServers` in `modules/home/default.nix` (plugin twins of claude.ai connectors;
+`deniedMcpServers` in `modules/home/default.nix` (plugin twins of claude.ai connectors, plus
+the claude.ai Google connectors other than Kattakath Workspace — why: its comment;
 fleet-doctor § E4 guards it), and the portal: `infra/cloudflare/{mcp-portals,workspace-mcp-apps}.nix`
 with `checks.*.mcp-portal-posture`.)
 Do not restate the fleet map here; open those when unsure — and when repo shape changes, fix
@@ -137,7 +138,7 @@ because CLAUDE.md is near its 40k budget. A path missing from both is itself a f
 - [ ] (`fix` only, not a rule) `git status` in the checkout you fix from — no surprise WIP.
 - [ ] `NH-A-map-drift` — paths still match the CLAUDE.md + `docs/map/` story (no orphan
       modules, no path whose one-liner and map section disagree).
-- [ ] `NH-A-app-undocumented` — Flake apps (`modules/parts/packages.nix` + `modules/parts/terranix.nix`) and `nix run`-able
+- [ ] `NH-A-app-undocumented` — Flake apps (defined across several `modules/parts/` files; entry-points.md's generated app table lists them) and `nix run`-able
       capsule packages have matching sources and runbook mentions if user-facing; the
       authoritative list is `nix eval .#apps.<system> --apply builtins.attrNames` (`flake show
       --json`'s layout differs between Nix implementations).

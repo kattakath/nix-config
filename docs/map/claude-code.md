@@ -58,7 +58,8 @@ Claude Code spawns one stdio child PER SESSION  —  nothing shared, nothing lon
 - **A claude.ai connector beats its plugin twin.** When an official connector serves the same
   URL as a plugin's server, the plugin copy is denied by `serverName` in
   `programs.claude-code.settings.deniedMcpServers` (`modules/home/default.nix`), which names
-  each twin. Cloud routines reach only connectors, so the connector is the one lane
+  each twin. The same list also denies every claude.ai Google connector other than Kattakath
+  Workspace outright (why: the comment there). Cloud routines reach only connectors, so the connector is the one lane
   that works everywhere. `fleet-doctor` § E4 checks the denied names still match nothing.
 
 History, kept deliberately rather than deleted — [`mcp-gateway.md`](../mcp-gateway.md) is the
