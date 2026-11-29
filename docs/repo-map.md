@@ -41,7 +41,7 @@ ceiling of its own, so the budget table is not a thing you can forget.
 | [`map/modules-home.md`](map/modules-home.md) | `modules/home/` — the Home Manager profile on every host — **and the Home-Manager modules that are NOT in it.** The largest of these files. |
 | [`map/modules-darwin.md`](map/modules-darwin.md) | `modules/darwin/` — macOS system scope. |
 | [`map/modules-nixos.md`](map/modules-nixos.md) | `modules/nixos/` — `nixpi` and `nixos` system scope — the NixOS modules **not** in it, and web serving on `nixpi` (the `sites/` trees). |
-| [`map/engine.md`](map/engine.md) | `modules/parts/` (the flake engine) · `modules/features/` (the seven capsules — read the mechanical boundary and the only-entry/three-seams sections before touching any) · `modules/_lib/` (shared **data**, not modules). |
+| [`map/engine.md`](map/engine.md) | `modules/parts/` (the flake engine) · `modules/features/` (the capsules — read the mechanical boundary and the only-entry/three-seams sections before touching any) · `modules/_lib/` (shared **data**, not modules). |
 | [`map/packages.md`](map/packages.md) | `packages/` — package definitions (some flake outputs, some built by `modules/home/`, e.g. `activate`) and the `nixpi-*` provisioning CLIs — plus the record of why there is no `userscripts/` tree to look for. |
 | [`map/infra.md`](map/infra.md) | `infra/` — the terranix stacks (its opening table: state, credential and blast radius per stack) and the `mcp-public` teardown — plus the Cachix binary cache. |
 | [`map/claude-code.md`](map/claude-code.md) | Claude Code surface. **Read § MCP after the gateway first — it supersedes every older MCP sentence.** Then `claude/` (the GLOBAL context), `.claude/{commands,rules,hooks,skills}/`, global skills, the operator's marketplace, project memory. |
@@ -78,8 +78,8 @@ their own top-level section below:
 
 - **`modules/parts/`** — the FLAKE ENGINE. It **may reach anywhere** in the tree.
   → [§ `modules/parts/`](map/engine.md#modulesparts--the-flake-engine)
-- **`modules/features/<name>/`** — the seven CAPSULES (the six absorbed satellite flakes that
-  survive — `vast-provision` was removed 2026-09-12 — plus `cloud-cli`, born in-tree). A capsule
+- **`modules/features/<name>/`** — the CAPSULES (absorbed satellite flakes plus in-tree-born
+  ones; the list lives in engine.md). A capsule
   is entered **only** through its `flake-module.nix` and **may not reach outside its own
   directory**. → [§ `modules/features/`](map/engine.md#modulesfeatures--the-seven-capsules)
 

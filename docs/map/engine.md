@@ -61,7 +61,7 @@ in-tree by **ADR-002** and archived at origin; six remain — `vast-provision` w
 wholesale on 2026-09-12 along with the rest of the off-fleet GPU control plane. The seventh
 capsule, `cloud-cli`, has **no satellite provenance at all**: it was born in-tree 2026-09-20
 (below). `checks.<system>.capsule-registry` holds `readDir modules/features` == the set
-`import-tree` loaded, so this count is mechanical rather than remembered. See
+`import-tree` loaded: it gates the SET, not this prose count (`ls modules/features` is the inventory). See
 [`monoflake-capsule-adr.md`](../monoflake-capsule-adr.md), and **§9 of it first** — the correction
 record supersedes the design where they disagree.
 
