@@ -26,12 +26,11 @@
       dependabot = inputs.repo-kit.lib.dependabot {
         inherit pkgs;
         directories = [ "/.github/actions/nix-setup" ];
-        # Only .github/actions: path-addressed, so this rebuilds when an action changes,
-        # not on every commit (a `self` source would).
-        src = lib.fileset.toSource {
-          root = ../..;
-          fileset = ../../.github/actions;
-        };
+        # `self`, not a lib.fileset.toSource of .github/actions: that separate path is
+        # unrooted, the daily `nh clean` collects it, and Nix's eval cache then names a
+        # path that no longer exists ("path … is not valid", reproduced 2026-11-29 by
+        # deleting it). The cost: this check rebuilds on every commit (a cheap runCommand).
+        src = inputs.self;
       };
     in
     {
