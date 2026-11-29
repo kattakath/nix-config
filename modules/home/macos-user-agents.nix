@@ -2,28 +2,12 @@
 # (Maccy's login opener lived here too until 2026-10-27; see the note above
 # `launchd.agents` for why it left and must not come back.)
 #
-# WHY HOME MANAGER AND NOT nix-darwin's `launchd.user.agents` (moved 2026-10-02).
-# Both layers place a user agent in ~/Library/LaunchAgents under gui/<uid>; only
-# one REPAIRS it. The four surfaces and which mechanism covers which are
-# enumerated once in modules/darwin/launchd-sources.nix, and these units sat on
-# the one row covered by NEITHER (`selfHeals = false; domain = "gui"`):
-#
-#   • nix-darwin's activation is diff-gated in BOTH lanes — pinned nix-darwin
-#     modules/system/launchd.nix wraps the system body at :19 and the user body
-#     at :37 in `if ! diff <old> <new>` — so an UNCHANGED plist means the
-#     unload/copy/load body never runs, and a unit macOS has dropped stays down.
-#   • modules/darwin/launchd-reconcile.nix cannot reach it either: that script
-#     runs as root from `postActivation` and from `activate-system`'s boot
-#     script, where no user is logged in, so `gui/<uid>` does not exist.
-#
-# Home Manager PROBES instead of diffing: pinned home-manager
-# modules/launchd/default.nix:445-452 takes the `cmp -s` "unchanged" branch and
-# still asks `agentIsLoaded` (:326-330, a `launchctl print <domain>/<agentName>`),
-# falling through to bootout + install + bootstrap on "up-to-date but not
-# loaded". That probe keys off the LABEL, not the attribute name — `:165` names
-# each plist `"${v.config.Label}.plist"` and `processAgent` derives
-# `agentName="''${agentFile%.plist}"` straight back out of that filename — which
-# is what makes the Label override below safe.
+# WHY HOME MANAGER AND NOT nix-darwin's `launchd.user.agents` (moved 2026-10-02):
+# only Home Manager's lane re-bootstraps an unchanged-but-unloaded gui agent; which
+# mechanism covers which source is enumerated once in modules/darwin/launchd-sources.nix.
+# Its probe keys off the LABEL, not the attribute name (each plist is named
+# `<Label>.plist` and the agent name is derived back from that filename), which is
+# what makes the Label override below safe.
 #
 # THE LABELS ARE PINNED TO THEIR CURRENT ON-DISK VALUES, deliberately. Home
 # Manager's default is `org.nix-community.home.<name>` (:114, a `lib.mkDefault`,

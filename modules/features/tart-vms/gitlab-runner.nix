@@ -203,16 +203,8 @@ in
     #
     # This was `launchd.user.agents.gitlab-runner` until finding #14. Both layers
     # put a user agent in ~/Library/LaunchAgents under gui/<uid>; only one
-    # REPAIRS it, and modules/darwin/launchd-sources.nix enumerates which:
-    # nix-darwin's activation is diff-gated in BOTH lanes (pinned nix-darwin
-    # modules/system/launchd.nix:19 and :37 wrap the bodies in
-    # `if ! diff <old> <new>`), so an UNCHANGED plist means the
-    # unload/copy/load body never runs and a unit macOS has dropped stays down.
-    # Home Manager PROBES instead: pinned home-manager
-    # modules/launchd/default.nix:445-452 takes the `cmp -s` "unchanged" branch
-    # and still asks `agentIsLoaded` (:326-331, a `launchctl print
-    # <domain>/<agentName>`), falling through to bootout + install + bootstrap on
-    # "up-to-date but not loaded".
+    # REPAIRS it (Home Manager's), and modules/darwin/launchd-sources.nix
+    # enumerates which mechanism covers which source.
     #
     # WHY FROM A nix-darwin MODULE and not a home-manager one. The precedent is
     # modules/darwin/logging.nix's `file-rotation-logs`, which declares its user tick exactly this

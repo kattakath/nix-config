@@ -29,21 +29,11 @@
 #   StartInterval (power monitor)  BATTERY AWARENESS, via launchd's own periodic
 #                                  primitive rather than a `sleep` loop of ours.
 #
-# THE arg0 IS LOAD-BEARING, NOT COSMETIC. `ProgramArguments[0]` is what macOS's
-# Background Task Manager displays AND what TCC attributes file access to.
-# Measured on macOS 26.6.2: an adhoc-signed /nix/store binary may READ the
-# protected user folders (~/Pictures, ~/Desktop, ~/Downloads); Apple's own
-# /bin/sh is attributable and gets EPERM without an explicit grant. So a worker
-# whose arg0 is /bin/sh runs, logs nothing useful, and quietly does no work.
-#
-# Upstream home-manager's DEFAULT (`waitForNixStore = true`) wraps every agent as
-#   ProgramArguments = [ "/bin/sh" "-c" "wait4path … && exec …" ]
-# which is exactly that failure mode; its `waitForNixStore = false` (pinned
-# modules/launchd/default.nix:37-53) names the launcher after the agent key and
-# runs it through `#!/bin/sh` unless `launcher.name`/`launcher.shell` say
-# otherwise (modules/home/launchd-launcher.nix sets both on the engine). This
-# module builds its OWN `nix-<activity>` wrapper and sets ProgramArguments
-# itself. One honest note: on
+# THE arg0 IS LOAD-BEARING, NOT COSMETIC: a /bin/sh arg0 loses TCC read access to
+# the protected user folders, so the worker would run and quietly do no work. The
+# measurement and upstream's `waitForNixStore` trade live once, in
+# .claude/rules/launchd-naming.md § TCC. This module builds its OWN
+# `nix-<activity>` wrapper and sets ProgramArguments itself. One honest note: on
 # the engine the launchd launcher re-wraps this agent once more (nix-media-queue →
 # nix-media-queue-run → media-worker). The inner wrapper is `nix-<agent>-run`, NOT
 # `nix-<agent>`: the launcher already takes that name, and one name on two store
