@@ -67,7 +67,7 @@ pkgs.runCommand "keychain-secrets-grammar-parse" { nativeBuildInputs = [ pkgs.sh
       [ "$n" = 1 ] || { echo "$bin defines $fn() $n times; the only copy is index-grammar.nix" >&2; exit 1; }
     done
   done
-  shellcheck --shell=bash --external-sources ${test}
+  shellcheck --shell=bash --external-sources ${test} ${stub}
   bash ${test}
   echo "keychain-secrets: ${toString (builtins.length clis)} CLIs share one index parser, and it parses the fixture" > "$out"
 ''
