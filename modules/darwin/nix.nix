@@ -38,6 +38,13 @@ in
         extraArgs = "--keep ${toString retention.keep} --keep-since ${retention.keepSince}";
       };
     };
+    # nix-darwin's programs.nh daemon sets no log keys, so its exit 1 (2026-11-28/29,
+    # runs = 2) left nothing to read. ✅ upstream option launchd.daemons.<name>.serviceConfig
+    # exists → using it (as clat-guard.nix does); logging.nix rotates every declared path.
+    launchd.daemons.nh-clean.serviceConfig = {
+      StandardOutPath = "/var/log/nh-clean.log";
+      StandardErrorPath = "/var/log/nh-clean.log";
+    };
 
     # Virtualization.framework + Rosetta, boots on demand, stops after 10 idle
     # minutes. ADR-017 § 3a and ADR-018 G2 measured it against Determinate's
