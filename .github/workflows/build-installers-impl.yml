@@ -16,7 +16,7 @@ name: build-installers-impl
 # lanes serve other orgs; see nix-ci.yml header). The heaviest
 # job (cold RPi kernel, ~1h) fits inside hosted's 6h limit, and Cachix serves the
 # warmed closure so it is usually minutes. Hosted lacks Nix + the substituter, so this
-# workflow installs them (install-nix-action + cachix-action, same pins as build-installers.yml / gitleaks.yml; nix-ci.yml runs Determinate Nix since 2026-09-21).
+# workflow installs them (install-nix-action + cachix-action, same pins as build-installers.yml / gitleaks.yml).
 #
 # CACHIX — WARM the toplevel, EXCLUDE the image. cachix-action pushes the paths
 # realised during the build, so a real `nixos-rebuild switch --flake .#nixpi` on the

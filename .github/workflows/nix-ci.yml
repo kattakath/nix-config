@@ -52,8 +52,8 @@ name: nix-ci
 # fast, and hosted removes both the availability SPOF AND the public-repo fork-PR RCE
 # surface (untrusted fork code never lands on our hardware). So every leg installs Nix
 # + the kattakath substituter itself — no `runner.environment` guard, no fork-PR runner
-# fallback. Day-to-day local aarch64-linux builds use Determinate's native Linux
-# builder on the Mac.
+# fallback. Day-to-day local aarch64-linux builds use nix-darwin's `nix.linux-builder`
+# (linux-builder-vz) on the Mac: docs/map/hosts.md § The Linux builder.
 #
 # READ from the kattakath Cachix cache is public. WRITE needs CACHIX_AUTH_TOKEN.
 # The linux leg writes on every event GitHub hands the secret to EXCEPT
