@@ -74,9 +74,8 @@ in
   # `remoteBuild = false` means the MAC builds — which is correct, because it
   # does not actually build: `.github/workflows/warm-nixpi-cache.yml` warms the
   # whole nixpi closure into Cachix on every closure change, so the Mac
-  # substitutes it. The caddy `Caddyfile-formatted` EPERM on Determinate's
-  # native Linux builder (docs/map/hosts.md) therefore only bites on a
-  # cache MISS. Building on the Pi is NOT the fallback — it is hard-blocked by
+  # substitutes it; a cache MISS builds on the Mac's `nix.linux-builder`
+  # (docs/map/hosts.md). Building on the Pi is NOT the fallback — it is hard-blocked by
   # .claude/hooks/pretooluse-bash-guard.js Rule 1d, because a power cut during
   # an SD-card build corrupts the card.
   #
@@ -217,8 +216,8 @@ in
   #                      `nix flake check`, /eval and nix-ci.yml build, and all
   #                      three are deliberately lint-only (see
   #                      modules/parts/checks.nix). Adding it would turn every
-  #                      `/eval` into a Pi-closure build on Determinate's (by default 1-CPU)
-  #                      Linux builder. All it asserts is that `activate.nixos`
+  #                      `/eval` into a Pi-closure build on the Mac's
+  #                      `nix.linux-builder`. All it asserts is that `activate.nixos`
   #                      produced its two wrapper scripts — an upstream
   #                      invariant, not a property of OUR config.
   #

@@ -8,8 +8,8 @@
 # OPERATOR-ONLY as a whole: mkDarwin loads it only for hostname "macos" (`hostModule`
 # default); the template passes "generic-darwin", so a consumer following it never imports it.
 #
-# First activation (after Determinate Nix is installed, before darwin-rebuild is
-# on PATH) — a single line straight from the flake (the darwin analog of nixpi's
+# First activation (after upstream Nix is installed by bootstrap.sh, before
+# darwin-rebuild is on PATH) — a single line straight from the flake (the darwin analog of nixpi's
 # `nixos-rebuild switch --flake .#nixpi`; see modules/parts/packages.nix's apps.<system>.macos):
 #   nix run github:kattakath/nix-config#macos
 # Thereafter: sudo darwin-rebuild switch --flake .#macos
