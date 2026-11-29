@@ -122,9 +122,6 @@ let
         androidImageTypes.apis
       ];
       abiVersions = [ androidAbi ];
-      includeSources = false;
-      includeNDK = false;
-      useGoogleAPIs = false;
     }).androidsdk;
   androidSdkRoot = "${androidSdk}/libexec/android-sdk";
   # The SDK's platform-tools: the fleet's ONE adb lives here (hosts/macos.nix
