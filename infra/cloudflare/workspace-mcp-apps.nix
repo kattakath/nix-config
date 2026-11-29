@@ -128,6 +128,11 @@
         # Accepts drive.file, already granted, so no reconnect. Guarded: the
         # mcp__*__drive_trash_file ask rule (the generic mcp__*__trash_* does NOT match
         # it) + kattakath-workspace's write guard C18 (2026-11-28).
+        # NOT USABLE FROM CLAUDE CODE (measured 2026-11-28): every call returns errorType
+        # CONFIRMATION_REQUIRED, a "Delete file?" workspaceConfirmationCard that only a client
+        # rendering it (claude.ai web/phone) can answer; the tool has no confirm parameter.
+        # The server stops before the ask rule or C18 fires. So agents cannot trash Drive
+        # files; do it in claude.ai or by hand. Kept enabled for claude.ai.
         "trash_file"
       ];
     };
