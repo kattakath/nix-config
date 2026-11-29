@@ -1732,7 +1732,7 @@ in
           # block is darwin-gated. `path` is the profile wrapper's per-user path,
           # stable across rebuilds (./claude-profiles.nix).
           "terminal.integrated.profiles.osx" = lib.genAttrs [ "claude" "claude-work" ] (name: {
-            "path" = "/etc/profiles/per-user/${config.home.username}/bin/${name}";
+            "path" = "${config.home.profileDirectory}/bin/${name}";
             "args" = [
               "--permission-mode"
               "bypassPermissions"
