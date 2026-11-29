@@ -225,7 +225,7 @@ and, above it on `macos`, root-owned managed scope in
   and data folders. Fails open. Suite: `.claude/hooks/tests/write-target.sh`.
 - **DENY vs ASK (operator decision 2026-11-02).** A gate hard-blocks only when the damage has
   no undo or a secret value would print: Rules 1c/1d/1e/1f, terranix destroy, and the
-  secret-egress `permissions.deny` families. Every other former block ASKS — `wrangler` and
+  user-scope `permissions.deny` list (`claude-guardrails.nix`). Every other former block ASKS — `wrangler` and
   Rule 2 in the Bash guard (`emitAsk`), the write-target hook, the project's `rm -rf` /
   `home-manager switch` rules and the user-scope `permissions.ask` families. Measured on
   2.1.296 under `bypassPermissions`: neither a hook `ask` nor a `permissions.ask` match ever
