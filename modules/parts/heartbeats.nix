@@ -155,7 +155,8 @@ in
         desc = "Weekly career-evidence discovery run. Silence = the run did not complete.";
       };
 
-      # WIRED: the workflow's "Heartbeat ping" step (scheduled runs only). Cron must
+      # WIRED: kattakath/.github's reusable workflow pings it, via the caller's
+      # `heartbeat-slug` input. Cron must
       # equal .github/workflows/update-flake-lock.yml's (`23 4 * * 1`, Monday 04:23
       # UTC) — checks.<system>.heartbeat-workflow-parity asserts it. grace 1 day because that workflow's own header
       # measured GitHub starting :00-adjacent schedules 0.5-6 h late and DROPPING one
