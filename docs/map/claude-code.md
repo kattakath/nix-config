@@ -60,7 +60,7 @@ Claude Code spawns one stdio child PER SESSION  —  nothing shared, nothing lon
   `programs.claude-code.settings.deniedMcpServers` (`modules/home/default.nix`), which names
   each twin. The same list also denies every claude.ai Google connector other than Kattakath
   Workspace outright (why: the comment there). Cloud routines reach only connectors, so the connector is the one lane
-  that works everywhere. `fleet-doctor` § E4 checks the denied names still match nothing.
+  that works everywhere. `fleet-doctor` § E4 checks the denied plugin-twin names still match nothing (the claude.ai Google denies are not checked).
 
 History, kept deliberately rather than deleted — [`mcp-gateway.md`](../mcp-gateway.md) is the
 retired gateway's full record (roster, counting convention, lane-ownership rule, and the
@@ -224,7 +224,7 @@ and, above it on `macos`, root-owned managed scope in
   file (judged on the real, case-folded path); silent on the harness scratchpad, sibling repos
   and data folders. Fails open. Suite: `.claude/hooks/tests/write-target.sh`.
 - **DENY vs ASK (operator decision 2026-11-02).** A gate hard-blocks only when the damage has
-  no undo or a secret value would print: Rules 1c/1d/1e/1f, terranix destroy, and the
+  no undo, a secret value would print, or the operator's Google rule forbids the route: Rules 1c/1d/1e/1f, terranix destroy, and the
   user-scope `permissions.deny` list (`claude-guardrails.nix`). Every other former block ASKS — `wrangler` and
   Rule 2 in the Bash guard (`emitAsk`), the write-target hook, the project's `rm -rf` /
   `home-manager switch` rules and the user-scope `permissions.ask` families. Measured on
