@@ -215,8 +215,8 @@ in
     #   3. nixpkgs' nixos/modules/config/terminfo.nix adds four
     #      `boot.initrd.systemd.contents` entries UNCONDITIONALLY and offers no
     #      switch for them. makeInitrdNG resolves the literal path `terminfo/l/linux`
-    #      — outside the NAR layer — and finds nothing. The hacked names leak into
-    #      Determinate's native Linux builder too, so building there does not help.
+    #      — outside the NAR layer — and finds nothing. Measured before ADR-018;
+    #      not re-measured on nix.linux-builder, which has its own store.
     #
     # ONLY `l/linux` collides: measured on this store, `v/vt100`, `v/vt102` and
     # `v/vt220` all resolve (there is no uppercase `V/` tree upstream), so they are
