@@ -5,7 +5,7 @@
   ...
 }:
 # The GLOBAL guardrail floor for Claude Code — user-scope `permissions.deny` (secret
-# egress) and `permissions.ask` (recoverable actions the operator confirms), applied
+# egress, plus the Google-rule skill denies at its end) and `permissions.ask` (recoverable actions the operator confirms), applied
 # in EVERY repo on this Mac, not just this one.
 #
 # WHY THIS EXISTS. Every decision hook this fleet runs is project-scoped: the
