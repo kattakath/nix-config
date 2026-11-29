@@ -61,8 +61,8 @@
 #     capsule (ast-grep/rules/capsule-must-not-reach-out.yml).
 #   packages/*.nix     -> ./packages/ VERBATIM, except tart-vm.nix, whose
 #                         `defaultTemplate ? ../templates/…` default became a
-#                         mandatory ARGUMENT supplied below — same path, same
-#                         store path, same drv.
+#                         mandatory ARGUMENT supplied below (now the fetched
+#                         template, see the next row).
 #   templates/vanilla-tahoe.pkr.hcl -> ./templates/ verbatim; since 2026-11-29
 #                         FETCHED at its pinned rev instead
 #                         (./packages/vanilla-tahoe-template.nix).
