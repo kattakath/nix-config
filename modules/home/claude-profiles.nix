@@ -14,7 +14,7 @@
 # Rejected, with the evidence:
 #   - a fresh ~/.claude-personal dir (symmetry): an EXPLICIT CLAUDE_CONFIG_DIR — even
 #     =~/.claude — selects a different Keychain entry than unset (anthropics/claude-code
-#     #92252, open), so it forces a re-login, a ~/.claude.json move and a 3.7 GB
+#     #92252, closed not-planned 2026-11-10), so it forces a re-login, a ~/.claude.json move and a 3.7 GB
 #     transcript move; and Desktop (#101747, #90868), bridge-spawn (#98789), /statusline
 #     (#106764) and scheduled tasks (#100138) recreate ~/.claude anyway.
 #   - bare `claude` routed by cwd (like git includeIf) INSIDE THE WRAPPER: silent
