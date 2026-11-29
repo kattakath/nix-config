@@ -7,9 +7,8 @@
 # already uses (packages/terranix-drift.nix), so no pinger is written here.
 #
 # What lives where — ONE home each:
-#   - The run itself (lite weekly, full team monthly; the script decides) and its contract
-#     (exit 0 published / 1 preflight / 2 run or gate / 3 publish refused): agentic-jobseek's
-#     scripts/weekly-strategy.sh.
+#   - The run itself (lite weekly, full team monthly; the script decides) and its exit
+#     codes: agentic-jobseek's scripts/weekly-strategy.sh.
 #   - Every env value, including the trusted Drive parent id: that repo's gitignored
 #     .envrc.local, which the script sources itself. This unit passes PATH and nothing else.
 #   - The heartbeat: fleet.heartbeats.jobseek-weekly (modules/parts/heartbeats.nix). runitor
@@ -26,6 +25,9 @@ let
   cfg = config.local.jobseekWeekly;
   items = import ../_lib/keychain-items.nix;
   home = config.home.homeDirectory;
+  # The healthchecks.io slug, bound ONCE (checks.<system>.heartbeat-workflow-parity
+  # matches this binding against fleet.heartbeats).
+  slug = "jobseek-weekly";
   run = pkgs.writeShellApplication {
     name = "jobseek-weekly";
     runtimeInputs = [ pkgs.runitor ];
@@ -39,7 +41,7 @@ let
       fi
       # The ping key arrives only through `secret exec`'s environment, never argv.
       exec ${config.home.profileDirectory}/bin/secret exec PING_KEY=${items.healthchecksPingKey} -- \
-        runitor -slug "jobseek-weekly" -on-nonzero-exit fail -- "$script" "$@"
+        runitor -slug "${slug}" -on-nonzero-exit fail -- "$script" "$@"
     '';
   };
 in

@@ -10,10 +10,9 @@
 #                                         below carry the same slug + cron as here,
 #                                         and that each Mac-side pinger names its slug
 #
-# EVERY ENTRY IS WIRED (2026-11-02): nixpi-serving by the host's service-heartbeat;
-# the workflow nix-config-* checks by a ping step in their workflow (scheduled runs
-# only, #1032); nix-config-terranix-drift by the Mac's drift agent; evidence-discover by the agentic-jobseek cloud routine — a
-# DIFFERENT repo, so nothing here can check that pinger.
+# EVERY ENTRY IS WIRED: each entry's own `WIRED:` comment names its pinger, and
+# checks.<system>.heartbeat-workflow-parity gates the in-repo ones (`pingers`,
+# `agentPingers`). An entry pinged from ANOTHER repo says so; nothing here can check it.
 #
 # PURE DATA, NO SECRETS. A slug names a check; it does not authorise a ping. The
 # ping KEY (the project secret in `https://hc-ping.com/<ping-key>/<slug>`) is
@@ -142,8 +141,8 @@ in
       };
 
       # WIRED: the operator Mac's `nix-jobseek-weekly` agent (modules/home/jobseek-weekly.nix,
-      # under runitor) runs agentic-jobseek's weekly-strategy.sh. Success = exit 0 (the
-      # Apply List published); /fail = any other exit (that repo's ADR-0009 codes). A
+      # under runitor) runs agentic-jobseek's weekly-strategy.sh. Success = exit 0; /fail =
+      # any other exit (what each code means: that script). A
       # `period` for the same reason as terranix-drift: the agent fires Monday 07:00 LOCAL
       # and launchd runs a missed calendar job on wake. grace 6 h (that repo's ask).
       jobseek-weekly = {
@@ -154,7 +153,7 @@ in
           "macos"
           "weekly"
         ];
-        desc = "Weekly job-strategy run from the operator Mac. Silence = the agent did not run; /fail = preflight, run/gate or publish failed.";
+        desc = "Weekly job-strategy run from the operator Mac. Silence = the agent did not run; /fail = the run exited non-zero.";
       };
 
       # WIRED in ANOTHER repo: agentic-jobseek's evidence-discover cloud routine pings

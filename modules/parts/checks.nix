@@ -1713,11 +1713,15 @@ in
               unwatchedCron = builtins.filter (n: !(lib.elem n pingerFiles) && !(unwatched ? ${n})) cronFiles;
               # slug -> the in-repo file that pings it from the Mac. A fact about this
               # repo's files, like `pingers`. Each entry is a `period`, so there is no
-              # cron to compare: the legs are "registered" + "names the slug".
+              # cron to compare: the legs are "registered" + "binds the slug". The second
+              # leg matches a `slug` BINDING (`slug ? "<s>"` or `slug = "<s>"`), not any
+              # quoted occurrence: another literal of the same string (a command name)
+              # would satisfy a bare match while runitor's `-slug` drifted. deadnix fails
+              # the build on an unused binding, so a bound slug is a used one.
               agentPingers = {
                 # the launchd agent nix-terranix-drift; its package holds the slug default
                 nix-config-terranix-drift = ../../packages/terranix-drift.nix;
-                # the launchd agent nix-jobseek-weekly; its module holds the slug
+                # the launchd agent nix-jobseek-weekly; its module binds the slug
                 jobseek-weekly = ../../modules/home/jobseek-weekly.nix;
               };
               hb = config.fleet.heartbeats;
@@ -1728,8 +1732,12 @@ in
                     ok = (hb.${slug} or null) != null && hb.${slug}.period != null;
                   }
                   {
-                    name = "${baseNameOf file} pings the slug ${slug}";
-                    ok = lib.hasInfix "\"${slug}\"" (builtins.readFile file);
+                    name = "${baseNameOf file} binds the slug ${slug}";
+                    ok =
+                      let
+                        src = builtins.readFile file;
+                      in
+                      lib.hasInfix "slug ? \"${slug}\"" src || lib.hasInfix "slug = \"${slug}\"" src;
                   }
                 ]) agentPingers
               );
