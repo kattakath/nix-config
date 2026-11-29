@@ -395,6 +395,9 @@ its purpose. Not check helpers: `scripts/bump-watch/` ([ci.md](ci.md)) and
 agenix recipients rules — the one list of committed secrets, on **two different models**. The operator
 public key they all share is single-sourced in **`secrets/operator-key.nix`** (also the fleet's
 `authorizedKeys`, via `modules/parts/identity.nix` (`operatorSshKey`) → `mkNixos`), so a key rotation is one edit.
+nixpi's `authorizedKeys` also carry **`secrets/operator-yubikey-ssh.nix`**, the YubiKey PIV
+break-glass SSH key (granted at nixpi's `mkNixos` call, never the default identity); its
+header is the how-to.
 
 - **Operator-only vault.** `secrets/cloudflared-token.age` (nixpi's Cloudflare tunnel token)
   — encrypted to the **operator's keys alone** (`operatorKeys`, `secrets/secrets.nix`): the operator decrypts it on the Mac to plant on

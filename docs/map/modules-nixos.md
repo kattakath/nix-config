@@ -19,7 +19,8 @@ Part of the [repo map](../repo-map.md) — the full fleet architecture.
   **`nixpi` OPTS OUT of that default since 2026-10-01** (`lan-recovery.nix`, below), because
   loopback-only also meant the tunnel was a SINGLE POINT OF FAILURE: when the connector died
   that day the host was unreachable by every route and recovery was a ~40-minute physical SD
-  reflash. The physical console is the break-glass path below both. `nixos`'s exported base toplevel, and a
+  reflash. The YubiKey key (`secrets/operator-yubikey-ssh.nix`) is the break-glass SSH login
+over either path; the physical console is the last resort below them. `nixos`'s exported base toplevel, and a
   `lib.mkNixos` consumer that does not override it, keep the loopback-only default; `nixos`'s
   booted `vmVariant` overrides it for its host-loopback forward. Both VMs:
   [`hosts.md`](hosts.md).
