@@ -167,27 +167,18 @@
         # asserted `imageWritable.succeed(build_derivation)` (:51). We had
         # imageReadOnly's exact pair.
         #
-        # THE FULL CAUSAL CHAIN, measured over SSH in a clean guest 2026-10-06 —
-        # it took three agents and a live shell to connect these:
+        # THE FULL CAUSAL CHAIN, measured over SSH in a clean guest 2026-10-06:
         #   read-only store -> every nix operation fails -> home-manager-ismail
         #   .service fails on EVERY boot ("cannot open connection to remote store
         #   'daemon'") -> ~/.zshrc and ~/.zshenv are never written -> an
         #   interactive zsh finds no startup files -> zsh-newuser-install.
         # The wizard was never a zsh or home-manager bug. It was this line.
         #
-        # DETERMINATE IS NOT THE CAUSE — do not go looking there. Upstream's test
-        # fails identically with stock nix, and the daemon was healthy: it logged
-        # `accepted connection from pid 1456, user ismail (trusted)` and died only
-        # on the write. The `Authentication failure, s: Permanent` FlakeHub line in
-        # the same journal is unrelated noise (no token in a disposable guest).
-        #
         # RULED OUT, so nobody retries them:
         #   * `useNixStoreImage = false` + a 9p host store — loses the fresh-store
         #     design AND exposes every store path to the macOS case-insensitive
         #     `~nix~case~hack~` collision class, not just the one terminfo entry
         #     already worked around in modules/nixos/core.nix.
-        #   * swapping Determinate for upstream nix — upstream's own test proves
-        #     the daemon is irrelevant.
         #   * skipping nix during HM activation — home-manager's `activate` calls
         #     `nix-store --realise` and `nix-env --profile --set` unconditionally,
         #     so this is impossible without forking home-manager.
@@ -241,32 +232,8 @@
         # Cocoa window. On a Linux host you'd add `-display gtk` here instead.
       };
 
-      # ---- WireGuard: ADDED AND REMOVED THE SAME DAY (2026-10-06) ----------
-      # It WAS here: `environment.systemPackages = [ pkgs.wireguard-tools ]` plus
-      # `boot.kernelModules = [ "wireguard" ]`, tools-only with no conf ever
-      # provisioned (the conf-share version was built and reverted earlier the
-      # same day). Both lines are gone now that this VM went HEADLESS and its
-      # purpose narrowed — operator's call. Nothing replaced them.
-      #
-      # `boot.kernelModules` and `environment.systemPackages` are not merely
-      # emptied, they are ABSENT here: `wireguard` and `wireguard-tools` were the
-      # only entries this file contributed. `atkbd` and `loop` still show up in
-      # the evaluated `boot.kernelModules` and are UPSTREAM's
-      # (nixos/modules/system/boot/kernel.nix) — zero occurrences in this repo —
-      # so they were deliberately left alone.
-      #
-      # WHY SOMEONE WILL WANT TO RE-ADD THIS, and why they should read on first:
-      # hosts/macos.nix (§ Brews) deliberately ships NO `wg`/`wg-quick` CLI,
-      # because a botched tunnel means no internet on the SOLE client Mac — confs
-      # are synced for IMPORT into the GUI app and never run from a shell. That
-      # rationale is still live, so "put WireGuard in the VM instead" is the
-      # natural next thought. It was tried here and dropped; this is not an
-      # oversight and the Mac's posture is not the reason to redo it.
-      #
-      # KNOCK-ON, recorded honestly: WireGuard was the main thing in this guest
-      # that needed a REAL KERNEL — an in-tree module plus NET_ADMIN. With it
-      # gone, nothing obviously left here requires a VM rather than a container.
-      # The GUI job is back here since 2026-11-27, over RDP (the desktop block below).
+      # NO WireGuard here, on purpose (added and dropped 2026-10-06): the Mac's
+      # no-`wg` posture (hosts/macos.nix, beside masApps.WireGuard) is not a reason to move it into this VM.
 
       # ---- SSH from the Mac: 127.0.0.1:2222 -> guest 22 ------------------------
       # `ssh -p 2222 ismail@localhost` from the Mac. The operator's key is already

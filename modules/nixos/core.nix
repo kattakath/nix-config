@@ -154,8 +154,8 @@ in
     # audit finding (2026-07). Applies to all NixOS hosts.
     zramSwap.enable = true;
 
-    # Automatic store GC — the fleet policy in ../_lib/store-retention.nix
-    # (keep 3 generations, 3-day window, daily), run by nixpkgs' own
+    # Automatic store GC — the fleet policy in ../_lib/store-retention.nix,
+    # run by nixpkgs' own
     # `programs.nh.clean` (`nh clean all`: prunes system + per-user profiles AND
     # stale gcroots, then `nix store gc`). It replaced `nix.gc` weekly
     # `--delete-older-than 30d` on 2026-11-27: after nixpi's 2026-11-09 reflash
