@@ -36,7 +36,7 @@ portal for Google's Workspace servers (since 2026-11-14). So the MCP surfaces he
 the launcher packages (`local.pluginMcp`, `packages/*-mcp.nix`), `checks.*.mcp-launcher-parity`,
 `deniedMcpServers` in `modules/home/default.nix` (plugin twins of claude.ai connectors, plus
 the claude.ai Google connectors other than Kattakath Workspace — why: its comment;
-fleet-doctor § E4 guards it), and the portal: `infra/cloudflare/{mcp-portals,workspace-mcp-apps}.nix`
+fleet-doctor § E4 guards the plugin-twin names only), and the portal: `infra/cloudflare/{mcp-portals,workspace-mcp-apps}.nix`
 with `checks.*.mcp-portal-posture`.)
 Do not restate the fleet map here; open those when unsure — and when repo shape changes, fix
 **both** the CLAUDE.md one-liner and the `docs/map/` section the index routes it to.
