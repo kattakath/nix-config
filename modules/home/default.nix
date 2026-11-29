@@ -1026,6 +1026,22 @@ in
           { serverName = "plugin:nix-flake-kit:nixos"; }
           # The claude.ai Microsoft 365 connector was denied here 2026-11-01 (tenant blocked
           # consent); lifted 2026-11-13 once the operator re-added it on claude.ai.
+          #
+          # The operator's rule (2026-11-28), verbatim: "ABSOLUTELY THERE SHOULD NEVER BE AN
+          # OVERRIDE TO MY KATTAKAKATH GOOGLE WORKSPACE FIRST RULE UNDER NO CIRCUMSTANCES,
+          # AMONG WHICH NATIVE GOOGLE DOCS USAGE AND NEVER DOCX ROUTE IS THE CORE." So every
+          # claude.ai Google connector OTHER than Kattakath Workspace is denied: the personal
+          # Gmail/Drive connectors wrote to the wrong account (2026-11-28). Names exactly as
+          # ~/.claude.json's claudeAiMcpEverConnected spells them. NOT `claude.ai Claude Docs`
+          # (kept for employer work, operator's choice).
+          { serverName = "claude.ai Gmail"; }
+          { serverName = "claude.ai Google Calendar"; }
+          { serverName = "claude.ai Google Chat"; }
+          { serverName = "claude.ai Google Docs"; }
+          { serverName = "claude.ai Google Drive"; }
+          { serverName = "claude.ai Google People"; }
+          { serverName = "claude.ai Google Sheets"; }
+          { serverName = "claude.ai Google Slides"; }
         ];
 
         theme = "auto";
