@@ -419,7 +419,9 @@ in
   # Open Design looks for an agent named `claude` (its daemon's AGENT_BIN_ENV_KEYS maps
   # claude → CLAUDE_BIN, read from the process env by configuredExecutableOverride). GUI
   # apps don't get the login shell's PATH, so point it at the `claude` wrapper's stable path.
-  launchd.user.envVariables.CLAUDE_BIN = "/etc/profiles/per-user/${loginName}/bin/claude";
+  launchd.user.envVariables.CLAUDE_BIN = "${
+    config.home-manager.users.${loginName}.home.profileDirectory
+  }/bin/claude";
 
   # ---- Android: one adb ---------------------------------------------------------
   # Every adb consumer uses the SDK's platform-tools copy: mobile-mcp (via ANDROID_HOME),
