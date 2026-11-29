@@ -113,9 +113,10 @@ More, each self-documenting in its header:
 - `warm-nixpi-cache.yml` — **keeps the Pi from ever building**: builds nixpi's toplevel on a
   real `ubuntu-24.04-arm` runner and pushes the closure to Cachix on every nixpi-closure change,
   so the Mac and the Pi substitute. Why it matters: [`hosts.md`](hosts.md).
-- `update-flake-lock.yml` — the scheduled counterpart to `/update-input`: a weekly
-  `nix flake update` PR, opened with a GitHub App token so `nix-ci` actually runs on it, and
-  self-arming for auto-merge. `bump-watch.yml` (hourly) keeps ONE assigned issue (via the shared
+- `update-flake-lock.yml` — the scheduled counterpart to `/update-input`: a thin caller of
+  `kattakath/.github`'s reusable `update-flake-lock.yml` (SHA-pinned), which opens the weekly
+  `nix flake update` PR with a GitHub App token, so `nix-ci` runs on it, and arms it.
+  The held-back inputs are its `inputs-exclude`. `bump-watch.yml` (hourly) keeps ONE assigned issue (via the shared
   issue-keeper action) open while
   that PR is ejected, red or stale (> 2 h), and closes it when a bump merges (`scripts/bump-watch/`).
 - **Heartbeats** — every scheduled workflow ends with a `Heartbeat ping` step (healthchecks.io
