@@ -1619,6 +1619,65 @@ in
               ];
             };
 
+          # warm-nixpi-cache.yml and build-installers.yml both publish the nixpi closure,
+          # so their `on.push.paths` must name the same sources: a path missing from one
+          # silently stops that publish job (for warm-nixpi-cache, the Mac and the Pi then
+          # plan a BUILD). Each file's own `.github/workflows/*` self-references differ on
+          # purpose and are dropped before comparing.
+          nixpi-closure-paths-parity =
+            let
+              dir = ../../.github/workflows;
+              pathsOf =
+                n:
+                let
+                  after = builtins.elemAt (builtins.split "\n    paths:\n" (builtins.readFile (dir + "/${n}"))) 2;
+                  block =
+                    (builtins.foldl'
+                      (
+                        s: l:
+                        if s.done then
+                          s
+                        else if lib.hasPrefix "      " l then
+                          s // { acc = s.acc ++ [ l ]; }
+                        else
+                          s // { done = true; }
+                      )
+                      {
+                        acc = [ ];
+                        done = false;
+                      }
+                      (lib.splitString "\n" after)
+                    ).acc;
+                  hits = builtins.filter (x: x != null) (map (builtins.match "      - \"([^\"]+)\"") block);
+                in
+                builtins.filter (p: !(lib.hasPrefix ".github/workflows/" p)) (map builtins.head hits);
+              warm = pathsOf "warm-nixpi-cache.yml";
+              installers = pathsOf "build-installers.yml";
+            in
+            mkHostContract {
+              inherit pkgs;
+              name = "nixpi-closure-paths-parity";
+              subject = "warm-nixpi-cache.yml and build-installers.yml trigger on the same nixpi-closure paths";
+              expect = [
+                {
+                  name = "both workflows' on.push.paths parsed (else this check proves nothing)";
+                  ok = warm != [ ] && installers != [ ];
+                }
+              ]
+              ++ map (p: {
+                name = "${p}: in warm-nixpi-cache.yml, missing from build-installers.yml";
+                ok = false;
+              }) (lib.subtractLists installers warm)
+              ++ map (p: {
+                name = "${p}: in build-installers.yml, missing from warm-nixpi-cache.yml";
+                ok = false;
+              }) (lib.subtractLists warm installers);
+              advice = [
+                "Add the path to the other workflow's on.push.paths too: both publish the"
+                "nixpi closure, so a source only one of them watches goes stale silently."
+              ];
+            };
+
           heartbeat-workflow-parity =
             let
               dir = ../../.github/workflows;
