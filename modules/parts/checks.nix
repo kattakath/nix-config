@@ -1565,7 +1565,7 @@ in
                 "input is dead: drop it, its update-flake-lock exclusion and the hook-types note."
                 "  - flake.nix: the nixpkgs-claude-code input and its EXIT comment"
                 "  - modules/home/default.nix: the claudeCodeUnstable picker (keep pkgs.claude-code)"
-                "  - .github/workflows/update-flake-lock.yml: the select(. != \"nixpkgs-claude-code\")"
+                "  - .github/workflows/update-flake-lock.yml: nixpkgs-claude-code in inputs-exclude"
                 "  - packages/hook-types-node-modules.nix: the SDK pin note naming the input"
                 "  - this check"
               ];
@@ -1693,8 +1693,10 @@ in
                       ok = entry != null && lib.hasInfix "cron: \"${toString entry.schedule}\"" text;
                     }
                     {
+                      # Either an in-file ping step, or a thin caller handing the slug to
+                      # a reusable workflow's `heartbeat-slug` input (update-flake-lock.yml).
                       name = "${file} pings the slug ${slug}";
-                      ok = lib.hasInfix "/\${PING_KEY}/${slug}" text;
+                      ok = lib.hasInfix "/\${PING_KEY}/${slug}" text || lib.hasInfix "heartbeat-slug: ${slug}\n" text;
                     }
                   ]
                 ) pingers
@@ -4349,7 +4351,7 @@ in
           # RED at the next pin bump (the old pin stays green). A server added over there
           # is not read at all — only the servers macos declares are. Bounded and automatic —
           # .github/workflows/update-flake-lock.yml bumps it weekly (its
-          # `updatable-inputs` step names the inputs it skips) and arms
+          # `inputs-exclude` names the inputs it skips) and arms
           # auto-merge on the result — so the check is re-run on a reviewable PR
           # rather than never. A red leg there means a plugin is ALREADY broken on
           # this Mac (the marketplace tracks HEAD, not this pin); the stuck lockfile
