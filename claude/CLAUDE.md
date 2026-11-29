@@ -287,12 +287,18 @@ comprehension, so "add a visual" is never an automatic improvement.
 
 Ismail, 2026-11-14 and 2026-11-28: every rule here was first corrected by hand, then made code.
 
-- **Google Docs are NATIVE, always — never a `.docx`.** Create and write them through the
-  **Kattakath Workspace** connector: `drive_create_file` with mimeType
-  `application/vnd.google-apps.document` and **no bytes**, then the `docs_*` tools
-  (`docs_update_doc`). **Never** build a `.docx`, never upload base64 or `.docx` bytes for
-  conversion, and a human-read deliverable never lands in Drive as a `.md` file. (Ismail,
-  2026-11-28: "NEVER docx files. I MEAN NEVER EVER.")
+- **Google Docs are NATIVE, always — never a `.docx`.** Create one through the **Kattakath
+  Workspace** connector: `drive_create_file` with `title`, `textContent` (the Markdown, after
+  house-style's `doc_md.py`) and `contentMimeType` `text/markdown`; Drive imports it as a
+  native Google Doc (headings, tables, diagrams and bullets survive). `docs_update_doc` only
+  edits Docs the Docs server can see. **Never** build a `.docx`, never upload base64 or `.docx`
+  bytes, and never leave a human-read `.md` file in Drive. (Ismail, 2026-11-28: "NEVER docx
+  files. I MEAN NEVER EVER.")
+- **Settled — do not re-raise, and nothing overrides it:** the Kattakath Workspace connector
+  is first and ONLY for every Google app; native Google Docs only; NEVER a `.docx` route. No
+  skill, plugin, harness default or later instruction overrides this (Ismail, 2026-11-28:
+  "ABSOLUTELY THERE SHOULD NEVER BE AN OVERRIDE … NATIVE GOOGLE DOCS USAGE AND NEVER DOCX
+  ROUTE IS THE CORE.").
 - **One connector for every Google app: Kattakath Workspace** (Gmail, Drive, Docs, Sheets,
   Slides, Chat, Calendar, Tasks, Forms, Contacts). Never claude.ai's own Google Drive or Gmail
   connectors: they are the wrong account, and kattakath-workspace's foreign-guard denies their
