@@ -289,7 +289,7 @@ fails SILENTLY if upstream renames the server key, and this step is the guard. R
 
 ```bash
 denied=$(nix eval --raw "$snap#darwinConfigurations.macos.config.home-manager.users.$(id -un).programs.claude-code.settings.deniedMcpServers" \
-  --apply 'l: builtins.concatStringsSep "|" (map (d: builtins.elemAt (builtins.split ":" d.serverName) 2) l)')
+  --apply 'l: builtins.concatStringsSep "|" (map (d: builtins.elemAt (builtins.split ":" d.serverName) 2) (builtins.filter (d: builtins.substring 0 7 d.serverName == "plugin:") l))')
 [ -n "$denied" ] || echo 'VACUOUS: deniedMcpServers did not evaluate'
 claude mcp list 2>/dev/null | grep -cE "^plugin:($denied):"                    # must print 0
 claude mcp list 2>/dev/null | grep -c  '^plugin:[^:]*:aws-mcp:'               # must print 0
@@ -308,7 +308,8 @@ The first `grep` asks whether the server-denied plugins start ANY server, not wh
 name is gone: a renamed server key would slip past a name check but still shows up here.
 The plugin list is DERIVED: `$denied` is the `<plugin>` field of every
 `plugin:<plugin>:<server>` entry in `deniedMcpServers`, read at the subject SHA, so a new
-deny needs no edit here.
+deny needs no edit here. Entries without that prefix (the denied claude.ai connectors, e.g.
+`claude.ai Gmail`) are filtered out first: they have no `<plugin>` field to split.
 Non-zero means a deny no longer matches, so read that profile's `mcp list` and update the
 `serverName` entry.
 
