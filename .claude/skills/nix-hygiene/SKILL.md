@@ -85,7 +85,7 @@ is this real, what fixes it — never into choosing what to check or how severe 
 |---|---|
 | start from the catalogue | `doctor-report skeleton hygiene "$sha" > run.sarif` (`tool.driver.rules` + `versionControlProvenance`) |
 | one result per rule | `kind` `fail` (one per finding, `level` = the rule's), `pass` (inputs examined > 0, none found) or `notApplicable` (`properties.inputsExamined: 0` = vacuous, never clean) |
-| finding identity | `partialFingerprints["findingId/v1"]` = `doctor-report fingerprint <ruleId> <file> <construct>` — a construct, never a line; `locations[]` whenever there is a file |
+| finding identity | `partialFingerprints["findingId/v1"]` = `doctor-report fingerprint <ruleId> <file> <construct>` — a construct, never a line (the `nix-hygiene-pass` workflow returns it as each finding's `construct`, never its free-form `id`, which varies per run); `locations[]` whenever there is a file |
 | check it | `doctor-report validate run.sarif` (OASIS schema + catalogue); `doctor-report verdict run.sarif` exits **0** clean, **2** findings or vacuous, **1** invalid |
 | file it | `doctor-report publish hygiene run.sarif` → `${DOCTOR_REPORT_DIR:-${XDG_STATE_HOME:-~/.local/state}/nix-config-doctors}/hygiene/<UTC>.sarif` + a `latest` symlink |
 | compare runs | `doctor-report diff <old>.sarif <new>.sarif` → `{new, resolved, persisting}` by fingerprint |
