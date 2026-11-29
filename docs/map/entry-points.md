@@ -384,6 +384,12 @@ not a flake package: [CLAUDE.md](../../CLAUDE.md) § Testing. In CI: the `no-bui
 The daily KPI rollup `grafana-rollup.yml` runs: PromQL from Grafana into the history Sheet.
 ADR-011 step 11: [`observability-hub-adr.md`](../observability-hub-adr.md).
 
+### Other `scripts/`
+
+Helpers a flake check runs: the check in `modules/parts/checks.nix` that names the file holds
+its purpose. Not check helpers: `scripts/bump-watch/` ([ci.md](ci.md)) and
+`scripts/nix-impl-switch.sh` (ADR-018, [`upstream-nix-migration-adr.md`](../upstream-nix-migration-adr.md)).
+
 ### `secrets/secrets.nix`
 
 agenix recipients rules — the one list of committed secrets, on **two different models**. The operator
