@@ -21,6 +21,10 @@
 #   (b) `*.clone` scratch directories. Mid-update working copies; a leftover means an
 #       update was interrupted. Never referenced once the update completes.
 #
+# WHAT IT ONLY REPORTS (read-only, and also as machine-readable modes, exit 3 = vacuous):
+#   enabled plugins whose marketplace Nix does not register (`--plugins`), and installed
+#   @kattakath plugins behind kattakath/skills' `stable` (`--lag`, a network read).
+#
 # WHAT IT DELIBERATELY DOES NOT TOUCH:
 #   - the CURRENT version of every installed plugin, read from
 #     installed_plugins.json rather than guessed from mtime. A heuristic that picked
