@@ -125,9 +125,8 @@
         "create_file"
         "copy_file"
         # Moves a file to Trash (never a permanent delete; no delete_file exists upstream).
-        # Accepts drive.file, already granted, so no reconnect. Guarded: the
-        # mcp__*__drive_trash_file ask rule (the generic mcp__*__trash_* does NOT match
-        # it) + kattakath-workspace's write guard C18 (2026-11-28).
+        # Accepts drive.file, already granted, so no reconnect. Guarded by the
+        # drive_trash_file ask rule + write-guard C18 (2026-11-28).
         # NOT USABLE FROM CLAUDE CODE (measured 2026-11-28): every call returns errorType
         # CONFIRMATION_REQUIRED, a "Delete file?" workspaceConfirmationCard that only a client
         # rendering it (claude.ai web/phone) can answer; the tool has no confirm parameter.
