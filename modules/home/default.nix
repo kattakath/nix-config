@@ -1262,10 +1262,15 @@ in
 
       # Per-namespace identity: see § Git identity include files above.
       # Unconditional, so local.inc's own nested `[includeIf …]` blocks decide.
-      # Paths absolute under $HOME.
+      # `~`-relative, not absolute: git expands `~` per machine, and Dev Containers copies
+      # this config into containers whose $HOME is not this one.
       # Route by remote URL AND gitdir in local.inc: hasconfig cannot fire between
       # `git init` and `git remote add`.
-      includes = [ { path = "${config.xdg.configHome}/git/local.inc"; } ];
+      includes = [
+        {
+          path = "~${lib.removePrefix config.home.homeDirectory config.xdg.configHome}/git/local.inc";
+        }
+      ];
     };
 
     ssh = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
