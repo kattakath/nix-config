@@ -1825,7 +1825,7 @@ in
           # Dev Containers copies the locally installed Copilot / Copilot Chat / GitHub PR
           # extensions into every container, and a devcontainer.json `-` entry does not stop
           # it (measured 2026-12-02). Copilot is not installed here; the PR extension stays local.
-          "dev.containers.defaultExtensionsIfInstalledLocally" = [ ];
+          "remote.defaultExtensionsIfInstalledLocally" = [ ];
           # -- Editor suggest UI (personal taste) --
           "editor.suggest.showStatusBar" = true;
         };
