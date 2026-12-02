@@ -52,13 +52,15 @@
   "customizations": {
     "vscode": {
       // Claude Code >= 2.1.318 no longer installs its VS Code extension itself
-      // (code.claude.com/docs/en/vs-code), so it is listed here.
+      // (code.claude.com/docs/en/vs-code), so it is listed here. Personal UI extensions are
+      // NOT: the operator's `dev.containers.defaultExtensions` (modules/home/default.nix)
+      // brings them into every container without pushing them on anyone else. The `-` entry
+      // keeps the PR extension VS Code would add out of a direct-push repo's container.
       "extensions": [
         "anthropic.claude-code",
         "jnoortheen.nix-ide",
         "gruntfuggly.triggertaskonsave",
-        "fuadpashayev.bottom-terminal",
-        "shd101wyy.markdown-preview-enhanced"
+        "-github.vscode-pull-request-github"
       ],
       "settings": {
         // nixd/nixfmt resolve from the baked PATH.

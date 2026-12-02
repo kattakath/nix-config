@@ -1785,6 +1785,12 @@ in
           # -- Markdown preview (personal rendering pref; ext is in the set above) --
           "markdown-preview-enhanced.previewMode" = "Previews Only";
           "markdown-preview-enhanced.previewColorScheme" = "editorColorScheme";
+          # -- Dev Containers: the personal UI extensions follow into EVERY container, so no
+          # repo's (public) devcontainer.json has to impose them on anyone else --
+          "dev.containers.defaultExtensions" = [
+            "shd101wyy.markdown-preview-enhanced"
+            "fuadpashayev.bottom-terminal"
+          ];
           # -- Editor suggest UI (personal taste) --
           "editor.suggest.showStatusBar" = true;
         };
