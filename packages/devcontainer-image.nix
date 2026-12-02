@@ -51,6 +51,7 @@ let
     nix
     nodejs-slim_22 # `node` only: the hooks need no npm/corepack (image -12.4 MiB, measured)
     gh
+    git-lfs # the operator's copied git config names `git-lfs` by PATH (modules/home programs.git.lfs)
     bashInteractive
     coreutils
     gnugrep
