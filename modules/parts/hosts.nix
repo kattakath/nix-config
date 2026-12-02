@@ -73,6 +73,17 @@ in
             }/${operatorFlakeRelPath}";
           }
         )
+        # Commit signing by the key's LITERAL, not modules/home's file-path default: Dev
+        # Containers copies this git config into every container, where
+        # ~/.ssh/id_ed25519.pub does not exist but the forwarded agent does. Operator-only
+        # (a consumer's key is not ours), and the agent must hold the key — on the Mac the
+        # login keychain loader puts it there.
+        (
+          { loginName, ... }:
+          {
+            home-manager.users.${loginName}.programs.git.signing.key = "key::${operatorSshKey}";
+          }
+        )
         # The IRCC WhatsApp bot as a launchd agent, through the bot's own module.
         # Operator-only: its paired WhatsApp session lives in this Mac's stateDir.
         # The sender allowlist is personal data, so it comes from the login Keychain
