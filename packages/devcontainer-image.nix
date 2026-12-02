@@ -329,10 +329,16 @@ dockerTools.streamLayeredImage {
           init = true;
           # The direnv extension, version-pinned (third-party, reaches every consumer),
           # told the binary's absolute path: an extension host that cannot find direnv on
-          # its PATH was the other half of the 2026-06-22 removal.
+          # its PATH was the other half of the 2026-06-22 removal. restart.automatic: in a
+          # remote window the extension's "Restart extensions?" prompt is a full window
+          # reload, asked on every devShell change (flake.lock bump, VS Code update) — reload
+          # unasked instead.
           customizations.vscode = {
             extensions = [ "mkhl.direnv@0.17.0" ];
-            settings."direnv.path.executable" = "${pkgs.direnv}/bin/direnv";
+            settings = {
+              "direnv.path.executable" = "${pkgs.direnv}/bin/direnv";
+              "direnv.restart.automatic" = true;
+            };
           };
         }
       ];
