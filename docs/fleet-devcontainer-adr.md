@@ -44,13 +44,15 @@ The minimal form, and the recommended one:
   "image": "ghcr.io/kattakath/devcontainer:1",
   "workspaceFolder": "/workspaces/<repo>",
   "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/<repo>,type=bind",
-  "postStartCommand": "git -C / config --global --add safe.directory ${containerWorkspaceFolder}"
+  "onCreateCommand": "git -C / config --global --add safe.directory ${containerWorkspaceFolder}"
 }
 ```
 
 - The user, the entrypoint that starts the Nix daemon, and `init` come from the image label.
-- `postStartCommand` is needed whenever the host UID is not 1000 (Linux hosts, CI runners).
+- `onCreateCommand` is needed whenever the host UID is not 1000 (Linux hosts, CI runners).
   The image's own CI test found that on 2026-11-26.
+- `onCreateCommand`, not `postStartCommand` (moved 2026-12-02). The spec runs `postCreateCommand`
+  before `postStartCommand`, so a postCreate step that runs `nix develop` could not read the repo.
 - `hostRequirements` belongs here, not in the label: Codespaces sizes the machine before it
   pulls the image.
 
