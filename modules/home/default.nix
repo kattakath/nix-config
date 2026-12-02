@@ -1242,12 +1242,23 @@ in
       # itself needs no principals file — only VERIFYING does — so a fresh machine
       # signs correctly before the file exists. Shape of a line:
       #   <mailbox> namespaces="git" <the operator ssh public key>
+      # `key` is a FILE path by default, which a template consumer keeps. macos overrides
+      # it with the `key::` literal (modules/parts/hosts.nix): Dev Containers copies this
+      # config into containers, where the Mac's path does not exist but the agent does.
       signing = {
-        key = operatorPublicKey;
+        key = lib.mkDefault operatorPublicKey;
         format = "ssh";
         signByDefault = true;
       };
       settings.gpg.ssh.allowedSignersFile = "${config.home.homeDirectory}/.config/git/allowed_signers";
+      # gh as the GitHub credential helper, by PATH (see `gh.gitCredentialHelper`). The
+      # leading "" resets any helper inherited for these hosts, exactly as upstream does.
+      settings.credential = lib.genAttrs [ "https://github.com" "https://gist.github.com" ] (_: {
+        helper = [
+          ""
+          "!gh auth git-credential"
+        ];
+      });
 
       # Per-namespace identity: see § Git identity include files above.
       # Unconditional, so local.inc's own nested `[includeIf …]` blocks decide.
@@ -1320,7 +1331,14 @@ in
       };
     };
 
-    gh.enable = true;
+    gh = {
+      enable = true;
+      # Upstream writes the helper as an absolute store path (pinned programs/gh.nix:
+      # `${cfg.package}/bin/gh auth git-credential`), and Dev Containers COPIES this git
+      # config into every container, where that path does not exist. Off here, and
+      # re-declared in programs.git as a PATH lookup, which resolves on both.
+      gitCredentialHelper.enable = false;
+    };
 
     direnv = {
       enable = true; # shell integrations default on (home-manager misc/shell.nix)
