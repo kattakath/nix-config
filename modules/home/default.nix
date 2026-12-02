@@ -696,8 +696,9 @@ in
   # project toolchains (those live in each repo's own devShell). claude-code is
   # the one CLI kept here: genuinely personal, used in every repo.
   #
-  # gh / git-lfs stay OUT of this list — they come from their `programs.*`
-  # modules below (listing them here too would be a buildEnv /bin collision).
+  # gh stays OUT of this list — it comes from `programs.gh` below (listing it here
+  # too would be a buildEnv /bin collision). git-lfs is the exception: programs.git's
+  # `lfs.package = null` (below) drops it from that module, so it is listed here.
   #
   # Fonts: the two Nerd Fonts wired to VS Code settings, plus Inter as a general
   # proportional UI face — appended below behind `wantsFonts`, not in this shared
@@ -707,6 +708,7 @@ in
     with pkgs;
     [
       fh # FlakeHub CLI — flake input publishing/management, wanted on every host
+      git-lfs # see programs.git.lfs.package below
       tmux # persistent terminal multiplexing — mainly for long-running sessions over SSH on nixpi
       # Terminal background switcher, backing the red/green/blue aliases in
       # programs.zsh below. Off-the-shelf rather than three hand-rolled printfs:
@@ -1205,7 +1207,13 @@ in
 
     git = {
       enable = true;
-      lfs.enable = true; # git-lfs, wired into git config (devcontainer feature)
+      # git-lfs, wired into git config. `package = null` makes upstream write the filter
+      # as a bare `git-lfs` PATH lookup instead of a store path (pinned programs/git.nix:513):
+      # Dev Containers copies this config into containers, whose image ships its own git-lfs.
+      lfs = {
+        enable = true;
+        package = null;
+      };
       settings = {
         user.name = lib.mkDefault fullName;
         user.email = lib.mkDefault userEmail;
