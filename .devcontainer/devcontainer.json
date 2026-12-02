@@ -37,8 +37,10 @@
   // current user", and `nix develop` fails. updateRemoteUserUID stays false (fakeNss
   // makes /etc/passwd read-only), so trust the one workspace folder instead. `-C /`: git
   // must not inspect the workspace first, or a git WORKTREE (whose .git points at a host
-  // path absent in the container) fails the command itself.
-  "postStartCommand": "git -C / config --global --add safe.directory ${containerWorkspaceFolder}",
+  // path absent in the container) fails the command itself. onCreate, not postStart: the
+  // spec runs postCreate BEFORE postStart, so the claude step below could not read the repo.
+  // ~/.gitconfig survives stop/start, and a rebuild re-runs onCreate.
+  "onCreateCommand":"git -C / config --global --add safe.directory ${containerWorkspaceFolder}",
   // Object form: the devcontainer spec runs each named command (in parallel), so the
   // two jobs stay separate.
   "postCreateCommand": {
