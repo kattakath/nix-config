@@ -820,6 +820,10 @@ in
         name = "open-design";
         greedy = true;
       }
+      # Opera — a second passkey-capable browser (see google-chrome above). It was
+      # already brew-installed (adopted 2026-12-02); declaring it stops
+      # `cleanup = "zap"` from uninstalling it and trashing its profile.
+      "opera"
       "proton-drive"
       "raspberry-pi-imager"
       # Secretive — SSH keys in the Secure Enclave, each signature gated by Touch ID.
