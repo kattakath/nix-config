@@ -85,5 +85,9 @@ manager; this Nix image has none. Judgment, not tested: expect most Features to 
 
 - **`:1` will rarely need to move.** Nothing yet defines "breaking" in a checkable way. The
   first candidate: a change to the label's `remoteUser`, or to a path a consumer mounts.
-- **Codespaces honours `workspaceMount`.** The Codespaces docs fetched on 2026-11-26 do not
-  say. It works today only because the repo name matches `/workspaces/<repo>`.
+- ~~**Codespaces honours `workspaceMount`.**~~ **Settled for the layout, 2026-12-02:** a real
+  4-core Codespace on nix-config opened at `pwd` = `/workspaces/nix-config`. Its multi-user
+  `nix` built (`nix build --rebuild nixpkgs#hello`, so nix#6680 did not occur) and
+  `nix flake check --all-systems --no-build` passed. Still unproven: whether Codespaces
+  *reads* `workspaceMount`. Its default path and our target coincide while the repo name
+  matches `/workspaces/<repo>`.

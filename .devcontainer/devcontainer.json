@@ -39,9 +39,21 @@
   // must not inspect the workspace first, or a git WORKTREE (whose .git points at a host
   // path absent in the container) fails the command itself.
   "postStartCommand": "git -C / config --global --add safe.directory ${containerWorkspaceFolder}",
-  // Trust THIS workspace's .envrc once, at create; the image bakes direnv + nix-direnv
-  // with no whitelist, so a nested clone or any other .envrc still asks.
-  "postCreateCommand": "direnv allow ${containerWorkspaceFolder}",
+  // Object form: the devcontainer spec runs each named command (in parallel), so the
+  // two jobs stay separate.
+  "postCreateCommand": {
+    // Trust THIS workspace's .envrc once, at create; the image bakes direnv + nix-direnv
+    // with no whitelist, so a nested clone or any other .envrc still asks.
+    "direnv": "direnv allow ${containerWorkspaceFolder}",
+    // The operator's global Claude context and plugin marketplace, the same sources the
+    // Mac uses (claude/CLAUDE.md; modules/home/default.nix `kattakath` = skills.git @ stable).
+    // A symlink, not a copy, so the container reads the checkout's one source. It runs at
+    // every create; a rebuild wipes ~/.claude (no volume, see below), so it re-runs.
+    // `claude` is not on the image PATH (it lives in the devShell), hence `nix develop -c`.
+    // Never fatal: no network or a slow eval must not fail the container. `marketplace add`
+    // on an already-registered name re-points it, so a re-run is a no-op.
+    "claude": "mkdir -p ~/.claude && ln -sfn ${containerWorkspaceFolder}/claude/CLAUDE.md ~/.claude/CLAUDE.md && { nix develop ${containerWorkspaceFolder} -c claude plugin marketplace add 'https://github.com/kattakath/skills.git#stable' || echo 'postCreate: claude marketplace add failed (non-fatal)'; }"
+  },
   "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/nix-config,type=bind",
 
   // IMPORTANT: no mount over /nix — that would shadow the baked, warm store the
