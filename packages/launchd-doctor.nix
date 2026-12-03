@@ -53,7 +53,9 @@
 # alerting twice. Every other section still judges those units.
 #
 # `--json`: the same findings, machine-readable, one array per section, plus the
-# exit code — `{"scope":N,"sections":{"loaded":[…],…},"rc":N}` on stdout, exit code unchanged.
+# exit code — `{"scope":N,"sections":{"loaded":[…],…},"heartbeatCovered":[…],"units":[…],"rc":N}`
+# on stdout, exit code unchanged. `units` is every LOADED fleet unit's raw `runs`,
+# `last exit code` and `state` (not findings; fleet-gauges reads it).
 # The human report is the default and is not touched: in JSON mode it is still
 # produced, line for line, and sent to /dev/null, while each finding ALSO records
 # an object through `note`. One code path, two renderings — a separate JSON pass
@@ -147,6 +149,7 @@ writeShellApplication {
     # findings, because a weekly heartbeat takes up to a week (+ grace) to notice those.
     declare -A heartbeat=(${heartbeatArray})
     covered=""
+    units=""
 
     rc=0
     uid=$(id -u)
@@ -228,6 +231,12 @@ writeShellApplication {
       # The exit-code half is what catches the exit-78 class: loaded, present in
       # the domain, and failing every single spawn.
       code=$(echo "$out" | grep -m1 'last exit code' | sed 's/.*= *//' || true)
+      runs=$(echo "$out" | grep -m1 -E '^[[:blank:]]runs = ' | sed 's/.*= *//' || true)
+      state=$(echo "$out" | grep -m1 -E '^[[:blank:]]state = ' | sed 's/.*= *//' || true)
+      # Every LOADED unit, finding or not: fleet-gauges turns runs into a restart counter,
+      # so a crash loop reads as a rising number even while each exit looks routine.
+      units+="$(jq -nc --arg label "$label" --arg runs "$runs" --arg code "$code" --arg state "$state" \
+        '{label: $label, runs: $runs, lastExit: $code, state: $state}')"$'\n'
       case "$code" in
         ""|0|"(never exited)") ;;
         *)
@@ -236,8 +245,6 @@ writeShellApplication {
           # its key exits 1 once, KeepAlive restarts it, and it ends up RUNNING with
           # runs = 2. Only that exact shape is expected; exit 78, runs = 1, or a runner
           # that is not running stay findings.
-          runs=$(echo "$out" | grep -m1 -E '^[[:blank:]]runs = ' | sed 's/.*= *//' || true)
-          state=$(echo "$out" | grep -m1 -E '^[[:blank:]]state = ' | sed 's/.*= *//' || true)
           case "$label" in
             org.nixos.github-runner-macos-*)
               if [ "$code" = 1 ] && [ "$runs" = 2 ] && [ "$state" = running ]; then
@@ -414,7 +421,8 @@ writeShellApplication {
         printf '%s' "''${found[$k]}" | jq -sc --arg k "$k" '{($k): .}'
       done | jq -s --argjson rc "$rc" --argjson scope "''${#plists[@]}" \
         --argjson covered "$(printf '%s' "$covered" | jq -sc .)" \
-        '{scope: $scope, sections: add, heartbeatCovered: $covered, rc: $rc}' >&3
+        --argjson units "$(printf '%s' "$units" | jq -sc .)" \
+        '{scope: $scope, sections: add, heartbeatCovered: $covered, units: $units, rc: $rc}' >&3
       exit "$rc"
     fi
 

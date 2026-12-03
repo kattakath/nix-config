@@ -1424,6 +1424,19 @@ in
               cat "$out"
             '';
 
+          # ---- fleet-gauges' pure parsers, on synthetic fixtures -------------------------
+          #
+          # The script is otherwise only exercised live, hourly, on the Mac. This imports it
+          # by path and feeds the parsers fixtures: the per-unit launchd series (runner
+          # instances merged so no runner name becomes a label value, one point per label).
+          # All systems, for the push lane.
+          fleet-gauges-parsers =
+            pkgs.runCommand "fleet-gauges-parsers" { nativeBuildInputs = [ pkgs.python3 ]; }
+              ''
+                python3 -I ${../../packages/fleet-gauges-test.py} ${../../packages/fleet-gauges.py} > "$out" || { cat "$out"; exit 1; }
+                cat "$out"
+              '';
+
           # The li run-metadata allowlist (modules/_lib/li-runs-pipeline.nix) run through the
           # REAL otelcol-contrib, with the same attrsets the Mac's collector ships with. Every
           # fixture is synthetic and carries the things that must never leave: a text slug in

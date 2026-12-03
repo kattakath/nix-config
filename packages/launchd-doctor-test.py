@@ -114,6 +114,14 @@ check("heartbeatCovered names the ceded exit and its slug",
 check("orphan section still judges every unit",
       [f["label"] for f in rep["sections"]["orphaned"]] == ["com.kattakath.orphan"])
 check("rc is 1 (findings remain)", rep["rc"] == 1)
+units = {u["label"]: u for u in rep["units"]}
+check("units lists every LOADED fleet unit, and only those",
+      sorted(units) == ["com.kattakath.covered", "com.kattakath.crashing", "com.kattakath.ok",
+                        "com.kattakath.orphan", "org.nixos.never"])
+check("units carries runs + last exit raw, finding or not (covered included)",
+      units["com.kattakath.crashing"]["runs"] == "1036" and units["com.kattakath.crashing"]["lastExit"] == "1"
+      and units["com.kattakath.covered"]["runs"] == "3")
+check("a never-exited unit keeps launchd's text", units["org.nixos.never"]["lastExit"] == "(never exited)")
 
 # ---- negative control: no labels baked in ---------------------------------------
 plain = run(PLAIN, "without labels")

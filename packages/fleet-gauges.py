@@ -35,6 +35,15 @@ source that errors is skipped and counted in fleet_gauges_source_errors, never f
   launchd_doctor_findings{section}, launchd_doctor_ok
       `launchd-doctor --json` (packages/launchd-doctor.nix): findings per section, zeros
       included, and 1/0 = its exit code was 0.
+  launchd_unit_runs_total{label}, launchd_unit_last_exit{label}
+      Per LOADED fleet unit (the doctor's ownership rule: org.nixos.*,
+      org.nix-community.home.*, com.kattakath.*, minus the installer's darwin-store),
+      from the doctor's `units`: launchd's `runs` (how often it spawned the job since
+      it was loaded; a crash loop is a rising value) and the leading integer of `last
+      exit code` (absent while it has never exited). A gauge sampled hourly, not an OTLP
+      counter: launchd resets `runs` on every load. The github/tart/gitlab runner
+      instances collapse to one label per kind (runs summed, the exit with the largest
+      magnitude kept), because their Labels carry the runner's registered name.
   mac_backup_destinations, mac_backup_last_success_timestamp_seconds
       Time Machine. With no destination only the first is emitted (0). Informational:
       no rule alerts on it (the operator accepts no backup, 2026-11-04).
@@ -354,6 +363,26 @@ def healthchecks():
         fail("healthchecks", e)
 
 
+# A runner instance's Label carries its registered runner name, which never becomes a label
+# value: every instance of one kind collapses into `org.nixos.<kind>-runner`.
+RUNNER_LABEL = re.compile(r"^(org\.nixos\.(?:github|tart|gitlab)-runner)(?:-.+)?$")
+
+
+def unit_series(units):
+    """launchd-doctor `units` -> {label: (runs, last exit or None)}, runner instances merged."""
+    out = {}
+    for u in units:
+        label = RUNNER_LABEL.sub(r"\1", u["label"])
+        runs, code = out.get(label, (0, None))
+        if str(u.get("runs", "")).isdigit():
+            runs += int(u["runs"])
+        m = re.match(r"-?\d+", str(u.get("lastExit", "")))
+        if m and (code is None or abs(int(m.group())) > abs(code)):
+            code = int(m.group())
+        out[label] = (runs, code)
+    return out
+
+
 def launchd_doctor():
     exe = os.environ.get("LAUNCHD_DOCTOR")
     if not exe:
@@ -365,6 +394,10 @@ def launchd_doctor():
         for section, found in report["sections"].items():
             gauge("launchd_doctor_findings", len(found), section=section)
         gauge("launchd_doctor_ok", 1 if report["rc"] == 0 else 0)
+        for label, (runs, code) in sorted(unit_series(report.get("units", [])).items()):
+            gauge("launchd_unit_runs_total", runs, label=label)
+            if code is not None:
+                gauge("launchd_unit_last_exit", code, label=label)
     except Exception as e:  # noqa: BLE001
         fail("launchd-doctor", e)
 
