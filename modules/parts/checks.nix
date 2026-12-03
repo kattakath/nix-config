@@ -486,7 +486,7 @@ in
           # on the fleet's most expensive irreversible failure: a build on the
           # LIVE Pi's SD card, recoverable only by physically reflashing it
           # (~40 min, docs/raspberry-sd-flashing-runbook.md). It identifies the Pi
-          # with a literal regex, `(?:nixpi|raspberry)(?:-\d+)?(?:\.kattakath\.com|\.local)?`, because a
+          # with a literal regex, `raspberry(?:-\d+)?(?:\.kattakath\.com|\.local)?`, because a
           # hook is plain node with no access to this flake.
           #
           # The hostname comes from nixosConfigurations and the domain from
@@ -514,10 +514,9 @@ in
                   # ONE joined needle: the host and its domain as they sit side by side
                   # in the regex. Two separate substrings pass on the ~20 comment
                   # mentions of the host even when the PI_HOSTS literal is broken.
-                  # The rename (2026-12) spells the host as an alternation, the old name first,
-                  # with an avahi-suffix group before the domain: `(?:nixpi|raspberry)(?:-\d+)?(?:\.<domain>`.
-                  # The old name leaves this needle at rename step 10, with the guard's alias.
-                  lib.optional (!(lib.hasInfix "nixpi|${piName})(?:-\\d+)?(?:\\.${escapedDomain}" guard))
+                  # The host is followed by an avahi-suffix group before the domain:
+                  # `raspberry(?:-\d+)?(?:\.<domain>`.
+                  lib.optional (!(lib.hasInfix "${piName}(?:-\\d+)?(?:\\.${escapedDomain}" guard))
                     "the guard's PI_HOSTS does not name ${piName}.${domainName} — it now matches NOTHING, and the hook fails open"
                 ++
                   lib.optional (!(lib.hasInfix "${piName}.${domainName}" suite))

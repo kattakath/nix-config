@@ -462,7 +462,7 @@ in
     enable = isMacosHost;
     cloudflareItems = with (import ../_lib/keychain-items.nix).cloudflare; [
       api
-      nixpiTunnel
+      raspberryTunnel
       dontsellDns
     ];
     # githubOrgs, githubUsers, gcomRegions and sdReleaseRepo are operator values, set from
@@ -1331,31 +1331,22 @@ in
         # it silently vanished once (2026-08-20). Symptom + fix: docs/private-home-modules.md.
         # OPERATOR-ONLY — the raspberry tunnel exists only in the operator's fleet, so a template
         # consumer's Mac gets the generic "*" defaults above and no entry (or cloudflared) for it.
-        # This first block is the OLD name, nixpi.<domain>, an alias until rename step 10.
-        ${derivedNames.nixpiSshHostname domainName} = lib.mkIf isMacosHost {
+        ${derivedNames.raspberrySshHostname domainName} = lib.mkIf isMacosHost {
           User = config.home.username;
           ProxyCommand = "${lib.getExe pkgs.cloudflared} access ssh --hostname %h";
           # A fresh SD flash reuses the hostname with a BRAND-NEW host key, so a
           # pinned entry would abort every post-reflash connection. accept-new
           # still refuses a CHANGED key (unlike `no`) — run
-          # `ssh-keygen -R nixpi.${domainName}` after a reflash.
-          StrictHostKeyChecking = "accept-new";
-        };
-        # The host's primary name since the rename (step 8). Its known_hosts entry was
-        # recorded over the LAN and checked equal to the one pinned under nixpi.<domain>
-        # (same ED25519 fingerprint, 2026-12-03).
-        ${derivedNames.raspberrySshHostname domainName} = lib.mkIf isMacosHost {
-          User = config.home.username;
-          ProxyCommand = "${lib.getExe pkgs.cloudflared} access ssh --hostname %h";
+          # `ssh-keygen -R raspberry.${domainName}` after a reflash.
           StrictHostKeyChecking = "accept-new";
         };
 
-        # The Pi's LAN names check the host key pinned under its tunnel name, so an
+        # The Pi's LAN name checks the host key pinned under its tunnel name, so an
         # unattended LAN deploy (deploy-rs over the LAN, with magic rollback) never meets a
-        # trust-on-first-use prompt: `nixpi.local` had NO known_hosts entry (2026-12-02).
-        # `raspberry.local` is the name the host takes in the rename. The LAN IP gets the
-        # same alias from the hand-placed include below, never from this public repo.
-        "nixpi.local raspberry.local" = lib.mkIf isMacosHost {
+        # trust-on-first-use prompt (its .local name had NO known_hosts entry, 2026-12-02).
+        # The LAN IP gets the same alias from the hand-placed include below, never from
+        # this public repo.
+        "raspberry.local" = lib.mkIf isMacosHost {
           HostKeyAlias = derivedNames.raspberrySshHostname domainName;
         };
 

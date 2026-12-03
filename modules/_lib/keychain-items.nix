@@ -9,7 +9,7 @@
   cloudflare = {
     # Every Cloudflare stack's token, and a fleet-gauges expiry probe.
     api = "cf:cloudflare.com:api";
-    nixpiTunnel = "cf:cloudflare.com:nixpi-tunnel";
+    raspberryTunnel = "cf:cloudflare.com:raspberry-tunnel";
     dontsellDns = "cf:cloudflare.com:dontsell-dns";
     # The cf-mcp-portals stack: the one token with MCP-portal write (the old mcp-public
     # stack's, hence the item name). `api` above cannot write /access/ai-controls/mcp.

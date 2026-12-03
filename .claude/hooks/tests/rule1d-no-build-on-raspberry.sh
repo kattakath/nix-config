@@ -62,14 +62,8 @@ ck block "ssh $PI 'true $AND nix build .#foo'"
 ck block "echo hi
 $SH $DC '$NR switch $BH raspberry'"
 
-echo "== must BLOCK under the OLD name too (nixpi, an alias until rename step 10) =="
-ck block "$NR switch $BH nixpi"
-ck block "$NR switch $BH=nixpi.local"
-ck block "$NR switch $BH ismail@nixpi.kattakath.com"
-ck block "$NR switch $BH nixpi-3.local"
+echo "== must BLOCK an avahi-renamed host name =="
 ck block "$NR switch $BH raspberry-2.local"
-ck block "ssh nixpi nix build .#foo"
-ck block "nix build .#foo --builders ssh://ismail@nixpi"
 
 echo "== must APPROVE: names that only CONTAIN the host's =="
 ck none "$NR switch $BH raspberry-pi-imager"

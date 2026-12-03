@@ -41,7 +41,6 @@ ckq() { # ckq <cmd> — must APPROVE with NO Rule 1g nudge
 echo "== without --hostname: NUDGE (the documented form and its spellings) =="
 ckn "$ND $DEP --targets .#raspberry"
 ckn "$DEP --targets .#raspberry"
-ckn "$DEP --targets .#nixpi"            # the old attr name: still nudged (alias regex, step 10)
 ckn "$DEP .#raspberry"
 ckn "$DEP --targets .#raspberry.system"
 ckn "$DEP --targets '.#raspberry'"

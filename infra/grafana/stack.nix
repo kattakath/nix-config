@@ -111,17 +111,6 @@ in
 
   import = lib.mapAttrsToList (to: id: { inherit to id; }) adopted;
 
-  # The nixpi -> raspberry rename (2026-12): the group's key follows the host, and its
-  # `name` (part of its id) changes with it, so the plan REPLACES the group (accepted by the
-  # operator). The move keeps the drop guard quiet; the import above is a no-op once the
-  # address is in state. Drop this block once state has been applied past it.
-  moved = [
-    {
-      from = "grafana_rule_group.nixpi";
-      to = "grafana_rule_group.raspberry";
-    }
-  ];
-
   data.grafana_cloud_stack.this.slug = stackSlug;
 
   # The li-logs token is surfaced ONLY as a sensitive output; grafana-apply pipes it into

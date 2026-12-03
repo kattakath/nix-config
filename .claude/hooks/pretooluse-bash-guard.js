@@ -681,11 +681,11 @@ const ACTIVATION_ARGV0 = new Set(["darwin-rebuild", "home-manager"]);
 //   ALLOWED   nixos-rebuild … --target-host <pi>    (builds HERE, activates there)
 //   ALLOWED   deploy --targets .#raspberry          (remoteBuild = false)
 // The distinction is the whole point: --target-host is the sanctioned path.
-// Both names during the nixpi → raspberry rename (2026-12). `(?:-\d+)?` keeps an
-// avahi-renamed `nixpi-3.local` / `raspberry-2.local` blocked; `(?![\w-])` stops
+// The host was `nixpi` until 2026-12. `(?:-\d+)?` keeps an avahi-renamed
+// `raspberry-2.local` blocked (avahi renamed it `nixpi-3` once); `(?![\w-])` stops
 // `raspberry` matching `raspberry-pi-imager` or `raspberrypi.local`, which the plain
 // `\b` the call sites add would allow (a hyphen is a word boundary).
-const PI_HOSTS = String.raw`(?:\S+@)?(?:nixpi|raspberry)(?:-\d+)?(?:\.kattakath\.com|\.local)?(?![\w-])`;
+const PI_HOSTS = String.raw`(?:\S+@)?raspberry(?:-\d+)?(?:\.kattakath\.com|\.local)?(?![\w-])`;
 // --build-host pointing at the Pi, in any spelling (=, space, quoted).
 const BUILD_HOST_PI = new RegExp(String.raw`--build-host[=\s]+["']?` + PI_HOSTS + String.raw`\b`, "i");
 // deploy-rs' own flag for the same thing.
@@ -721,14 +721,14 @@ const BUILDERS_PI = new RegExp(String.raw`--(?:builders|store)[=\s]+["']?ssh(?:-
 //
 // Matched per-segment on a `deploy` argv0 (unwrap() peels `nix develop -c`), so
 // a commit message or an echo that names the command stays silent. Fires on a
-// flake ref whose fragment is `raspberry` or the old `nixpi` (`.#raspberry`, `.#raspberry.system`, a
+// flake ref whose fragment is `raspberry` (`.#raspberry`, `.#raspberry.system`, a
 // `github:` ref), positional or after `--targets`. NOT on a bare `deploy` with
 // no ref, which fans out over every node: CLAUDE.md already forbids that shape,
 // and telling a flag VALUE from a ref needs deploy's whole flag table.
 // deploy-rs spells the override only `--hostname` (pinned deploy-rs
 // src/cli.rs: `#[arg(long)] hostname`, no short form).
 const RULE1G_DEPLOY_TUNNEL_ASKING = false;
-const DEPLOY_PI_REF = /(?:^|\s)["']?[^\s"'#]*#(?:nixpi|raspberry)(?:\.[^\s"']*)?["']?(?=\s|$)/;
+const DEPLOY_PI_REF = /(?:^|\s)["']?[^\s"'#]*#raspberry(?:\.[^\s"']*)?["']?(?=\s|$)/;
 const DEPLOY_HOSTNAME = /(?:^|\s)--hostname(?:=|\s|$)/;
 /** @param {string} tail */
 function deploysPiOverTunnel(tail) {
