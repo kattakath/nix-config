@@ -6,7 +6,7 @@ Part of the [repo map](../repo-map.md) — the full fleet architecture.
 
 | Stack | State | Credential | Breaking it takes down |
 |---|---|---|---|
-| `cf-tunnel` | GCS `cf-tunnel/` | `CLOUDFLARE_API_TOKEN` | **the Pi**: tunnel, ingress, CNAMEs, every zone's TLS floor, the `nixpi_ssh` Access app |
+| `cf-tunnel` | GCS `cf-tunnel/` | `CLOUDFLARE_API_TOKEN` | **the Pi**: tunnel, ingress, CNAMEs, every zone's TLS floor, the `raspberry_ssh` Access app |
 | `cf-zones` | GCS `cf-zones/` | `CLOUDFLARE_API_TOKEN` | **mail**, silently until a message bounces |
 | `cf-access-org` | GCS `cf-access-org/` | `CLOUDFLARE_API_TOKEN` | **every Access app at once** (`auth_domain`) |
 | `cf-mcp-portals` | GCS `cf-mcp-portals/` | `CLOUDFLARE_API_TOKEN` + `TF_VAR_{google_oauth_client_id,google_oauth_client_secret}` | every Workspace MCP connector |
@@ -214,7 +214,7 @@ Declares `nixpi`'s **remotely-managed** Cloudflare Tunnel itself (the file is th
 - **the edge's TLS floor, DECLARED rather than clicked** — a `cloudflare_zone_setting` per
   setting (`ssl = strict`, `min_tls_version = 1.2`, `always_use_https`, HSTS) for the SSH
   host's zone **and** every hosted site's zone,
-- **the SSH Access gate** — `cloudflare_zero_trust_access_application.nixpi_ssh`. Declaring it
+- **the SSH Access gate** — `cloudflare_zero_trust_access_application.raspberry_ssh`. Declaring it
   is not tidiness: that object **vanished once, on 2026-08-20**, and took `ssh` plus both deploy
   legs down with it. Declared, a rebuild restores the gate instead of a dashboard click.
 
@@ -231,7 +231,7 @@ the token to stdout to be stored via `nix run .#nixpi-vault-token` into
 `secrets/cloudflared-token.age`, never written to git/store in plaintext.
 
 **`cf-tunnel-import` — run it before the next apply, once.** #737 DECLARED
-`cloudflare_zero_trust_access_policy.nixpi_ssh_operator` (the SSH gate's allow rule, previously
+`cloudflare_zero_trust_access_policy.raspberry_ssh_operator` (the SSH gate's allow rule, previously
 owned by the deleted `mcp-public` stack) but never imported the live object, so state does not
 track it. A `cf-tunnel-plan` therefore reads `+ create`, and an apply would mint a SECOND policy
 on the gate. The import is an APP and not a documented `tofu import` line for the reason
@@ -243,7 +243,7 @@ imports and stops: no plan, no apply, nothing that can write to Cloudflare.
 After it, `cf-tunnel-plan` must read either "No changes" or an in-place update on the POLICY
 ONLY whose every line is `exclude`/`require`/`session_duration` going `[] -> null`. **STOP** on a
 `+ create` on the policy (the import did not take), on `-/+ replace` or `- destroy` (that object
-is referenced by `nixpi_ssh` — deleting it locks the Pi out of its Access-gated ingress), or on
+is referenced by `raspberry_ssh` — deleting it locks the Pi out of its Access-gated ingress), or on
 any change to `include` (who may SSH would change). The full condition list lives at the
 declaration site, `infra/cloudflare/nixpi-tunnel.nix`.
 

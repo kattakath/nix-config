@@ -339,7 +339,7 @@ Gate result after the fix: the template evaluates as shipped AND with both new k
 >
 > The app still using it is **`nixpi.kattakath.com`'s SSH Access application** — exactly the
 > cross-stack coupling §9.11's reviewer flagged as *"cross-stack blast radius"* and as the reason a
-> `-/+ replace` must never be allowed ("a replace deletes the object `nixpi_ssh` references (sole
+> `-/+ replace` must never be allowed ("a replace deletes the object `raspberry_ssh` references (sole
 > remote path to the Pi)"). **The API's reference count did what the plan gate was there to do.**
 >
 > Read the refusal as a **protection, not as leftover debt.** A destroy that had succeeded here
@@ -358,7 +358,7 @@ portal application references it by resource instead of by literal id. Rendered 
 inspected: one policy, `decision = allow`, one `email_domain` rule. It has NOT been applied
 and must not be by an agent: the operator `tofu import`s the live object (id in the file
 header) and applies after a plan that shows exactly one change. `nixpi-tunnel.nix` keeps the
-literal id — a different tofu stack — and the rule change reaches `nixpi_ssh` through the
+literal id — a different tofu stack — and the rule change reaches `raspberry_ssh` through the
 shared object. The `terranix-infra-reviewer` review is recorded in §9.11.
 
 ### 9.11 Reviewer's findings on the policy draft — both blockers proved load-bearing (see §9.10)
@@ -370,9 +370,9 @@ the resource, `origin_gateway` untouched. Findings that shape the operator's app
 
 | Sev | Finding |
 |---|---|
-| blocker | The `mcp-public-apply` wrapper's guards compare state−render and empty-state; a **skipped import** shows up as neither. An apply without `tofu import` creates a SECOND policy and leaves `nixpi_ssh` on the old one — "one lever" silently becomes two. Gate: plan must read `0 add / 1 change / 0 destroy`. |
-| blocker | The plan must show `~ update in-place`, never `-/+ replace`: a replace deletes the object `nixpi_ssh` references (sole remote path to the Pi). |
-| warning | Cross-stack blast radius: the moment it applies, `nixpi_ssh` is domain-gated too — intended (§8.4), and both stacks pin `allowed_idps` to the Workspace IdP, so "any @domain" is "any Workspace account", nothing else. |
+| blocker | The `mcp-public-apply` wrapper's guards compare state−render and empty-state; a **skipped import** shows up as neither. An apply without `tofu import` creates a SECOND policy and leaves `raspberry_ssh` on the old one — "one lever" silently becomes two. Gate: plan must read `0 add / 1 change / 0 destroy`. |
+| blocker | The plan must show `~ update in-place`, never `-/+ replace`: a replace deletes the object `raspberry_ssh` references (sole remote path to the Pi). |
+| warning | Cross-stack blast radius: the moment it applies, `raspberry_ssh` is domain-gated too — intended (§8.4), and both stacks pin `allowed_idps` to the Workspace IdP, so "any @domain" is "any Workspace account", nothing else. |
 | warning | `session_duration "24h" -> null` may appear as API-default noise; anything else on this resource, or any change on another, is drift. |
 | fixed | The header named a `mcp-public-plan` app that does not exist → replaced with the hand `tofu plan` in the state dir. `nixpi-tunnel.nix`'s "not declared anywhere" comment → reworded. |
 | deferred | `mcp-public.nix` declares no `required_providers` (the sibling does); adding it changes the locked provider alias and needs `state replace-provider` — a separate change, not this one. |

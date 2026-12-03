@@ -98,7 +98,7 @@ in
       settings = {
         # Keys-only: the SSH endpoint is fronted by a Cloudflare Access
         # application (self-hosted app on nixpi.<domain>; who it admits is
-        # `nixpi_ssh_operator` in infra/cloudflare/nixpi-tunnel.nix),
+        # `raspberry_ssh_operator` in infra/cloudflare/nixpi-tunnel.nix),
         # but Access enforces at the EDGE — cloudflared proxies raw TCP to
         # localhost:22, so the origin can verify no JWT. The operator key stays
         # the origin-side boundary and must never accept a password or

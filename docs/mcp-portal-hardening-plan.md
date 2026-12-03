@@ -494,9 +494,9 @@ Keep it a single policy, not a list + `genList` — every tier yields exactly on
 | **CREATE** | 3 × `cloudflare_zero_trust_access_policy` |
 | **UPDATE IN PLACE** | one `..._access_application.portal_*` per published server — only `policies` changes |
 | **UNCHANGED** | `mcp_allow_operator`, `origin_gateway`, `portal`, every registration, the portal attachment, the tunnel, DNS, the service token |
-| **DIFFERENT STACK, UNTOUCHED** | `nixpi_ssh` and its literal policy id |
+| **DIFFERENT STACK, UNTOUCHED** | `raspberry_ssh` and its literal policy id |
 
-**STOP the apply if:** any `-/+ replace` on a `portal_*` app (that server disappears from every portal until the create lands); any diff at all on `mcp_allow_operator`; any `+ create` for `mcp_allow_operator` (the import was skipped — an apply mints a second policy and orphans `nixpi_ssh`).
+**STOP the apply if:** any `-/+ replace` on a `portal_*` app (that server disappears from every portal until the create lands); any diff at all on `mcp_allow_operator`; any `+ create` for `mcp_allow_operator` (the import was skipped — an apply mints a second policy and orphans `raspberry_ssh`).
 
 **`decision = "bypass"` is forbidden here.** Bypass and Service Auth are evaluated **before** Block and Allow, whatever the numbers — a bypass policy on a portal app silently defeats every tier.
 

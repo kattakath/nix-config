@@ -326,7 +326,7 @@ nix run .#nixpi-provision -- --wifi       # just refresh Wi-Fi
 - **Token** — decrypted from the operator-only vault `secrets/cloudflared-token.age`
   and written as `cloudflared-token`. To refresh it — a FULL apply, so `cf-tunnel-plan` first, and stop
   on any `+ create`, `-/+ replace` or `- destroy` of the Access policy, a change to its
-  `include`, or any change to `nixpi_ssh` (`infra/cloudflare/nixpi-tunnel.nix` § ADOPTION IS IMPORT-FIRST) — then
+  `include`, or any change to `raspberry_ssh` (`infra/cloudflare/nixpi-tunnel.nix` § ADOPTION IS IMPORT-FIRST) — then
   `cf-tunnel-apply` prints the tunnel's CURRENT token (a data source; no new token; a real
   rotation means replacing the tunnel resource) → `nix run .#nixpi-vault-token` re-encrypts it into
   the vault → re-plant.
@@ -446,7 +446,7 @@ Same fresh-key gotcha applies to the tunnelled name, so after a reflash:
 Access application`** while the public sites on the same tunnel are still
 serving fine — that's not a tunnel/DNS/Pi problem, it's a missing Cloudflare
 Zero Trust Access Application for `nixpi.kattakath.com` (declared in
-`infra/cloudflare/nixpi-tunnel.nix` as `nixpi_ssh`; restore it with
+`infra/cloudflare/nixpi-tunnel.nix` as `raspberry_ssh`; restore it with
 `cf-tunnel-plan` → `cf-tunnel-apply`).
 
 (Same stale-host-key gotcha every reprovision hits — the name is stable, the key

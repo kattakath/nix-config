@@ -67,7 +67,7 @@ let
   # The SSH ingress host — one spelling shared with deploy-rs and ~/.ssh/config.
   publicHostname = (import ../../modules/_lib/derived-names.nix).nixpiSshHostname domainName;
 
-  tunnelId = "\${cloudflare_zero_trust_tunnel_cloudflared.nixpi.id}";
+  tunnelId = "\${cloudflare_zero_trust_tunnel_cloudflared.raspberry.id}";
 
   # A stable Terraform resource key from a domain: kattakath.com -> kattakath_com.
   siteKey = domain: builtins.replaceStrings [ "." "-" ] [ "_" "_" ] domain;
@@ -254,7 +254,7 @@ in
   # config_src = "cloudflare" => ingress/config live in the Cloudflare account
   # (declared in (b) below), NOT in an on-origin YAML. No tunnel_secret: that is
   # a locally-managed-only field.
-  resource.cloudflare_zero_trust_tunnel_cloudflared.nixpi = {
+  resource.cloudflare_zero_trust_tunnel_cloudflared.raspberry = {
     account_id = accountId;
     name = tunnelName;
     config_src = "cloudflare";
@@ -263,14 +263,14 @@ in
   # ---- (b) The tunnel ingress ------------------------------------------------
   # SSH to the public hostname, one web route per hosted site (-> local Caddy),
   # and the mandatory trailing catch-all 404.
-  resource.cloudflare_zero_trust_tunnel_cloudflared_config.nixpi = {
+  resource.cloudflare_zero_trust_tunnel_cloudflared_config.raspberry = {
     account_id = accountId;
     tunnel_id = tunnelId;
     config = {
       ingress = [
         # SSH ingress — nixpi.<domain> -> local sshd. Reached client-side with
         # `cloudflared access ssh --hostname nixpi.<domain>` (keys-only, the operator's
-        # static key in modules/nixos/core.nix), behind the `nixpi_ssh` Access app below.
+        # static key in modules/nixos/core.nix), behind the `raspberry_ssh` Access app below.
         {
           hostname = publicHostname;
           service = "ssh://localhost:22";
@@ -396,7 +396,7 @@ in
   # API noise. Expect up to three such lines; see step 3.
   #
   # ============== ADOPTION IS IMPORT-FIRST. AN APPLY ALONE IS NOT SAFE. =========
-  # A bare apply plans `+ create`, mints a SECOND policy, and leaves nixpi_ssh
+  # A bare apply plans `+ create`, mints a SECOND policy, and leaves raspberry_ssh
   # pinned to the old one. No wrapper guard catches it: mkCfTunnelTofu compares
   # state-minus-render and empty-state, and a create is in neither set.
   #
@@ -420,11 +420,11 @@ in
   #      STOP on any of these:
   #        `+ create` on the policy        -> the import did not happen; applying
   #                                           mints a duplicate
-  #        `-/+ replace` or `- destroy`    -> would DELETE the object nixpi_ssh
+  #        `-/+ replace` or `- destroy`    -> would DELETE the object raspberry_ssh
   #                                           references and lock the Pi out
   #        any change to `include`         -> the render disagrees with the live
   #                                           rule; who can SSH would change
-  #        any change to nixpi_ssh itself  -> expected BEFORE the import (the
+  #        any change to raspberry_ssh itself  -> expected BEFORE the import (the
   #                                           policy id is then unknown), and a
   #                                           bug AFTER it
   #
@@ -433,7 +433,7 @@ in
   # output above is derived from the provider's Optional/Computed split plus this
   # repo's own recorded 2026-09-22 plan — predicted, not measured today. That is
   # the weakest claim on this block; step 3 is where it gets checked.
-  resource.cloudflare_zero_trust_access_policy.nixpi_ssh_operator = {
+  resource.cloudflare_zero_trust_access_policy.raspberry_ssh_operator = {
     account_id = accountId;
     # A DOMAIN rule, not a mailbox: every account on the Workspace domain, through
     # the Workspace IdP pinned on the application below. That is what makes
@@ -446,7 +446,7 @@ in
     include = [ { email_domain.domain = domainName; } ];
   };
 
-  resource.cloudflare_zero_trust_access_application.nixpi_ssh = {
+  resource.cloudflare_zero_trust_access_application.raspberry_ssh = {
     account_id = accountId;
     # An Access application is named after what it points at. "nixpi SSH" was prose
     # that duplicated the Type column and had to be kept in sync by hand.
@@ -484,7 +484,7 @@ in
     # one place it is still load-bearing.
     policies = [
       {
-        id = "\${cloudflare_zero_trust_access_policy.nixpi_ssh_operator.id}";
+        id = "\${cloudflare_zero_trust_access_policy.raspberry_ssh_operator.id}";
         precedence = 1;
       }
     ];
@@ -495,7 +495,7 @@ in
   # surfaced only as a sensitive output so `cf-tunnel-apply` prints it to the
   # operator's terminal for storage in the vault (secrets/cloudflared-token.age)
   # and planting on the FIRMWARE partition. It is NEVER written into git or a store path.
-  data.cloudflare_zero_trust_tunnel_cloudflared_token.nixpi = {
+  data.cloudflare_zero_trust_tunnel_cloudflared_token.raspberry = {
     account_id = accountId;
     tunnel_id = tunnelId;
   };
@@ -545,7 +545,7 @@ in
   # all — strictly less machinery. It is PAID. Cloudflare's own availability table
   # gives Free **0 checks**, Pro 10. `tunnel_health_event` is included on all Zero
   # Trust plans. Measured 2026-10-02.
-  resource.cloudflare_notification_policy.nixpi_tunnel_health = {
+  resource.cloudflare_notification_policy.raspberry_tunnel_health = {
     account_id = accountId;
     name = "${tunnelName} tunnel health";
     alert_type = "tunnel_health_event";
@@ -561,13 +561,53 @@ in
   };
 
   # ---- Outputs ---------------------------------------------------------------
-  output.nixpi_tunnel_id = {
+  output.raspberry_tunnel_id = {
     value = tunnelId;
   };
   # SECRET — printed by cf-tunnel-apply for storage in the vault + FIRMWARE plant.
-  # `tofu output -raw nixpi_connector_token` yields the bare token.
-  output.nixpi_connector_token = {
-    value = "\${data.cloudflare_zero_trust_tunnel_cloudflared_token.nixpi.token}";
+  # `tofu output -raw raspberry_connector_token` yields the bare token.
+  output.raspberry_connector_token = {
+    value = "\${data.cloudflare_zero_trust_tunnel_cloudflared_token.raspberry.token}";
     sensitive = true;
   };
+
+  # ---- Key renames (nixpi → raspberry, 2026-12) ------------------------------
+  # State-only moves: each object keeps its Cloudflare id, so the plan must show
+  # "has moved to" and nothing else. NOT the SSH DNS record: the new hostname is a
+  # second record beside the old one (add-then-remove), so `cloudflare_dns_record.nixpi`
+  # keeps its key until the old name is retired. Drop these blocks once every state
+  # that held the old addresses has been applied past them.
+  moved =
+    map
+      (k: {
+        from = "${k.type}.${k.from}";
+        to = "${k.type}.${k.to}";
+      })
+      [
+        {
+          type = "cloudflare_zero_trust_tunnel_cloudflared";
+          from = "nixpi";
+          to = "raspberry";
+        }
+        {
+          type = "cloudflare_zero_trust_tunnel_cloudflared_config";
+          from = "nixpi";
+          to = "raspberry";
+        }
+        {
+          type = "cloudflare_zero_trust_access_policy";
+          from = "nixpi_ssh_operator";
+          to = "raspberry_ssh_operator";
+        }
+        {
+          type = "cloudflare_zero_trust_access_application";
+          from = "nixpi_ssh";
+          to = "raspberry_ssh";
+        }
+        {
+          type = "cloudflare_notification_policy";
+          from = "nixpi_tunnel_health";
+          to = "raspberry_tunnel_health";
+        }
+      ];
 }
