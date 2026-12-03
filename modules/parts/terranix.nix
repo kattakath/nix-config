@@ -552,7 +552,7 @@ let
           echo "ERROR: CLOUDFLARE_API_TOKEN is unset." >&2
           echo "  nix develop -c secret exec CLOUDFLARE_API_TOKEN=${cfTokenItem} -- nix run .#cf-tunnel-import" >&2
           echo "" >&2
-          echo "  NOT ${items.cloudflare.nixpiTunnel}. MEASURED 2026-10-02: that handle" >&2
+          echo "  NOT ${items.cloudflare.raspberryTunnel}. MEASURED 2026-10-02: that handle" >&2
           echo "  reads the tunnel token data source fine, then 403s on the POLICY:" >&2
           echo "    GET /accounts/<acct>/access/policies/<id> -> 403 code 1010 auth.forbidden" >&2
           echo "  The tunnel token carries no Access scope, and this stack grew an Access" >&2

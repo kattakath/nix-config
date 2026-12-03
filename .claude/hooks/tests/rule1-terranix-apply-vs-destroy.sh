@@ -39,12 +39,12 @@ echo "== must BLOCK (teardown: no readable plan, and it drops raspberry's only r
 ck block "$NR .#cf-tunnel-destroy"
 ck block "$NR \".#cf-tunnel-destroy\""
 ck block "$NR github:kattakath/nix-config#cf-tunnel-destroy"
-ck block "secret exec CLOUDFLARE_API_TOKEN=cf:cloudflare.com:nixpi-tunnel -- $NR .#cf-tunnel-destroy"
+ck block "secret exec CLOUDFLARE_API_TOKEN=cf:cloudflare.com:raspberry-tunnel -- $NR .#cf-tunnel-destroy"
 
 echo "== must stay APPROVED (apply: the wrapper's own guards + a plan run first) =="
 ck none "$NR .#cf-tunnel-apply"
 ck none "$NR .#cf-tunnel-apply -- -parallelism=2 -auto-approve"
-ck none "secret exec CLOUDFLARE_API_TOKEN=cf:cloudflare.com:nixpi-tunnel -- $NR .#cf-tunnel-apply"
+ck none "secret exec CLOUDFLARE_API_TOKEN=cf:cloudflare.com:raspberry-tunnel -- $NR .#cf-tunnel-apply"
 ck none "$NR github:kattakath/nix-config#cf-tunnel-apply"
 
 echo "== an apply must not launder a destroy sitting next to it =="

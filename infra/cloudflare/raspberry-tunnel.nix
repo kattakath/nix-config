@@ -4,8 +4,7 @@
 # It provisions declaratively (no imperative `curl`):
 #   (a) a remotely-managed tunnel named "raspberry"
 #       (cloudflare_zero_trust_tunnel_cloudflared, config_src = "cloudflare");
-#   (b) the tunnel ingress: the SSH route (raspberry.<domain>, plus the nixpi.<domain> alias until
-#       rename step 10 -> local sshd), ONE
+#   (b) the tunnel ingress: the SSH route (raspberry.<domain> -> local sshd), ONE
 #       web route per hosted site (<domain> -> local Caddy on :80), and the
 #       mandatory catch-all 404;
 #   (c) per hosted site: a proxied apex CNAME -> <tunnel-id>.cfargotunnel.com
