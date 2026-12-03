@@ -1401,6 +1401,29 @@ in
             };
         }
         // {
+          # ---- launchd-doctor, run against a fixture tree --------------------------------
+          #
+          # The doctor reads launchd through absolute system paths, so it is driven through
+          # its test seam (LAUNCHD_DOCTOR_ROOT/_LAUNCHCTL/_PMSET): synthetic plists, a stub
+          # launchctl, and two builds — one with heartbeat labels baked in, one without as
+          # the negative control. Proves a heartbeat-covered unit's non-zero exit is ceded
+          # to its healthchecks.io /fail while its other findings stay. All systems: the
+          # script is plain bash + jq, and the push lane runs only aarch64-linux.
+          launchd-doctor =
+            let
+              doctor =
+                heartbeatLabels: pkgs.callPackage ../../packages/launchd-doctor.nix { inherit heartbeatLabels; };
+              covered = doctor {
+                "com.kattakath.covered" = "covered-slug";
+                "com.kattakath.covered-gone" = "gone-slug";
+              };
+            in
+            pkgs.runCommand "launchd-doctor" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+              python3 -I ${../../packages/launchd-doctor-test.py} \
+                ${covered}/bin/launchd-doctor ${doctor { }}/bin/launchd-doctor > "$out" || { cat "$out"; exit 1; }
+              cat "$out"
+            '';
+
           # The li run-metadata allowlist (modules/_lib/li-runs-pipeline.nix) run through the
           # REAL otelcol-contrib, with the same attrsets the Mac's collector ships with. Every
           # fixture is synthetic and carries the things that must never leave: a text slug in
@@ -1882,6 +1905,22 @@ in
                 jobseek-weekly = ../../modules/home/jobseek-weekly.nix;
               };
               hb = config.fleet.heartbeats;
+              # The registry's `launchdAgent` field names the SAME pingers by agent; it is
+              # what launchd-doctor's heartbeat skip reads, so the two lists must agree and
+              # each named agent must exist on macos, or the skip silently covers nothing.
+              withAgent = lib.filterAttrs (_: e: e.launchdAgent != null) hb;
+              macAgents =
+                config.flake.darwinConfigurations.macos.config.home-manager.users.${loginName}.launchd.agents;
+              agentFieldLegs = [
+                {
+                  name = "fleet.heartbeats with launchdAgent (${toString (lib.attrNames withAgent)}) == agentPingers (${toString (lib.attrNames agentPingers)})";
+                  ok = lib.attrNames withAgent == lib.attrNames agentPingers;
+                }
+              ]
+              ++ lib.mapAttrsToList (slug: e: {
+                name = "${slug}: launchdAgent ${e.launchdAgent} is a macos launchd.agents entry";
+                ok = macAgents ? ${e.launchdAgent};
+              }) withAgent;
               agentLegs = lib.concatLists (
                 lib.mapAttrsToList (slug: file: [
                   {
@@ -1941,6 +1980,7 @@ in
               expect =
                 legs
                 ++ agentLegs
+                ++ agentFieldLegs
                 ++ [
                   {
                     name = "every nix-config-* heartbeat has a pinger in pingers or agentPingers (unmapped: ${toString unmapped})";

@@ -90,6 +90,18 @@ let
         default = "";
         description = "One line saying what silence from this check means.";
       };
+      launchdAgent = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        example = "terranix-drift";
+        description = ''
+          The operator Mac's Home Manager `launchd.agents` attribute whose run pings this
+          check, or null for a check pinged from anywhere else. Read by the fleet-gauges
+          module (via modules/parts/hosts.nix): launchd-doctor skips a non-zero-exit finding
+          for that agent's Label, because the check's `/fail` already alerts on it. NOT
+          rendered by infra/healthchecks/checks.nix; it is a fact about the pinger.
+        '';
+      };
     };
   };
 in
@@ -148,6 +160,7 @@ in
       jobseek-weekly = {
         period = 604800;
         grace = 21600;
+        launchdAgent = "jobseek-weekly";
         tags = [
           "jobseek"
           "macos"
@@ -198,6 +211,7 @@ in
       nix-config-terranix-drift = {
         period = 86400;
         grace = 86400;
+        launchdAgent = "terranix-drift";
         tags = [
           "nix-config"
           "macos"
