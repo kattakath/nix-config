@@ -7,6 +7,10 @@
   publicSiteUrl,
 }:
 rec {
+  # The `area` label's allowed values, in board order (areas.nix has the why).
+  areas = import ./areas.nix;
+  areaNames = map (a: a.name) areas;
+
   # The public site's host, from the same hostedSites entry the probe targets.
   publicSiteHost = builtins.head (builtins.match "https://([^/]+)/" publicSiteUrl);
   # The Synthetic Monitoring probes public_site runs from, and their cities for the alert

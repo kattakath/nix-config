@@ -467,6 +467,7 @@ _: {
           for = "1h0m0s";
           is_paused = false;
           labels = {
+            area = "career";
             domain = "career";
             severity = "info";
           };
