@@ -12,6 +12,10 @@ rec {
   areaNames = map (a: a.name) areas;
   # The always-firing rule (fleet.nix) the board's counts are guarded by (wallpaper.nix).
   canaryRuleUid = "fleet-wallpaper-canary";
+  # A doctor report older than this is stale: twice the weekly cadence ADR-013 § 6 ran the
+  # doctors at (docs/doctors-coverage-adr.md), the study's M4. One binding for the
+  # wallpaper's data-age tile and the doctors rule (fleet.nix), so they cannot disagree.
+  doctorStaleDays = 14;
 
   # The public site's host, from the same hostedSites entry the probe targets.
   publicSiteHost = builtins.head (builtins.match "https://([^/]+)/" publicSiteUrl);
