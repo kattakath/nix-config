@@ -385,8 +385,8 @@ in
     '';
 
     # No `OPENAI_BASE_URL`/`OPENAI_API_BASE` (removed 2026-09-29): an explicit base URL
-    # OVERRIDES the SDK default, so a dead proxy made every OpenAI client fail. A real
-    # key, if ever needed: `secret set OPENAI_API_KEY`.
+    # OVERRIDES the SDK default, so a dead proxy made every OpenAI client fail. No OpenAI
+    # key is kept either: the IRCC bot runs on local Ollama (removed 2026-12-03).
 
     # Replaces the Colima container of the same name. Loopback only. Downloads
     # land in ~/.local/share/yt-dlp-webui/downloads.
