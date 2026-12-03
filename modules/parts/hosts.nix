@@ -111,6 +111,9 @@ in
                   in
                   "http://${d.host}:${toString d.port}/v1";
                 model = "gpt-oss:20b";
+                # 2x the slowest cold synthesis measured on this Mac (8 chunks, 76.9 s
+                # wall, 2026-12-03); the bot's own 90 s default timed out once live.
+                openaiTimeoutMs = 160000;
                 keychainServices = {
                   ALLOWED_NUMBERS = items.ircc.allowedNumbers;
                   SERPER_API_KEY = items.serperApi;
