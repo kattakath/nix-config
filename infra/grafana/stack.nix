@@ -96,6 +96,10 @@ let
     # Created here 2026-11-13, then adopted like the rest. `<region>:<policyId>`. Its token
     # has no block on purpose (header: an imported token has no value).
     "grafana_cloud_access_policy.li_logs" = "prod-ca-east-0:1919db4f-bf36-4d08-b018-65094d66096f";
+    # Created here 2026-12-03 (the wallpaper canary's mute; D4's Viewer reader, its
+    # `exposure_reader_id` output), then adopted the same way. The token has no block.
+    "grafana_mute_timing.always" = "always-muted";
+    "grafana_service_account.exposure_reader" = "25";
   };
 in
 {
