@@ -58,6 +58,10 @@ Core package set:
   refuses without one; `checks.aarch64-darwin.raspberry-wifi-roster` pins both halves.
   The conf itself comes from `raspberry-wifi-conf.{nix,py}`, a platform-neutral renderer that
   `checks.aarch64-linux.raspberry-wifi-conf` parses with the real wpa_supplicant.
+- **`raspberry-wifi-push.nix`** (+ `-remote.bash`, `-test.bash`) — the over-SSH sibling:
+  swaps the LIVE Pi's FIRMWARE Wi-Fi conf behind a `systemd-run` rollback timer, refusing
+  unless the session rides `end0`. Package darwin-only; `checks.<system>.raspberry-wifi-push`
+  drives it on every system against a fake Pi (stub ssh + systemctl/wpa_cli).
 - `key-recovery.nix` — **removed 2026-09-15**, with its `key-backup`/`key-recover` apps and
   the iCloud kit. Early-days scaffolding: key custody is the operator's choice, and this
   fleet's posture is that a lost machine's keypair stays lost, because every agenix secret is

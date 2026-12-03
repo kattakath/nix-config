@@ -364,6 +364,14 @@ nix run .#raspberry-provision -- --wifi       # just refresh Wi-Fi
   router. If that router keeps LAN carrier but loses its uplink, `end0` keeps a
   default route at metric 1002 and beats a working `wlan0` at 3003 — traffic
   blackholes down the wired path. Unplug Ethernet to force the failover.
+- **Changing the Wi-Fi on the LIVE Pi needs no card pull:** `nix run .#raspberry-wifi-push`
+  (`--conf FILE` from `raspberry-wifi-creds --out`, or no `--conf` to build one from the roster).
+  It refuses unless the SSH session rides `end0` (default `--host raspberry.local`), lets the
+  Pi's own `wpa_supplicant` parse the conf, keeps a `wpa_supplicant.conf.bak-<UTC>` on FIRMWARE,
+  arms a `systemd-run` rollback timer (`--timeout`, default 180 s), then swaps and restarts
+  `firmware-file-wifi` + `supplicant-wlan0`. Only a `wpa_state=COMPLETED` on `wlan0` confirms
+  it; otherwise the old conf comes back. `--dry-run` checks only; `--rollback` restores the
+  newest backup. Exit codes: the tool's header (`packages/raspberry-wifi-push.nix`).
 
 - **Heartbeat ping key** (`heartbeat-ping-key` → `/run/heartbeat-ping-key`) — the THIRD planted
   file, and OPTIONAL: the healthchecks.io project ping key that `local.serviceHeartbeat` pings
