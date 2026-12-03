@@ -100,6 +100,9 @@ let
     # `exposure_reader_id` output), then adopted the same way. The token has no block.
     "grafana_mute_timing.always" = "always-muted";
     "grafana_service_account.exposure_reader" = "25";
+    # The folder's live permission set, adopted so the plan shows the one change against
+    # it (access.nix) instead of a create that silently overwrites the set.
+    "grafana_folder_permission.agentic_jobseek" = "agentic-jobseek";
   };
 in
 {

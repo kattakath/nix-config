@@ -25,6 +25,7 @@ let
   addon = import ./addon.nix { inherit h addonGcpProjectId; };
   domains = {
     core = import ./core.nix { inherit h operatorEmail gcpProjectId; };
+    access = import ./access.nix { };
     fleet = import ./fleet.nix { inherit h addon ruleAreas; };
     career = import ./career.nix { inherit h; };
     maps = import ./maps.nix { inherit h gcpProjectId; };
