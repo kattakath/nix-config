@@ -132,11 +132,11 @@ in
               flakePackages.${pkgs.stdenv.hostPlatform.system}.terranix-drift;
           }
         )
-        # What fleet-gauges probes: THIS operator's owners, repo and Grafana region, read
-        # from config.fleet so each keeps one spelling. Operator-only, like the rest of this
+        # What fleet-gauges probes: THIS operator's owners, repo, Grafana region and
+        # heartbeat-watched agents, read from config.fleet so each keeps one spelling. Operator-only, like the rest of this
         # list; the home profile gates `enable` and ships no owner of its own.
         (
-          { loginName, ... }:
+          { lib, loginName, ... }:
           {
             home-manager.users.${loginName}.local.fleetGauges = {
               githubOrgs = [ orgName ];
@@ -149,6 +149,11 @@ in
               ];
               # build-installers.yml publishes the live raspberry image here.
               sdReleaseRepo = "${orgName}/${repoName}";
+              # agent -> slug, from the heartbeat registry: launchd-doctor stops
+              # double-reporting a non-zero exit that the check's /fail already alerts on.
+              heartbeatAgents = lib.mapAttrs' (slug: hb: lib.nameValuePair hb.launchdAgent slug) (
+                lib.filterAttrs (_: hb: hb.launchdAgent != null) heartbeats
+              );
             };
           }
         )

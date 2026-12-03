@@ -47,7 +47,10 @@
 # and Home Manager writes ~/Library/LaunchAgents, so reading them back is exactly
 # the "declared" side of declared-vs-loaded. Threading a Nix manifest in would
 # make the doctor agree with the config by construction, which is the one thing a
-# drift check must not do.
+# drift check must not do. The ONE build-time input, `heartbeatLabels`, is not the
+# declared set: it only names units whose non-zero exit another alarm (a healthchecks.io
+# `/fail`) already owns, so the doctor stays silent on that one fault instead of
+# alerting twice. Every other section still judges those units.
 #
 # `--json`: the same findings, machine-readable, one array per section, plus the
 # exit code — `{"scope":N,"sections":{"loaded":[…],…},"rc":N}` on stdout, exit code unchanged.
@@ -64,13 +67,25 @@
 # never re-bootstrapped. modules/darwin/launchd-reconcile.nix fixes the recovery;
 # this reports it, and stays useful as the check-only twin.
 {
+  lib,
   writeShellApplication,
   coreutils,
   findutils,
   gnugrep,
   gnused,
   jq,
+  # Launchd Label -> healthchecks.io slug of the heartbeat that already watches that
+  # unit's exit (see `heartbeat` in the script). Empty = report every non-zero exit,
+  # which is what `nix run .#launchd-doctor` does.
+  heartbeatLabels ? { },
 }:
+let
+  heartbeatArray = lib.concatStrings (
+    lib.mapAttrsToList (
+      label: slug: " [${lib.escapeShellArg label}]=${lib.escapeShellArg slug}"
+    ) heartbeatLabels
+  );
+in
 writeShellApplication {
   name = "launchd-doctor";
   # Pinned PATH only: every command it runs is in runtimeInputs or an absolute system path (audited 2026-11-28).
@@ -118,6 +133,21 @@ writeShellApplication {
       exec 3>&1 1>/dev/null
     fi
 
+    # TEST SEAM, and nothing else sets these: checks.<system>.launchd-doctor points them
+    # at a fixture tree and stub launchctl/pmset. Unset = the real machine.
+    R=''${LAUNCHD_DOCTOR_ROOT:-}
+    LAUNCHCTL=''${LAUNCHD_DOCTOR_LAUNCHCTL:-/bin/launchctl}
+    PMSET=''${LAUNCHD_DOCTOR_PMSET:-/usr/bin/pmset}
+
+    # Label -> healthchecks.io slug, baked at build time from fleet.heartbeats'
+    # `launchdAgent` (modules/parts/heartbeats.nix, via modules/home/fleet-gauges.nix).
+    # A non-zero exit of such a unit is NOT a finding here: its run pings `/fail`, so the
+    # heartbeat already alerts on exactly that, and reporting it too alerted twice on one
+    # fault. Only the exit is ceded: not-loaded, orphaned, disabled and log size stay
+    # findings, because a weekly heartbeat takes up to a week (+ grace) to notice those.
+    declare -A heartbeat=(${heartbeatArray})
+    covered=""
+
     rc=0
     uid=$(id -u)
     # Size at which an unrotated agent log is worth reporting (KiB).
@@ -135,7 +165,7 @@ writeShellApplication {
     installer_owned='^org\.nixos\.darwin-store$'
 
     plists=()
-    for d in "$HOME/Library/LaunchAgents" /Library/LaunchAgents /Library/LaunchDaemons; do
+    for d in "$HOME/Library/LaunchAgents" "$R/Library/LaunchAgents" "$R/Library/LaunchDaemons"; do
       [ -d "$d" ] || continue
       while IFS= read -r p; do
         base=$(basename "$p" .plist)
@@ -146,7 +176,7 @@ writeShellApplication {
 
     domain_of() {
       case "$1" in
-        /Library/LaunchDaemons/*) echo "system" ;;
+        "$R"/Library/LaunchDaemons/*) echo "system" ;;
         *) echo "gui/$uid" ;;
       esac
     }
@@ -165,8 +195,8 @@ writeShellApplication {
     gen_declared=$(
       {
         ls "$HOME/.local/state/home-manager/gcroots/current-home/LaunchAgents" 2>/dev/null
-        ls /run/current-system/user/Library/LaunchAgents 2>/dev/null
-        ls /run/current-system/Library/LaunchDaemons 2>/dev/null
+        ls "$R/run/current-system/user/Library/LaunchAgents" 2>/dev/null
+        ls "$R/run/current-system/Library/LaunchDaemons" 2>/dev/null
       } | sort -u
     )
 
@@ -179,7 +209,7 @@ writeShellApplication {
     for p in "''${plists[@]}"; do
       label=$(basename "$p" .plist)
       target="$(domain_of "$p")/$label"
-      if ! out=$(/bin/launchctl print "$target" 2>/dev/null); then
+      if ! out=$("$LAUNCHCTL" print "$target" 2>/dev/null); then
         echo "  NOT LOADED  $label"
         note loaded --arg label "$label" --arg plist "$p" --arg domain "$(domain_of "$p")" \
           --argjson declared "$(echo "$gen_declared" | grep -qxF "$(basename "$p")" && echo true || echo false)" \
@@ -216,6 +246,12 @@ writeShellApplication {
               fi
               ;;
           esac
+          if [ -n "''${heartbeat[$label]:-}" ]; then
+            echo "  ok         $label  (exit $code: heartbeat ''${heartbeat[$label]} alerts on it)"
+            covered+="$(jq -nc --arg label "$label" --arg code "$code" --arg slug "''${heartbeat[$label]}" \
+              '{label: $label, lastExitCode: $code, heartbeat: $slug}')"$'\n'
+            continue
+          fi
           echo "  EXIT $code     $label"
           note loaded --arg label "$label" --arg code "$code" --arg runs "$runs" --arg state "$state" \
             '{kind: "nonzero-exit", label: $label, lastExitCode: $code, runs: $runs, state: $state}'
@@ -293,7 +329,7 @@ writeShellApplication {
         note disabled --arg domain "$dom" --arg label "$label" '{kind: "disabled", domain: $domain, label: $label}'
         echo "      remedy: /bin/launchctl enable $dom/$label"
         rc=1
-      done < <(/bin/launchctl print-disabled "$dom" 2>/dev/null |
+      done < <("$LAUNCHCTL" print-disabled "$dom" 2>/dev/null |
         grep '=> disabled' | grep -oE '"[^"]+"' | tr -d '"' | grep -E "$ours")
     done
     echo "  (silent = no fleet label is disabled; a disabled one fails"
@@ -308,7 +344,7 @@ writeShellApplication {
     # (a)-(d) stay fleet-only; only this ownership lookup widens. No label is
     # printed for a non-fleet plist — the log is simply skipped.
     declare -a declared=()
-    for d in "$HOME/Library/LaunchAgents" /Library/LaunchAgents /Library/LaunchDaemons; do
+    for d in "$HOME/Library/LaunchAgents" "$R/Library/LaunchAgents" "$R/Library/LaunchDaemons"; do
       [ -d "$d" ] || continue
       while IFS= read -r p; do
         while IFS= read -r f; do [ -n "$f" ] && declared+=("$f"); done < <(logs_of "$p")
@@ -367,7 +403,7 @@ writeShellApplication {
       echo "             no -t timeout and no -w pid: it ends only when killed."
       echo "             remedy: kill that pid, then give the caller a -w/-t/utility."
       rc=1
-    done < <(/usr/bin/pmset -g assertions |
+    done < <("$PMSET" -g assertions |
       grep -B3 'asserting forever' |
       grep -oE 'pid [0-9]+\(caffeinate\): .*' || true)
     echo "  (silent = every caffeinate assertion is bound to a process or a timer)"
@@ -377,7 +413,8 @@ writeShellApplication {
       for k in "''${!found[@]}"; do
         printf '%s' "''${found[$k]}" | jq -sc --arg k "$k" '{($k): .}'
       done | jq -s --argjson rc "$rc" --argjson scope "''${#plists[@]}" \
-        '{scope: $scope, sections: add, rc: $rc}' >&3
+        --argjson covered "$(printf '%s' "$covered" | jq -sc .)" \
+        '{scope: $scope, sections: add, heartbeatCovered: $covered, rc: $rc}' >&3
       exit "$rc"
     fi
 
