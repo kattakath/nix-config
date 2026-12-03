@@ -11,6 +11,7 @@ let
     smProbeCities
     macDiskFreePct
     fleetStat
+    backlogStat
     fleetSeries
     mkRule
     ;
@@ -18,7 +19,10 @@ in
 {
   grafana_dashboard = {
     # One screen over what already arrives: the top row is the alert rules' own
-    # expressions as counts, so the board and the alerts cannot disagree.
+    # expressions as counts, so the board and the alerts cannot disagree. The two
+    # backlog stats are the exception: their rules (doctor findings, open security
+    # alerts) were deleted 2026-12-03 because they fired for weeks and never cleared,
+    # so their numbers are shown neutral here and nothing alerts on them.
     fleet_overview = {
       config_json = builtins.toJSON {
         editable = true;
@@ -44,9 +48,9 @@ in
             x = 8;
             y = 0;
           })
-          (fleetStat {
-            title = "Doctor findings";
-            description = "From the latest published /hygiene and /fleet-doctor runs; it changes only when a doctor runs.";
+          (backlogStat {
+            title = "Doctor findings (backlog)";
+            description = "From the latest published /hygiene and /fleet-doctor runs; it changes only when a doctor runs. A backlog, not an alert: no rule fires on it.";
             expr = "sum(max by (doctor) (last_over_time(doctor_findings[26h]))) or vector(0)";
             x = 12;
             y = 0;
@@ -63,12 +67,21 @@ in
             x = 20;
             y = 0;
           })
+          (backlogStat {
+            title = "Open security alerts (backlog)";
+            description = "Open code-scanning, Dependabot and secret-scanning alerts across public non-fork repos (fleet-gauges, hourly). A backlog, not an alert: no rule fires on it. Triage at github.com/<owner>/<repo>/security.";
+            expr = "sum(last_over_time(github_security_open_alerts[26h])) or vector(0)";
+            x = 0;
+            y = 4;
+            h = 8;
+          })
           (fleetSeries {
             title = "Open security alerts";
             expr = "sum by (owner, kind) (last_over_time(github_security_open_alerts[26h]))";
             legend = "{{owner}} {{kind}}";
-            x = 0;
+            x = 4;
             y = 4;
+            w = 8;
           })
           (fleetSeries {
             title = "Mac: free space on the Data volume";
@@ -276,75 +289,6 @@ in
         }
         {
           annotations = {
-            description = "Counted hourly by fleet-gauges across public non-fork repos. Triage at github.com/<owner>/<repo>/security.";
-            summary = "{{ $labels.owner }}: {{ $values.A }} open {{ $labels.kind }} alert(s)";
-          };
-          condition = "C";
-          data = [
-            {
-              datasource_uid = "grafanacloud-prom";
-              model = builtins.toJSON {
-                expr = "sum by (owner, kind) (last_over_time(github_security_open_alerts[26h]))";
-                instant = true;
-                refId = "A";
-              };
-              ref_id = "A";
-              relative_time_range = [
-                {
-                  from = 86400;
-                  to = 0;
-                }
-              ];
-            }
-            {
-              datasource_uid = "__expr__";
-              model = builtins.toJSON {
-                conditions = [
-                  {
-                    evaluator = {
-                      params = [
-                        0
-                      ];
-                      type = "gt";
-                    };
-                  }
-                ];
-                expression = "A";
-                refId = "C";
-                type = "threshold";
-              };
-              ref_id = "C";
-              relative_time_range = [
-                {
-                  from = 0;
-                  to = 0;
-                }
-              ];
-            }
-          ];
-          exec_err_state = "Alerting";
-          for = "1h0m0s";
-          is_paused = false;
-          labels = {
-            domain = "ci";
-            severity = "warning";
-          };
-          missing_series_evals_to_resolve = 0;
-          name = "Open GitHub security alerts";
-          no_data_state = "OK";
-          notification_settings = [
-            {
-              active_timings = [ ];
-              contact_point = "operator-email";
-              group_by = [ ];
-              mute_timings = [ ];
-              repeat_interval = "1w";
-            }
-          ];
-          uid = "bg353rsjiamtcf";
-        }
-        {
-          annotations = {
             description = "Check ~/Library/Logs/fleet-gauges.log and launchctl print gui/$UID/org.nix-community.home.fleet-gauges.";
             summary = "No fleet-gauges push for {{ $values.A }} h (it runs hourly while the Mac is awake)";
           };
@@ -483,21 +427,6 @@ in
           labels = {
             domain = "infra";
             host = "raspberry";
-            severity = "info";
-          };
-          repeat = "1w";
-        })
-        (mkRule {
-          uid = "fleet-doctor-findings";
-          name = "Doctor findings open";
-          summary = "{{ $labels.doctor }}: {{ $values.A }} finding(s) in its latest report";
-          description = "From doctor_findings (fleet-gauges, hourly), read from the latest published /hygiene or /fleet-doctor run. The count changes only when that doctor runs again, so re-run it after a fix. Reports: ~/.local/state/nix-config-doctors.";
-          expr = "max by (doctor) (last_over_time(doctor_findings[26h]))";
-          op = "gt";
-          threshold = 0;
-          for = "2h0m0s";
-          labels = {
-            domain = "infra";
             severity = "info";
           };
           repeat = "1w";
