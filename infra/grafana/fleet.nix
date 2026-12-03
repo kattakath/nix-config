@@ -4,8 +4,8 @@
 {
   h,
   addon,
-  # Every rule's area, across all domain files (resources.nix), for the board's tiles.
-  ruleAreas,
+  # Every rule's uid and area, across all domain files (resources.nix), for the board.
+  ruleIndex,
 }:
 let
   inherit (h)
@@ -20,7 +20,7 @@ let
   # The wallpaper block on top (wallpaper.nix); every chart below it sits in ONE collapsed
   # row, shifted down as a block, so the glance view is the first screen and the charts are
   # one click away. A collapsed row holds its children in its own `panels`.
-  wallpaper = import ./wallpaper.nix { inherit h ruleAreas; };
+  wallpaper = import ./wallpaper.nix { inherit h ruleIndex; };
   detailsRow = children: {
     type = "row";
     title = "Details: charts and backlog";

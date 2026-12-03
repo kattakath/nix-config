@@ -28,7 +28,7 @@ let
   domains = {
     core = import ./core.nix { inherit h operatorEmail gcpProjectId; };
     access = import ./access.nix { };
-    fleet = import ./fleet.nix { inherit h addon ruleAreas; };
+    fleet = import ./fleet.nix { inherit h addon ruleIndex; };
     career = import ./career.nix { inherit h; };
     maps = import ./maps.nix { inherit h gcpProjectId; };
     self-hosted-mcp = import ./self-hosted-mcp.nix { inherit h gcpProjectId gcpProjectNumber; };
@@ -46,11 +46,16 @@ let
         throw "infra/grafana: ${type}.${name} is declared by more than one domain file"
     );
   merged = builtins.zipAttrsWith disjoint (builtins.attrValues domains);
-  # Every `area` a rule carries, across all domain files: the board draws a live tile for
-  # these and a "no coverage" tile for the rest (wallpaper.nix). Lazy, so the board can
-  # read the merged rules: no rule list depends on this value, only the board does.
-  ruleAreas = builtins.concatMap (g: map (r: r.labels.area or null) g.rule) (
-    builtins.attrValues merged.grafana_rule_group
-  );
+  # Every rule's uid and `area`, across all domain files: the board draws a live tile for
+  # the areas present and a "no coverage" tile for the rest, and leaves the off-board
+  # rules' uids out of its NEW/KNOWN history (wallpaper.nix). Lazy, so the board can read
+  # the merged rules: no rule list depends on this value, only the board does.
+  ruleIndex = builtins.concatMap (
+    g:
+    map (r: {
+      inherit (r) uid;
+      area = r.labels.area or null;
+    }) g.rule
+  ) (builtins.attrValues merged.grafana_rule_group);
 in
 merged
