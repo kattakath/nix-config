@@ -278,6 +278,12 @@ in
           hostname = publicHostname;
           service = "ssh://localhost:22";
         }
+        # The same sshd under the rename's new name (step 3b). Access covered it first
+        # (step 3a: the app's second destination).
+        {
+          hostname = renamedHostname;
+          service = "ssh://localhost:22";
+        }
       ]
       ++ siteIngress
       ++ [
@@ -301,6 +307,16 @@ in
     nixpi = {
       zone_id = zoneId;
       name = publicHostname;
+      type = "CNAME";
+      content = "${tunnelId}.cfargotunnel.com";
+      proxied = true;
+      ttl = 1;
+    };
+    # The rename's new name: a SECOND record (add-then-remove), never an edit of the
+    # one above, so both names resolve through the alias window.
+    raspberry = {
+      zone_id = zoneId;
+      name = renamedHostname;
       type = "CNAME";
       content = "${tunnelId}.cfargotunnel.com";
       proxied = true;
