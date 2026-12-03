@@ -533,22 +533,22 @@ in
         # local.wireproxyAgents instance, plus mail-cloak) must get its 204 (fleet-gauges,
         # hourly; packages/fleet-gauges.py egress()). A port probe would stay green through
         # a revoked WireGuard key; only a request that crosses the tunnel goes red.
-        # "Down for 2 consecutive samples", literally: every sample in the last 150 min is 0
-        # AND there are at least two. 150 min holds the last two hourly samples with 30 min
-        # of jitter. Why not `last_over_time(…) + for = 1h`: while the Mac sleeps,
-        # last_over_time repeats ONE bad sample for the whole lookback, so `for` alone
-        # fires on a single sample. With the count guard `for` is 0s, and the rule fires
-        # 0-30 min after the second failing sample (until an older good one ages out).
+        # "Down for 2 consecutive samples" is a VALUE, not a window: fleet-gauges counts the
+        # runs in a row that found the proxy down (egress_proxy_down_streak, a state file),
+        # and the rule fires at 2, so `for` is 0s. Rejected: `last_over_time + for = 1h`
+        # (while the Mac sleeps it repeats ONE bad sample, so `for` fires on one sample),
+        # and "every sample in 150 min bad AND at least two" (the count fell below 2 on
+        # most nights, measured 2026-12-03, so a standing fault resolved nightly and
+        # re-fired on wake as NEW). The 26 h lookback holds the streak through a night.
         # A proxy whose config is missing sends no sample: that is a fleet_gauges_source_errors
         # {source="egress"} and the source-errors rule, never a quiet 0 here.
         (mkRule {
           uid = "fleet-egress-proxy-down";
           name = "Egress proxy down";
-          summary = "Egress through the {{ $labels.instance }} proxy failed its last two probes";
+          summary = "Egress through the {{ $labels.instance }} proxy failed its last {{ $values.A }} probes in a row";
           description = "An HTTPS request through the local proxy did not return the probe's 204 twice in a row. Read ~/Library/Logs/wireproxy-<instance>.log (mail-cloak: the plugin's doctor.sh). A revoked or replaced WireGuard key looks exactly like this.";
-          expr = "max by (instance) (max_over_time(egress_proxy_up[150m])) unless on(instance) (sum by (instance) (count_over_time(egress_proxy_up[150m])) < 2)";
-          rangeSeconds = 9000;
-          op = "lt";
+          expr = "max by (instance) (last_over_time(egress_proxy_down_streak[26h]))";
+          op = "gt";
           threshold = 1;
           for = "0s";
           labels = {
@@ -560,16 +560,15 @@ in
         })
         # The orphan_processes{kind="wireproxy"} count (G4): a wireproxy whose parent is
         # launchd but which is no launchd job carries traffic nobody supervises. Same
-        # two-sample shape as the probe: every sample in 150 min above 0, at least two.
+        # two-run streak as the probe (orphan_processes_streak, runs in a row with one).
         (mkRule {
           uid = "fleet-egress-wireproxy-orphan";
           name = "Unsupervised wireproxy running";
-          summary = "{{ $values.A }} wireproxy process(es) run under no launchd job";
-          description = "From orphan_processes{kind=\"wireproxy\"} (fleet-gauges). Find it with ps -axo pid,ppid,ucomm | grep wireproxy, and compare with launchctl print gui/$UID. Stop it, or declare it as a local.wireproxyAgents instance.";
-          expr = ''max(min_over_time(orphan_processes{kind="wireproxy"}[150m])) unless on() (sum(count_over_time(orphan_processes{kind="wireproxy"}[150m])) < 2)'';
-          rangeSeconds = 9000;
+          summary = "A wireproxy has run under no launchd job for {{ $values.A }} fleet-gauges runs in a row";
+          description = "From orphan_processes{kind=\"wireproxy\"} and its streak (fleet-gauges). Find it with ps -axo pid,ppid,ucomm | grep wireproxy, and compare with launchctl print gui/$UID. Stop it, or declare it as a local.wireproxyAgents instance.";
+          expr = ''max(last_over_time(orphan_processes_streak{kind="wireproxy"}[26h]))'';
           op = "gt";
-          threshold = 0;
+          threshold = 1;
           for = "0s";
           labels = {
             area = "egress-vpn";
