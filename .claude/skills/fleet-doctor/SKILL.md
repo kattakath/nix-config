@@ -544,6 +544,9 @@ comm -23 <(printf '%s\n' "$app") <(printf '%s\n' "$drive") | sed -n 's/^./APP-ON
 comm -13 <(printf '%s\n' "$app") <(printf '%s\n' "$drive") \
   | comm -23 - <(printf '%s\n' "$readers") | sed -n 's/^./DRIVE-ONLY: &/p'
 comm -23 <(printf '%s\n' "$readers") <(printf '%s\n' "$drive") | sed -n 's/^./READER-MISSING-CONF: &/p'
+# One key, two live consumers: WireGuard roams to the last authenticated endpoint per key, so the
+# app's tunnel and a path reader running together keep knocking each other off.
+comm -12 <(printf '%s\n' "$readers") <(printf '%s\n' "$app") | sed -n 's/^./SHARED-KEY: &/p'
 find "$dir" -maxdepth 1 -type f -name '*.conf' ! -perm 600 -exec /usr/bin/stat -f 'MODE %Lp: %N' {} \;   # BSD stat: Nix's GNU one shadows it on PATH
 ```
 
@@ -554,6 +557,9 @@ imported or moved to the Trash, after checking that nothing reads it by path
 (`~/.config/mail-cloak`); a `MODE` line gets `chmod 600`. A `PATH-READER` line is informational:
 that conf is in use without being imported. A `READER-MISSING-CONF` line is a real finding, the
 worst one here: a wireproxy config points at a conf Drive no longer has, so that proxy cannot start.
+A `SHARED-KEY` line names a conf both imported in the app and read by a proxy: give the proxy its own
+slot. **Scope:** WireGuard only. An OpenVPN or IKEv2 tunnel, or any other path reader, is invisible to
+this step, so a quiet run says nothing about those.
 
 ### F. Host re-activation — `FD-F-*`
 
