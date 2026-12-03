@@ -75,6 +75,7 @@ in
           for = "5m0s";
           is_paused = false;
           labels = {
+            area = "fleet-hosts";
             domain = "infra";
             host = "raspberry";
             severity = "warning";
@@ -145,6 +146,7 @@ in
           for = "2m0s";
           is_paused = false;
           labels = {
+            area = "fleet-hosts";
             domain = "infra";
             host = "raspberry";
             severity = "critical";
@@ -215,6 +217,7 @@ in
           for = "10m0s";
           is_paused = false;
           labels = {
+            area = "fleet-hosts";
             domain = "infra";
             host = "raspberry";
             severity = "warning";
@@ -245,6 +248,7 @@ in
           threshold = 0;
           for = "0s";
           labels = {
+            area = "exposure";
             domain = "infra";
             host = "raspberry";
             severity = "critical";
@@ -262,6 +266,7 @@ in
           threshold = 1;
           for = "1h";
           labels = {
+            area = "fleet-hosts";
             domain = "infra";
             host = "raspberry";
             severity = "warning";
@@ -279,6 +284,7 @@ in
           threshold = 0;
           for = "0s";
           labels = {
+            area = "exposure";
             domain = "infra";
             host = "raspberry";
             severity = "warning";
@@ -302,6 +308,7 @@ in
           threshold = 0;
           for = "0s";
           labels = {
+            area = "fleet-hosts";
             domain = "infra";
             host = "raspberry";
             severity = "critical";
@@ -319,6 +326,7 @@ in
           threshold = 10;
           for = "1h";
           labels = {
+            area = "fleet-hosts";
             domain = "infra";
             host = "raspberry";
             severity = "warning";
@@ -344,6 +352,7 @@ in
           threshold = 12;
           for = "1h";
           labels = {
+            area = "fleet-hosts";
             domain = "infra";
             host = "raspberry";
             severity = "warning";
@@ -362,6 +371,7 @@ in
           threshold = 1;
           for = "0s";
           labels = {
+            area = "exposure";
             domain = "infra";
             host = "raspberry";
             severity = "critical";

@@ -1,0 +1,60 @@
+# ---- The `area` label: which part of the fleet a rule watches ----
+# Every rule carries exactly one, from this list. helpers.nix exposes it as `h.areas`;
+# checks.<system>.grafana-rule-areas reads the RENDERED stack and fails on a rule without
+# one or with a value not listed here.
+# It drives the Fleet overview's per-area tiles, in this order. `area`, not `section`:
+# launchd_doctor_findings already carries a `section` metric label that reaches
+# GRAFANA_ALERTS (section="loaded"); `area` was unused in infra/, packages/, modules/ and
+# in grafanacloud-prom's label values (all checked 2026-12-03). Not `domain`: that label
+# stays as it was, so no routing or existing filter churns.
+# `onBoard = false`: never a wallpaper tile and never counted on the board. `career`
+# is the operator's D3 (the board is visible in every screen share; the rule still
+# alerts by e-mail), `canary` is the always-firing rule that proves the feed is live.
+[
+  {
+    name = "fleet-hosts";
+    title = "Hosts";
+  }
+  {
+    name = "jobs";
+    title = "Jobs & schedules";
+  }
+  {
+    name = "ci";
+    title = "CI";
+  }
+  {
+    name = "services";
+    title = "Services";
+  }
+  {
+    name = "egress-vpn";
+    title = "Egress / VPN";
+  }
+  {
+    name = "secrets-expiry";
+    title = "Secrets & expiry";
+  }
+  {
+    name = "costs-quotas";
+    title = "Costs & quotas";
+  }
+  {
+    name = "exposure";
+    title = "Exposure";
+  }
+  {
+    name = "doctors";
+    title = "Doctors";
+  }
+  {
+    name = "career";
+    title = "Career";
+    onBoard = false;
+  }
+  {
+    name = "canary";
+    title = "Canary";
+    onBoard = false;
+  }
+]

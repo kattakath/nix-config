@@ -260,6 +260,7 @@ in
         threshold = 0.1;
         for = "10m";
         labels = {
+          area = "services";
           domain = "gcp";
           severity = "warning";
         };
@@ -288,6 +289,7 @@ in
         threshold = 300;
         for = "0s";
         labels = {
+          area = "costs-quotas";
           domain = "gcp";
           severity = "warning";
         };
@@ -303,6 +305,7 @@ in
         threshold = 0.5;
         for = "0s";
         labels = {
+          area = "services";
           domain = "gcp";
           severity = "warning";
         };

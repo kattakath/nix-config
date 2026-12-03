@@ -200,6 +200,7 @@ in
           for = "5m0s";
           is_paused = false;
           labels = {
+            area = "services";
             domain = "infra";
             host = "raspberry";
             severity = "critical";
@@ -270,6 +271,7 @@ in
           for = "1h0m0s";
           is_paused = false;
           labels = {
+            area = "secrets-expiry";
             domain = "infra";
             severity = "warning";
           };
@@ -339,6 +341,7 @@ in
           for = "30m0s";
           is_paused = false;
           labels = {
+            area = "jobs";
             domain = "infra";
             host = "macos";
             severity = "warning";
@@ -367,6 +370,7 @@ in
           threshold = 0;
           for = "1h0m0s";
           labels = {
+            area = "jobs";
             domain = "infra";
             severity = "warning";
           };
@@ -381,6 +385,7 @@ in
           threshold = 0;
           for = "26h0m0s";
           labels = {
+            area = "jobs";
             domain = "infra";
             host = "macos";
             severity = "warning";
@@ -396,6 +401,7 @@ in
           threshold = 0;
           for = "2h0m0s";
           labels = {
+            area = "jobs";
             domain = "infra";
             host = "macos";
             severity = "warning";
@@ -411,6 +417,7 @@ in
           threshold = 1;
           for = "2h0m0s";
           labels = {
+            area = "ci";
             domain = "ci";
             severity = "warning";
           };
@@ -425,6 +432,7 @@ in
           threshold = 30;
           for = "1h0m0s";
           labels = {
+            area = "fleet-hosts";
             domain = "infra";
             host = "raspberry";
             severity = "info";
@@ -441,6 +449,7 @@ in
           threshold = 0;
           for = "2h0m0s";
           labels = {
+            area = "ci";
             domain = "ci";
             severity = "info";
           };
@@ -457,6 +466,7 @@ in
           # 6 h, not 1 h: the live value sits near the line, and a short `for` would flap.
           for = "6h0m0s";
           labels = {
+            area = "fleet-hosts";
             domain = "infra";
             host = "macos";
             severity = "warning";
@@ -523,6 +533,7 @@ in
           for = "1h0m0s";
           is_paused = false;
           labels = {
+            area = "costs-quotas";
             domain = "saas-cost";
             severity = "warning";
           };
@@ -592,6 +603,7 @@ in
           for = "1h0m0s";
           is_paused = false;
           labels = {
+            area = "costs-quotas";
             domain = "saas-cost";
             severity = "warning";
           };
