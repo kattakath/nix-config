@@ -299,7 +299,7 @@ let
       printToken = ''
 
         echo "----- CONNECTOR TOKEN for nixpi (SECRET) -----"
-        echo "TUNNEL_TOKEN=$(tofu output -raw nixpi_connector_token)"
+        echo "TUNNEL_TOKEN=$(tofu output -raw raspberry_connector_token)"
         echo ""
         echo "Store it (from the repo root): pipe the TUNNEL_TOKEN= line above into"
         echo "  nix run .#nixpi-vault-token"
@@ -327,8 +327,8 @@ let
       ];
       # SIX scopes, not four. The list below used to name only the Tunnel + three
       # Zone groups, which has been WRONG since #737 gave this stack
-      # `cloudflare_zero_trust_access_application.nixpi_ssh` AND
-      # `…_access_policy.nixpi_ssh_operator`: a token holding only those four 403s
+      # `cloudflare_zero_trust_access_application.raspberry_ssh` AND
+      # `…_access_policy.raspberry_ssh_operator`: a token holding only those four 403s
       # on the policy, measured 2026-10-02 and recorded verbatim in
       # mkCfTunnelImport below. An error message that under-states the scopes sends
       # the operator at a 403 it already knows about, so it is a defect, not prose.
@@ -397,7 +397,7 @@ let
         # One ingress entry == SSH only; two == SSH + catch-all, still site-free.
         ingress_count=$(
           ${pkgs.jq}/bin/jq '
-            [.resource.cloudflare_zero_trust_tunnel_cloudflared_config.nixpi.config.ingress[]?]
+            [.resource.cloudflare_zero_trust_tunnel_cloudflared_config.raspberry.config.ingress[]?]
             | length' config.tf.json
         )
         if [ "''${ingress_count:-0}" -le 2 ]; then
@@ -441,7 +441,7 @@ let
         # EVERY cloudflare_* type, not an allow-list of two. The first version of
         # this guard named `dns_record|ruleset` and therefore inspected 2 of the 6
         # types the config renders — so a render dropping
-        # `cloudflare_zero_trust_access_application.nixpi_ssh` (the SSH Access gate
+        # `cloudflare_zero_trust_access_application.raspberry_ssh` (the SSH Access gate
         # that VANISHED on 2026-08-20 and took ssh plus both deploy legs with it)
         # or any `cloudflare_zone_setting` (the ssl=strict / min_tls / HSTS floor)
         # passed both this check and the floor above, and was applied. An
@@ -515,11 +515,11 @@ let
   # regression every other wrapper here exists to avoid, so it gets a wrapper too.
   #
   # WHAT IT ADOPTS, and why an apply alone will not do: PR #737 moved
-  # `cloudflare_zero_trust_access_policy.nixpi_ssh_operator` into
+  # `cloudflare_zero_trust_access_policy.raspberry_ssh_operator` into
   # infra/cloudflare/nixpi-tunnel.nix but never imported the live object. No
   # wrapper guard catches that — mkCfTunnelTofu compares state-minus-render and
   # empty-state, and a `+ create` is in neither set — so a bare apply mints a
-  # SECOND policy and leaves `nixpi_ssh` pinned to the old one. The full runbook,
+  # SECOND policy and leaves `raspberry_ssh` pinned to the old one. The full runbook,
   # including the measured evidence that the live policy survived the mcp-public
   # teardown, is in nixpi-tunnel.nix's §(e2).
   #
@@ -580,7 +580,7 @@ let
         # Read-only at Cloudflare: an import is a GET plus a state write.
         echo "Importing the live SSH Access policy into state (no Cloudflare writes)..." >&2
         tofu import \
-          cloudflare_zero_trust_access_policy.nixpi_ssh_operator \
+          cloudflare_zero_trust_access_policy.raspberry_ssh_operator \
           ${cloudflareAccountId}/${policyId}
 
         echo "" >&2
@@ -592,11 +592,11 @@ let
         echo "STOP on any of these:" >&2
         echo "  '+ create' on the policy       -> the import did NOT happen; an apply" >&2
         echo "                                   would mint a DUPLICATE policy" >&2
-        echo "  '-/+ replace' or '- destroy'   -> would DELETE the object nixpi_ssh" >&2
+        echo "  '-/+ replace' or '- destroy'   -> would DELETE the object raspberry_ssh" >&2
         echo "                                   references and LOCK THE PI OUT" >&2
         echo "  any change to 'include'        -> the render disagrees with the live" >&2
         echo "                                   rule; who can SSH would change" >&2
-        echo "  any change to nixpi_ssh itself -> expected BEFORE this import, a BUG" >&2
+        echo "  any change to raspberry_ssh itself -> expected BEFORE this import, a BUG" >&2
         echo "                                   after it" >&2
       '';
     };

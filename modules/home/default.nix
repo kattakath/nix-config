@@ -1327,7 +1327,7 @@ in
         # caller's environment, and a PATH miss is an opaque "Connection closed".
         #
         # This path ALSO needs a Cloudflare Zero Trust *Access Application* for the
-        # hostname — declared in infra/cloudflare/nixpi-tunnel.nix (`nixpi_ssh`) since
+        # hostname — declared in infra/cloudflare/nixpi-tunnel.nix (`raspberry_ssh`) since
         # it silently vanished once (2026-08-20). Symptom + fix: docs/private-home-modules.md.
         # OPERATOR-ONLY — the nixpi tunnel exists only in the operator's fleet, so a template
         # consumer's Mac gets the generic "*" defaults above and no entry (or cloudflared) for it.

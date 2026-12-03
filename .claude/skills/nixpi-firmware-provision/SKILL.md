@@ -102,7 +102,7 @@ Run them from the repo root (they read the vault at `secrets/cloudflared-token.a
 3. **Re-plant the tunnel token**: it is a FULL apply, so run
    `CLOUDFLARE_API_TOKEN=… nix run .#cf-tunnel-plan` first (same handle as the apply) and STOP
    on any `+ create`, `-/+ replace` or `- destroy` of the Access policy, any change to its
-   `include`, or any change to `nixpi_ssh` itself (infra/cloudflare/nixpi-tunnel.nix § ADOPTION IS
+   `include`, or any change to `raspberry_ssh` itself (infra/cloudflare/nixpi-tunnel.nix § ADOPTION IS
    IMPORT-FIRST). Then `CLOUDFLARE_API_TOKEN=… nix run .#cf-tunnel-apply` prints the
    tunnel's CURRENT token (a data source; no new token — a real rotation means replacing
    the tunnel resource) → pipe it to `nix run .#nixpi-vault-token` → commit the vault →

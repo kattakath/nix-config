@@ -110,7 +110,7 @@ escape hatch.
 `nixpi.kattakath.com`** (Zero Trust → Access → Applications) — a real
 Cloudflare resource, separate from the tunnel's ingress rule that routes the
 hostname to `ssh://localhost:22`. `infra/cloudflare/nixpi-tunnel.nix`
-(terranix) declares it as `cloudflare_zero_trust_access_application.nixpi_ssh`
+(terranix) declares it as `cloudflare_zero_trust_access_application.raspberry_ssh`
 alongside the tunnel/ingress/DNS. It was once hand-made, and on 2026-08-20 it
 was found **missing entirely** (`cloudflared access ssh` failed with `failed to
 find Access application`, while the public sites on the same tunnel kept
