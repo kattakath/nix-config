@@ -1341,7 +1341,19 @@ in
           StrictHostKeyChecking = "accept-new";
         };
 
+        # The Pi's LAN names check the host key pinned under its tunnel name, so an
+        # unattended LAN deploy (deploy-rs over the LAN, with magic rollback) never meets a
+        # trust-on-first-use prompt: `nixpi.local` had NO known_hosts entry (2026-12-02).
+        # `raspberry.local` is the name the host takes in the rename. The LAN IP gets the
+        # same alias from the hand-placed include below, never from this public repo.
+        "nixpi.local raspberry.local" = lib.mkIf isMacosHost {
+          HostKeyAlias = derivedNames.nixpiSshHostname domainName;
+        };
+
       };
+      # Operator-placed, not in the repo: the Pi's LAN IP block (`Host <ip>` +
+      # HostKeyAlias), a fact about one home network. ssh skips a missing include.
+      includes = lib.mkIf isMacosHost [ "~/.ssh/config.d/lan-hosts" ];
     };
 
     gh = {
