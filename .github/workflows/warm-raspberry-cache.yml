@@ -88,6 +88,7 @@ jobs:
     runs-on: ubuntu-24.04-arm # native aarch64-linux: builds what the Pi runs
     outputs:
       out: ${{ steps.build.outputs.out }}
+      profile: ${{ steps.build.outputs.profile }}
     # Cold RPi kernel is the worst case; a warmed closure is minutes. 120 was too
     # short: run 45695482053 (2026-11-25) was still compiling linux-rpi at 86 min
     # when it timed out. 300 keeps headroom under the 360-min hosted-job cap.
@@ -117,12 +118,21 @@ jobs:
       - name: Stage tree (git purity)
         run: git add -A
 
-      - name: Build the raspberry toplevel
+      # The deploy-rs profile as well as the toplevel (study R8). `deploy` builds
+      # `.#deploy.nodes.raspberry.profiles.system.path`: deploy-rs's `activate.nixos`, a
+      # buildEnv that symlinks the toplevel and adds the activate-rs binary. Its closure is a
+      # superset of the toplevel's, but deploy-rs and its crates are the extra part, so with
+      # only the toplevel warmed the Mac rebuilt them (55 derivations) on its linux-builder
+      # after every GC.
+      - name: Build the raspberry toplevel and its deploy-rs profile
         id: build
         run: |
           out=$(nix build .#nixosConfigurations.raspberry.config.system.build.toplevel \
             --no-link --print-build-logs --print-out-paths)
+          profile=$(nix build .#deploy.nodes.raspberry.profiles.system.path \
+            --no-link --print-build-logs --print-out-paths)
           echo "out=$out" >> "$GITHUB_OUTPUT"
+          echo "profile=$profile" >> "$GITHUB_OUTPUT"
 
   # This workflow exists to guarantee ONE property: the Pi can substitute
   # rather than build. Building proves it was MADE, not that Cachix received
@@ -149,22 +159,31 @@ jobs:
       - name: Verify the closure is actually substitutable from Cachix
         env:
           OUT: ${{ needs.warm.outputs.out }}
+          PROFILE: ${{ needs.warm.outputs.profile }}
         run: |
           set -euo pipefail
-          [ -n "$OUT" ] || { echo "::error::warm job produced no store path" >&2; exit 1; }
-          hash="${OUT#/nix/store/}"; hash="${hash%%-*}"
-          url="https://kattakath.cachix.org/${hash}.narinfo"
-          # A few short retries only: the post-step flush is already done when
-          # this job starts, so anything beyond a brief propagation delay is a
-          # real miss and must fail the run.
-          for i in 1 2 3 4 5 6; do
-            echo "narinfo probe attempt $i/6"
-            if curl -fsSI --max-time 20 "$url" >/dev/null; then
-              echo "substitutable: $OUT"
-              exit 0
+          # Both roots: the toplevel the Pi substitutes, and the deploy-rs profile the
+          # Mac's `deploy` builds around it.
+          for path in "$OUT" "$PROFILE"; do
+            [ -n "$path" ] || { echo "::error::warm job produced an empty store path" >&2; exit 1; }
+            hash="${path#/nix/store/}"; hash="${hash%%-*}"
+            url="https://kattakath.cachix.org/${hash}.narinfo"
+            # A few short retries only: the post-step flush is already done when
+            # this job starts, so anything beyond a brief propagation delay is a
+            # real miss and must fail the run.
+            found=0
+            for i in 1 2 3 4 5 6; do
+              echo "narinfo probe attempt $i/6: $path"
+              if curl -fsSI --max-time 20 "$url" >/dev/null; then
+                echo "substitutable: $path"
+                found=1
+                break
+              fi
+              sleep 10
+            done
+            if [ "$found" -ne 1 ]; then
+              echo "::error::$path is NOT in Cachix — the Pi or the Mac would have to BUILD it." >&2
+              echo "The build succeeded but the push did not land. Check CACHIX_AUTH_TOKEN." >&2
+              exit 1
             fi
-            sleep 10
           done
-          echo "::error::$OUT is NOT in Cachix — the Pi would have to BUILD it." >&2
-          echo "The build succeeded but the push did not land. Check CACHIX_AUTH_TOKEN." >&2
-          exit 1
