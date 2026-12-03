@@ -38,7 +38,7 @@ re-add it.
 this repo (`hosts/macos.nix`, `modules/parts/identity.nix`). The cross-repo pin-bump step
 existed only to serve it and collapsed with it; the letter it held is now **D. Nix-config's
 own hygiene**, and there is no step G. **Host re-activation did NOT collapse** — it is step
-F below. The checklist runs A, B, C, D, E, E2–E11, F.
+F below. The checklist runs A, B, C, D, E, E2–E13, F.
 
 `activate` did NOT go with it. The CLI that was retired was [redacted]'s
 freshness-gated one; this repo grew its own the same day (`packages/activate.nix`,
@@ -515,6 +515,36 @@ copy of the same name shadows the synced one, so the local install is what goes)
 remedy it in Nix: plugins, skills, connectors and their permissions are managed in
 claude.ai, one source of truth, changed live with no `activate` (operator, 2026-11-29;
 "NO SECOND LANE" above). A new `local.claudePlugins.marketplaces` entry is never the fix.
+
+### E13. WireGuard tunnels vs their Drive confs (macos) — `FD-E13-wireguard-drift`
+
+WireGuard.app holds each tunnel in its own store, and Drive's `Machine Config/WireGuard/`
+holds the one durable copy of each conf (`docs/new-mac-runbook.md` § WireGuard confs). Nothing
+keeps the two in step: a tunnel imported from `~/Downloads` and never filed has no backup, and
+a conf retired in the app but left in Drive looks restorable when its key is dead. This step
+compares NAMES only. **It never reads a conf's contents** (they hold private keys), only
+basenames and modes. Report only:
+
+```bash
+set -u
+command -v scutil >/dev/null || { echo "skipped: no scutil (not macOS)"; exit 0; }
+# The folder is the operator's data, so no path is written here: WIREGUARD_CONF_DIR, else the
+# Drive for desktop sync root's Machine Config/WireGuard.
+dir=${WIREGUARD_CONF_DIR:-$(find "$HOME"/Library/CloudStorage/GoogleDrive-*/"My Drive" \
+  -maxdepth 4 -type d -path '*/Machine Config/WireGuard' 2>/dev/null | head -1)}
+[ -n "$dir" ] && [ -d "$dir" ] || { echo "skipped: no Drive WireGuard folder"; exit 0; }
+app=$(scutil --nc list | grep -F '(com.wireguard.macos)' | sed -E 's/.*\(com\.wireguard\.macos\) "([^"]*)".*/\1/' | sort -u)
+drive=$(find "$dir" -maxdepth 1 -type f -name '*.conf' -exec basename {} .conf \; | sort -u)
+comm -23 <(printf '%s\n' "$app") <(printf '%s\n' "$drive") | sed -n 's/^./APP-ONLY: &/p'
+comm -13 <(printf '%s\n' "$app") <(printf '%s\n' "$drive") | sed -n 's/^./DRIVE-ONLY: &/p'
+find "$dir" -maxdepth 1 -type f -name '*.conf' ! -perm 600 -exec /usr/bin/stat -f 'MODE %Lp: %N' {} \;   # BSD stat: Nix's GNU one shadows it on PATH
+```
+
+Both lists empty is VACUOUS, not clean (scutil listed no WireGuard service and the folder has
+no conf). The remedy is the operator's, by the runbook routine: an APP-ONLY tunnel gets its
+conf filed into Drive with `install -m 600` (or is removed if retired); a DRIVE-ONLY conf is
+imported or moved to the Trash, after checking that nothing reads it by path
+(`~/.config/mail-cloak`); a `MODE` line gets `chmod 600`.
 
 ### F. Host re-activation — `FD-F-*`
 
