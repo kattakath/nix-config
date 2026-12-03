@@ -282,6 +282,46 @@ in
             severity = "warning";
           };
         })
+        # Card health (raspberry study R6): the read-only rule above fires only once the card
+        # has already failed; these two fire on the way there. Kernel lines do reach Loki:
+        # they carry no unit, and Alloy's PRIORITY 0-4 match keeps them, since ext4 logs at
+        # KERN_CRIT and the block layer's "I/O error, dev" at KERN_ERR (measured 2026-12-02:
+        # unit="" kernel warnings present). `mmc0` is the SD slot (emmc2) under the Pi 4
+        # device tree's mmc0 alias; the Wi-Fi SDIO host is a different index and stays out.
+        (mkRule {
+          uid = "raspberry-card-errors";
+          name = "raspberry: SD card or filesystem errors in the kernel log";
+          summary = "{{ $values.A }} kernel line(s) in the last hour report an ext4, mmc0 or block I/O error on raspberry";
+          description = "The precursor of the 2026-10-01 corruption. Find them: {service_name=\"raspberry-journal\"} |~ the rule's regex, in grafanacloud-logs. Plan a reflash: docs/raspberry-sd-flashing-runbook.md.";
+          datasource = "grafanacloud-logs";
+          expr = "sum(count_over_time({service_name=\"raspberry-journal\"} |~ `EXT4-fs error|mmc0: .*error|I/O error` [1h]))";
+          rangeSeconds = 3600;
+          op = "gt";
+          threshold = 0;
+          for = "0s";
+          labels = {
+            domain = "infra";
+            host = "raspberry";
+            severity = "critical";
+          };
+        })
+        # The heartbeat's zero-byte write passes on a full disk, so nothing else sees it.
+        # Same 10% line as the Mac's rule (fleet-mac-disk-free); 93.9% free measured 2026-12-02.
+        (mkRule {
+          uid = "raspberry-root-free";
+          name = "raspberry: under 10% free on the root filesystem";
+          summary = "raspberry's root filesystem has {{ printf \"%.1f\" $values.A.Value }}% free";
+          description = "From Alloy's node exporter (mountpoint=\"/\", the SD card's ext4). Free space: nix-collect-garbage on the Pi, or a smaller closure.";
+          expr = "100 * min(node_filesystem_avail_bytes{instance=\"raspberry\", mountpoint=\"/\"} / node_filesystem_size_bytes{instance=\"raspberry\", mountpoint=\"/\"})";
+          op = "lt";
+          threshold = 10;
+          for = "1h";
+          labels = {
+            domain = "infra";
+            host = "raspberry";
+            severity = "warning";
+          };
+        })
         # Patch drift (raspberry study R5). nixpkgs moves the Pi's kernel roughly weekly, so
         # one running kernel `release` for 12+ days means the Pi was not deployed, or not
         # rebooted after a deploy. The age is how long the CURRENT node_uname_info series
