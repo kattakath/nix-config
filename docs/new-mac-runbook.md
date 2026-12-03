@@ -223,6 +223,7 @@ is for writing one from scratch.
 | `~/.config/nix-config/raspberry-wifi-roster.json` | the household SSIDs and which one is the failover are the operator's alone | **Drive** (`Machine Config/raspberry/wifi-roster.json`). `{"networks":[{"ssid":"…","role":"primary"},{"ssid":"…","role":"failover"}]}`, most-preferred FIRST; SSIDs only, PSKs stay in the Keychain. Without it `raspberry-wifi-creds`/`raspberry-provision --wifi`/`raspberry-flash` REFUSE (by design) — `packages/raspberry-provision.nix` § THE ROSTER |
 | WireGuard tunnel confs | each holds a private key | **Drive** (`Machine Config/WireGuard/<NAME>.conf`, mode **0600**), with NO local symlink: import each into WireGuard.app straight from that folder. The `nixos` guest has no WireGuard (`hosts/nixos.nix`). Adding or retiring one: § WireGuard confs below |
 | `~/.config/mail-cloak` (a symlink into Drive's `Machine Config`) | the SMTP-egress config: mailboxes and which tunnel carries them | **Drive.** Its `wireproxy` config holds no key: it reads ONE WireGuard conf from `Machine Config/WireGuard/` **by path**. Without the symlink (or with that conf renamed or retired) the SMTP proxy is silently absent |
+| `~/.config/<name>` (each `local.wireproxyAgents` instance; a symlink into Drive's `Machine Config`, like mail-cloak) | which tunnel and which loopback port | **Drive.** Mode 0600; `WGConfig =` names ONE conf in `Machine Config/WireGuard/` by path, never one that WireGuard.app also runs. Without it the agent retries every 30 s and logs why |
 | `~/.gnupg/gpg.conf` | names the key id, and the public repo must not | **Drive.** `encrypt-to <your fingerprint>` + `default-key <your fingerprint>` — `encrypt-to` makes every message also readable by you later |
 
 ### WireGuard confs — adding and retiring one
@@ -256,6 +257,6 @@ reminder, not a fault to clear.
    name carries a `#S` suffix, so `xattr -p` with the bare name fails). Never keep a copy there.
 
 **Retire** — first check that nothing reads the conf by path (`~/.config/mail-cloak`'s
-wireproxy config does), and repoint it the same day. Then remove the tunnel in WireGuard.app and
+and every `local.wireproxyAgents` instance's wireproxy config do), and repoint it the same day. Then remove the tunnel in WireGuard.app and
 move the conf to the Trash. The same check applies before a rename. `/fleet-doctor` § E13
 reports app-only and Drive-only names, and any conf not at mode 0600.

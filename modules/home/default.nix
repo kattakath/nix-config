@@ -329,6 +329,7 @@ in
     # has left its launchd domain and the system tier does not (see either header).
     ./metube.nix # local.meTube — MeTube on 127.0.0.1:8081 for the Chrome extension
     ./yt-dlp-web-ui.nix # local.ytDlpWebUi — yt-dlp-web-ui on 127.0.0.1:3033
+    ./wireproxy-agents.nix # local.wireproxyAgents.<name> — one supervised wireproxy per hand-placed config
     # The two inbox Trash sweeps — the SAME move, 2026-10-02, for the same
     # self-heal (the Maccy login opener moved with them and was retired
     # 2026-10-27 for Maccy's own launch-at-login). Their Labels are pinned to
@@ -458,6 +459,11 @@ in
   # allowlisted li run metadata (§ 4 exception, its own token).
   local.claudeOtel.grafana.enable = isMacosHost;
   local.claudeOtel.liRuns.enable = isMacosHost;
+
+  # The scraping harness's own egress: a loopback HTTP proxy over its own WireGuard key,
+  # so no provider login ever crosses the wire in cleartext. The config (which tunnel,
+  # which port) is hand-placed operator data: modules/home/wireproxy-agents.nix.
+  local.wireproxyAgents = lib.mkIf isMacosHost { scrape-egress = { }; };
   local.fleetGauges = {
     enable = isMacosHost;
     cloudflareItems = with (import ../_lib/keychain-items.nix).cloudflare; [
