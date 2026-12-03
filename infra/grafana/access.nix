@@ -16,6 +16,12 @@
 # fleet-gauges would stop seeing a public dashboard in that folder. The provider strips
 # the `<orgID>:` prefix from the service account's id (common_resource_permission.go,
 # stripOrgScopedIDPlanModifier), so the reference needs no parsing.
+#
+# SERIAL, ON PURPOSE: the four resources apply one after another (depends_on chain).
+# Adding one principal to several objects at once makes each write create the same
+# managed role (`managed:users:<id>:permissions`); in parallel those transactions blocked
+# each other until the provider's fixed 30 s client timeout (measured 2026-12-03: two
+# applies failed "context deadline exceeded" on all four; one at a time, ~1 s each).
 _:
 let
   exposureReader = {
@@ -51,6 +57,7 @@ in
     # platform, not by this stack: live set role Viewer View + role Editor Edit. If the
     # platform re-provisions it, the drift plan shows the Viewer grant back.
     grafana_cloud = {
+      depends_on = [ "grafana_folder_permission.agentic_jobseek" ];
       folder_uid = grafanaCloudFolder;
       permissions = [
         editorsEdit
@@ -60,11 +67,22 @@ in
   };
   # The two IRM insight boards at the root (no folder), each with its own live grant:
   # role Viewer View + role Editor Edit. Same change as the folders.
-  grafana_dashboard_permission = builtins.mapAttrs (_: uid: {
-    dashboard_uid = uid;
-    permissions = [
-      editorsEdit
-      exposureReader
-    ];
-  }) rootDashboards;
+  grafana_dashboard_permission = {
+    alert_groups_insights = {
+      depends_on = [ "grafana_folder_permission.grafana_cloud" ];
+      dashboard_uid = rootDashboards.alert_groups_insights;
+      permissions = [
+        editorsEdit
+        exposureReader
+      ];
+    };
+    incident_insights = {
+      depends_on = [ "grafana_dashboard_permission.alert_groups_insights" ];
+      dashboard_uid = rootDashboards.incident_insights;
+      permissions = [
+        editorsEdit
+        exposureReader
+      ];
+    };
+  };
 }
