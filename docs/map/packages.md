@@ -56,6 +56,8 @@ Core package set:
   capsule's `local.firmwareProvisioning`. The Wi-Fi SSIDs are NOT in the repo: `raspberry-wifi-creds`
   reads a hand-placed, Drive-backed roster (`$RASPBERRY_WIFI_ROSTER`, § THE ROSTER in the file) and
   refuses without one; `checks.aarch64-darwin.raspberry-wifi-roster` pins both halves.
+  The conf itself comes from `raspberry-wifi-conf.{nix,py}`, a platform-neutral renderer that
+  `checks.aarch64-linux.raspberry-wifi-conf` parses with the real wpa_supplicant.
 - `key-recovery.nix` — **removed 2026-09-15**, with its `key-backup`/`key-recover` apps and
   the iCloud kit. Early-days scaffolding: key custody is the operator's choice, and this
   fleet's posture is that a lost machine's keypair stays lost, because every agenix secret is
