@@ -400,7 +400,7 @@ ssh -o BatchMode=yes -o ConnectTimeout=10 ismail@nixpi.kattakath.com \
 A finding when booted ≠ current (a reboot is pending) or current ≠ `$want` (the Pi is behind
 `main`) **for more than 14 days** (the `stat` epoch is when current was switched in). Report
 which pair differs and the age. The Grafana rule `nixpi-kernel-stale` alerts on the same
-drift from the outside, at 30 days.
+drift from the outside, at 12 days (the metrics keep only 14).
 
 ### E9. nixpi cache warmth — `FD-E9-*`
 
