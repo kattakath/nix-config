@@ -172,6 +172,63 @@ check("missing expiry: the count still ships, the expiry is an error",
 check("grafana-exposure is its own error family (not merged into grafana)",
       "grafana-exposure" in fg.SOURCES and fg.errors_by_family({"grafana-exposure:x": 1}) == {"grafana-exposure": 1})
 
+# ---- egress_proxy_up -----------------------------------------------------------
+# Synthetic wireproxy configs: the WGConfig target and any key-shaped line must never
+# reach the result; only the [http]/[Socks5] BindAddress does.
+WP_HTTP = """WGConfig = /synthetic/path/slot.conf
+
+[http]
+BindAddress = 127.0.0.1:40001
+"""
+WP_SOCKS = """# comment
+WGConfig = /synthetic/other.conf
+[Socks5]
+BindAddress = 127.0.0.1:40002  # trailing comment
+"""
+WP_INLINE = """[Interface]
+PrivateKey = synthetic-placeholder
+Address = 10.0.0.2/32
+[Peer]
+Endpoint = 192.0.2.1:51820
+"""
+check("[http] BindAddress -> an http proxy URL", fg.wireproxy_listener(WP_HTTP) == "http://127.0.0.1:40001")
+check("[Socks5] BindAddress -> socks5h (remote DNS), comments stripped",
+      fg.wireproxy_listener(WP_SOCKS) == "socks5h://127.0.0.1:40002")
+check("no proxy section -> None (an error upstream, never a 0)", fg.wireproxy_listener(WP_INLINE) is None)
+check("a BindAddress outside [http]/[Socks5] is ignored",
+      fg.wireproxy_listener("[TCPServerTunnel]\nBindAddress = 0.0.0.0:1\n") is None)
+check("mail-cloak: absent keys -> the plugin's defaults",
+      fg.mail_cloak_listener("MSMTP_ACCOUNT=x\n") == "socks5h://127.0.0.1:25344")
+check("mail-cloak: quoted SOCKS_PORT, other keys ignored",
+      fg.mail_cloak_listener("SOCKS_HOST=127.0.0.1\nSOCKS_PORT=\"40003\"\nWIREPROXY_CONFIG=/x\n")
+      == "socks5h://127.0.0.1:40003")
+check("204 on exit 0 -> up with its time", fg.probe_verdict(0, "204 0.4123") == (1, 0.4123))
+check("200 is not up (a portal or the proxy answering itself)", fg.probe_verdict(0, "200 0.1") == (0, None))
+check("curl failure (proxy refused) -> down", fg.probe_verdict(7, "000 0.0") == (0, None))
+check("garbage output -> down", fg.probe_verdict(0, "") == (0, None))
+
+import json  # noqa: E402
+import os  # noqa: E402
+import tempfile  # noqa: E402
+
+with tempfile.TemporaryDirectory() as d:
+    good = os.path.join(d, "good.conf")
+    with open(good, "w") as f:
+        f.write(WP_HTTP)
+    blank = os.path.join(d, "blank.conf")
+    with open(blank, "w") as f:
+        f.write(WP_INLINE)
+    os.environ["EGRESS_WIREPROXY"] = json.dumps(
+        {"a-good": good, "b-missing": os.path.join(d, "absent.conf"), "c-blank": blank})
+    os.environ["EGRESS_MAIL_CLOAK_CONFIG"] = os.path.join(d, "absent-mail-cloak")
+    fg.errors.clear()
+    targets = fg.egress_targets()
+    check("every configured instance is a target when its listener parses",
+          targets == {"a-good": "http://127.0.0.1:40001"})
+    check("missing config, no listener, missing mail-cloak: three egress errors, no target",
+          fg.errors_by_family(fg.errors) == {"egress": 3})
+    check("egress is a declared error family", "egress" in fg.SOURCES)
+
 if failures:
     print(f"\n{len(failures)} failure(s)")
     sys.exit(1)

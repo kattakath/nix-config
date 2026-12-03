@@ -23,7 +23,12 @@ let
         agent: slug: lib.nameValuePair config.launchd.agents.${agent}.config.Label slug
       ) cfg.heartbeatAgents;
     };
+    # Every enabled wireproxy instance is probed, so a new one is covered with no edit here.
+    wireproxyConfigs = lib.mapAttrs (_: a: a.configFile) (
+      lib.filterAttrs (_: a: a.enable) config.local.wireproxyAgents
+    );
     inherit (cfg)
+      mailCloakConfig
       cloudflareItems
       githubOrgs
       githubUsers
@@ -72,6 +77,11 @@ in
       type = lib.types.nullOr lib.types.str;
       default = null;
       description = "The Grafana stack whose public dashboards are counted, with the Keychain item grafana.exposureReaderToken (its recorded expiry is reported too). Snapshots are not: that needs basic role Admin. null = not probed.";
+    };
+    mailCloakConfig = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "The mail-cloak plugin's hand-placed config; its SOCKS_HOST/SOCKS_PORT (plugin defaults 127.0.0.1:25344) is the egress probe's listener. null = mail-cloak is not probed. The local.wireproxyAgents instances are probed regardless.";
     };
     sdReleaseRepo = lib.mkOption {
       type = lib.types.nullOr lib.types.str;

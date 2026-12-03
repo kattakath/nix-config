@@ -66,6 +66,16 @@ source that errors is skipped and counted in fleet_gauges_source_errors, never f
       0/1/2 = clean/drift/error per terranix stack, read from the daily drift check's
       summary.json (packages/terranix-drift.nix). Read here rather than pushed by the
       drift check itself: one OTLP push path and one credential set, not two.
+  egress_proxy_up{instance}, egress_proxy_probe_seconds{instance}
+      1/0 = an HTTPS request THROUGH the instance's local proxy to EGRESS_PROBE_URL
+      (a fixed 204 endpoint) returned exactly 204, and its total time when it did. One
+      instance per enabled local.wireproxyAgents entry (EGRESS_WIREPROXY, name -> its
+      hand-placed wireproxy config), whose listener is the first [http] or [Socks5]
+      BindAddress in that config; no other line of it is used. Plus `mail-cloak`, whose
+      SOCKS5 listener is SOCKS_HOST/SOCKS_PORT in the plugin's own config
+      (EGRESS_MAIL_CLOAK_CONFIG; the plugin's defaults 127.0.0.1:25344). An instance
+      whose config is missing or names no listener is an `egress` source error, never
+      a 0. The egress IP is never requested, so it can be neither logged nor exported.
   doctor_findings{doctor}, doctor_unchecked{doctor}, doctor_report_timestamp_seconds{doctor}
       From the latest published /hygiene (SARIF) and /fleet-doctor (health+json) run in
       DOCTOR_REPORT_DIR: findings, checks that ran vacuous or skipped, and when the
@@ -82,7 +92,8 @@ exist), GRAFANA_URL and GRAFANA_EXPOSURE_ITEM (names, not secrets), and
 GH_TOKEN_<n> pairs, one fine-grained PAT per owner, named by GH_TOKEN_NAMES and owned
 by GH_TOKEN_OWNERS (same order; an owner without a token is not probed). Scope, from the Nix module (space-separated, unset = probe none): GCOM_REGIONS,
 GH_ORGS, GH_USERS, SD_RELEASE_REPO (owner/repo), LAUNCHD_DOCTOR (an executable path),
-DOCTOR_REPORT_DIR (the doctors' state dir).
+DOCTOR_REPORT_DIR (the doctors' state dir), EGRESS_WIREPROXY (a JSON object, instance
+-> wireproxy config path), EGRESS_MAIL_CLOAK_CONFIG (a path) and CURL (an executable).
 Prints counts only; never a token.
 """
 
@@ -104,7 +115,7 @@ SD_RELEASE_REPO = os.environ.get("SD_RELEASE_REPO", "")
 ALERT_KINDS = ["dependabot", "code-scanning", "secret-scanning"]
 # Every source family fail() can name; each gets a fleet_gauges_source_errors point.
 SOURCES = ["grafana", "grafana-exposure", "cloudflare", "github", "time-machine", "terranix-drift", "healthchecks", "launchd-doctor", "doctors",
-           "orphans"]
+           "orphans", "egress"]
 # A PR is "unarmed" only past the arming schedule: the shared arm-dependabot workflow
 # runs every 6 h, so 8 h leaves one missed tick of slack.
 UNARMED_AFTER_H = 8
@@ -522,6 +533,101 @@ def orphans():
         fail("orphans", e)
 
 
+# A neutral endpoint that answers 204 with no body: Google's connectivity check, the URL
+# Android and ChromeOS probe captive portals with. It returns no IP, so the probe never
+# learns the egress address. HTTPS, so a proxy cannot fake the 204.
+EGRESS_PROBE_URL = "https://www.gstatic.com/generate_204"
+MAIL_CLOAK_DEFAULT = ("127.0.0.1", "25344")  # mail-cloak egress-check.sh se_load_config
+
+
+def wireproxy_listener(text):
+    """wireproxy config text -> the proxy URL of its first [http] or [Socks5] BindAddress,
+    or None. Reads only those two sections' BindAddress; WGConfig and every other key are
+    skipped, never returned."""
+    section = None
+    for raw in text.splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1].strip().lower()
+            continue
+        if section in ("http", "socks5") and "=" in line:
+            key, value = (p.strip() for p in line.split("=", 1))
+            if key.lower() == "bindaddress" and value:
+                return ("http" if section == "http" else "socks5h") + "://" + value
+    return None
+
+
+def mail_cloak_listener(text):
+    """mail-cloak's KEY=VALUE config -> its SOCKS5 URL (remote DNS), the plugin's defaults
+    for an absent key. Only SOCKS_HOST and SOCKS_PORT are read."""
+    vals = {}
+    for raw in text.splitlines():
+        line = raw.strip()
+        if line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key, value = key.strip(), value.strip().strip("'\"")
+        if key in ("SOCKS_HOST", "SOCKS_PORT") and value:
+            vals[key] = value
+    return f"socks5h://{vals.get('SOCKS_HOST', MAIL_CLOAK_DEFAULT[0])}:{vals.get('SOCKS_PORT', MAIL_CLOAK_DEFAULT[1])}"
+
+
+def probe_verdict(returncode, stdout):
+    """curl's exit code and `-w '%{http_code} %{time_total}'` -> (up, seconds or None).
+    Up only on exit 0 AND exactly 204: a 200 is a portal or a proxy answering itself."""
+    parts = stdout.split()
+    if returncode != 0 or len(parts) != 2 or parts[0] != "204":
+        return 0, None
+    try:
+        return 1, float(parts[1])
+    except ValueError:
+        return 0, None
+
+
+def egress_targets():
+    """instance -> proxy URL. A config that is missing, unreadable or names no listener is
+    an `egress` error and no target, so it never reads as a 0."""
+    targets = {}
+    try:
+        configs = json.loads(os.environ.get("EGRESS_WIREPROXY") or "{}")
+    except ValueError as e:
+        fail("egress:config", e)
+        configs = {}
+    sources = [(name, path, wireproxy_listener) for name, path in sorted(configs.items())]
+    if os.environ.get("EGRESS_MAIL_CLOAK_CONFIG"):
+        sources.append(("mail-cloak", os.environ["EGRESS_MAIL_CLOAK_CONFIG"], mail_cloak_listener))
+    for name, path, parse in sources:
+        try:
+            with open(path) as f:
+                url = parse(f.read())
+            if not url:
+                raise ValueError("no [http]/[Socks5] BindAddress")
+            targets[name] = url
+        except Exception as e:  # noqa: BLE001
+            fail(f"egress:{name}", e)
+    return targets
+
+
+def egress():
+    curl = os.environ.get("CURL", "curl")
+    for name, url in egress_targets().items():
+        try:
+            # --noproxy '' so no inherited NO_PROXY can route around the proxy; curl's
+            # stderr is dropped (it can name the listener), only code and time are read.
+            out = subprocess.run([curl, "-s", "-o", "/dev/null", "-w", "%{http_code} %{time_total}",
+                                  "--max-time", "20", "--noproxy", "", "--proxy", url, EGRESS_PROBE_URL],
+                                 capture_output=True, text=True, timeout=30)
+            up, seconds = probe_verdict(out.returncode, out.stdout)
+        except subprocess.TimeoutExpired:
+            up, seconds = 0, None
+        except Exception as e:  # noqa: BLE001 — curl itself missing: an error, not a 0
+            fail(f"egress:{name}:probe", e)
+            continue
+        gauge("egress_proxy_up", up, instance=name)
+        if seconds is not None:
+            gauge("egress_proxy_probe_seconds", seconds, instance=name)
+
+
 def pages(url, tok):
     # Follow Link rel="next": the Dependabot alerts endpoint is cursor-paged and answers
     # HTTP 400 to `page=` (measured 2026-11-03); the other endpoints accept either.
@@ -614,6 +720,7 @@ def main():
     healthchecks()
     launchd_doctor()
     orphans()
+    egress()
     doctors()
     by_family = errors_by_family(errors)
     for family in sorted(set(SOURCES) | set(by_family)):
