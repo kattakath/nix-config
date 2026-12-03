@@ -38,7 +38,7 @@ re-add it.
 this repo (`hosts/macos.nix`, `modules/parts/identity.nix`). The cross-repo pin-bump step
 existed only to serve it and collapsed with it; the letter it held is now **D. Nix-config's
 own hygiene**, and there is no step G. **Host re-activation did NOT collapse** — it is step
-F below. The checklist runs A, B, C, D, E, E2–E13, F.
+F below. The checklist runs A, B, C, D, E, E2–E14, F.
 
 `activate` did NOT go with it. The CLI that was retired was [redacted]'s
 freshness-gated one; this repo grew its own the same day (`packages/activate.nix`,
@@ -563,6 +563,53 @@ even when the app's tunnel is never started. Fix it by removing the app import, 
 its own slot. **Scope:** WireGuard only. An OpenVPN or IKEv2 tunnel, or any other path reader, is invisible to
 this step, so a quiet run says nothing about those.
 
+### E14. WireGuard keys in Claude Code transcripts (macos) — `FD-E14-transcript-key`
+
+Claude Code writes everything that passes through a session to disk in plaintext: transcripts,
+subagent transcripts, spilled tool output, prompt history, large pastes, pre-edit snapshots
+(code.claude.com/docs/en/claude-directory § Application data). A conf read into a session puts its
+private key there, and it stays: transcripts for `cleanupPeriodDays` (90 here, the `settings` block in
+`modules/home/default.nix`), while `history.jsonl` and Desktop/Cowork transcripts are kept at any age.
+On 2026-12-03 two live keys were found this way and their slots rotated. This step looks for the
+key SHAPE (32 bytes: 43 base64 characters, then `=`). **It never prints a match**: `rg -c` and
+`rg -l` emit only `PATH:N` or `PATH`, with no match text and no context. Report only:
+
+```bash
+set -u
+# The places Claude Code (CLI and Desktop) writes what passed through a session, in plaintext
+# (code.claude.com/docs/en/claude-directory § Application data). CLAUDE_TRANSCRIPT_DIRS
+# (colon-separated) overrides the list; a test points it at a scratch dir. No arrays, so the
+# block runs the same under bash and zsh.
+roots=${CLAUDE_TRANSCRIPT_DIRS:-$HOME/.claude/projects:$HOME/.claude/history.jsonl:$HOME/.claude/paste-cache:$HOME/.claude/file-history:$HOME/.claude/uploads:$HOME/Library/Application Support/Claude/local-agent-mode-sessions:$HOME/Library/Application Support/Claude/claude-code-sessions}
+have=$(printf '%s\n' "$roots" | tr ':' '\n' | while IFS= read -r r; do [ -e "$r" ] && printf '%s\n' "$r"; done)
+[ -n "$have" ] || { echo "skipped: no transcript location exists"; exit 0; }
+scan() { printf '%s\n' "$have" | tr '\n' '\0' | xargs -0 rg -uu --no-messages "$@" --; }
+echo "scanned: $(scan --files | grep -c '')"
+# A WireGuard key is 32 bytes: 43 base64 chars + '=', and the 43rd char carries 2 spare zero bits.
+k='[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]='
+# KEYED: the shape right after a PrivateKey/PresharedKey label (conf text, JSON-escaped or not).
+# rg -c -H prints only PATH:N (N = matching LINES, not occurrences); no match text, no context.
+scan -c -H -e "(?i:(private|preshared)_?key)[^A-Za-z0-9+/]{1,8}${k}([^A-Za-z0-9+/=]|$)" \
+  | sed 's/^\(.*\):\([0-9]*\)$/KEYED \2 \1/'
+# SHAPE: the bare shape, any label. Noisy by design: public keys and any other 32-byte base64 value
+# match too; a Nix SRI hash (sha256-...=) is excluded by the '-' before it. A JSON line start (\n)
+# counts as a boundary. A total, never per-file paths.
+echo "SHAPE files: $(scan -l -e "(^|[^A-Za-z0-9+/-]|\\\\[nrt])${k}([^A-Za-z0-9+/=]|$)" | grep -c '')"
+```
+
+`scanned: 0` is VACUOUS, not clean (no transcript file was read); `skipped:` means no location
+exists. Each `KEYED <n> <path>` line is a finding: a key-shaped value right after a
+`PrivateKey`/`PresharedKey` label, `<n>` matching LINES in that file (not occurrences). The
+`SHAPE files` total is context, never a finding: WireGuard public keys and any other 32-byte base64
+value (other keys, some hashes and nonces) have the same shape. A Nix SRI hash (`sha256-…=`) is
+excluded by the `-` before it. **False positives** in `KEYED` too: any 32-byte base64 value labelled
+`private_key`/`PrivateKey` by another tool. The remedy is the operator's, and so is the comparison: an agent's read of
+a conf is denied (`modules/_lib/secret-read-paths.nix`), so the operator decides whether the key is
+current, by a count or a hash, never by viewing the line. A current key means its slot is rotated (the runbook § WireGuard confs). Then the file goes
+(delete it, or `claude purge` for a whole project); an expired key can also be left to age out.
+**Scope:** WireGuard key shape only, Claude Code's own stores only (not the session scratchpad in
+the temp dir, Spotlight's index, or Drive's version history).
+
 ### F. Host re-activation — `FD-F-*`
 
 **Audit** reports `FD-F-*` only. **Fix** re-activates, and only if repos touched in this run
@@ -635,6 +682,7 @@ The health+json file is the report; this block points at it and reads from it.
 - **raspberry cache:** warm-raspberry-cache green (<sha>) | red — <run URL> | stale — closure path changed since <sha>
 - **Undeclared apps (macos):** none | `<App>.app` (candidate cask `<token>` or none) — report only
 - **Google Cloud APIs:** live = declared (N) | <api> live only / declared only — report only
+- **Transcript keys (macos):** none (N files scanned) | KEYED <n> <path>, … — report only
 - **Hosts:** macos re-activated (branch@rev built) | skipped (why) | NOT activated — main checkout behind origin
 - **Verdict:** CLEAN | FIXED (list what) | NEEDS ATTENTION (why, and what needs a human decision)
 ```
