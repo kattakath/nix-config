@@ -14,6 +14,7 @@ let
     repoName
     userName
     grafanaRegion
+    grafanaUrl
     # The operator's login credential. Reached here rather than defaulted inside
     # mkNixos so the grant is written where the host is declared — see the
     # `operatorSshKey` note in modules/parts/compose.nix.
@@ -147,6 +148,9 @@ in
                 "prod-${grafanaRegion}"
                 "prod-us-west-0"
               ];
+              # Public dashboards (decision D4, option b), read with the Viewer service
+              # account infra/grafana/stack.nix creates.
+              inherit grafanaUrl;
               # build-installers.yml publishes the live raspberry image here.
               sdReleaseRepo = "${orgName}/${repoName}";
               # agent -> slug, from the heartbeat registry: launchd-doctor stops
