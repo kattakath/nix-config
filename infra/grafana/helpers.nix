@@ -5,6 +5,8 @@
 {
   gcpProjectId,
   publicSiteUrl,
+  # config.fleet.heartbeats (modules/parts/heartbeats.nix), for the hc rule's career split.
+  heartbeats,
 }:
 rec {
   # The `area` label's allowed values, in board order (areas.nix has the why).
@@ -16,6 +18,19 @@ rec {
   # doctors at (docs/doctors-coverage-adr.md), the study's M4. One binding for the
   # wallpaper's data-age tile and the doctors rule (fleet.nix), so they cannot disagree.
   doctorStaleDays = 14;
+
+  # ---- healthchecks.io heartbeats, split by area ----
+  # The career heartbeats are the registry entries tagged `jobseek` (heartbeats.nix), read
+  # here rather than listed, so a new jobseek check lands in the career rule by itself. They
+  # alert under area=career (career.nix), never under jobs: the board keeps career off by the
+  # operator's D3 (areas.nix), and a jobs row would put them back on it (study D1).
+  careerHeartbeatSlugs = builtins.filter (s: builtins.elem "jobseek" heartbeats.${s}.tags) (
+    builtins.attrNames heartbeats
+  );
+  hcOverdue =
+    { career }:
+    assert careerHeartbeatSlugs != [ ];
+    "max by (slug) (last_over_time(hc_check_overdue{slug${if career then "=~" else "!~"}\"${builtins.concatStringsSep "|" careerHeartbeatSlugs}\"}[2h]))";
 
   # The public site's host, from the same hostedSites entry the probe targets.
   publicSiteHost = builtins.head (builtins.match "https://([^/]+)/" publicSiteUrl);
