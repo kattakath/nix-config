@@ -23,10 +23,11 @@
 # another repo's file cannot be read hermetically, so github-plan GETs it and exits 2 on an
 # extra trigger.
 #
-# STAGED ROLLOUT: nix-config first. The rest are one line each once its first run is green:
-#   kattakath.".github" = ".github/workflows/status-labels-caller.yml";
-#   ismailkattakath."agentic-jobseek" = ".github/workflows/status-labels.yml";
-#   ismailkattakath.userscripts = ".github/workflows/status-labels.yml";
+# Rolled out nix-config first (2026-12-03): its probe PR's status-labels run started under the
+# policy, and the next push's workflows started too, so matching is on the CALLER path.
 {
   kattakath."nix-config" = ".github/workflows/status-labels.yml";
+  kattakath.".github" = ".github/workflows/status-labels-caller.yml";
+  ismailkattakath."agentic-jobseek" = ".github/workflows/status-labels.yml";
+  ismailkattakath.userscripts = ".github/workflows/status-labels.yml";
 }
