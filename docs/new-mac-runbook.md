@@ -221,5 +221,27 @@ is for writing one from scratch.
 | the login Keychain's secrets | never in Nix | `macos` runs `local.keychainSecrets.backend.type = "gcp"` (since 2026-10-17): `gcloud auth login` → `secrets-rehydrate`, both under `CLOUDSDK_CONFIG=~/.config/gcloud-nix-config`. Or `secret set …` by hand |
 | the PGP secret key (GnuPG keyring) | a private key; it travels as a Keychain entry instead | AFTER `secrets-rehydrate`: `secret exec V=<pgp-key-entry> -- sh -c 'printf %s "$V" \| base64 -d \| gpg --import'` (find the entry with `secret ls`; swap `--import` for `--show-keys` to check the entry without importing — that is the form tested 2026-10-17; the `pgp-ops` plugin's skill carries the full procedure). `~/.gnupg/gpg-agent.conf` is DECLARED (`hosts/macos.nix`) and comes back by itself |
 | `~/.config/nix-config/raspberry-wifi-roster.json` | the household SSIDs and which one is the failover are the operator's alone | **Drive** (`Machine Config/raspberry/wifi-roster.json`). `{"networks":[{"ssid":"…","role":"primary"},{"ssid":"…","role":"failover"}]}`, most-preferred FIRST; SSIDs only, PSKs stay in the Keychain. Without it `raspberry-wifi-creds`/`raspberry-provision --wifi`/`raspberry-flash` REFUSE (by design) — `packages/raspberry-provision.nix` § THE ROSTER |
-| WireGuard tunnel confs | each holds a private key | **Drive**, with NO local symlink: import into WireGuard.app (or the `nixos` guest's GNOME Settings › VPN) straight from the Drive folder |
+| WireGuard tunnel confs | each holds a private key | **Drive** (`Machine Config/WireGuard/<NAME>.conf`, mode **0600**), with NO local symlink: import each into WireGuard.app straight from that folder. The `nixos` guest has no WireGuard (`hosts/nixos.nix`). Adding or retiring one: § WireGuard confs below |
+| `~/.config/mail-cloak` (a symlink into Drive's `Machine Config`) | the SMTP-egress config: mailboxes and which tunnel carries them | **Drive.** Its `wireproxy` config holds no key: it reads ONE WireGuard conf from `Machine Config/WireGuard/` **by path**. Without the symlink (or with that conf renamed or retired) the SMTP proxy is silently absent |
 | `~/.gnupg/gpg.conf` | names the key id, and the public repo must not | **Drive.** `encrypt-to <your fingerprint>` + `default-key <your fingerprint>` — `encrypt-to` makes every message also readable by you later |
+
+### WireGuard confs — adding and retiring one
+
+WireGuard.app is the only system tunnel (`masApps.WireGuard`, `hosts/macos.nix`). Drive holds
+the one durable copy of each conf: a provider that does not keep client private keys shows the
+key only in the file downloaded when the slot is generated, so a lost file means a regenerated
+slot. One conf is one account key slot; a server change edits only its `Endpoint` line.
+
+**Add** — Drive first, then the app:
+
+1. `install -m 600 <download> "<Drive>/Machine Config/WireGuard/<NAME>.conf"` — `install -m 600`,
+   not `cp`: a browser download lands **0644**. The provider names every download
+   `wireguard.conf`, so the install step is also where the file gets its slot's `<NAME>`.
+2. Verify the copy by key HASH, never by printing the key: run
+   `grep -i '^PrivateKey' <file> | shasum -a 256 | cut -c1-12` on both files; the two must match.
+3. Import the Drive file into WireGuard.app, connect once, and check the exit in Display My IP.
+4. Delete the `~/Downloads` copy only once Drive shows the file uploaded. Never keep one there.
+
+**Retire** — first check that nothing reads the conf by path (`~/.config/mail-cloak`'s
+wireproxy config does), and repoint it the same day. Then remove the tunnel in WireGuard.app and
+move the conf to the Trash. The same check applies before a rename.
