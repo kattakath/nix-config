@@ -721,11 +721,11 @@
       "id": "FD-E13-wireguard-drift",
       "doctor": "fleet-doctor",
       "section": "fleet-doctor § E13",
-      "shortDescription": "A WireGuard.app tunnel has no conf in Drive's Machine Config/WireGuard, a conf there has no tunnel, or a conf is not mode 0600",
+      "shortDescription": "A WireGuard.app tunnel has no conf in Drive's Machine Config/WireGuard, a conf there has neither a tunnel nor a wireproxy path reader, a wireproxy config points at a conf Drive lacks, or a conf is not mode 0600",
       "statusOnFinding": "warn",
       "checkKey": "macos:wireguard-drift",
-      "detect": "the quoted names of scutil --nc list's com.wireguard.macos services compared with the *.conf basenames in WIREGUARD_CONF_DIR (else the Drive sync root's Machine Config/WireGuard), both directions, plus find ! -perm 600; names and modes only, never file contents",
-      "evidence": ["the app-only names", "the Drive-only names", "the confs not at 0600"],
+      "detect": "the quoted names of scutil --nc list's com.wireguard.macos services compared with the *.conf basenames in WIREGUARD_CONF_DIR (else the Drive sync root's Machine Config/WireGuard), both directions; confs named by a ~/.config/*/wireproxy*.conf WGConfig line count as accounted for; plus find ! -perm 600; names, modes and WGConfig paths only, never conf contents",
+      "evidence": ["the app-only names", "the Drive-only names (path-read confs excluded)", "the wireproxy-referenced names missing from Drive", "the confs not at 0600"],
       "vacuousWhen": "scutil lists no WireGuard service and the folder holds no conf; skipped when scutil or the folder is absent"
     },
     {
