@@ -111,6 +111,10 @@ in
           raspberry-wifi-creds = raspberryKit.wifi-creds;
           raspberry-provision = raspberryKit.provision;
           raspberry-flash = raspberryKit.flash;
+          # Push a new Wi-Fi conf over SSH behind an auto-rollback timer (no card pull).
+          raspberry-wifi-push = pkgs.callPackage ../../packages/raspberry-wifi-push.nix {
+            wifiCreds = raspberryKit.wifi-creds;
+          };
 
           # Health check for the local Claude Code routing-telemetry OTel
           # Collector (local.claudeOtel, modules/home/claude-otel.nix).
@@ -393,6 +397,11 @@ in
           type = "app";
           program = "${config.packages.raspberry-wifi-creds}/bin/raspberry-wifi-creds";
           meta.description = "Emit a wpa_supplicant.conf for each --ssid given, else the hand-placed Wi-Fi roster (RASPBERRY_WIFI_ROSTER), else refuse; --current = this Mac's Wi-Fi (keychain PSKs + locale country)";
+        };
+        raspberry-wifi-push = {
+          type = "app";
+          program = "${config.packages.raspberry-wifi-push}/bin/raspberry-wifi-push";
+          meta.description = "Push a new wpa_supplicant.conf to raspberry over its LAN SSH, auto-rolled back unless wlan0 associates (--conf FILE, --dry-run, --rollback)";
         };
 
         # `nix run .#jsonresume -- <verb> …` (verbs: `jsonresume --help`) — fetch a JSON

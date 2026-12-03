@@ -113,6 +113,7 @@ CLAUDE.md § Overview and [`hosts.md`](hosts.md).
 | `raspberry-flash` | yes |  |
 | `raspberry-provision` | yes |  |
 | `raspberry-wifi-creds` | yes |  |
+| `raspberry-wifi-push` | yes |  |
 | `remove-secret` | yes |  |
 | `rogers-gw` | yes |  |
 | `secret` | yes |  |

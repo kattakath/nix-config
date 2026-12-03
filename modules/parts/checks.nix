@@ -2276,6 +2276,30 @@ in
               python3 -I ${../../scripts/cachix-push-filters.py} ${self} --keep ${lib.escapeShellArg keep} ${lib.escapeShellArgs samples} > "$out"
             '';
 
+          # raspberry-wifi-push against a FAKE Pi: a stub ssh runs each remote step in a temp
+          # root with recording stubs for systemctl/systemd-run/wpa_cli/wpa_supplicant. Arm
+          # before swap, confirm, no-association and lost-SSH rollbacks (the recorded timer is
+          # fired), wlan0/tunnel/no-carrier refusals, invalid conf, --dry-run, --rollback.
+          # All systems, so the Linux push lane runs it; the package itself is darwin-only.
+          raspberry-wifi-push =
+            let
+              tool = pkgs.callPackage ../../packages/raspberry-wifi-push.nix { };
+            in
+            pkgs.runCommand "raspberry-wifi-push"
+              {
+                nativeBuildInputs = [
+                  pkgs.bash
+                  pkgs.coreutils
+                  pkgs.findutils
+                  pkgs.gnugrep
+                  pkgs.gnused
+                  pkgs.gawk
+                ];
+              }
+              ''
+                bash ${../../packages/raspberry-wifi-push-test.bash} ${lib.getExe tool} "$out"
+              '';
+
           # The CLI contract over every flake app, READ-ONLY and STATIC (it reads each built
           # program, it never runs one). The contract's one home is kattakath/skills'
           # nix-dev-toolkit skill; rules, the ratchet and why static: scripts/cli-contract.sh.
