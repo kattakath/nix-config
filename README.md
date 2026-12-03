@@ -7,7 +7,7 @@
 [![warm-raspberry-cache](https://github.com/kattakath/nix-config/actions/workflows/warm-raspberry-cache.yml/badge.svg)](https://github.com/kattakath/nix-config/actions/workflows/warm-raspberry-cache.yml)
 [![build-devcontainer](https://github.com/kattakath/nix-config/actions/workflows/build-devcontainer.yml/badge.svg)](https://github.com/kattakath/nix-config/actions/workflows/build-devcontainer.yml)
 <!-- Live status from healthchecks.io: the Pi's dead man's switch, and this repo's scheduled jobs. -->
-[![nixpi heartbeat](https://img.shields.io/endpoint?url=https%3A%2F%2Fhealthchecks.io%2Fbadge%2F528186e9-b02b-4c28-ae0e-64e2f1%2F-EhhE_KW%2Fnixpi.shields&label=nixpi%20heartbeat)](#monitoring)
+[![raspberry heartbeat](https://img.shields.io/endpoint?url=https%3A%2F%2Fhealthchecks.io%2Fbadge%2F528186e9-b02b-4c28-ae0e-64e2f1%2F18cBNqFN-2%2Fraspberry.shields&label=raspberry%20heartbeat)](#monitoring)
 [![scheduled jobs](https://img.shields.io/endpoint?url=https%3A%2F%2Fhealthchecks.io%2Fbadge%2F528186e9-b02b-4c28-ae0e-64e2f1%2FNK2O36pY%2Fnix-config.shields&label=scheduled%20jobs)](#monitoring)
 [![FlakeHub](https://img.shields.io/endpoint?url=https://flakehub.com/f/kattakath/nix-config/badge)](https://flakehub.com/flake/kattakath/nix-config)
 [![License](https://img.shields.io/github/license/kattakath/nix-config)](./LICENSE)
