@@ -28,7 +28,9 @@ on:
 concurrency:
   # `github.workflow` is the CALLER's name when called: a dispatched run and the
   # called copy get different groups and cannot cancel each other.
-  group: claude-config-lint-${{ github.workflow }}-${{ github.ref }}
+  # A push is keyed on its SHA, as nix-ci's own group is (see gitleaks.yml: a replaced
+  # pending run of this called copy turned nix-ci's gate red, 2026-12-03).
+  group: claude-config-lint-${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   # Never cancel a merge-queue run: the queue would eject the PR.
   cancel-in-progress: ${{ github.event_name != 'merge_group' }}
 
