@@ -1,6 +1,6 @@
 # `fleet-gauges` — hourly fleet-health gauges (credential expiry, open security alerts,
 # workflow health, unarmed pull requests, healthchecks.io status, launchd-doctor, Time
-# Machine, the terranix drift summary, the doctors' finding counts) pushed to Grafana Cloud as OTLP JSON. ADR-011 step 7. The family list is
+# Machine, the terranix drift summary, the doctors' finding counts, the egress proxies' end-to-end probes) pushed to Grafana Cloud as OTLP JSON. ADR-011 step 7. The family list is
 # fleet-gauges.py's docstring.
 #
 # The shape copies agentic-jobseek's scripts/evidence-metrics.py: a deterministic script,
@@ -15,6 +15,7 @@
   writers,
   writeShellApplication,
   gnugrep,
+  curl,
   # The Home Manager profile whose `bin/secret` to call. null = `secret` from PATH (the
   # `nix run .#fleet-gauges` case), as in packages/terranix-drift.nix.
   homeProfileDir ? null,
@@ -36,6 +37,11 @@
   doctorStateDirName,
   # The Grafana stack URL (config.fleet); null = public dashboards are not probed.
   grafanaUrl ? null,
+  # Egress probes: wireproxy instance name -> its hand-placed config PATH (the listener is
+  # read from it at run time, so no port is written here), and mail-cloak's own config
+  # path. Empty / null = not probed (the flake-check build).
+  wireproxyConfigs ? { },
+  mailCloakConfig ? null,
 }:
 let
   script = writers.writePython3Bin "fleet-gauges-run" {
@@ -94,6 +100,11 @@ writeShellApplication {
     export TERRANIX_DRIFT_SUMMARY="''${XDG_STATE_HOME:-$HOME/.local/state}/${driftStateDirName}/summary.json"
     # The doctors' published runs; an operator-set DOCTOR_REPORT_DIR wins, as it does in doctor-report.
     export DOCTOR_REPORT_DIR="''${DOCTOR_REPORT_DIR:-''${XDG_STATE_HOME:-$HOME/.local/state}/${doctorStateDirName}}"
+    export CURL=${curl}/bin/curl
+    export EGRESS_WIREPROXY=${lib.escapeShellArg (builtins.toJSON wireproxyConfigs)}
+    ${optEnv "EGRESS_MAIL_CLOAK_CONFIG" (
+      if mailCloakConfig == null then null else lib.escapeShellArg mailCloakConfig
+    )}
     exposure_env=()
     ${exposure}
     # shellcheck disable=SC2086 # cfEnv and ghEnv are fixed lists of ENV=item words
