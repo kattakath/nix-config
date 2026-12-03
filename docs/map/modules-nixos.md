@@ -9,14 +9,14 @@ Part of the [repo map](../repo-map.md) — the full fleet architecture.
   port at all** (UDP 5353 only, for mDNS), avahi `<host>.local` publishing, native
   `programs.nix-ld`, zram swap, automatic GC (`programs.nh.clean`), and the systemd-initrd `terminfo/l/linux` drop
   that a build on the Mac's case-INSENSITIVE store needs (unguarded: the scripted initrd
-  and its option are gone from nixpkgs). `nixpi`'s stage-1 history: its comment in `hosts/nixpi.nix`.
+  and its option are gone from nixpkgs). `raspberry`'s stage-1 history: its comment in `hosts/raspberry.nix`.
   **sshd binds loopback only BY DEFAULT** — `listenAddresses = 127.0.0.1 + ::1` with
   `openFirewall = false` (clearing `allowedTCPPorts` alone is NOT enough; sshd's own module
   re-opens the port). On that default a host's sshd is reachable *only* from on-host, which in
   practice means the tunnel connector terminating there
-  (`cloudflared access ssh --hostname nixpi.kattakath.com`) — closing the LAN path that walked
+  (`cloudflared access ssh --hostname raspberry.kattakath.com`) — closing the LAN path that walked
   around the Access application entirely.
-  **`nixpi` OPTS OUT of that default since 2026-10-01** (`lan-recovery.nix`, below), because
+  **`raspberry` OPTS OUT of that default since 2026-10-01** (`lan-recovery.nix`, below), because
   loopback-only also meant the tunnel was a SINGLE POINT OF FAILURE: when the connector died
   that day the host was unreachable by every route and recovery was a ~40-minute physical SD
   reflash. The YubiKey key (`secrets/operator-yubikey-ssh.nix`) is the break-glass SSH login
@@ -30,11 +30,11 @@ over either path; the physical console is the last resort below them. `nixos`'s 
   a scratch buffer.
 
   **That posture is now a GATE, not just these paragraphs** —
-  `checks.<system>.nixpi-security-posture` (2026-09-21, `modules/parts/checks.nix` via
+  `checks.<system>.raspberry-security-posture` (2026-09-21, `modules/parts/checks.nix` via
   `mkHostContract`, so it reports every broken leg at once). It is **ungated** — built on
   `aarch64-darwin` as well as `aarch64-linux`, because the edits it guards are made ON the Mac:
   Linux-gating it would let an operator relax `core.nix`, run `/eval` clean, and learn otherwise
-  only from CI. Cost measured 2026-09-21: one extra `nixpi` module eval on the darwin leg (~1 s;
+  only from CI. Cost measured 2026-09-21: one extra `raspberry` module eval on the darwin leg (~1 s;
   nothing else on that leg forces this config), and no `aarch64-linux` build, because only
   numbers and strings escape into the derivation. A comment cannot fail a build, and
   each of these lines is a one-token edit away from a posture nobody chose — in EITHER
@@ -76,7 +76,7 @@ over either path; the physical console is the last resort below them. `nixos`'s 
     (a failed bind is fatal only if every bind fails), so v6 loopback silently vanishes.
   - the allow-list is **several** legs, not one, because several options reach the same iptables
     accept rule. The GLOBAL `allowedTCPPorts` is EXACTLY `[ 80 ]` — core.nix's `[ ]` MERGES with
-    `hosts/nixpi.nix`'s Caddy ORIGIN port (443 omitted; TLS terminates at Cloudflare) — and that
+    `hosts/raspberry.nix`'s Caddy ORIGIN port (443 omitted; TLS terminates at Cloudflare) — and that
     one renders with **no `-i`** (`firewall-iptables.nix:160-165`), which is why a separate leg
     also asserts no sshd port appears in it. The GLOBAL `allowedTCPPortRanges` is `[ ]`
     (`:182-183`). The per-interface sets are read through the INTERNAL `allInterfaces`
@@ -90,7 +90,7 @@ over either path; the physical console is the last resort below them. `nixos`'s 
     the leg pins it rather than emptiness. Plus password / keyboard-interactive / root-login
     denials.
   - **the SECOND INGRESS legs, reading the per-interface path in the OPPOSITE direction.**
-    Since 2026-10-01 that path is not purely a widening risk — it is where `nixpi`'s LAN recovery
+    Since 2026-10-01 that path is not purely a widening risk — it is where `raspberry`'s LAN recovery
     ingress lives, so its ABSENCE is now a failure too: `local.lanRecovery.enable` is true; a
     per-interface allow-list exists at all; its keys are EXACTLY the interfaces
     `local.lanRecovery` declares; those names equal
@@ -114,7 +114,7 @@ over either path; the physical console is the last resort below them. `nixos`'s 
 
   **NOT COVERED — and the headline is that this check CANNOT TELL YOU THE PI IS UP.** It is
   EVAL, not runtime — no `sshd -G`, no `iptables -S` (that, not `nft list ruleset`, is the
-  runtime counterpart: nixpi runs the **iptables** backend, `networking.nftables.enable = false`,
+  runtime counterpart: `raspberry` runs the **iptables** backend, `networking.nftables.enable = false`,
   measured), no TCP connect, no ping; an already-flashed Pi also keeps its current generation
   until the next deploy. On 2026-10-01 **every leg was GREEN while the host was unreachable by
   every route** — connector dead, site answering Cloudflare 1033, SSH timing out at banner
@@ -127,7 +127,7 @@ over either path; the physical console is the last resort below them. `nixos`'s 
   for the next outage to announce itself.
   Three further CONFIG paths are known and deliberately ungated: `networking.firewall.extraCommands`,
   the iptables backend's raw escape hatch (`firewall-iptables.nix:235`), already NON-EMPTY on
-  nixpi because the nat module contributes its own teardown preamble, so there is no empty
+  `raspberry` because the nat module contributes its own teardown preamble, so there is no empty
   baseline to assert against; `extraInputRules`, which is not a path on this host at all — it
   exists only in `firewall-nftables.nix` (`:24-26`, rendered at `:179`), so flipping
   `networking.nftables.enable` moves the whole rule set to a renderer none of these legs read
@@ -136,8 +136,8 @@ over either path; the physical console is the last resort below them. `nixos`'s 
   setting is invisible. Nothing here stops the Pi compiling locally either (`max-jobs` is
   still `auto`), and the Access application itself lives in Cloudflare's API, where its
   2026-08-20 disappearance was invisible to eval then and still is.
-- **`modules/nixos/lan-recovery.nix`** — `local.lanRecovery` (default off; `nixpi` turns it on,
-  `hosts/nixpi.nix`). **The SECOND INGRESS**, added 2026-10-01 after a dead cloudflared connector
+- **`modules/nixos/lan-recovery.nix`** — `local.lanRecovery` (default off; `raspberry` turns it on,
+  `hosts/raspberry.nix`). **The SECOND INGRESS**, added 2026-10-01 after a dead cloudflared connector
   left the host unreachable by every route — Access healthy and still issuing a login URL, the
   zone healthy, the site answering HTTP 530 / Cloudflare 1033, SSH timing out *during banner
   exchange* — and recovery was a ~40-minute physical SD reflash. `uplink-watchdog.nix` had
@@ -147,15 +147,15 @@ over either path; the physical console is the last resort below them. `nixos`'s 
   Two settings, both of them upstream options:
   `services.openssh.listenAddresses = mkForce [ 0.0.0.0, :: ]` and
   `networking.firewall.interfaces.<iface>.allowedTCPPorts = services.openssh.ports` for each
-  declared interface. Entry point is **mDNS** — `ssh ismail@nixpi.local`, already published by
+  declared interface. Entry point is **mDNS** — `ssh ismail@raspberry.local`, already published by
   avahi, which opens UDP 5353 itself (`services.avahi.openFirewall`) — so no address is written down on either side.
-  - **The NAME is published from `end0` ONLY** (`services.avahi.settings.server.allow-interfaces`, `hosts/nixpi.nix`,
+  - **The NAME is published from `end0` ONLY** (`services.avahi.settings.server.allow-interfaces`, `hosts/raspberry.nix`,
     since 2026-10-17). With both interfaces on one LAN, avahi lost a probe race against **itself**
     after a router blip and renamed the host `nixpi-3` — and avahi never reverts, so `nixpi.local`
     stayed dead. This is upstream bug avahi#117 (open), and `allow-interfaces` is its maintainer's
     workaround. **Cost:** with the cable out, sshd still answers on `wlan0`, but by IP, not by
-    name. `nixpi-security-posture` pins avahi to `local.uplinkWatchdog.wiredInterface`.
-  - **The scope is an INTERFACE, not a subnet, and that is the design.** nixpi is dual-homed onto
+    name. `raspberry-security-posture` pins avahi to `local.uplinkWatchdog.wiredInterface`.
+  - **The scope is an INTERFACE, not a subnet, and that is the design.** `raspberry` is dual-homed onto
     one router (`end0` wired, `wlan0` on its SSID) and fails over to a phone HOTSPOT on a
     different, DHCP-assigned subnet, so a rule written against `10.0.0.0/24` is dead in the state
     where it is needed most. Interface names are stable across both states;
@@ -178,8 +178,8 @@ over either path; the physical console is the last resort below them. `nixos`'s 
     interfaces mean forking sshd onto `startWhenNeeded` socket activation plus a second
     hand-written unit — a bigger change to the host's SSH lifecycle than the thing it protects.
     An RFC1918 source match via `extraInputRules` was also rejected: that option exists only in
-    `firewall-nftables.nix` and nixpi is on iptables, leaving only `extraCommands` (raw shell,
-    invisible to every leg of `nixpi-security-posture`). Both candidate segments are private
+    `firewall-nftables.nix` and `raspberry` is on iptables, leaving only `extraCommands` (raw shell,
+    invisible to every leg of `raspberry-security-posture`). Both candidate segments are private
     already, so the interface IS the RFC1918 scope.
   - **The exposure, stated plainly.** TCP 22 answers on `end0`/`wlan0`, keys-only
     (`PasswordAuthentication`/`KbdInteractiveAuthentication` off, `PermitRootLogin no`), to one
@@ -191,7 +191,7 @@ over either path; the physical console is the last resort below them. `nixos`'s 
     already-LAN-reachable web server and buys back the 40-minute reflash. It cannot reach a host
     that is off, whose card is corrupt, or whose radio and wired port are both down, and it is no
     help from off-segment; the physical console stays the last break-glass path.
-  - Gated by the second-ingress legs of `checks.<system>.nixpi-security-posture` above,
+  - Gated by the second-ingress legs of `checks.<system>.raspberry-security-posture` above,
     which also join the interface list to the two other places those names are spelled.
 - **`modules/nixos/nix-cache.nix`** — the binary-cache substituters, as plain
   `nix.settings.extra-substituters`/`extra-trusted-public-keys`: the public `kattakath` Cachix
@@ -201,7 +201,7 @@ over either path; the physical console is the last resort below them. `nixos`'s 
   same cache in `compose.nix`'s darwin `nix.settings`.
   **It lived in `modules/shared/` until 2026-10-02** while its own line 3 said
   *"NixOS-ONLY module"* — ADR-009 §9b; moved here so the directory and the header agree.
-- **`modules/nixos/uplink-watchdog.nix`** — `local.uplinkWatchdog` (default off; `nixpi` turns
+- **`modules/nixos/uplink-watchdog.nix`** — `local.uplinkWatchdog` (default off; `raspberry` turns
   it on), a systemd timer + oneshot for the failure where the ROUTER keeps its LAN alive but
   loses its uplink: `end0` keeps carrier so dhcpcd keeps a default route, `wlan0` stays
   associated because the AP is still beaconing, and **both paths are dead with nothing
@@ -222,7 +222,7 @@ over either path; the physical console is the last resort below them. `nixos`'s 
   source of truth, and a reboot undoes any escalation. Gated by `checks.<system>.uplink-watchdog-paths-agree`,
   which fails if the watchdog and `local.firmwareProvisioning.files.wifi` stop naming the
   same runtime file, planted filename, or ordered-before unit. (The join of the watchdog's
-  interface names to `local.lanRecovery.interfaces` is a leg of `nixpi-security-posture`, not of
+  interface names to `local.lanRecovery.interfaces` is a leg of `raspberry-security-posture`, not of
   this check.) **It cannot conjure an
   uplink** — the fallback AP only helps while it is actually broadcasting, and a phone
   hotspot that sleeps with no client attached is not an unattended backup. **Nor is it a
@@ -234,7 +234,7 @@ over either path; the physical console is the last resort below them. `nixos`'s 
     did not, so the tunnel re-registered over IPv6 (11 of 11) and stayed quiet. The probe was
     IPv4-only at the time, so it read "down" for 38 h and ran **401 ladder cycles**: **801
     supplicant restarts** and **2,417 `wlan0` carrier losses**, for nothing. That churn also
-    caused avahi's `nixpi-3` rename and the IPv6 temporary pile-up (`hosts/nixpi.nix`). The
+    caused avahi's `nixpi-3` rename and the IPv6 temporary pile-up (`hosts/raspberry.nix`). The
     storm ended at 17:04Z on 10-16, the same minute `wlan0` joined the fallback hotspot and the
     tunnel registered over IPv4 again (cause vs coincidence not separated). The same window
     exposed two ladder defects, fixed or instrumented 2026-10-17:
@@ -245,7 +245,7 @@ over either path; the physical console is the last resort below them. `nixos`'s 
     Router-side IPv4 death is consistent with every Pi-side signal (timesyncd: 8 IPv4 NTP
     servers timed out, then the first IPv6 one answered); the gateway's own log was not pulled.
   - **CORRECTION to the #717 story — the bug froze the LADDER, it never removed the default
-    route.** PR #717's title and body say the escalation left nixpi with "NO DEFAULT ROUTE,
+    route.** PR #717's title and body say the escalation left `raspberry` with "NO DEFAULT ROUTE,
     permanently". That is **false**, and it is recorded here because a PR title cannot be edited
     while this map can. Two independent refutations, either sufficient:
     1. The route re-add was `restore()`'s **first** statement and ended `|| true`, so the
@@ -271,16 +271,16 @@ over either path; the physical console is the last resort below them. `nixos`'s 
     stranded the host. Blaming the module is blaming code that was not on the machine — and the
     general rule is the one in [`false-success-signals.md`](../false-success-signals.md): confirm a
     change is DEPLOYED before attributing a symptom to it.
-- **`modules/nixos/service-heartbeat.nix`** — `local.serviceHeartbeat`, on `nixpi` only: a
+- **`modules/nixos/service-heartbeat.nix`** — `local.serviceHeartbeat`, on `raspberry` only: a
   **dead man's switch** for "still SERVING", not "powered". A systemd timer runs a loopback
   self-test under nixpkgs' `runitor` (adopted 2026-11-02, operator decision D3): the local web
-  server answers on `httpPort`, the rootfs is writable, and every unit in `requireUnits` (nixpi:
+  server answers on `httpPort`, the rootfs is writable, and every unit in `requireUnits` (`raspberry`:
   `caddy.service`, `cloudflared-connector.service`) is active. A pass pings success; a failure
   pings `/<exit code>`, so it alerts at once rather than after the grace. The URL is
   `<local.heartbeat.baseUrl>/<ping key>/<slug>` — the key read at runtime from
-  `local.heartbeat.pingKeyFile` (`modules/nixos/heartbeat.nix`; nixpi: `/run/heartbeat-ping-key`,
+  `local.heartbeat.pingKeyFile` (`modules/nixos/heartbeat.nix`; `raspberry`: `/run/heartbeat-ping-key`,
   planted on the FIRMWARE partition as `heartbeat-ping-key`), so no key reaches the store or `ps`.
-  The `slug` (nixpi: `raspberry-serving`, set in `hosts/nixpi.nix`) must be a key of
+  The `slug` (`raspberry`'s: `raspberry-serving`, set in `hosts/raspberry.nix`) must be a key of
   `config.fleet.heartbeats` (`modules/parts/heartbeats.nix`, the registry
   [`infra.md`](infra.md) § `infra/healthchecks/checks.nix` renders into healthchecks.io checks) —
   asserted at eval. An absent or empty key file means warn, exit 0, and never start runitor. The
@@ -288,7 +288,7 @@ over either path; the physical console is the last resort below them. `nixos`'s 
   outage (userspace dead, kernel up, ICMP answering): with userspace dead the timer cannot
   fire. Every failure of the pinger fails toward alerting. It complements Cloudflare's tunnel
   alert, covering what leaves the tunnel up.
-- **`modules/nixos/alloy-shipper.nix`** — `local.alloyShipper`, on `nixpi` only (ADR-011,
+- **`modules/nixos/alloy-shipper.nix`** — `local.alloyShipper`, on `raspberry` only (ADR-011,
   [`observability-hub-adr.md`](../observability-hub-adr.md)). Wraps nixpkgs' `services.alloy`.
   - **What it ships:** node metrics (a collector allowlist plus a `systemdUnits` allowlist) and
     the WARNING-and-worse journal, both over OTLP/HTTP to Grafana Cloud.
@@ -310,7 +310,7 @@ over either path; the physical console is the last resort below them. `nixos`'s 
 ## NixOS modules that are not in `modules/nixos/`
 
 Both are in-tree capsules (`modules/features/`), and both are threaded into
-`hosts/nixpi.nix` through `mkNixos` specialArgs as an already-resolved MODULE — never as a
+`hosts/raspberry.nix` through `mkNixos` specialArgs as an already-resolved MODULE — never as a
 flake, and never imported by path from the host.
 
 - **`modules/features/cloudflared-connector/`** (an IN-TREE CAPSULE, not an input — it was
@@ -320,16 +320,16 @@ flake, and never imported by path from the host.
   **remotely-managed (token)** Cloudflare Tunnel — no `cloudflared tunnel login`, no cert.pem.
   Token read from `tokenFile` (module default `/etc/secrets/cloudflared-token`,
   operator-placed), never in git; an activation script warns (doesn't abort) if absent. Only
-  `nixpi` enables it — and `nixpi` **overrides `tokenFile` to `/run/cloudflared-token`**, a
+  `raspberry` enables it — and `raspberry` **overrides `tokenFile` to `/run/cloudflared-token`**, a
   root-only file that `local.firmwareProvisioning` populates at boot from the token
   operator-planted on the SD card's FAT `FIRMWARE` partition. This deliberately replaced
-  agenix: agenix binds the token to nixpi's SSH host key, but a fresh SD flash rotates that
+  agenix: agenix binds the token to `raspberry`'s SSH host key, but a fresh SD flash rotates that
   key, breaking decryption and killing the tunnel — the sole remote path in.
   Reached through the flake's own `flake.modules.nixos` registry (flake-parts
-  `extras/modules.nix`), threaded into `hosts/nixpi.nix` by `mkNixos` specialArgs as
+  `extras/modules.nix`), threaded into `hosts/raspberry.nix` by `mkNixos` specialArgs as
   `cloudflaredConnectorModule`. Its own eval check came with it
   (`checks.aarch64-linux.cloudflared-connector-module`),
-  and `checks.aarch64-linux.nixpi-firmware-names` pins the four unit/`/run` names the next SD
+  and `checks.aarch64-linux.raspberry-firmware-names` pins the four unit/`/run` names the next SD
   flash depends on, because a rename there is invisible to `nix flake check` AND to
   `--dry-activate` on an already-provisioned card.
 - **`modules/features/firmware-secrets/`** (an IN-TREE CAPSULE — it was extracted from this
@@ -337,31 +337,31 @@ flake, and never imported by path from the host.
   wave 4) — `local.firmwareProvisioning`, a reusable `files.<name>` mechanism: each entry
   becomes a oneshot that, once `/boot/firmware` is mounted, copies an operator-planted file off
   the FAT `FIRMWARE` partition into a root-only `/run` file before its consumer starts
-  (`required` fails the unit if absent; else it skips cleanly). `nixpi` uses it for BOTH the
+  (`required` fails the unit if absent; else it skips cleanly). `raspberry` uses it for BOTH the
   Cloudflare connector token AND Wi-Fi (`wpa_supplicant.conf`) — host-key-independent secrets a
   fresh SD flash needs, since agenix (which binds to the rotated host key) would lock us out.
-  Planted from macOS by the `nixpi-provision`/`nixpi-flash` apps. Reached through
-  `flake.modules.nixos` and threaded into `hosts/nixpi.nix` by `mkNixos` specialArgs as
+  Planted from macOS by the `raspberry-provision`/`raspberry-flash` apps. Reached through
+  `flake.modules.nixos` and threaded into `hosts/raspberry.nix` by `mkNixos` specialArgs as
   `firmwareSecretsModule`; its own eval check came with it
   (`checks.aarch64-linux.firmware-secrets-module`). **Two things did NOT come along:** the
   satellite's `apps/firmware-plant.nix` (a second, unused copy of what
-  `packages/nixpi-provision.nix` already does — two copies of one procedure is two chances for
+  `packages/raspberry-provision.nix` already does — two copies of one procedure is two chances for
   the planted basenames to drift) and its `examples/pi-cloudflared.nix` (a stale sketch;
-  `hosts/nixpi.nix` is the real example, and nix-ci's linux leg evaluates it on every push to
+  `hosts/raspberry.nix` is the real example, and nix-ci's linux leg evaluates it on every push to
   `main`, in the merge queue and on fork PRs).
 
-## Web serving on `nixpi`
+## Web serving on `raspberry`
 
-Uses upstream `services.caddy.virtualHosts` directly (in `hosts/nixpi.nix`), **no wrapper
+Uses upstream `services.caddy.virtualHosts` directly (in `hosts/raspberry.nix`), **no wrapper
 module**: one `http://<domain>` vhost per `mkNixos`'s `hostedSites` parameter, each
 `file_server`ing its `root` — a directory under `sites/` (a path literal, so the whole tree lands
 in the LIVE closure; `.claude/rules/store-copied-trees.md`). `hostedSites` still defaults to `[ ]` (the parameter stays generic),
-but `modules/parts/hosts.nix`'s own `nixpi` call passes the real list directly
+but `modules/parts/hosts.nix`'s own `raspberry` call passes the real list directly
 (`config.fleet.hostedSites`, `modules/parts/identity.nix`) since the private [redacted] flake
 that used to supply it was retired 2026-09-15. It is **one site** today — `snoringirl.com` —
 down from four: `dontsell.ai`'s apex moved to Vercel 2026-09-06 (its terranix module deleted
 2026-09-14), `kattakath.com` left for GitHub Pages 2026-09-07, and `ismail.kattakath.com`
-followed on **2026-09-16**, moved off the Pi while nixpi was down so the landing page stops
+followed on **2026-09-16**, moved off the Pi while `raspberry` was down so the landing page stops
 depending on it. That last one is served by the `kattakath/ismail-landing` repo now, and its DNS
 is a plain **CNAME → `kattakath.github.io` (DNS-only)** declared in
 `infra/cloudflare/kattakath-dns.nix` — no longer a proxied tunnel CNAME rendered here.

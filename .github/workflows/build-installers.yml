@@ -1,13 +1,13 @@
 name: build-installers
 
-# Build and publish the LIVE nixpi SD image only when its CONTENT actually
+# Build and publish the LIVE raspberry SD image only when its CONTENT actually
 # changes. The image is stable and rarely needs rebuilding, and the re-publish is
 # genuinely expensive (see the `gate` job): the ~1h cold RPi kernel build PLUS a
 # non-idempotent multi-GB GitHub-Release re-upload. A path filter narrows the
 # firing; the drvPath gate then suppresses the no-op runs a broad filter would
 # otherwise trigger.
 #
-# It builds the ONE prebuilt aarch64-linux artifact — the LIVE nixpi sdImage, the
+# It builds the ONE prebuilt aarch64-linux artifact — the LIVE raspberry sdImage, the
 # flashable artifact itself (not a bootstrap installer: the token + Wi-Fi are planted
 # post-flash on the FIRMWARE partition). It is secret-free and thus a pure function of
 # the flake, safe to publish.
@@ -20,29 +20,29 @@ name: build-installers
 #
 # Published to the rolling installer-latest GitHub pre-release so the image is
 # always downloadable at a stable URL without tag-per-commit churn (this is the
-# URL `nixpi-flash --release` downloads from).
+# URL `raspberry-flash --release` downloads from).
 
 on:
   push:
     branches: [main]
-    # TWIN LIST with warm-nixpi-cache.yml: checks.<system>.nixpi-closure-paths-parity.
+    # TWIN LIST with warm-raspberry-cache.yml: checks.<system>.raspberry-closure-paths-parity.
     paths:
       - "flake.nix"
       - "flake.lock"
-      # The nixpi leg builds the LIVE nixpi sdImage, so its inputs are the whole
-      # nixpi closure — trigger on anything it pulls in. This over-fires the cheap
+      # The raspberry leg builds the LIVE raspberry sdImage, so its inputs are the whole
+      # raspberry closure — trigger on anything it pulls in. This over-fires the cheap
       # gate eval (fine); the drvPath gate below still suppresses no-op builds.
-      - "hosts/nixpi.nix"
+      - "hosts/raspberry.nix"
       - "modules/nixos/**"
       - "modules/home/**"
       # modules/_lib/nix-ld-libraries.nix — imported by modules/nixos/core.nix for
       # programs.nix-ld.libraries, so it IS in this closure. It left
       # modules/shared/ on 2026-10-02 and would otherwise match nothing here.
       - "modules/_lib/**"
-      # The flake ENGINE. It composes the nixpi closure (mkNixos in compose.nix,
+      # The flake ENGINE. It composes the raspberry closure (mkNixos in compose.nix,
       # hostedSites + operatorSshKey in identity.nix), so an edit here can change
       # the image without touching any file above. Missing until 2026-09-16,
-      # while warm-nixpi-cache.yml already watched it — so a parts-only change
+      # while warm-raspberry-cache.yml already watched it — so a parts-only change
       # rewarmed the cache and left installer-latest serving a STALE image, and
       # a reflash shipped the old content with nothing to notice.
       - "modules/parts/**"
@@ -57,7 +57,7 @@ on:
       # add secrets/*.age here — the vault (e.g. cloudflared-token.age) is
       # operator-planted on FIRMWARE post-flash and is not an image input.
       - "secrets/operator-key.nix"
-      # The break-glass key, granted at nixpi's mkNixos call (modules/parts/hosts.nix).
+      # The break-glass key, granted at raspberry's mkNixos call (modules/parts/hosts.nix).
       - "secrets/operator-yubikey-ssh.nix"
       - ".github/workflows/build-installers.yml"
       - ".github/workflows/build-installers-impl.yml"
@@ -68,7 +68,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: "Publish to installer-latest (the LIVE nixpi image). Leave off to build + inspect only."
+        description: "Publish to installer-latest (the LIVE raspberry image). Leave off to build + inspect only."
         type: boolean
         default: false
 
@@ -86,10 +86,10 @@ permissions:
   contents: read
 
 jobs:
-  # GATE: build + re-upload the nixpi image only when its CONTENT changed.
+  # GATE: build + re-upload the raspberry image only when its CONTENT changed.
   #
-  # The trigger is a path filter on flake.nix/flake.lock/hosts/nixpi.nix + the
-  # modules the live nixpi image pulls in, but that filter is coarse and the
+  # The trigger is a path filter on flake.nix/flake.lock/hosts/raspberry.nix + the
+  # modules the live raspberry image pulls in, but that filter is coarse and the
   # module globs are broad — an unrelated edit can fire a full ~1h build AND a full
   # multi-GB GitHub-Release re-upload even though the image bytes are IDENTICAL.
   # Unlike a deduping registry (GHCR/Cachix skip a blob they already hold),
@@ -164,14 +164,14 @@ jobs:
         id: key
         run: |
           set -euo pipefail
-          DRV_IMG="$(nix eval --raw .#packages.aarch64-linux.nixpi-sd-image.drvPath)"
-          echo "drv nixpi-img: ${DRV_IMG}"
-          # The gate key is the nixpi image drvPath: it must move when the image
+          DRV_IMG="$(nix eval --raw .#packages.aarch64-linux.raspberry-sd-image.drvPath)"
+          echo "drv raspberry-img: ${DRV_IMG}"
+          # The gate key is the raspberry image drvPath: it must move when the image
           # changes, so an unchanged image SKIPs the re-publish. drvPath can flip
           # without the output bytes changing (a harmless re-publish) but can never
           # stay put when the output changes — so the gate never under-publishes.
           COMBINED="$(printf '%s\n' "${DRV_IMG}" | sha256sum | cut -d' ' -f1)"
-          # v5: back to the nixpi image ALONE after the nixos-installer ISO leg was
+          # v5: back to the raspberry image ALONE after the nixos-installer ISO leg was
           # retired (the Mac now builds/reinstalls nixos locally via the native
           # Linux builder — there is no installed nixos to provision). Bumping the
           # version guarantees the first single-leg run can't be skipped by a stale
@@ -194,15 +194,15 @@ jobs:
         run: |
           if [ "${FORCE}" = "true" ] || [ "${HIT}" != "true" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::nixpi image CHANGED (or forced/first-run) — will build+publish."
+            echo "::notice::raspberry image CHANGED (or forced/first-run) — will build+publish."
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::nixpi image drvPath unchanged — SKIPPING build+publish (no-op re-upload avoided)."
+            echo "::notice::raspberry image drvPath unchanged — SKIPPING build+publish (no-op re-upload avoided)."
           fi
 
   # BUILD: delegated to the reusable build-installers-impl.yml so the build job is
   # gated by ONE `if:` (and the build steps stay reusable). A run shows a single
-  # `installers / build (nixpi-sd-img)` job. `contents: write` (the installer-latest
+  # `installers / build (raspberry-sd-img)` job. `contents: write` (the installer-latest
   # Release upload) is granted here and caps the called workflow's token; the
   # eval-only `gate` and cache-only `record-baseline` jobs never receive it.
   installers:
@@ -264,7 +264,7 @@ jobs:
           # record a baseline and SUPPRESS the next, still-needed republish.
           printf '%s\n' "$names" | grep -Eq '\.img' \
             || { echo "::error::no .img asset on installer-latest — refusing to record the gate baseline"; exit 1; }
-          echo "✓ nixpi image present on installer-latest"
+          echo "✓ raspberry image present on installer-latest"
 
       - name: Create gate marker
         env:

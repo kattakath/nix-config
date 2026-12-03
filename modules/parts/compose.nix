@@ -237,7 +237,7 @@ let
         cloudflaredConnectorModule = cloudflared-connector;
         firmwareSecretsModule = firmware-secrets;
         # The Pi's hardware modules (kernel/firmware/sd-image) reach
-        # hosts/nixpi.nix through here, NOT through a per-call `extraModules`:
+        # hosts/raspberry.nix through here, NOT through a per-call `extraModules`:
         # that per-call wiring made the private [redacted] flake (retired
         # 2026-09-15) repeat the same two modules to build the same Pi — a shape
         # leak. nix-config must build every host standalone; a composition layer
@@ -332,7 +332,7 @@ let
               # WHY THE OPERATOR IS TRUSTED (2026-09-15). Nix's default is
               # `trusted-users = root`, and a NON-trusted user's client-side
               # settings are silently discarded by the daemon. That is not a
-              # theoretical limit — it is the root cause of the "nixpi must build
+              # theoretical limit — it is the root cause of the "raspberry must build
               # itself" saga: after CI warms the closure into Cachix, a Mac that
               # had already queried those paths while they were absent keeps the
               # 404 in its narinfo NEGATIVE cache for an hour and goes on planning
@@ -354,7 +354,7 @@ let
               # NOT the same grant. Any future account gets the macOS one by
               # itself; this list grows only as a recorded decision. From an
               # untrusted session every restricted client option (`--option …`,
-              # notably the documented nixpi cache-trap escape
+              # notably the documented raspberry cache-trap escape
               # `--narinfo-cache-negative-ttl 0`) is answered with "ignoring the
               # client-specified setting … you are not a trusted user", while
               # everything DAEMON-side — the Cachix substituter and key above —
@@ -385,7 +385,7 @@ let
                 # Upstream defaults to false and then BUILDS every
                 # allowSubstitutes = false wrapper (boot.json, a system toplevel,
                 # deploy-rs's activatable) instead of fetching it — seen on the
-                # 2026-11-27 nixpi deploy. Determinate's nix.conf set it.
+                # 2026-11-27 raspberry deploy. Determinate's nix.conf set it.
                 always-allow-substitutes = true;
               };
             };

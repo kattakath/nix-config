@@ -22,7 +22,7 @@ source that errors is skipped and counted in fleet_gauges_source_errors, never f
       armed, in repos that carry ARM_WORKFLOW. Zeros included. A PR sitting in a
       merge queue reads unarmed too (GitHub clears the field on enqueue); one that
       has queued that long is worth the same look.
-  nixpi_sd_release_age_seconds
+  raspberry_sd_release_age_seconds
       Age of the newest nixos-sd-image-*.img(.zst) asset on the SD_RELEASE_REPO's
       installer-latest release (its updated_at: the publish re-uploads the asset).
   hc_check_up{slug}, hc_check_status{slug,status}, hc_check_last_ping_age_seconds{slug}
@@ -210,7 +210,7 @@ def github():
                        tokens[sd_owner][1], "token")
             stamps = [iso_to_epoch(a["updated_at"]) for a in rel.get("assets", []) if SD_IMAGE.match(a.get("name", ""))]
             if stamps:
-                gauge("nixpi_sd_release_age_seconds", time.time() - max(stamps))
+                gauge("raspberry_sd_release_age_seconds", time.time() - max(stamps))
         except Exception as e:  # noqa: BLE001
             fail("github:sd-release", e)
 

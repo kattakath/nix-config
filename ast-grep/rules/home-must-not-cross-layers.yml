@@ -38,7 +38,7 @@ id: home-must-not-cross-layers
 language: nix
 severity: error
 
-# Scoped to the profile, not all Nix: `../../hosts/nixpi.nix` in
+# Scoped to the profile, not all Nix: `../../hosts/raspberry.nix` in
 # modules/parts/compose.nix is CORRECT and must stay unflagged.
 files:
   - 'modules/home/**'

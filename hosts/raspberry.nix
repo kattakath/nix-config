@@ -2,31 +2,31 @@
 # nixos-hardware's raspberry-pi/4 handles the kernel, firmware and config.txt;
 # nixpkgs' own sd-image module builds the card (see the BOOT CHAIN block below).
 # Build a flashable SD card image:
-#   nix build .#nixosConfigurations.nixpi.config.system.build.sdImage
+#   nix build .#nixosConfigurations.raspberry.config.system.build.sdImage
 #
 # SSH ACCESS: TWO ingresses, deliberately. (1) Over the Cloudflare Tunnel
 # connector below (remotely-managed, token-based — no port-forward, no public IP),
 # which is the only INTERNET path and the only one Cloudflare Access gates.
-# (2) `ssh ismail@nixpi.local` from the same LAN segment — `local.lanRecovery`
+# (2) `ssh ismail@raspberry.local` from the same LAN segment — `local.lanRecovery`
 # (modules/nixos/lan-recovery.nix) opens sshd's port on end0/wlan0 only, so a dead
 # connector is no longer a total loss of the host. Both are keys-only; the LAN one
 # does NOT traverse Access and is not logged there, which the module header
 # justifies. Wi-Fi is provisioned the same way as the token (a wpa_supplicant.conf
-# planted on the FIRMWARE partition — see the wifi block below), so a headless nixpi
-# reaches nixpi.kattakath.com over the tunnel from first boot with no LAN cable,
+# planted on the FIRMWARE partition — see the wifi block below), so a headless raspberry
+# reaches raspberry.kattakath.com over the tunnel from first boot with no LAN cable,
 # keyboard, or monitor. The connector token is planted on the SD card's FAT FIRMWARE
 # partition (re-planted by the operator after each flash — macOS can write FAT;
-# see docs/nixpi-sd-flashing-runbook.md) and copied into a root-only /run file by
+# see docs/raspberry-sd-flashing-runbook.md) and copied into a root-only /run file by
 # a oneshot before the connector starts. This deliberately does NOT use agenix:
-# agenix binds the token to nixpi's SSH host key, but a fresh SD flash mints a new
+# agenix binds the token to raspberry's SSH host key, but a fresh SD flash mints a new
 # host key, so the agenix ciphertext stops decrypting and the tunnel dies — and a
 # token the host cannot decrypt is only fixable from the card or the LAN, which is
 # the reflash lockout this file is shaped around. The connector unit retries on
 # failure (Restart=on-failure) so a token refresh self-heals.
 #
 # NETWORK SSH is the operator's static key (modules/nixos/core.nix), reached either
-# with `cloudflared access ssh --hostname nixpi.kattakath.com` over the tunnel or
-# directly at `nixpi.local` from the LAN (keys-only, no password, both ways).
+# with `cloudflared access ssh --hostname raspberry.kattakath.com` over the tunnel or
+# directly at `raspberry.local` from the LAN (keys-only, no password, both ways).
 # Physical console (getty) is the independent break-glass path.
 {
   config,
@@ -89,7 +89,7 @@
   # reflash. This opens sshd's port on the two LAN interfaces — keys-only, not
   # internet-reachable — so the LAN becomes a real recovery path. The module header
   # carries the exposure analysis and the upstream-first grep; the interface list
-  # is cross-checked by `nixpi-security-posture` against the two places these two
+  # is cross-checked by `raspberry-security-posture` against the two places these two
   # names are independently spelled, so a rename cannot leave this list stale.
   #
   #   end0  — the Pi 4's wired port (local.uplinkWatchdog.wiredInterface)
@@ -102,30 +102,30 @@
     ];
   };
 
-  # ONE mDNS NAME: avahi publishes `nixpi.local` from the wired port ONLY. With
+  # ONE mDNS NAME: avahi publishes `raspberry.local` from the wired port ONLY. With
   # both interfaces on one LAN, avahi can lose a probe race against ITSELF and
   # rename the host — measured 2026-10-17: a router blip dropped both links, end0
   # (00:06:19Z) and wlan0 (00:06:22Z) re-joined and re-probed, and at 00:06:27Z it
   # logged "Host name conflict" twice and became `nixpi-3`. avahi never reverts, so
-  # `nixpi.local` — the LAN ingress's entry point — stayed dead until a restart.
+  # `raspberry.local` — the LAN ingress's entry point — stayed dead until a restart.
   # One event in 52 end0 re-joins since 2026-10-02: rare, but permanent.
   #
   # upstream-first: avahi#117 ("Spurious name conflicts", OPEN), whose maintainer
   # names `allow-interfaces` as the workaround; it is upstream's own
   # `services.avahi.settings.server.allow-interfaces` (pinned nixpkgs avahi-daemon.nix). The
   # name comes from the watchdog's option, not a fourth literal, and
-  # `nixpi-security-posture` pins the pairing.
+  # `raspberry-security-posture` pins the pairing.
   #
-  # THE COST, accepted: with end0 down and wlan0 on the LAN, `nixpi.local` does not
+  # THE COST, accepted: with end0 down and wlan0 on the LAN, `raspberry.local` does not
   # resolve. sshd still answers on wlan0 (lanRecovery above), by its DHCP address.
   # The watchdog's failover moves wlan0, never end0, so the name stays up through it.
   services.avahi.settings.server.allow-interfaces = [ config.local.uplinkWatchdog.wiredInterface ];
 
   # NixOS defaults to a VOLATILE journal (wiped on reboot). The uplink-watchdog's
   # probe/escalate/restore trail is the best timestamp source for dating a router
-  # outage (nixpi's own clock, unlike the Rogers gateway's ~1h-off log) — but only
+  # outage (raspberry's own clock, unlike the Rogers gateway's ~1h-off log) — but only
   # if it survives a reboot that a bad enough power event on the shared circuit
-  # could also cause on nixpi itself.
+  # could also cause on raspberry itself.
   services.journald.settings.Journal.Storage = "persistent";
 
   networking.hostName = "raspberry";
@@ -165,9 +165,9 @@
     mkdir -p ./files/boot
     ${config.boot.loader.generic-extlinux-compatible.populateCmd} -c ${config.system.build.toplevel} -d ./files/boot
   '';
-  # nixpi-flash and the installer-latest Release both select assets matching
+  # raspberry-flash and the installer-latest Release both select assets matching
   # `^nixos-sd-image-`, raspberry-pi-nix's filename. nixpkgs' default is
-  # `nixos-image-…`, which would make `nixpi-flash --release` find nothing.
+  # `nixos-image-…`, which would make `raspberry-flash --release` find nothing.
   image.baseName = "nixos-sd-image-${config.system.nixos.label}-${pkgs.stdenv.hostPlatform.system}";
   # nixpkgs' sd-image.nix sets enableAllHardware (an installer default), which
   # adds ~70 initrd modules — sata_*, pata_*, sun4i-drm, rockchip — that
@@ -231,7 +231,7 @@
   # re-applies them at switch (sysctl.nix:107 restartTriggers). Declaring
   # networking.interfaces instead would add scripted link units to a live host.
   # The names are the two this host spells for its watchdog and supplicant, the same
-  # set `nixpi-security-posture` joins against.
+  # set `raspberry-security-posture` joins against.
   #
   # Cost: outbound IPv6 now leaves from the stable SLAAC address, which dhcpcd builds
   # from the MAC (EUI-64), or from the DHCPv6 /128. Temporaries already minted age out
@@ -247,19 +247,19 @@
   # connector token AND the Wi-Fi credentials are delivered from the SD card's FAT
   # FIRMWARE partition via `local.firmwareProvisioning`
   # (the firmware-secrets capsule), NOT agenix. WHY NOT agenix: it
-  # encrypts to nixpi's SSH HOST key, but a fresh SD flash mints a new host key, so
+  # encrypts to raspberry's SSH HOST key, but a fresh SD flash mints a new host key, so
   # the ciphertext stops decrypting and the tunnel dies — and with the tunnel the only
   # REMOTE way to SSH, unrecoverably from afar (the reflash lockout). A file on the
   # macOS-writable FAT partition is immune to host-key rotation; the operator
-  # re-plants it per flash (the `nixpi-provision` flake app — see
-  # docs/nixpi-sd-flashing-runbook.md). Each planted file is copied into a root-only
+  # re-plants it per flash (the `raspberry-provision` flake app — see
+  # docs/raspberry-sd-flashing-runbook.md). Each planted file is copied into a root-only
   # /run file before its consumer starts, so the secret is never world-readable at
   # rest, on argv, or in the store.
   local.cloudflaredConnector.enable = true;
   local.cloudflaredConnector.tokenFile =
     config.local.firmwareProvisioning.files.cloudflared-token.target;
 
-  # nixpi runs exactly ONE connector — the primary, above. dontsell.ai's second,
+  # raspberry runs exactly ONE connector — the primary, above. dontsell.ai's second,
   # independent connector was hand-written HERE, then moved to the private
   # [redacted] composition, and is now RETIRED on both sides: the app formerly
   # at app.dontsell.ai moved to the dontsell.ai apex, which Cloudflare proxies
@@ -297,8 +297,8 @@
       requiredBy = [ "cloudflared-connector.service" ];
     };
     # (The unit's switch behaviour is set below, outside this attrset.)
-    # Wi-Fi so a headless nixpi (no LAN/keyboard/monitor) associates and reaches
-    # nixpi.kattakath.com from first boot. Plant a standard wpa_supplicant.conf that
+    # Wi-Fi so a headless raspberry (no LAN/keyboard/monitor) associates and reaches
+    # raspberry.kattakath.com from first boot. Plant a standard wpa_supplicant.conf that
     # carries `country=` (the Pi 4 radio is rfkill-blocked without a regulatory
     # domain) and a `network={ ssid=…; psk=… }` block. OPTIONAL: absent ⇒ the units
     # skip cleanly, leaving LAN-only (end0 stays DHCP as a fallback). The Pi 4
@@ -358,12 +358,12 @@
   systemd.services.firmware-file-cloudflared-token.restartIfChanged = false;
 
   # ADR-011 step 4-5: metrics + WARN+ journal to Grafana Cloud. The unit list
-  # (modules/_lib/nixpi-units.nix, shared with the Grafana "service not active" alert) is
+  # (modules/_lib/raspberry-units.nix, shared with the Grafana "service not active" alert) is
   # the services whose state is worth a panel or an alert.
   local.alloyShipper = {
     enable = true;
     environmentFile = config.local.firmwareProvisioning.files.grafana-alloy.target;
-    systemdUnits = with import ../modules/_lib/nixpi-units.nix; longRunning ++ oneshot;
+    systemdUnits = with import ../modules/_lib/raspberry-units.nix; longRunning ++ oneshot;
     # It logs network names and BSSIDs.
     dropJournalUnits = [ "supplicant-wlan0.service" ];
   };
@@ -498,19 +498,19 @@
   # Audiobookshelf was REMOVED on 2026-12-02 (operator decision): its LAN vhost log had
   # been 0 bytes since 2026-11-09 and the library held one entry. Its data was left on
   # the card in /var/lib/audiobookshelf (owned by the now-unallocated uid); git history
-  # has the module, the books tmpfiles rule and the `http://nixpi.local` vhost.
+  # has the module, the books tmpfiles rule and the `http://raspberry.local` vhost.
 
   # Static landing page, served by upstream Caddy sitting BEHIND the Cloudflare
   # tunnel (tunnel → Caddy on :80). Future services add more `virtualHosts` here
   # rather than a new tunnel per-service; no public IP / port-forward is needed.
-  # Widening this list fails `nixpi-security-posture` (modules/parts/checks.nix).
+  # Widening this list fails `raspberry-security-posture` (modules/parts/checks.nix).
   networking.firewall.allowedTCPPorts = [ 80 ]; # 443 omitted: TLS terminates at Cloudflare's edge
   services.caddy = {
     enable = true;
     # One vhost per `hostedSites` entry (single source in modules/parts/identity.nix). Address each as
     # `http://<domain>` so Caddy serves plain HTTP and DISABLES automatic HTTPS — TLS
     # terminates at Cloudflare's edge, and an http→https redirect would loop back
-    # through the tunnel forever. www is a 301 edge redirect (infra/cloudflare/nixpi-tunnel.nix),
+    # through the tunnel forever. www is a 301 edge redirect (infra/cloudflare/raspberry-tunnel.nix),
     # not a vhost. Adding a site = one entry in modules/parts/identity.nix's hostedSites.
     virtualHosts = lib.listToAttrs (
       map (site: {

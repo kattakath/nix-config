@@ -75,7 +75,7 @@ and false of the decided scope.
 ### What is already right, and stays untouched
 
 `ssl=strict`, `min_tls_version=1.2`, `always_use_https=on`, HSTS on (6 months, nosniff) —
-declared in `infra/cloudflare/nixpi-tunnel.nix`, verified live. Both tunnels healthy (4
+declared in `infra/cloudflare/raspberry-tunnel.nix`, verified live. Both tunnels healthy (4
 connections each). One service token, expiring 2027-09-12. One IdP.
 
 ---

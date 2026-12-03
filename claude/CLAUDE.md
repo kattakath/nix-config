@@ -46,7 +46,7 @@ answer, not a polite one — it moves your work onto him. The order is fixed:
    `env FOO=1 cmd` stay allowed) plus the skills the Google rule denies. Re-read that
    list rather than quoting this line from memory. The same holds for
    the root-owned MANAGED deny tier (`modules/darwin/claude-managed-settings.nix`) and for a
-   project hook that BLOCKS (nix-config's bash guard: terranix destroy, building on nixpi,
+   project hook that BLOCKS (nix-config's bash guard: terranix destroy, building on `raspberry`,
    Rules 1c/1e/1f). A deny or block is mechanical; conversational authorization does not lift it.
 
    **An `ask` rule is NOT a reason to hand over** — run the command and let the permission
@@ -424,8 +424,8 @@ agentic-jobseek's career evidence store.
    labelled "Stop hook blocking error". **`GREEN` is a one-line FYI: note it and carry
    on.** `RED`, `NO_RUNS`, `STILL_RUNNING` or `WATCH_FAILED` need action: act on it with
    the plugin's skill and fix forward.
-5. **Follow-ups don't wait either.** `activate` runs straight away. A nixpi deploy is the one
-   exception: it waits for `warm-nixpi-cache`, so the Pi never builds.
+5. **Follow-ups don't wait either.** `activate` runs straight away. A `raspberry` deploy is the one
+   exception: it waits for `warm-raspberry-cache`, so the Pi never builds.
 
 - **PR only when:** Ismail asks for one; the author is a bot, Dependabot or a fork (the merge
   queue and auto-merge stay for them); a third-party pin bump (§ Motto, **look first**); or

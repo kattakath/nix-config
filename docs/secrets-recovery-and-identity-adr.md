@@ -6,7 +6,7 @@ markers; Phase 2 the `keychain-secrets` extension; Phase 3 the `cloud-cli` capsu
 the execution record. `backend.type` is `"gcp"` on `macos` since 2026-10-17, once the Secret
 Manager API was declared in `infra/gcp/foundation.nix` (§9.3). One thing is deliberately still the
 operator's: importing the live Access policy into `cf-tunnel` state — the "ADOPTION IS
-IMPORT-FIRST" block in `infra/cloudflare/nixpi-tunnel.nix` (history in §9.10).
+IMPORT-FIRST" block in `infra/cloudflare/raspberry-tunnel.nix` (history in §9.10).
 
 **Read §9 before trusting §§1-8.** It records what Phase 2's execution found the design (and
 the brief it came from) got wrong. Where §9 and an earlier section disagree, §9 is what the
@@ -140,7 +140,7 @@ of these has been moved**.
 | 3 | `modules/home/default.nix:997-1010, 1265-1280` | three git-identity emails in `*.inc` files and in `allowedSigners` | **Ask.** Same shape as #2. The work identity is already hand-placed outside the repo — the same treatment would fit the other two. |
 | 4 | `modules/parts/identity.nix:40` | JSON Resume gist id | **Leave** — inside `identity.nix`, now marked OPERATOR-ONLY. |
 | 5 | `modules/parts/identity.nix:100-101, 115` | Cloudflare account id, two zone ids | **Leave** — identifiers, inside `identity.nix`, marked. |
-| 6 | `infra/cloudflare/nixpi-tunnel.nix` (`mcp-public.nix` **deleted 2026-10-02**) | Access IdP UUID, reusable policy UUID | **Leave** — resource ids, not tenant ids; they are how terranix references existing account objects. (§8.4 is about the policy's *content*, not its id.) |
+| 6 | `infra/cloudflare/raspberry-tunnel.nix` (`mcp-public.nix` **deleted 2026-10-02**) | Access IdP UUID, reusable policy UUID | **Leave** — resource ids, not tenant ids; they are how terranix references existing account objects. (§8.4 is about the policy's *content*, not its id.) |
 | 7 | `.claude/settings.json:133` | one 32-hex id | **Ask** — looked like a Cloudflare id by shape; not verified. |
 | 8 | `packages/next-right-thing/render.sh:12` | one personal email in a code comment (an example payload) | **Trivial** — replace with `someone@example.com` when Phase 3 touches nearby files. |
 | 9 | `docs/*.md`, `sites/ismail-landing/index.html`, `CLAUDE.md:80` | emails in prose, a mailto on the operator's own landing page, an ssh target | **Leave** — documentation and published website content, not configuration. |
@@ -347,7 +347,7 @@ Gate result after the fix: the template evaluates as shipped AND with both new k
 > plus both deploy legs with it — deliberately. The object stays. **Do not "finish the cleanup."**
 >
 > Two things to carry forward: `infra/cloudflare/mcp-public.nix` is **deleted**, so the policy is
-> no longer declared in any terranix stack and `nixpi-tunnel.nix`'s literal id is the only
+> no longer declared in any terranix stack and `raspberry-tunnel.nix`'s literal id is the only
 > reference left — if domain-gating is still wanted, it is now that stack's to declare. And the
 > general lesson: **a stack is a blast radius only for resources it declares, never for objects it
 > shares.**
@@ -357,7 +357,7 @@ mcp_allow_operator` with `include = [ { email_domain.domain = domainName; } ]` a
 portal application references it by resource instead of by literal id. Rendered and
 inspected: one policy, `decision = allow`, one `email_domain` rule. It has NOT been applied
 and must not be by an agent: the operator `tofu import`s the live object (id in the file
-header) and applies after a plan that shows exactly one change. `nixpi-tunnel.nix` keeps the
+header) and applies after a plan that shows exactly one change. `raspberry-tunnel.nix` keeps the
 literal id — a different tofu stack — and the rule change reaches `raspberry_ssh` through the
 shared object. The `terranix-infra-reviewer` review is recorded in §9.11.
 
@@ -374,7 +374,7 @@ the resource, `origin_gateway` untouched. Findings that shape the operator's app
 | blocker | The plan must show `~ update in-place`, never `-/+ replace`: a replace deletes the object `raspberry_ssh` references (sole remote path to the Pi). |
 | warning | Cross-stack blast radius: the moment it applies, `raspberry_ssh` is domain-gated too — intended (§8.4), and both stacks pin `allowed_idps` to the Workspace IdP, so "any @domain" is "any Workspace account", nothing else. |
 | warning | `session_duration "24h" -> null` may appear as API-default noise; anything else on this resource, or any change on another, is drift. |
-| fixed | The header named a `mcp-public-plan` app that does not exist → replaced with the hand `tofu plan` in the state dir. `nixpi-tunnel.nix`'s "not declared anywhere" comment → reworded. |
+| fixed | The header named a `mcp-public-plan` app that does not exist → replaced with the hand `tofu plan` in the state dir. `raspberry-tunnel.nix`'s "not declared anywhere" comment → reworded. |
 | deferred | `mcp-public.nix` declares no `required_providers` (the sibling does); adding it changes the locked provider alias and needs `state replace-provider` — a separate change, not this one. |
 
 Import address (5.25.0 docs): `tofu import cloudflare_zero_trust_access_policy.mcp_allow_operator '<accountId>/b3bd8c38-e231-4203-ba6b-69fe16e498b3'`. Rollback after apply: restore the email rule via dashboard/API and `tofu state rm` the resource — never by putting the mailbox back in Nix (§9.0).

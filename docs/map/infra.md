@@ -46,7 +46,7 @@ nix develop -c bash -c 'secret exec CLOUDFLARE_API_TOKEN=<handle> -- nix run .#<
 
 `<handle>` is a Cloudflare Keychain entry from the token table in
 [`secrets-and-keychain.md`](../secrets-and-keychain.md) § Cloudflare tokens. A stack's own file
-may name the handle it needs, with the reason — `nixpi-tunnel.nix`'s "ADOPTION IS IMPORT-FIRST"
+may name the handle it needs, with the reason — `raspberry-tunnel.nix`'s "ADOPTION IS IMPORT-FIRST"
 block does.
 
 `cf-mcp-portals`: run it bare and its ERROR prints the `secret exec` line; the handles' one home is
@@ -76,7 +76,7 @@ zone is declared, and the line is drawn by **ownership, not secrecy**: DNS is a 
 publishing the operator's own zone discloses nothing `dig` does not, while the other six zones
 belong to businesses that are not only his.
 
-Records owned by another stack are deliberately absent — today that is `nixpi` alone.
+Records owned by another stack are deliberately absent — today that is `raspberry` alone.
 (`upstream`, the retired `mcp-public` stack's, is **destroyed**: never grow it back. `mcp` is
 declared here again since 2026-11-14 — `gatewayRecords`, the `cf-mcp-portals` portal's CNAME.)
 Importing one twice is how a plan grows a destroy.
@@ -90,7 +90,7 @@ stack hurts you is a shrunken render silently deleting mail, not a bad tunnel. A
 The Zero Trust **organisation** and the account-level Zero Trust objects (the file is the list), and its
 own stack because it sits *above* the other Cloudflare ones rather than beside them:
 `auth_domain` is the sign-in host for **every** Access application in the account, so a bad
-apply takes out nixpi's SSH gate AND the Workspace MCP portal (`cf-mcp-portals`). Few resources is not an argument for folding it into a
+apply takes out `raspberry`'s SSH gate AND the Workspace MCP portal (`cf-mcp-portals`). Few resources is not an argument for folding it into a
 neighbour; the rule keys on consequence, not line count.
 
 **What it is for:** the login page's branding (`login_design` — logo, background, header,
@@ -198,9 +198,9 @@ from the wrapper's `passthru.terranixDriftEnv`.
   Re-run by hand with `nix run .#terranix-drift -- --no-ping`. Drift is fixed with that stack's
   own `*-plan` and then an `*-apply`, which the operator runs. The check never applies.
 
-### `infra/cloudflare/nixpi-tunnel.nix`
+### `infra/cloudflare/raspberry-tunnel.nix`
 
-Declares `nixpi`'s **remotely-managed** Cloudflare Tunnel itself (the file is the full list):
+Declares `raspberry`'s **remotely-managed** Cloudflare Tunnel itself (the file is the full list):
 
 - a `cloudflare_zero_trust_tunnel_cloudflared` (`config_src = "cloudflare"`),
 - its ingress (`cloudflare_zero_trust_tunnel_cloudflared_config`: SSH → `ssh://localhost:22`,
@@ -245,7 +245,7 @@ ONLY whose every line is `exclude`/`require`/`session_duration` going `[] -> nul
 `+ create` on the policy (the import did not take), on `-/+ replace` or `- destroy` (that object
 is referenced by `raspberry_ssh` — deleting it locks the Pi out of its Access-gated ingress), or on
 any change to `include` (who may SSH would change). The full condition list lives at the
-declaration site, `infra/cloudflare/nixpi-tunnel.nix`.
+declaration site, `infra/cloudflare/raspberry-tunnel.nix`.
 
 ### The `mcp-public` teardown — DELETED 2026-10-02, and the one object that refused to die
 
@@ -273,7 +273,7 @@ destroyed**:
 **The instructive part: ONE object survived, and Cloudflare was right to refuse.** The Access
 policy `mcp_allow_operator` would not delete —
 `409 code 12132 "policy is being used by at least one app"` — because it is **shared with the
-`nixpi.kattakath.com` SSH Access app**. That refusal **protected the Pi's only Access-gated
+`raspberry.kattakath.com` SSH Access app**. That refusal **protected the Pi's only Access-gated
 ingress**: the same class of object that vanished on 2026-08-20 and took `ssh` plus both deploy
 legs with it. Read it that way round. It is not cleanup debt and must not be "finished off" — a
 destroy that had succeeded here would have been the 2026-08-20 outage, caused deliberately.

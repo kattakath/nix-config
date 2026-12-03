@@ -30,7 +30,7 @@
 # main added or removed since shows up as `error` until the next `activate`.
 #
 # upstream-first: plan exit codes are tofu's own `-detailed-exitcode`. The pinger is
-# runitor, the healthchecks.io-recommended runner nixpi's service-heartbeat already uses.
+# runitor, the healthchecks.io-recommended runner raspberry's service-heartbeat already uses.
 # No community tool owns "plan N encrypted-state stacks from a laptop on a timer"
 # (searched nixpkgs: terraform drift, driftctl, tfdrift). driftctl is in maintenance mode
 # (last release v0.40.0, 2023-12) and still rejected: it has no Cloudflare, Grafana or

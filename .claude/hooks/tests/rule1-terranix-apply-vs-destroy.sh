@@ -35,7 +35,7 @@ ck() { # ck <want> <cmd>
   else printf '  FAIL  want=%s got=%s  %s\n' "$1" "$got" "$2"; fail=$((fail+1)); fi
 }
 
-echo "== must BLOCK (teardown: no readable plan, and it drops nixpi's only remote ingress) =="
+echo "== must BLOCK (teardown: no readable plan, and it drops raspberry's only remote ingress) =="
 ck block "$NR .#cf-tunnel-destroy"
 ck block "$NR \".#cf-tunnel-destroy\""
 ck block "$NR github:kattakath/nix-config#cf-tunnel-destroy"
@@ -90,7 +90,7 @@ ckq() { # ckq <cmd> — must produce NO nudge at all (over-match guard)
 }
 
 echo "== every mutating apply must NUDGE, naming ITS OWN worst case =="
-ckn "blanks nixpi's ingress"        "$NR .#cf-tunnel-apply"
+ckn "blanks raspberry's ingress"        "$NR .#cf-tunnel-apply"
 ckn "DELETES mail records"          "$NR .#cf-zones-apply"
 ckn "auth_domain"                   "$NR .#cf-access-org-apply"
 ckn "NO state bucket"               "$NR .#gcp-foundation-apply"

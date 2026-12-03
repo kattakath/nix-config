@@ -103,7 +103,7 @@ content-hashed into the store — see `CLAUDE.md` § Code Style on the two path 
 | `/routing-review` | triage Claude Code's own OTel tool-decision log for deterministic-routing hardening candidates, see [`claude-code-observability-runbook.md`](../claude-code-observability-runbook.md) |
 | `/mcp-scout` | discover → vet → DECLARATIVELY adopt an MCP server **into the owning plugin's `.mcp.json`** via skill `mcp-scout` (there is no gateway to adopt into since 2026-10-02); imperative installer CLIs / config-writing install tools are never used |
 | `/userscript` | measure → replay → **publish** a Violentmonkey userscript, via the `userscript-lab` plugin's method skill (`userscript-lab:userscript-author`) + the project skill `userscript-author` (delivery only since 2026-09-14 — nothing is declared or gated in Nix); **no selector ships that was not dumped from the live page**, and `@require`/`@resource` CDN deps are never used |
-| `/fleet-doctor` | fleet-wide consistency sweep (branches/worktrees/PRs/CI/GC, launchd + terranix drift, heartbeats, nixpi units + cache warmth, host re-activation) across every repo in `.claude/skills/fleet-doctor/fleet-repos.txt`, via skill `fleet-doctor`; composes `nix-hygiene`, `git-purity.md`, `pr-title.md` |
+| `/fleet-doctor` | fleet-wide consistency sweep (branches/worktrees/PRs/CI/GC, launchd + terranix drift, heartbeats, `raspberry` units + cache warmth, host re-activation) across every repo in `.claude/skills/fleet-doctor/fleet-repos.txt`, via skill `fleet-doctor`; composes `nix-hygiene`, `git-purity.md`, `pr-title.md` |
 
 ### `.claude/workflows/`
 
@@ -173,7 +173,7 @@ and, above it on `macos`, root-owned managed scope in
   with matcher `"Bash"`, so it cannot see an MCP tool, and the official desktop-commander
   plugin ships no guard. Also carries **Rule 1c** (a `secret reveal` /
   `security …-w` that would print a secret VALUE into the transcript) and **Rule 1d** (any shape
-  that BUILDS on nixpi — `--build-host <pi>`, `deploy --remote-build`, `ssh <pi> nix build`,
+  that BUILDS on `raspberry` — `--build-host <pi>`, `deploy --remote-build`, `ssh <pi> nix build`,
   `--builders ssh://<pi>`; the `--target-host` form is deliberately allowed, since it builds
   here and only activates there), and **Rule 1e** (a command that dumps the whole
   environment — `env`, `printenv`, bare `set`/`export`, `declare -x` — piped or not, because
@@ -183,7 +183,7 @@ and, above it on `macos`, root-owned managed scope in
   `Read()` deny binds only readers Claude Code recognises, and `curl --data-binary @<path>`
   ran past it on 2026-10-30; the list is READ at runtime from
   `modules/_lib/secret-read-paths.nix`, never copied), and **Rule 1g** (a NUDGE, never a block:
-  `deploy` to `.#nixpi` without `--hostname` rides the tunnel that activation may restart —
+  `deploy` to `.#raspberry` without `--hostname` rides the tunnel that activation may restart —
   the 2026-10-21 self-cut). Rule 1b — which
   blocked `deploy` and public-`#macos` activation while a private layer existed — was
   RETIRED 2026-09-15 with that layer.
@@ -283,7 +283,7 @@ Decoder for what these hooks print: [`claude-hook-messages.md`](../claude-hook-m
 
 ### `.claude/skills/` — project skills
 
-Active only when working in this repo: `nix-hygiene`, `nixpi-firmware-provision`,
+Active only when working in this repo: `nix-hygiene`, `raspberry-firmware-provision`,
 `mcp-scout`, `userscript-author` (the FLEET half only — how a script reaches this Mac now that
 nothing is declared in Nix; the method lives in the `userscript-lab` plugin — see
 [`packages.md`](packages.md) § Userscripts),

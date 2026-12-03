@@ -1,7 +1,7 @@
 # ---- Checks: `nix flake check` enforces formatting + lint + hooks ------
 # Lint/format only, to keep merge CI fast. The host toplevels are
 # deliberately NOT checks: BUILDING them (esp. the cold Pi kernel, ~1h) is
-# too slow for merge CI (nixpi's toplevel is built by warm-nixpi-cache.yml;
+# too slow for merge CI (raspberry's toplevel is built by warm-raspberry-cache.yml;
 # see docs/map/hosts.md). Merge CI instead EVALUATES the host configs
 # (cheap, catches config/eval errors) without building — see
 # .github/workflows/nix-ci.yml.
@@ -152,7 +152,7 @@ let
     ++ map appRow appNames;
 
   # The ONE shared shape in this file. It was born for the per-host daemon checks
-  # (`nix-daemon-{macos,nixpi}` since 2026-11-27, `determinate-daemon-*` before),
+  # (`nix-daemon-{macos,raspberry}` since 2026-11-27, `determinate-daemon-*` before),
   # the same kind of check run against two hosts with different contracts. The bar for reaching for it: the check
   # wants exactly this behaviour — report EVERY broken leg, not the first.
   mkHostContract =
@@ -419,7 +419,7 @@ in
           # this testable — the two halves are now in one evaluation.
           #
           # It reads the REAL macos config, not a fixture, for the same reason
-          # nixpi-firmware-names reads the real nixpi: a fixture would pin the
+          # raspberry-firmware-names reads the real raspberry: a fixture would pin the
           # numbers this check already knows and prove nothing about the host.
           # Darwin-only because both halves are darwin-gated.
           #
@@ -485,8 +485,8 @@ in
           # `.claude/hooks/pretooluse-bash-guard.js` is the ONLY mechanical block
           # on the fleet's most expensive irreversible failure: a build on the
           # LIVE Pi's SD card, recoverable only by physically reflashing it
-          # (~40 min, docs/nixpi-sd-flashing-runbook.md). It identifies the Pi
-          # with a literal regex, `nixpi(?:\.kattakath\.com|\.local)?`, because a
+          # (~40 min, docs/raspberry-sd-flashing-runbook.md). It identifies the Pi
+          # with a literal regex, `(?:nixpi|raspberry)(?:-\d+)?(?:\.kattakath\.com|\.local)?`, because a
           # hook is plain node with no access to this flake.
           #
           # The hostname comes from nixosConfigurations and the domain from
@@ -502,8 +502,8 @@ in
           rule1d-guard-knows-the-pi =
             let
               guard = builtins.readFile ../../.claude/hooks/pretooluse-bash-guard.js;
-              suite = builtins.readFile ../../.claude/hooks/tests/rule1d-no-build-on-nixpi.sh;
-              piName = "nixpi";
+              suite = builtins.readFile ../../.claude/hooks/tests/rule1d-no-build-on-raspberry.sh;
+              piName = "raspberry";
               # As it appears INSIDE the regex literal, where dots are escaped.
               escapedDomain = lib.replaceStrings [ "." ] [ "\\." ] domainName;
               problems =
@@ -514,9 +514,10 @@ in
                   # ONE joined needle: the host and its domain as they sit side by side
                   # in the regex. Two separate substrings pass on the ~20 comment
                   # mentions of the host even when the PI_HOSTS literal is broken.
-                  # The rename (2026-12) spells the host as an alternation with an
-                  # avahi-suffix group before the domain: `(?:nixpi|raspberry)(?:-\d+)?(?:\.<domain>`.
-                  lib.optional (!(lib.hasInfix "${piName}|raspberry)(?:-\\d+)?(?:\\.${escapedDomain}" guard))
+                  # The rename (2026-12) spells the host as an alternation, the old name first,
+                  # with an avahi-suffix group before the domain: `(?:nixpi|raspberry)(?:-\d+)?(?:\.<domain>`.
+                  # The old name leaves this needle at rename step 10, with the guard's alias.
+                  lib.optional (!(lib.hasInfix "nixpi|${piName})(?:-\\d+)?(?:\\.${escapedDomain}" guard))
                     "the guard's PI_HOSTS does not name ${piName}.${domainName} — it now matches NOTHING, and the hook fails open"
                 ++
                   lib.optional (!(lib.hasInfix "${piName}.${domainName}" suite))
@@ -529,15 +530,15 @@ in
                 ''
               else
                 ''
-                  echo "rule1d-guard-knows-the-pi: the nixpi build-block is out of sync with the fleet." >&2
+                  echo "rule1d-guard-knows-the-pi: the raspberry build-block is out of sync with the fleet." >&2
                   ${lib.concatStringsSep "\n" (map (p: ''echo "  ✘ ${p}" >&2'') problems)}
                   echo "Update PI_HOSTS in .claude/hooks/pretooluse-bash-guard.js AND the PI=" >&2
-                  echo "assignment in .claude/hooks/tests/rule1d-no-build-on-nixpi.sh." >&2
+                  echo "assignment in .claude/hooks/tests/rule1d-no-build-on-raspberry.sh." >&2
                   exit 1
                 ''
             );
 
-          # nixpi's journal redaction (modules/_lib/log-redactions.nix) fed real-shaped
+          # raspberry's journal redaction (modules/_lib/log-redactions.nix) fed real-shaped
           # lines through GO's `regexp` — Alloy's own engine — in Alloy's order. The 2026-11-03
           # hygiene audit found the old pattern redacting clock times and missing every
           # compressed IPv6 address; each case below pins one side of that.
@@ -926,7 +927,7 @@ in
           # Determinate Nix owned the Mac's daemon and this check was
           # `determinate-daemon-macos`. The settings that make the fleet work —
           # the Cachix substituter + key, the operator's trusted-user grant (the
-          # only escape from the nixpi narinfo negative-cache trap is a client-side
+          # only escape from the raspberry narinfo negative-cache trap is a client-side
           # --narinfo-cache-negative-ttl that an untrusted daemon discards), and
           # flakes, which upstream still marks experimental — all arrive through
           # `nix.settings` now, so this asserts they are there.
@@ -1133,11 +1134,11 @@ in
                 echo "managed floor carries all ${toString (builtins.length secretRules)} secret-value rules from the user scope, and allows exactly the ${toString (builtins.length gitMarketplaces)} declared git marketplaces" > "$out"
               '';
 
-          # ---- The nixpi Wi-Fi roster is DATA, read at provision time --------------
+          # ---- The raspberry Wi-Fi roster is DATA, read at provision time --------------
           #
-          # The SSIDs `nixpi-wifi-creds` ranks into `priority=` blocks were a list in
+          # The SSIDs `raspberry-wifi-creds` ranks into `priority=` blocks were a list in
           # identity.nix until 2026-11-02; the global no-data rule moved them to a
-          # hand-placed, Drive-backed file (packages/nixpi-provision.nix § THE ROSTER).
+          # hand-placed, Drive-backed file (packages/raspberry-provision.nix § THE ROSTER).
           # A check cannot grep for values it must not contain, so this pins the
           # MECHANISM, both halves:
           #   * STRUCTURE — no `config.fleet` binding and no argument of the provisioning
@@ -1147,24 +1148,26 @@ in
           #     empty, blank SSID) without printing a conf. Every case stops before the
           #     Keychain lookup succeeds (a fixture SSID has no item), so the sandbox
           #     needs no Keychain and no networksetup.
-          nixpi-wifi-roster =
+          raspberry-wifi-roster =
             let
               wifiNamed = names: lib.filter (n: builtins.match ".*(wifi|ssid).*" (lib.toLower n) != null) names;
               slots =
                 wifiNamed (lib.attrNames config.fleet)
-                ++ wifiNamed (lib.attrNames (builtins.functionArgs (import ../../packages/nixpi-provision.nix)));
-              bin = "${self'.packages.nixpi-wifi-creds}/bin/nixpi-wifi-creds";
+                ++ wifiNamed (
+                  lib.attrNames (builtins.functionArgs (import ../../packages/raspberry-provision.nix))
+                );
+              bin = "${self'.packages.raspberry-wifi-creds}/bin/raspberry-wifi-creds";
             in
-            pkgs.runCommand "nixpi-wifi-roster" { } (
+            pkgs.runCommand "raspberry-wifi-roster" { } (
               if slots != [ ] then
                 ''
-                  echo "nixpi-wifi-roster: a Wi-Fi roster slot is back in the repo: ${toString slots}" >&2
-                  echo "  The SSIDs are the operator's data — packages/nixpi-provision.nix § THE ROSTER." >&2
+                  echo "raspberry-wifi-roster: a Wi-Fi roster slot is back in the repo: ${toString slots}" >&2
+                  echo "  The SSIDs are the operator's data — packages/raspberry-provision.nix § THE ROSTER." >&2
                   exit 1
                 ''
               else
                 ''
-                  fail() { echo "nixpi-wifi-roster: $*" >&2; exit 1; }
+                  fail() { echo "raspberry-wifi-roster: $*" >&2; exit 1; }
                   # case NAME EXPECTED-STDERR CMD... — must exit non-zero, print NOTHING on
                   # stdout (no half conf), and say EXPECTED on stderr.
                   case_() {
@@ -1176,44 +1179,44 @@ in
                   }
                   export HOME="$PWD/home" XDG_CONFIG_HOME="$PWD/xdg"
                   mkdir -p "$HOME" xdg/nix-config
-                  dflt="$PWD/xdg/nix-config/nixpi-wifi-roster.json"
+                  dflt="$PWD/xdg/nix-config/raspberry-wifi-roster.json"
 
-                  case_ "absent, default XDG path" "no Wi-Fi roster at $dflt" env -u NIXPI_WIFI_ROSTER ${bin}
-                  case_ "absent, NIXPI_WIFI_ROSTER" "no Wi-Fi roster at $PWD/nope.json" env NIXPI_WIFI_ROSTER="$PWD/nope.json" ${bin}
+                  case_ "absent, default XDG path" "no Wi-Fi roster at $dflt" env -u RASPBERRY_WIFI_ROSTER ${bin}
+                  case_ "absent, RASPBERRY_WIFI_ROSTER" "no Wi-Fi roster at $PWD/nope.json" env RASPBERRY_WIFI_ROSTER="$PWD/nope.json" ${bin}
                   printf '{' > bad.json
-                  case_ "unparsable" "is not a valid roster" env NIXPI_WIFI_ROSTER="$PWD/bad.json" ${bin}
+                  case_ "unparsable" "is not a valid roster" env RASPBERRY_WIFI_ROSTER="$PWD/bad.json" ${bin}
                   printf '{"networks":[]}' > empty.json
-                  case_ "empty networks" "is not a valid roster" env NIXPI_WIFI_ROSTER="$PWD/empty.json" ${bin}
+                  case_ "empty networks" "is not a valid roster" env RASPBERRY_WIFI_ROSTER="$PWD/empty.json" ${bin}
                   printf '{"networks":[{"ssid":"fixture-primary"},{"ssid":""}]}' > blank.json
-                  case_ "blank ssid" "is not a valid roster" env NIXPI_WIFI_ROSTER="$PWD/blank.json" ${bin}
+                  case_ "blank ssid" "is not a valid roster" env RASPBERRY_WIFI_ROSTER="$PWD/blank.json" ${bin}
 
                   printf '%s' '{"networks":[{"ssid":"fixture-primary","role":"primary"},{"ssid":"fixture-failover","role":"failover"}]}' > "$dflt"
-                  case_ "valid roster read in order" "no saved password for 'fixture-primary'" env -u NIXPI_WIFI_ROSTER ${bin}
-                  case_ "--ssid replaces the roster" "no saved password for 'fixture-oneoff'" env -u NIXPI_WIFI_ROSTER ${bin} --ssid fixture-oneoff
+                  case_ "valid roster read in order" "no saved password for 'fixture-primary'" env -u RASPBERRY_WIFI_ROSTER ${bin}
+                  case_ "--ssid replaces the roster" "no saved password for 'fixture-oneoff'" env -u RASPBERRY_WIFI_ROSTER ${bin} --ssid fixture-oneoff
                 ''
             );
         }
         // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-          # ---- nixpi's Nix must SUBSTITUTE, never build ------------------------
+          # ---- raspberry's Nix must SUBSTITUTE, never build ------------------------
           #
-          # Since 2026-11-27 (ADR-018) nixpi runs nixpkgs' Nix; until then it was
+          # Since 2026-11-27 (ADR-018) raspberry runs nixpkgs' Nix; until then it was
           # Determinate's (this check was `determinate-daemon-nixpi`). The expensive
           # failure guarded here is ONE substituter: nixpkgs' Nix comes from
           # cache.nixos.org (narinfo verified 2026-11-27), and losing that default
-          # substituter means nixpi's next generation compiles Nix from C++ source
+          # substituter means raspberry's next generation compiles Nix from C++ source
           # on an SD card that CLAUDE.md says must never build.
           #
           # Every lookup goes through `or`, so a missing attribute reads as a
           # failed expectation with the explanation below, not a stack trace.
-          nix-daemon-nixpi =
+          nix-daemon-raspberry =
             let
-              pi = config.flake.nixosConfigurations.nixpi.config;
+              pi = config.flake.nixosConfigurations.raspberry.config;
               execStart = toString (pi.systemd.services.nix-daemon.serviceConfig.ExecStart or "");
             in
             mkHostContract {
               inherit pkgs;
-              name = "nix-daemon-nixpi";
-              subject = "nixpi: upstream Nix runs the daemon, its Nix substitutes from cache.nixos.org";
+              name = "nix-daemon-raspberry";
+              subject = "raspberry: upstream Nix runs the daemon, its Nix substitutes from cache.nixos.org";
               expect = [
                 {
                   name = "nix.package is nixpkgs' Nix";
@@ -1240,7 +1243,7 @@ in
                 }
               ];
               advice = [
-                "nixpi must never build (CLAUDE.md). Its Nix substitutes from"
+                "raspberry must never build (CLAUDE.md). Its Nix substitutes from"
                 "cache.nixos.org; fix the wiring, never answer this by building on the Pi."
               ];
             };
@@ -1621,12 +1624,12 @@ in
               ];
             };
 
-          # warm-nixpi-cache.yml and build-installers.yml both publish the nixpi closure,
+          # warm-raspberry-cache.yml and build-installers.yml both publish the raspberry closure,
           # so their `on.push.paths` must name the same sources: a path missing from one
-          # silently stops that publish job (for warm-nixpi-cache, the Mac and the Pi then
+          # silently stops that publish job (for warm-raspberry-cache, the Mac and the Pi then
           # plan a BUILD). Each file's own `.github/workflows/*` self-references differ on
           # purpose and are dropped before comparing.
-          nixpi-closure-paths-parity =
+          raspberry-closure-paths-parity =
             let
               dir = ../../.github/workflows;
               pathsOf =
@@ -1653,13 +1656,13 @@ in
                   hits = builtins.filter (x: x != null) (map (builtins.match "      - \"([^\"]+)\"") block);
                 in
                 builtins.filter (p: !(lib.hasPrefix ".github/workflows/" p)) (map builtins.head hits);
-              warm = pathsOf "warm-nixpi-cache.yml";
+              warm = pathsOf "warm-raspberry-cache.yml";
               installers = pathsOf "build-installers.yml";
             in
             mkHostContract {
               inherit pkgs;
-              name = "nixpi-closure-paths-parity";
-              subject = "warm-nixpi-cache.yml and build-installers.yml trigger on the same nixpi-closure paths";
+              name = "raspberry-closure-paths-parity";
+              subject = "warm-raspberry-cache.yml and build-installers.yml trigger on the same raspberry-closure paths";
               expect = [
                 {
                   name = "both workflows' on.push.paths parsed (else this check proves nothing)";
@@ -1667,16 +1670,16 @@ in
                 }
               ]
               ++ map (p: {
-                name = "${p}: in warm-nixpi-cache.yml, missing from build-installers.yml";
+                name = "${p}: in warm-raspberry-cache.yml, missing from build-installers.yml";
                 ok = false;
               }) (lib.subtractLists installers warm)
               ++ map (p: {
-                name = "${p}: in build-installers.yml, missing from warm-nixpi-cache.yml";
+                name = "${p}: in build-installers.yml, missing from warm-raspberry-cache.yml";
                 ok = false;
               }) (lib.subtractLists warm installers);
               advice = [
                 "Add the path to the other workflow's on.push.paths too: both publish the"
-                "nixpi closure, so a source only one of them watches goes stale silently."
+                "raspberry closure, so a source only one of them watches goes stale silently."
               ];
             };
 
@@ -2076,7 +2079,7 @@ in
                 echo "values-once: ${lib.concatMapStringsSep ", " (e: e.name) entries} each written once" > "$out"
               '';
 
-          # Every closure CI publishes (the NixOS hosts: public Cachix, nixpi's public
+          # Every closure CI publishes (the NixOS hosts: public Cachix, raspberry's public
           # Release SD image; the devcontainer image: public GHCR) must carry no package whose nixpkgs license says
           # `redistributable = false`. One source: the license metadata, never a
           # hand-kept name list. Scope: each host's top-level packages (system +
@@ -2119,7 +2122,7 @@ in
                     lib.mapAttrsToList (h: v: "echo '  ${h}: ${lib.concatStringsSep ", " v}' >&2
 ") hits
                   )}
-                  echo "Their closures reach public Cachix (and nixpi's the public SD image). Keep such packages darwin-only." >&2
+                  echo "Their closures reach public Cachix (and raspberry's the public SD image). Keep such packages darwin-only." >&2
                   exit 1
                 ''
             );
@@ -2616,22 +2619,22 @@ in
           # debugging it. Since 2026-10-01 `local.lanRecovery` gives that moment a
           # LAN sshd to debug FROM, but only while the Pi is on a segment you are
           # also on; a renamed interface breaks that path too, which is the third
-          # thing `nixpi-security-posture` now joins to these two.
+          # thing `raspberry-security-posture` now joins to these two.
           #
-          # Ungated on purpose, like nixpi-security-posture below: every edit it
+          # Ungated on purpose, like raspberry-security-posture below: every edit it
           # guards is made ON the Mac, so Linux-gating it would let `/eval` pass
           # clean and leave the operator to learn otherwise from CI minutes later.
           # Only strings escape into the derivation, so it costs no aarch64-linux
           # build.
           uplink-watchdog-paths-agree =
             let
-              pi = config.flake.nixosConfigurations.nixpi.config;
+              pi = config.flake.nixosConfigurations.raspberry.config;
               w = pi.local.uplinkWatchdog;
               wifi = pi.local.firmwareProvisioning.files.wifi or null;
               problems =
                 lib.optional (
                   !w.enable
-                ) "local.uplinkWatchdog is disabled on nixpi — the fallback ladder is dead code"
+                ) "local.uplinkWatchdog is disabled on raspberry — the fallback ladder is dead code"
                 ++ lib.optional (
                   wifi == null
                 ) "local.firmwareProvisioning.files.wifi is gone — the watchdog rewrites a file nothing plants"
@@ -2655,7 +2658,7 @@ in
                 ''
                   echo "uplink-watchdog-paths-agree: the watchdog and firmware provisioning disagree." >&2
                   ${lib.concatStringsSep "\n" (map (x: ''echo "  ✘ ${x}" >&2'') problems)}
-                  echo "Fix modules/nixos/uplink-watchdog.nix or hosts/nixpi.nix so both name the same file." >&2
+                  echo "Fix modules/nixos/uplink-watchdog.nix or hosts/raspberry.nix so both name the same file." >&2
                   exit 1
                 ''
             );
@@ -2667,11 +2670,11 @@ in
           # RENAME, because three separate modules agree on strings and nothing
           # type-checks the agreement:
           #
-          #   hosts/nixpi.nix orders the firmware-planted token
+          #   hosts/raspberry.nix orders the firmware-planted token
           #     `before`/`requiredBy` "cloudflared-connector.service", a name the
           #     CAPSULE owns.
           #   local.firmwareProvisioning derives "firmware-file-<key>.service"
-          #     from each attribute key, and hosts/nixpi.nix's supplicant override
+          #     from each attribute key, and hosts/raspberry.nix's supplicant override
           #     names "firmware-file-wifi.service" back by hand.
           #   The /run targets are the handoff between the firmware partition and
           #     the two consumers.
@@ -2683,14 +2686,14 @@ in
           # exists: the connector starts before its token is copied, or the Wi-Fi
           # supplicant before its conf. On a headless Pi reachable REMOTELY only
           # through that connector, that is a ~40-minute trip to the shelf and a full
-          # verified re-flash (docs/nixpi-sd-flashing-runbook.md).
+          # verified re-flash (docs/raspberry-sd-flashing-runbook.md).
           #
           # Values measured against the live config on 2026-09-12, before the
           # capsule move. Ungated for the reason uplink-watchdog-paths-agree
           # gives: the rename it catches is made on the Mac.
-          nixpi-firmware-names =
+          raspberry-firmware-names =
             let
-              c = config.flake.nixosConfigurations.nixpi.config;
+              c = config.flake.nixosConfigurations.raspberry.config;
               svc = c.systemd.services;
 
               # EVERY lookup goes through these, and that is the point. Reading
@@ -2748,10 +2751,10 @@ in
             in
             mkHostContract {
               inherit pkgs expect;
-              name = "nixpi-firmware-names";
-              subject = "nixpi firmware/connector contract";
+              name = "raspberry-firmware-names";
+              subject = "raspberry firmware/connector contract";
               advice = [
-                "These names are agreed by STRING across hosts/nixpi.nix,"
+                "These names are agreed by STRING across hosts/raspberry.nix,"
                 "modules/features/cloudflared-connector/ and"
                 "modules/features/firmware-secrets/. A break here evaluates fine"
                 "and --dry-activates fine on an"
@@ -2760,14 +2763,14 @@ in
               ];
             };
 
-          # ---- nixpi's security posture, which until now only PROSE held ------
+          # ---- raspberry's security posture, which until now only PROSE held ------
           #
           # modules/nixos/core.nix's services.openssh block carries three careful paragraphs on why
           # sshd binds loopback only, why `openFirewall = false` is the knob that
           # actually keeps 22 shut, and why the TCP allow-list stays tiny. A
           # comment cannot fail a build. Every one of those lines is a one-token
           # edit away from reopening the LAN path that the Cloudflare Access
-          # application in front of nixpi.<domain> is meant to be the only REMOTE
+          # application in front of raspberry.<domain> is meant to be the only REMOTE
           # way through (the LAN path is local.lanRecovery's, scoped per interface) — and Access enforces at the EDGE, so a LAN connection to
           # port 22 is not merely unauthenticated, it produces NO ACCESS LOG AT
           # ALL. There is nothing to notice afterwards. That is what makes this
@@ -2810,7 +2813,7 @@ in
           #     and sshd SURVIVES (a failed bind is fatal only if EVERY bind
           #     fails) — so v6 loopback silently vanishes. Measured with
           #     `sshd -G`; the transcript is in core.nix's listenAddresses comment.
-          #   the firewall allow-list is SEVERAL legs, not one. nixpi runs the
+          #   the firewall allow-list is SEVERAL legs, not one. raspberry runs the
           #     IPTABLES backend (networking.nftables.enable is false, measured),
           #     and firewall-iptables.nix renders the same `-j nixos-fw-accept`
           #     rule from three independent inputs: allowedTCPPorts (:164-165),
@@ -2826,7 +2829,7 @@ in
           #     itself (firewall.nix:334), so the leg pins that value rather than
           #     emptiness.
           #     SINCE 2026-10-01 the per-interface path is no longer purely a
-          #     widening risk — it is where nixpi's LAN recovery ingress lives. So
+          #     widening risk — it is where raspberry's LAN recovery ingress lives. So
           #     it is read TWICE, in opposite directions: that a per-interface list
           #     exists at all and names exactly what `local.lanRecovery` declares
           #     (a narrowing guard), and that each entry carries nothing but the
@@ -2844,7 +2847,7 @@ in
           #     catches an edit that re-enables one without the other.
           #
           # The TCP leg pins [ 80 ] rather than [ ], because that is the truth:
-          # hosts/nixpi.nix's allowedTCPPorts opens the Caddy ORIGIN port (443 omitted — TLS
+          # hosts/raspberry.nix's allowedTCPPorts opens the Caddy ORIGIN port (443 omitted — TLS
           # terminates at Cloudflare's edge) and core.nix's `allowedTCPPorts = [ ]` MERGES with
           # it. Port 80 is therefore genuinely reachable on the LAN today; this
           # check's job is to make WIDENING that list loud, not to bless its
@@ -2862,7 +2865,7 @@ in
           #
           # Every lookup goes through `or`, with the default chosen to FAIL —
           # `allowedTCPPorts or null`, never `or [ ]` — for the reason
-          # nixpi-firmware-names gives above: a dropped module must produce THIS
+          # raspberry-firmware-names gives above: a dropped module must produce THIS
           # message, not "attribute missing" from inside a trivial-builder stack
           # trace.
           #
@@ -2880,13 +2883,13 @@ in
           # measured), and the rendered-ListenAddress leg is the one thing here
           # that forces extraConfig.
           #
-          # Ungated, like secrets-sync below and unlike nix-daemon-nixpi in
+          # Ungated, like secrets-sync below and unlike nix-daemon-raspberry in
           # the isLinux block above: this is an eval plus an echo, with nothing
           # aarch64-linux about either half. Both legs are worth paying for
           # because the edits it guards are made ON the Mac — Linux-gating it
           # would let an operator relax core.nix, run `/eval` clean, and learn
           # otherwise only from CI minutes later. Cost measured 2026-09-21: one
-          # extra nixpi module eval on the darwin leg (~1 s here; nothing else on
+          # extra raspberry module eval on the darwin leg (~1 s here; nothing else on
           # that leg forces this config — rule1d-guard-knows-the-pi above reads
           # only whether the ATTRIBUTE exists), and no aarch64-linux build,
           # because only numbers and strings escape into the derivation.
@@ -2913,13 +2916,13 @@ in
           #
           #   `networking.firewall.extraCommands` — the iptables backend's raw
           #     escape hatch (firewall-iptables.nix:235, option at :290). It is
-          #     already NON-EMPTY on nixpi (the nat module contributes its own
+          #     already NON-EMPTY on raspberry (the nat module contributes its own
           #     teardown preamble), so there is no empty-string baseline to
           #     assert, and a hand-written
           #     `ip46tables -A nixos-fw --dport 22 -j nixos-fw-accept` inside it
           #     is invisible to every leg above.
           #   `extraInputRules` — not a path on this host at all: it exists only
-          #     in firewall-nftables.nix (:24-26, rendered at :179), and nixpi is
+          #     in firewall-nftables.nix (:24-26, rendered at :179), and raspberry is
           #     on iptables. Flipping networking.nftables.enable moves the whole
           #     rule set to a renderer none of these legs read, so that flip needs
           #     new legs rather than an edit to these.
@@ -2928,26 +2931,26 @@ in
           #     pinned — but nothing above reads, say, a `Match` block that
           #     relaxes one of the auth settings.
           #
-          # It cannot see the MAC side either, so "nixpi must never BUILD" stays
+          # It cannot see the MAC side either, so "raspberry must never BUILD" stays
           # owned by .claude/hooks/pretooluse-bash-guard.js Rule 1d and
           # deploy.nix's `remoteBuild = false`; note too that buildMachines ON
-          # nixpi would make it a build CLIENT dispatching work OUT, not a
+          # raspberry would make it a build CLIENT dispatching work OUT, not a
           # builder — the build legs here are about a leaf host growing outbound
           # build trust (an SSH build key on an SD card, activation newly
           # depending on a reachable builder) and about that stray
           # /etc/nix/machines, NOT about the Pi compiling. Nothing here stops the
           # Pi compiling locally either: nix.settings max-jobs is "auto" today,
           # so a cache miss still grinds the SD card; `max-jobs = 0` in
-          # hosts/nixpi.nix is the change that would mechanise that, and it is
+          # hosts/raspberry.nix is the change that would mechanise that, and it is
           # deliberately not asserted from here. The Access application itself
-          # lives in Cloudflare's API (infra/cloudflare/nixpi-tunnel.nix) and its
+          # lives in Cloudflare's API (infra/cloudflare/raspberry-tunnel.nix) and its
           # 2026-08-20 disappearance was invisible to eval then and still is. And
           # it says nothing about nixos, which shares modules/nixos/core.nix.
           #
           # Values measured against the live config on 2026-09-21.
-          nixpi-security-posture =
+          raspberry-security-posture =
             let
-              pi = config.flake.nixosConfigurations.nixpi.config;
+              pi = config.flake.nixosConfigurations.raspberry.config;
               fw = pi.networking.firewall or { };
               ssh = pi.services.openssh or { };
               sshSettings = ssh.settings or { };
@@ -2990,10 +2993,10 @@ in
                   ++ lib.attrNames (pi.networking.supplicant or { })
                 )
               );
-              # mDNS is the LAN ingress's ENTRY POINT (`nixpi.local`), and it is
+              # mDNS is the LAN ingress's ENTRY POINT (`raspberry.local`), and it is
               # scoped to the wired interface alone: two interfaces on one LAN make
               # avahi lose a probe race against itself and rename the host for good
-              # (measured 2026-10-17, avahi#117 — hosts/nixpi.nix). `or null` so a
+              # (measured 2026-10-17, avahi#117 — hosts/raspberry.nix). `or null` so a
               # vanished option reads as broken rather than throwing.
               avahi = pi.services.avahi or { };
               avahiIfaces = avahi.settings.server.allow-interfaces or null;
@@ -3027,7 +3030,7 @@ in
               # empty on each `-i`-scoped interface, which left the GLOBAL list — the
               # one that renders with NO interface match — unasserted on every
               # protocol but TCP. mDNS is why it is non-empty: avahi publishes
-              # `nixpi.local`, which is the entry point the LAN ingress is reached by,
+              # `raspberry.local`, which is the entry point the LAN ingress is reached by,
               # so 5353 is load-bearing and named rather than merely tolerated.
               udp = fw.allowedUDPPorts or null;
               udpRanges = fw.allowedUDPPortRanges or null;
@@ -3041,12 +3044,12 @@ in
               bt = pi.hardware.bluetooth or { };
               btUnits = lib.filter (n: n == "bluetooth") (lib.attrNames (pi.systemd.services or { }));
 
-              caddyOrigin = [ 80 ]; # hosts/nixpi.nix networking.firewall.allowedTCPPorts
+              caddyOrigin = [ 80 ]; # hosts/raspberry.nix networking.firewall.allowedTCPPorts
             in
             mkHostContract {
               inherit pkgs;
-              name = "nixpi-security-posture";
-              subject = "nixpi: TWO declared ingresses, LAN-scoped sshd, no build trust";
+              name = "raspberry-security-posture";
+              subject = "raspberry: TWO declared ingresses, LAN-scoped sshd, no build trust";
               expect = [
                 {
                   name = "the firewall is enabled at all";
@@ -3078,7 +3081,7 @@ in
                 # all. Same failure shape as the outage itself — a check that cannot
                 # fail for the thing you are worried about.
                 {
-                  name = "the GLOBAL UDP allow-list is mDNS alone — 5353 is how nixpi.local resolves, nothing else belongs";
+                  name = "the GLOBAL UDP allow-list is mDNS alone — 5353 is how raspberry.local resolves, nothing else belongs";
                   ok = udp == mdns;
                 }
                 {
@@ -3186,9 +3189,9 @@ in
               advice = [
                 "modules/nixos/core.nix owns the sshd and firewall DEFAULTS;"
                 "modules/nixos/lan-recovery.nix owns the LAN ingress that overrides them;"
-                "hosts/nixpi.nix owns the one globally open port (Caddy's origin, 80)"
+                "hosts/raspberry.nix owns the one globally open port (Caddy's origin, 80)"
                 "and the interface list the LAN ingress is scoped to."
-                "nixpi has TWO ingresses on purpose. The tunnel connector dials"
+                "raspberry has TWO ingresses on purpose. The tunnel connector dials"
                 "localhost:22 and is the only INTERNET path and the only one"
                 "Cloudflare Access gates; the LAN path answers on the named"
                 "interfaces alone and does NOT traverse Access, so it is neither"

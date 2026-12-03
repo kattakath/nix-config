@@ -30,7 +30,7 @@ jobs:
       # Held back, bumped by hand (`/update-input <name>`), each for the reason in its
       # flake.nix input comment:
       #   nixos-hardware      carries the LIVE Pi's kernel; a weekly bump would move it
-      #                       unannounced and cost a cold kernel build in warm-nixpi-cache.
+      #                       unannounced and cost a cold kernel build in warm-raspberry-cache.
       #   nixpkgs-claude-code tracks nixpkgs MASTER (no Hydra gate) and feeds only darwin,
       #                       which `gate` does not build. Drop it here when the input
       #                       returns to nixpkgs-unstable (checks.<system>.claude-code-pin-exit).

@@ -76,7 +76,7 @@
     # nothing ever forces it.)
     git-hooks.inputs.flake-compat.follows = "";
 
-    # Raspberry Pi 4 hardware for nixpi: the linux-rpi vendor kernel, the GPU firmware
+    # Raspberry Pi 4 hardware for raspberry: the linux-rpi vendor kernel, the GPU firmware
     # + config.txt, and the firmware-partition installer. Consumed as
     # `nixosModules.raspberry-pi-4`. Its one input, `nixpkgs`, feeds only its own
     # packages/checks/formatter (`eachSystem` in its flake.nix) — the nixosModules
@@ -90,12 +90,12 @@
     # the image, and nixos-hardware's `raspberry-pi/common/firmware.nix` fills its
     # FIRMWARE partition (`sdImage.populateFirmwareCommands`, wired automatically
     # whenever an sd-image module is imported). Costing, layout diff and the
-    # in-place-vs-reflash verdict: hosts/nixpi.nix § BOOT CHAIN and docs/map/hosts.md.
+    # in-place-vs-reflash verdict: hosts/raspberry.nix § BOOT CHAIN and docs/map/hosts.md.
     #
     # PINNED BY HAND: update-flake-lock.yml excludes this input, because a bump moves
     # the LIVE Pi's kernel (common/kernel.nix pins one linux-rpi tag) and costs a cold
     # kernel build. Move it deliberately with `/update-input nixos-hardware`, then let
-    # warm-nixpi-cache prove it before any deploy.
+    # warm-raspberry-cache prove it before any deploy.
     #
     # NOT via nixpkgs' `linux_rpi4`: also a Pi vendor kernel, and evaluating it against
     # the pinned nixpkgs prints "linux-rpi series will be removed in a future release.
@@ -189,12 +189,12 @@
     # same option surface, one fewer lock node and one fewer CI pipeline; the
     # origin repo is archived and its history stays there.)
 
-    # deploy-rs — remote NixOS activation for `nixpi` WITH MAGIC ROLLBACK. This
+    # deploy-rs — remote NixOS activation for `raspberry` WITH MAGIC ROLLBACK. This
     # input exists for exactly one property `nixos-rebuild switch --target-host`
     # does not have: an undo. `nixos-rebuild` activates and walks away — if the new
     # generation breaks sshd, the Cloudflare Tunnel connector, or networking, the Pi
     # is simply gone, and the only recovery is walking to the shelf, pulling the SD
-    # card, and reflashing (docs/nixpi-sd-flashing-runbook.md, ~40 min). deploy-rs
+    # card, and reflashing (docs/raspberry-sd-flashing-runbook.md, ~40 min). deploy-rs
     # instead activates behind a watchdog ON THE TARGET: the deployer must reconnect
     # over a SECOND ssh session and confirm within `confirmTimeout`, or the Pi rolls
     # ITSELF back to the previous generation unattended. An unreachable Pi becomes a

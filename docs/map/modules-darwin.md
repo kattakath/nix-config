@@ -76,7 +76,7 @@ Part of the [repo map](../repo-map.md) — the full fleet architecture.
   a JSON endpoint the "Show Logs" button never even requests. Reads `ROGERS_GW_PASSWORD` from the
   login Keychain via `secret exec`, never from argv. **It must stay inspection-only** — the
   customer-facing log carries only OneWifi entries, and the fleet already has a strictly better
-  "is the WAN up" signal in the Cloudflare tunnel to nixpi, observed from outside the house. The
+  "is the WAN up" signal in the Cloudflare tunnel to `raspberry`, observed from outside the house. The
   wire contract, cited against the Apache-2.0 `rdkcentral/webui` firmware source, is
   [`docs/rdkb-gateway-contract.md`](../rdkb-gateway-contract.md) — read it before changing anything.
 - **`packages/launchd-doctor.nix`** (app `nix run .#launchd-doctor`) — runtime health check for

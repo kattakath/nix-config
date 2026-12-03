@@ -1,6 +1,6 @@
 # ---- Uplink watchdog: keep the host reachable when the ROUTER lies ----------
 #
-# THE FAILURE THIS EXISTS FOR, measured 2026-09-22. nixpi is dual-homed onto the
+# THE FAILURE THIS EXISTS FOR, measured 2026-09-22. raspberry is dual-homed onto the
 # SAME router (end0 10.0.0.37 wired, wlan0 10.0.0.38 on that router's SSID), and
 # the only route in is the Cloudflare tunnel, which needs working INTERNET rather
 # than merely a LAN. When that router keeps its LAN alive but loses its UPLINK:
@@ -39,7 +39,7 @@
 # min: 801 supplicant restarts and 2,417 wlan0 carrier losses, all against an
 # uplink the tunnel was already using. That churn also drove two downstream
 # failures, avahi renaming the host `nixpi-3` and 371 IPv6 temporaries piling up
-# (hosts/nixpi.nix). It ended at 17:04Z on 10-16, the same minute wlan0 joined the
+# (hosts/raspberry.nix). It ended at 17:04Z on 10-16, the same minute wlan0 joined the
 # fallback hotspot and the tunnel registered over IPv4 again. IPv4's default stays on
 # end0, so the router's IPv4 had probably just returned; cause vs coincidence is open.
 # Router-side IPv4 death is consistent with every Pi-side signal; the gateway's own

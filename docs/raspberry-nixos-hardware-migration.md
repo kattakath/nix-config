@@ -1,6 +1,6 @@
 # nixpi: leaving raspberry-pi-nix — in-place switch vs reflash
 
-> **Status: DONE** — nixpi now boots the nixos-hardware chain; the live config is `hosts/nixpi.nix`
+> **Status: DONE** — nixpi (now `raspberry`) boots the nixos-hardware chain; the live config is `hosts/raspberry.nix`
 > § BOOT CHAIN. What follows is the pre-migration costing, kept as a record.
 
 Costing for moving `nixpi` (the LIVE Pi 4) off the archived `raspberry-pi-nix` input, written
@@ -41,7 +41,7 @@ kernel:
   `start4.elf` and dtbs. That is probably fine, but it is untested.
 
 **Recommended instead: reflash a NEW, f3-tested card** (the live one is counterfeit, §3c of
-[`nixpi-sd-flashing-runbook.md`](nixpi-sd-flashing-runbook.md)). Keep the old card untouched as a two-minute physical rollback. A reflash loses the
+[`raspberry-sd-flashing-runbook.md`](raspberry-sd-flashing-runbook.md)). Keep the old card untouched as a two-minute physical rollback. A reflash loses the
 SD-resident state: the Audiobookshelf database (its backups are on `/mnt/storage`), the
 persistent journal, and the SSH host key.
 

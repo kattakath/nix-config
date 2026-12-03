@@ -19,7 +19,7 @@ wired in — so the layers are the spine of this doc.
 > **entire `nix.*` option tree is unavailable on this host**. The Nix knobs are
 > `determinateNix.*` instead (`modules/parts/compose.nix`, plus `hosts/macos.nix`). Any
 > guide that says "set `nix.settings.…`" does not apply to `macos` — it applies to
-> the NixOS hosts (`nixpi`, `nixos`).
+> the NixOS hosts (`raspberry`, `nixos`).
 
 ---
 

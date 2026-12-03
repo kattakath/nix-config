@@ -37,9 +37,9 @@ let
   macos = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMh/Us9PkRc8ZegkaoES6/AZNo10Iw8sxGq9uniLpHOK root@macos.local";
 in
 {
-  # nixpi's Cloudflare Tunnel connector token (TUNNEL_TOKEN=…). OPERATOR-ONLY: the
+  # raspberry's Cloudflare Tunnel connector token (TUNNEL_TOKEN=…). OPERATOR-ONLY: the
   # operator decrypts it on the Mac to plant on the card's FIRMWARE partition (via
-  # `nix run .#nixpi-provision -- --token`); nixpi never decrypts it on-device (a fresh
+  # `nix run .#raspberry-provision -- --token`); raspberry never decrypts it on-device (a fresh
   # SD flash rotates the host key — see the firmware-secrets capsule,
   # modules/features/firmware-secrets/).
   "cloudflared-token.age".publicKeys = operatorKeys;

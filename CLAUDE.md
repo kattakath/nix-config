@@ -40,8 +40,8 @@ Fully declarative **aarch64-only** fleet, single source of truth, platform diver
 
 | Host | System | Role |
 |---|---|---|
-| `macos` | aarch64-darwin | The sole client Mac (nix-darwin). **ONE account**: `ismail` (`system.primaryUser`) — never a second (one existed 2026-09-15→17, deleted forever). No incoming traffic; it is the SSH *client*, reaching `nixpi` via `cloudflared access ssh`. Builds `aarch64-linux` locally on `nix.linux-builder` (`linux-builder-vz`). |
-| `nixpi` | aarch64-linux | **LIVE server** (NixOS on a Pi 4): **TWO ingresses** — Access-gated SSH over a Cloudflare Tunnel connector, plus a LAN path (`nixpi.local`, published from `end0` ONLY — avahi#117; sshd on `end0`/`wlan0` only — `local.lanRecovery`) — + Caddy, serving its ONE public site directly (`config.fleet.hostedSites`, `modules/parts/identity.nix`; everything on the SD card). Runs **upstream Nix** (ADR-018, since 2026-11-27); its Nix substitutes from cache.nixos.org. |
+| `macos` | aarch64-darwin | The sole client Mac (nix-darwin). **ONE account**: `ismail` (`system.primaryUser`) — never a second (one existed 2026-09-15→17, deleted forever). No incoming traffic; it is the SSH *client*, reaching `raspberry` via `cloudflared access ssh`. Builds `aarch64-linux` locally on `nix.linux-builder` (`linux-builder-vz`). |
+| `raspberry` | aarch64-linux | **LIVE server** (NixOS on a Pi 4): **TWO ingresses** — Access-gated SSH over a Cloudflare Tunnel connector, plus a LAN path (`raspberry.local`, published from `end0` ONLY — avahi#117; sshd on `end0`/`wlan0` only — `local.lanRecovery`) — + Caddy, serving its ONE public site directly (`config.fleet.hostedSites`, `modules/parts/identity.nix`; everything on the SD card). Runs **upstream Nix** (ADR-018, since 2026-11-27); its Nix substitutes from cache.nixos.org. |
 | `nixos` | aarch64-linux | Unprovisioned build-vm, **only** as `nix run .#nixos`. SSH on `127.0.0.1:2222`; an XFCE desktop over RDP on `127.0.0.1:13389` (Windows App). No installed disk, no builder, no runner — root disk PERSISTS in `$XDG_STATE_HOME/nixos`. |
 | devcontainer | +`x86_64-linux` | The one exception to aarch64-only, so it runs on x86_64 Codespaces. |
 
@@ -77,20 +77,20 @@ activate                                     # Activate macos, from ANY director
                                              #   --ff-only origin/main`), or the fix reads as FAILED. The tell, the
                                              #   cost and the FALSE alarm: docs/map/packages.md
 nix run github:kattakath/nix-config#macos    # FIRST activation only, straight from the flake (before `activate` exists). Self-elevates.
-nix run --inputs-from . nixpkgs#nixos-rebuild-ng -- switch --flake .#nixpi --target-host ismail@nixpi.kattakath.com --sudo \
+nix run --inputs-from . nixpkgs#nixos-rebuild-ng -- switch --flake .#raspberry --target-host ismail@raspberry.kattakath.com --sudo \
   --option narinfo-cache-negative-ttl 0      # a stale 404 must not plan a build (hosts.md); deploy's wrapper sets it itself
                                              # nixos-rebuild is NOT on the Mac's PATH; without --sudo activation fails as ismail.
                                              # Activate the Pi: builds HERE (substituting the CI-warmed closure from
                                              #   Cachix), activates THERE. NEVER --build-host — the Pi must not build
                                              #   (hard-blocked by the PreToolUse guard, Rule 1d).
-nix develop -c deploy --targets .#nixpi      # Same, via deploy-rs w/ magicRollback: an unreachable Pi auto-reverts
+nix develop -c deploy --targets .#raspberry      # Same, via deploy-rs w/ magicRollback: an unreachable Pi auto-reverts
                                              #   instead of needing a physical SD-card pull. ALWAYS --targets: bare
                                              #   `deploy` fans out over EVERY node. --dry-activate to rehearse.
                                              #   `nix develop -c` is NOT optional either — outside the devShell a
                                              #   bare `deploy` exits 1 SILENTLY. Why: docs/map/entry-points.md § deploy.nodes
                                              #   Restarts cloudflared? Add `--hostname <pi-lan-ip>` or the tunnel stays DOWN (hosts.md)
 nix run .#nixos                              # Build + boot the HEADLESS nixos build-vm (console in a QEMU window; root disk PERSISTS)
-nix eval .#nixosConfigurations.nixpi.config.system.build.toplevel   # Fast single-target eval
+nix eval .#nixosConfigurations.raspberry.config.system.build.toplevel   # Fast single-target eval
 
 # Bootstrap a clean/reset Mac (no Nix yet): install upstream Nix (NixOS nix-installer), clone, activate #macos.
 # A Mac still on Determinate is refused; it moves with scripts/nix-impl-switch.sh (ADR-018).
@@ -99,16 +99,16 @@ nix eval .#nixosConfigurations.nixpi.config.system.build.toplevel   # Fast singl
 # keypair stays lost, every agenix secret is vendor-re-issuable. See docs/new-mac-runbook.md
 curl -fsSL https://raw.githubusercontent.com/kattakath/nix-config/main/bootstrap.sh | bash
 
-# nixpi SD card
-nix build .#nixosConfigurations.nixpi.config.system.build.sdImage   # aarch64-linux; builds on the Mac's Linux builder, or use --release
-nix run .#nixpi-flash -- --disk /dev/diskN --release   # Download the CI-prebuilt image → verified dd → auto-plant token+wifi on FIRMWARE
-nix run .#nixpi-provision                     # Plant/update token + Wi-Fi on a mounted card (--token / --wifi)
-# Flashing: do a FULL verified write (dd's byte count must equal the image's) — see docs/nixpi-sd-flashing-runbook.md §1
-# Companion: nixpi-wifi-creds (emit wpa_supplicant.conf); a rotated token: agenix -e (docs/secrets-and-keychain.md § 1)
+# raspberry SD card
+nix build .#nixosConfigurations.raspberry.config.system.build.sdImage   # aarch64-linux; builds on the Mac's Linux builder, or use --release
+nix run .#raspberry-flash -- --disk /dev/diskN --release   # Download the CI-prebuilt image → verified dd → auto-plant token+wifi on FIRMWARE
+nix run .#raspberry-provision                     # Plant/update token + Wi-Fi on a mounted card (--token / --wifi)
+# Flashing: do a FULL verified write (dd's byte count must equal the image's) — see docs/raspberry-sd-flashing-runbook.md §1
+# Companion: raspberry-wifi-creds (emit wpa_supplicant.conf); a rotated token: agenix -e (docs/secrets-and-keychain.md § 1)
 
 # terranix — every stack but gcp-foundation on one GCS backend. Run inside `nix develop` or tofu picks the WRONG ADC.
 # ALWAYS *-plan first — every stack has one. `cf-tunnel-destroy` is hard-blocked by the guard.
-CLOUDFLARE_API_TOKEN=<scoped> nix run .#cf-tunnel-{import,plan,apply} # nixpi's tunnel + ingress + CNAME; `import` the SSH policy FIRST
+CLOUDFLARE_API_TOKEN=<scoped> nix run .#cf-tunnel-{import,plan,apply} # raspberry's tunnel + ingress + CNAME; `import` the SSH policy FIRST
 CLOUDFLARE_API_TOKEN=<scoped> nix run .#cf-zones-{plan,apply}         # kattakath.com DNS records + redirects
 CLOUDFLARE_API_TOKEN=<scoped> nix run .#cf-access-org-{import,plan,apply}  # Zero Trust org; `import` FIRST or plan/apply refuse
 nix run .#cf-{mcp-portals,ai-search}-{plan,apply}  # MCP portal; RAG corpus. Run bare: its ERROR prints the secret exec line
@@ -153,21 +153,21 @@ the `docs/map/` file [`docs/repo-map.md`](docs/repo-map.md) routes each path to.
 | `flake.lock` | Pinned revisions — bump only via `nix flake update` / `/update-input`, never hand-edit. A `follows` edit is **shape-only** (`nix flake lock`, never a bare `nix flake update`), and `follows = ""` REBINDS to this flake rather than removing. |
 | `treefmt.nix` | Single source of truth for format + lint-fix (tools that REWRITE); drives `nix fmt`, the CI gate, and the pre-commit hook. |
 | `sgconfig.yml` + `ast-grep/` | SIX rules, every one `severity: error` — a match FAILS the build; "report-only" means only that it never REWRITES a file. Two are the layer boundaries (a capsule may not reach **out**; `modules/home/` may reach **down** only); the rest guard hardcoded home paths, launchd bare-interpreter `arg0`, unguarded `JSON.parse` in hooks, and activation touching secrets. Gated by `checks.<system>.ast-grep`, **not** treefmt. |
-| `hosts/` | Per-host entry profiles: `macos.nix`, `nixpi.nix`, `nixos.nix` (host-only deltas + per-host Homebrew lists), plus identity-free `generic-darwin.nix`/`generic-linux.nix` that `templates/` and `checks.<system>.template-consumer` build on. |
+| `hosts/` | Per-host entry profiles: `macos.nix`, `raspberry.nix`, `nixos.nix` (host-only deltas + per-host Homebrew lists), plus identity-free `generic-darwin.nix`/`generic-linux.nix` that `templates/` and `checks.<system>.template-consumer` build on. |
 | `modules/parts/` | The FLAKE ENGINE — one flake-parts module per concern, discovered by `import-tree`. The engine **may** reach anywhere. |
 | `modules/features/` | The CAPSULES — absorbed satellites plus in-tree-born ones; list and provenance in [`engine.md`](docs/map/engine.md). `flake-module.nix` is the ONLY file anything outside imports, and **a capsule may not reach outside its own directory** — enforced by `ast-grep` + `checks.<system>.capsule-registry`, not by convention. |
 | `modules/home/` | The Home Manager profile on every host; which module declares a `local.*` option and which just configures is [`docs/map/modules-home.md`](docs/map/modules-home.md). `default.nix` also enables Claude Code **Agent Teams** — `teammateMode = "tmux"` + `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS`, both halves required. |
 | `modules/darwin/` | macOS system: `core.nix`, `user-folders.nix`, `homebrew.nix` (framework + cross-host `firefox`), `nix-homebrew.nix`, `xcode-license.nix`, `launchd-sources.nix` (the four launchd sources, listed ONCE), `launchd-reconcile.nix` (option-free — re-bootstraps a `launchd.daemons` unit that left the domain, at switch AND boot; nix-darwin's activation is diff-gated and never does), `logging.nix` (EVERY launchd log, agents AND daemons: `system.newsyslog` rename+create for the ones that re-exec, `logrotate --copytruncate` on an hourly tick for the long-lived ones — launchd's fd is **O_APPEND**, so truncating reclaims where renaming cannot), `github-runner.nix` (`local.macosGithubRunner` — LIVE, see § Configuration), `clat-guard.nix` (`local.clatGuard` — undoes macOS's spurious CLAT46), `chrome-enterprise.nix` (`local.chromeEnterprise` — Chrome's enrollment token), `encrypted-dns.nix` (`local.encryptedDns` — a native macOS DoH profile, one click to install), `operator-host.nix` (`local.operatorHost` — the operator-only gate, set only in `hosts/macos.nix`), `ollama-daemon.nix` (`local.ollamaDaemon` — ONE machine-wide `ollama serve`: one process, one 31 GB model store), `nix.nix` (nix-darwin's `nh clean` + `linux-builder-vz`), `claude-managed-settings.nix` (`local.claudeManagedSettings` — the root-owned Claude Code MANAGED settings file; `enable = false` DELETES it). |
-| `modules/nixos/` | `core.nix` (user + keys-only sshd, **loopback-bound BY DEFAULT**, `openFirewall = false`, a firewall that opens **no** TCP port globally, avahi, nix-ld, zram, GC), `uplink-watchdog.nix` (hotspot failover when the Rogers uplink dies — NOT a connector watchdog), `nix-cache.nix` (the substituters — NixOS-only; the Mac's are in `compose.nix`'s `nix.settings`), `lan-recovery.nix` (`local.lanRecovery` — the SECOND ingress: wildcard sshd bind + its port per-interface; on for `nixpi` (`end0`/`wlan0`) only, so `nixos`'s base toplevel stays loopback-only), `service-heartbeat.nix` + `heartbeat.nix` (`local.serviceHeartbeat`/`local.heartbeat` — nixpi's dead man's switch: no ping means not SERVING), `alloy-shipper.nix` (`local.alloyShipper` — nixpi's metrics + WARN+ journal to Grafana Cloud, WAL in `/run`). `nixpi`'s posture is GATED **both ways** — `checks.<system>.nixpi-security-posture` fails on a firewall WIDENING *and* on the LAN path's REMOVAL (built on BOTH systems; the edits are made on the Mac). It cannot test reachability — every leg was green through the 2026-10-01 total outage. |
-| `modules/_lib/` | Shared DATA, not modules, never auto-imported: `nix-ld-libraries.nix` (`modules/nixos/` + `packages/`), `secret-read-paths.nix` (the deny-list paths), `is-macos-host.nix`, `brew-prefix.nix`, `derived-names.nix` (`googleAccount`, `nixpiSshHostname`), `keychain-items.nix` (Keychain item names), `gcloud-scope.nix`, `log-redactions.nix`, `redaction-canary.nix`, `nixpi-units.nix`, `terranix-stacks.nix`, `store-retention.nix`, `li-runs-pipeline.nix` + `otelcol-contrib.nix` (li run logs). |
-| `packages/` | Package definitions — some exported as flake apps/packages, others `callPackage`d by `modules/home/`: devcontainer image, `nixpi-*` provisioning, `activate` (the self-elevating rebuild above), `spotlight-launchers` (the Android Emulator focus-or-launch bundle only; history in [`packages.md`](docs/map/packages.md)), plus single-purpose CLIs. `claude-state-gc` reports (and with `--prune` removes) the Claude Code runtime state no rebuild touches — orphaned plugin cache versions, interrupted-update clones — and reports enabled plugins whose marketplace Nix does not register (`--plugins`; fleet-doctor § E12) and installed @kattakath plugins behind `stable` (`--lag`); DRY RUN by default, never prunes transcripts. `launchd-doctor` reports what `nix flake check` structurally cannot: drift **both ways** — declared-but-not-loaded, and loaded-but-in-no-generation, which nix-darwin’s single-transition removal loop orphans permanently — plus non-zero exits, log growth, disabled fleet labels and log orphans. grok, agy and qwen are nixpkgs' `grok-build`/`antigravity-cli`/`qwen-code`, SHARED via `environment.systemPackages`. `acpx.nix` rides the same lane but is FOSS, built from source via `fetchPnpmDeps`, and it pins `nodejs_22` itself (ADR-007). Root `bootstrap.sh` is the no-Nix stage 1; the media/photo CLIs live in the `media-cli` capsule. |
+| `modules/nixos/` | `core.nix` (user + keys-only sshd, **loopback-bound BY DEFAULT**, `openFirewall = false`, a firewall that opens **no** TCP port globally, avahi, nix-ld, zram, GC), `uplink-watchdog.nix` (hotspot failover when the Rogers uplink dies — NOT a connector watchdog), `nix-cache.nix` (the substituters — NixOS-only; the Mac's are in `compose.nix`'s `nix.settings`), `lan-recovery.nix` (`local.lanRecovery` — the SECOND ingress: wildcard sshd bind + its port per-interface; on for `raspberry` (`end0`/`wlan0`) only, so `nixos`'s base toplevel stays loopback-only), `service-heartbeat.nix` + `heartbeat.nix` (`local.serviceHeartbeat`/`local.heartbeat` — `raspberry`'s dead man's switch: no ping means not SERVING), `alloy-shipper.nix` (`local.alloyShipper` — `raspberry`'s metrics + WARN+ journal to Grafana Cloud, WAL in `/run`). `raspberry`'s posture is GATED **both ways** — `checks.<system>.raspberry-security-posture` fails on a firewall WIDENING *and* on the LAN path's REMOVAL (built on BOTH systems; the edits are made on the Mac). It cannot test reachability — every leg was green through the 2026-10-01 total outage. |
+| `modules/_lib/` | Shared DATA, not modules, never auto-imported: `nix-ld-libraries.nix` (`modules/nixos/` + `packages/`), `secret-read-paths.nix` (the deny-list paths), `is-macos-host.nix`, `brew-prefix.nix`, `derived-names.nix` (`googleAccount`, `nixpiSshHostname`), `keychain-items.nix` (Keychain item names), `gcloud-scope.nix`, `log-redactions.nix`, `redaction-canary.nix`, `raspberry-units.nix`, `terranix-stacks.nix`, `store-retention.nix`, `li-runs-pipeline.nix` + `otelcol-contrib.nix` (li run logs). |
+| `packages/` | Package definitions — some exported as flake apps/packages, others `callPackage`d by `modules/home/`: devcontainer image, `raspberry-*` provisioning, `activate` (the self-elevating rebuild above), `spotlight-launchers` (the Android Emulator focus-or-launch bundle only; history in [`packages.md`](docs/map/packages.md)), plus single-purpose CLIs. `claude-state-gc` reports (and with `--prune` removes) the Claude Code runtime state no rebuild touches — orphaned plugin cache versions, interrupted-update clones — and reports enabled plugins whose marketplace Nix does not register (`--plugins`; fleet-doctor § E12) and installed @kattakath plugins behind `stable` (`--lag`); DRY RUN by default, never prunes transcripts. `launchd-doctor` reports what `nix flake check` structurally cannot: drift **both ways** — declared-but-not-loaded, and loaded-but-in-no-generation, which nix-darwin’s single-transition removal loop orphans permanently — plus non-zero exits, log growth, disabled fleet labels and log orphans. grok, agy and qwen are nixpkgs' `grok-build`/`antigravity-cli`/`qwen-code`, SHARED via `environment.systemPackages`. `acpx.nix` rides the same lane but is FOSS, built from source via `fetchPnpmDeps`, and it pins `nodejs_22` itself (ADR-007). Root `bootstrap.sh` is the no-Nix stage 1; the media/photo CLIs live in the `media-cli` capsule. |
 | `infra/` | terranix (Nix → Terraform JSON). The stack set is `modules/_lib/terranix-stacks.nix`; the table in [`infra.md`](docs/map/infra.md) is gated against it (`infra-stacks-documented`). Applied only via each stack's `<stack>-{plan,apply}` apps; state in GCS for all but `gcp-foundation`, which is local (§ Important Notes). |
 | `secrets/` | agenix recipients (`secrets.nix`, the list) + the operator pubkeys (`operator-key.nix`; the YubiKey break-glass SSH key) + the ciphertexts — one operator-only, the rest host-decrypted on `macos`. Details in § Security. |
 | `sites/` | The Caddy-served site trees: `snoringirl` (`config.fleet.hostedSites[].root`, a **directory** literal, so every byte lands in the LIVE closure — [`store-copied-trees`](.claude/rules/store-copied-trees.md)). |
 | `templates/` | `nix flake init -t` starter that consumes this engine's `lib.mkDarwin` (`identity` + `extraModules`) instead of forking `hosts/`. |
 | `claude/` | The **global** (all-projects) agent context this repo installs on `macos` (`CLAUDE.md` + one rule — plugins cannot carry either) — not to be confused with **this** file, which is project-scoped. |
 | `.claude/` | Project agent config — see the lists below. |
-| `.github/workflows/` | `nix-ci.yml` + `nix-ci-impl.yml` (hosted legs VERIFIED against the fleet's host systems), `warm-nixpi-cache.yml` (**keeps the Pi from ever building** — see § Important Notes), the rest: [`docs/map/ci.md`](docs/map/ci.md). |
+| `.github/workflows/` | `nix-ci.yml` + `nix-ci-impl.yml` (hosted legs VERIFIED against the fleet's host systems), `warm-raspberry-cache.yml` (**keeps the Pi from ever building** — see § Important Notes), the rest: [`docs/map/ci.md`](docs/map/ci.md). |
 | `docs/` | Runbooks + design docs — indexed at the bottom of this file. |
 
 **Gone on purpose — do not re-add.** No `plugins/` or `skills/` tree: both live in
@@ -182,7 +182,7 @@ copy self-updates). Why:
 `/fleet-doctor`, `/userscript`. (`/superhook-review`: `superhook` plugin.) **Browser rails:**
 Claude in Chrome first, else `page-tools` (Playwright: real Chrome; chrome-devtools: CfT).
 
-**Project skills** (`.claude/skills/`): `nix-hygiene`, `nixpi-firmware-provision`,
+**Project skills** (`.claude/skills/`): `nix-hygiene`, `raspberry-firmware-provision`,
 `mcp-scout`, `fleet-doctor`, `userscript-author`. Workflow: `nix-hygiene-pass`.
 
 **Rules** (`.claude/rules/`; `pr-title` + `landing-changes` are unscoped, the rest load by `paths:`):
@@ -260,9 +260,9 @@ its MCP comes only from claude.ai connectors.
 
 - **No plaintext secret in any `.nix`** — the store is world-readable.
 - **agenix secrets follow two models** (list: `secrets/secrets.nix`) — don't assume either:
-  - **Operator-only:** `secrets/cloudflared-token.age` (nixpi's tunnel token) is encrypted to
+  - **Operator-only:** `secrets/cloudflared-token.age` (`raspberry`'s tunnel token) is encrypted to
     the operator's keys alone (`secrets/secrets.nix` `operatorKeys`; docs/secrets-and-keychain.md § Recovery), decrypted on the Mac and planted on the SD card's
-    FIRMWARE partition. **`nixpi` never decrypts it** — a fresh SD flash rotates the host key.
+    FIRMWARE partition. **`raspberry` never decrypts it** — a fresh SD flash rotates the host key.
   - **Host-decrypted on `macos` at activation:** `gh-app-dontsell-ai-key.age` and
     `gh-app-fleet-key.age` (GitHub App RS256 keys — the two runner lanes),
     `gitlab-runner-token.age` (the `glrt-` token) and `chrome-enrollment-token.age`. Recipients
@@ -348,11 +348,11 @@ Agent definitions live in `.claude/agents/` (project) — today just `terranix-i
   `nix flake check` and fails with confusing "file not found" / stale-eval errors. ALWAYS
   `git add` before evaluating — enforced by [git-purity](.claude/rules/git-purity.md) and the
   Stop hook.
-- **`nixpi` is LIVE, and it must NEVER build.** It is a Pi 4 on an SD card: a build there is
+- **`raspberry` is LIVE, and it must NEVER build.** It is a Pi 4 on an SD card: a build there is
   slow, and a power cut mid-build corrupts the card, which needs hands on the hardware to
   reflash (~40 min) — defeating the remotely-managed design. So the Pi only ever
-  **substitutes**. `.github/workflows/warm-nixpi-cache.yml` builds the toplevel on a real
-  `ubuntu-24.04-arm` runner and pushes the closure to Cachix on **every** nixpi-closure change
+  **substitutes**. `.github/workflows/warm-raspberry-cache.yml` builds the toplevel on a real
+  `ubuntu-24.04-arm` runner and pushes the closure to Cachix on **every** raspberry-closure change
   (including `sites/**` and `modules/parts/**`); after it lands, both the Mac and the Pi fetch
   rather than build. The only sanctioned activations are the `--target-host` and
   `deploy --targets` lines in § Build & Commands. **Building on the Pi is hard-blocked** by `.claude/hooks/pretooluse-bash-guard.js` (Rule 1d):
@@ -361,13 +361,13 @@ Agent definitions live in `.claude/agents/` (project) — today just `terranix-i
     negatively cached a 404 for **1 h**, which makes a warmed cache look broken. Retry with
     `--narinfo-cache-negative-ttl 0` (the operator is a trusted user), and never "fix" it by moving the
     build onto the Pi. Detail: [`docs/map/hosts.md`](docs/map/hosts.md).
-- `deploy.nodes.nixpi` and the `cf-*` terranix apps all render this repo's real data directly
+- `deploy.nodes.raspberry` and the `cf-*` terranix apps all render this repo's real data directly
   now — `mkCfTunnelTofu` still **refuses** a render that would blank an already-provisioned
   tunnel (override: `CF_TUNNEL_ALLOW_SITE_FREE=1`) — that guard stays as a "do you really mean
   to destroy this" check. Bare `deploy` with no `--targets` still fans out over
   **every** node — always name the target.
 - **The edge's TLS floor and the SSH Access gate are DECLARED, not clicked.**
-  `infra/cloudflare/nixpi-tunnel.nix` owns the zone settings and
+  `infra/cloudflare/raspberry-tunnel.nix` owns the zone settings and
   `cloudflare_zero_trust_access_application.raspberry_ssh`. That Access app **vanished once**
   (2026-08-20) and took `ssh` + both deploy legs with it; declaring it means a rebuild restores
   the gate. Zones with no terranix module here are still configured out-of-band.
@@ -376,7 +376,7 @@ Agent definitions live in `.claude/agents/` (project) — today just `terranix-i
   one Keychain passphrase (`tofu:state:passphrase`), so **losing that passphrase makes all
   state unreadable**. Never apply before a `plan` reads clean. Backends, and why encryption is
   not optional: [`docs/map/infra.md`](docs/map/infra.md).
-- **Magic rollback** (`deploy.nodes.nixpi.magicRollback = true`): a change that kills sshd, the
+- **Magic rollback** (`deploy.nodes.raspberry.magicRollback = true`): a change that kills sshd, the
   tunnel or networking becomes a *failed deploy* — the Pi reverts **itself** unless the deployer
   reconnects and confirms. `--target-host` has no such undo. Detail: `docs/map/hosts.md`.
 - **`nix run .#nixos` is the only way `nixos` is ever booted**, and it is **NOT stateless** —

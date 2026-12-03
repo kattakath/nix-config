@@ -20,6 +20,6 @@ valid:
   - '{ note = "see ../../docs/monoflake-capsule-adr.md"; }'
 invalid:
   # Out of the capsule entirely.
-  - '{ host = ../../hosts/nixpi.nix; }'
+  - '{ host = ../../hosts/raspberry.nix; }'
   # Up to the capsule root from a leaf — still a leaf reaching upward.
   - '{ module = ../module.nix; }'

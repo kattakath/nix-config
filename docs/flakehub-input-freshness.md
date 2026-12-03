@@ -14,7 +14,7 @@ two cooperating pieces:
   except the caller's `inputs-exclude` and opens a PR with the regenerated
   `flake.lock`. Because it holds some inputs back, so a bare `/update-input` (which bumps
   everything) is NOT its manual twin — see the "kernel is HELD" paragraph of
-  [`nixpi-nixos-hardware-migration.md`](nixpi-nixos-hardware-migration.md).
+  [`raspberry-nixos-hardware-migration.md`](raspberry-nixos-hardware-migration.md).
 
 Dependabot (`.github/dependabot.yml`) keeps the **GitHub Actions** pins fresh but
 has no Nix ecosystem, so it never touches flake inputs — that is what these two

@@ -42,11 +42,11 @@ Standards were each checked at the source the same day (§ 8 gives URLs and vers
 
 | # | Incident | Caught by today | Move |
 |---|---|---|---|
-| 1 | Tunnel dead 8 days (09-23 → 10-01), a FAT mount | Grafana public-site-down + hc nixpi-serving | — |
+| 1 | Tunnel dead 8 days (09-23 → 10-01), a FAT mount | Grafana public-site-down + hc raspberry-serving | — |
 | 2 | nixpi off the LAN (09-16) | covered | — |
 | 3 | A deploy cut its own tunnel (10-21) | symptom only | 6 |
 | 4 | Home uplink dies | covered (uplink-watchdog) | — |
-| 5 | Counterfeit SD card, rootfs | read-only alert, symptom only | a `nixpi-flash` capacity guard |
+| 5 | Counterfeit SD card, rootfs | read-only alert, symptom only | a `raspberry-flash` capacity guard |
 | 6 | **Inert nixpi heartbeat (11-02)** | **NONE** | **1** |
 | 7 | Rollup cron with no heartbeat | parity check (#1069) | — |
 | 8 | Guard missed the new applies | check (#1068) | — |
@@ -120,7 +120,7 @@ dashboard and the Mac disk rule (`fleet-mac-disk-free`), both over series that a
 
 **Move 6, in two parts:**
 
-- **A Bash-guard nudge** (not a block) on `deploy --targets .#nixpi` without `--hostname`. The
+- **A Bash-guard nudge** (not a block) on `deploy --targets .#raspberry` without `--hostname`. The
   guard already tells the operator to use the LAN when cloudflared restarts; this asks at the
   moment it matters.
 - **`narinfo-cache-negative-ttl = 0` by default** on the Mac. It goes in
@@ -131,7 +131,7 @@ dashboard and the Mac disk rule (`fleet-mac-disk-free`), both over series that a
 
 **What #1081 shipped for the second part:** not a Mac-wide `determinateNix.customSettings` default,
 but `narinfo-cache-negative-ttl 0` on the sanctioned nixpi paths only (the devShell's `deploy`
-wrapper and `packages/nixpi-provision.nix`). The cost above therefore applies to those commands,
+wrapper and `packages/raspberry-provision.nix`). The cost above therefore applies to those commands,
 not to every build on the Mac.
 
 ## 6. Scheduled audits — report-only (RETIRED 2026-11-19)

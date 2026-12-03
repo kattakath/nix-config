@@ -91,26 +91,26 @@ in
         };
       }
       // lib.optionalAttrs (system == "aarch64-linux") {
-        # The LIVE nixpi SD image (not a separate installer): prebuilt in CI
+        # The LIVE raspberry SD image (not a separate installer): prebuilt in CI
         # (build-installers), published to the installer-latest release, and
-        # Cachix-warmed so `nixpi-flash` substitutes it instead of building.
+        # Cachix-warmed so `raspberry-flash` substitutes it instead of building.
         # Secret-free — token + Wi-Fi are planted post-flash on the FIRMWARE
         # partition, so this public artifact carries only the operator PUBLIC key.
-        nixpi-sd-image = self.nixosConfigurations.nixpi.config.system.build.sdImage;
+        raspberry-sd-image = self.nixosConfigurations.raspberry.config.system.build.sdImage;
       }
       // lib.optionalAttrs isDarwin (
         let
-          # nixpi SD-card provisioning toolkit (macOS only). Exposed as packages so
+          # raspberry SD-card provisioning toolkit (macOS only). Exposed as packages so
           # `nix flake check` BUILDS them — running writeShellApplication's shellcheck
-          # on each of the apps. See packages/nixpi-provision.nix.
-          nixpiKit = pkgs.callPackage ../../packages/nixpi-provision.nix {
+          # on each of the apps. See packages/raspberry-provision.nix.
+          raspberryKit = pkgs.callPackage ../../packages/raspberry-provision.nix {
             inherit orgName repoName;
           };
         in
         {
-          nixpi-wifi-creds = nixpiKit.wifi-creds;
-          nixpi-provision = nixpiKit.provision;
-          nixpi-flash = nixpiKit.flash;
+          raspberry-wifi-creds = raspberryKit.wifi-creds;
+          raspberry-provision = raspberryKit.provision;
+          raspberry-flash = raspberryKit.flash;
 
           # Health check for the local Claude Code routing-telemetry OTel
           # Collector (local.claudeOtel, modules/home/claude-otel.nix).
@@ -129,7 +129,7 @@ in
           # 80/443/53 answer). Speaks the contract in docs/rdkb-gateway-contract.md.
           # INSPECTION ONLY — a failed login increments a persisted server-side
           # lockout counter, so it authenticates once and never retries. The
-          # fleet's WAN-health signal stays the Cloudflare tunnel to nixpi.
+          # fleet's WAN-health signal stays the Cloudflare tunnel to raspberry.
           rogers-gw = pkgs.callPackage ../../packages/rogers-gw.nix { };
 
           # Deterministic ADB wired/wireless operator + scrcpy mirroring for a
@@ -277,7 +277,7 @@ in
 
         # `nix run github:kattakath/nix-config#macos` — one-line first
         # activation of the macos nix-darwin host straight from the flake (the
-        # darwin analog of nixpi's `nixos-rebuild switch --flake …#nixpi`).
+        # darwin analog of raspberry's `nixos-rebuild switch --flake …#raspberry`).
         # After upstream Nix is installed (bootstrap.sh) but before darwin-rebuild
         # is on PATH, this builds darwin-rebuild from the flake and `switch`es against
         # this SAME revision (${self}).
@@ -374,25 +374,25 @@ in
           meta.description = "Keychain secret store, verbs per secret --help (primary interface; set-secret/remove-secret are aliases)";
         };
 
-        # nixpi SD-card provisioning (macOS). The executable runbook: build +
-        # verified dd + plant token/wifi (nixpi-flash), plant onto a mounted card
-        # (nixpi-provision), emit a wpa_supplicant.conf from this Mac's Wi-Fi
-        # (nixpi-wifi-creds). A rotated token is re-encrypted with `agenix -e`
-        # (docs/secrets-and-keychain.md § 1). See packages/nixpi-provision.nix + the flashing runbook.
-        nixpi-flash = {
+        # raspberry SD-card provisioning (macOS). The executable runbook: build +
+        # verified dd + plant token/wifi (raspberry-flash), plant onto a mounted card
+        # (raspberry-provision), emit a wpa_supplicant.conf from this Mac's Wi-Fi
+        # (raspberry-wifi-creds). A rotated token is re-encrypted with `agenix -e`
+        # (docs/secrets-and-keychain.md § 1). See packages/raspberry-provision.nix + the flashing runbook.
+        raspberry-flash = {
           type = "app";
-          program = "${config.packages.nixpi-flash}/bin/nixpi-flash";
-          meta.description = "Fresh reflash: get an image → verified dd → auto-plant token+wifi (flags: nixpi-flash --help)";
+          program = "${config.packages.raspberry-flash}/bin/raspberry-flash";
+          meta.description = "Fresh reflash: get an image → verified dd → auto-plant token+wifi (flags: raspberry-flash --help)";
         };
-        nixpi-provision = {
+        raspberry-provision = {
           type = "app";
-          program = "${config.packages.nixpi-provision}/bin/nixpi-provision";
-          meta.description = "Plant the connector token and/or wpa_supplicant.conf onto a mounted nixpi FIRMWARE partition (--all|--token|--wifi)";
+          program = "${config.packages.raspberry-provision}/bin/raspberry-provision";
+          meta.description = "Plant the connector token and/or wpa_supplicant.conf onto a mounted raspberry FIRMWARE partition (--all|--token|--wifi)";
         };
-        nixpi-wifi-creds = {
+        raspberry-wifi-creds = {
           type = "app";
-          program = "${config.packages.nixpi-wifi-creds}/bin/nixpi-wifi-creds";
-          meta.description = "Emit a wpa_supplicant.conf for each --ssid given, else the hand-placed Wi-Fi roster (NIXPI_WIFI_ROSTER), else refuse; --current = this Mac's Wi-Fi (keychain PSKs + locale country)";
+          program = "${config.packages.raspberry-wifi-creds}/bin/raspberry-wifi-creds";
+          meta.description = "Emit a wpa_supplicant.conf for each --ssid given, else the hand-placed Wi-Fi roster (RASPBERRY_WIFI_ROSTER), else refuse; --current = this Mac's Wi-Fi (keychain PSKs + locale country)";
         };
 
         # `nix run .#jsonresume -- <verb> …` (verbs: `jsonresume --help`) — fetch a JSON
