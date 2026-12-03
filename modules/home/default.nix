@@ -476,6 +476,8 @@ in
       raspberryTunnel
       dontsellDns
     ];
+    # The plugin's own default path (mail-cloak egress-check.sh se_load_config).
+    mailCloakConfig = lib.mkIf isMacosHost "${config.xdg.configHome}/mail-cloak/config";
     # githubOrgs, githubUsers, gcomRegions and sdReleaseRepo are operator values, set from
     # config.fleet in modules/parts/hosts.nix.
   };
