@@ -229,6 +229,10 @@ with tempfile.TemporaryDirectory() as d:
           fg.errors_by_family(fg.errors) == {"egress": 3})
     check("egress is a declared error family", "egress" in fg.SOURCES)
 
+check("streak: a bad run counts up from nothing", fg.next_streak(None, True) == 1)
+check("streak: the second bad run in a row is 2 (the rule's line)", fg.next_streak(1, True) == 2)
+check("streak: a good run resets to 0", fg.next_streak(5, False) == 0)
+
 if failures:
     print(f"\n{len(failures)} failure(s)")
     sys.exit(1)
