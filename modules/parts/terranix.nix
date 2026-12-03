@@ -1802,6 +1802,10 @@ let
       applyGuard ? "",
       # Runs after a SUCCESSFUL apply only (errexit): a stack's own hand-off of outputs.
       postApply ? "",
+      # Runs after a plan tofu completed (exit 0 or 2): a read-only check of what no
+      # provider resource models. It exits non-zero itself on a finding, and the plan's
+      # output and any -out file stay as tofu wrote them.
+      postPlan ? "",
     }:
     let
       pkgs = pkgsFor system;
@@ -1904,7 +1908,26 @@ let
           ${refuseAutoApprove [ "REFUSING: -auto-approve on the ${label} stack. ${autoApproveWhy}" ]}
         ''}
 
-        ${savedPlanRun pkgs action name}
+        ${
+          if action == "plan" && postPlan != "" then
+            ''
+              # savedPlanRun ends the script (its exit, or tofu plan as the last command), so
+              # it runs in a subshell. Its own `set -e` holds: the subshell is not in a ||.
+              set +e
+              (
+                set -e
+                ${savedPlanRun pkgs action name}
+              )
+              plan_rc=$?
+              set -e
+              if [ "$plan_rc" -eq 0 ] || [ "$plan_rc" -eq 2 ]; then
+                ${postPlan}
+              fi
+              exit "$plan_rc"
+            ''
+          else
+            savedPlanRun pkgs action name
+        }
         ${lib.optionalString (action == "apply") postApply}
       '';
     };
@@ -1991,6 +2014,164 @@ let
           exit 1
         fi
       fi
+    '';
+
+  # PULL_REQUEST_TARGET ALLOW POLICY (infra/github/actions-policies.nix). Since 2026-12-02
+  # GitHub blocks `pull_request_target` on a public repo with no applicable Actions event
+  # policy, and provider 6.13.0 has no resource for one. So github-apply writes one policy
+  # per listed repo over REST (mode "apply": GET, then POST when absent or PUT when it
+  # differs, nothing when it matches) and github-plan fails while one is missing or differs
+  # (mode "check": the same GET, no write). One snippet for both, so they cannot disagree.
+  # The default block is INVISIBLE to the API: an empty list is the blocked state.
+  # Retire this REST step and the drift GET when integrations/terraform-provider-github#3683
+  # ships a resource; then declare it as a resource.
+  # Tested by checks.<system>.github-prt-policy with a stubbed gh.
+  prtPolicyName = "allow-pull_request_target-status-labels";
+  # owner<TAB>repo<TAB>caller, one line per entry. Owner and repo must be in
+  # repo-settings.nix, the one list of public repos (no second list here).
+  prtPolicyRows =
+    let
+      inherit (nixpkgs) lib;
+      policies = import ../../infra/github/actions-policies.nix;
+      settings = import ../../infra/github/repo-settings.nix;
+      row =
+        owner: repo: caller:
+        assert lib.assertMsg (
+          owner == orgName || owner == userName
+        ) "infra/github/actions-policies.nix: owner '${owner}' is neither ${orgName} nor ${userName}";
+        assert lib.assertMsg (
+          settings ? ${owner} && settings.${owner} ? ${repo}
+        ) "infra/github/actions-policies.nix: ${owner}/${repo} is not in repo-settings.nix";
+        # Never an empty or wildcard caller: see the ALLOWLIST TRAP in prtPolicyStep.
+        assert lib.assertMsg (builtins.match "\\.github/workflows/[A-Za-z0-9._-]+\\.ya?ml" caller != null)
+          "infra/github/actions-policies.nix: ${owner}/${repo}'s caller '${caller}' is not one .github/workflows/<file>.yml";
+        "${owner}\t${repo}\t${caller}";
+      rows = lib.concatLists (lib.mapAttrsToList (owner: lib.mapAttrsToList (row owner)) policies);
+    in
+    assert lib.assertMsg (rows != [ ]) "infra/github/actions-policies.nix lists no repo";
+    lib.concatStringsSep "\n" rows;
+  prtPolicyStep =
+    {
+      mode,
+      name,
+      rows ? prtPolicyRows,
+    }:
+    assert builtins.elem mode [
+      "apply"
+      "check"
+    ];
+    let
+      apply = mode == "apply";
+      api = "-H 'X-GitHub-Api-Version: 2026-03-10'";
+    in
+    ''
+      pp_rows=${nixpkgs.lib.escapeShellArg rows}
+      pp_fail() {
+        echo "ERROR: ${
+          if apply then "the apply LANDED, but the" else "the"
+        } pull_request_target policy step stopped at $1." >&2
+        echo "  ${
+          if apply then "Re-run ${name}: a no-change apply re-runs the step." else "Nothing was written."
+        }" >&2
+        exit 1
+      }
+      # The comparison is over this projection, so fields GitHub adds to a stored policy
+      # (id, source, target, timestamps, null parameters) are not a difference.
+      pp_norm='{name, enforcement,
+        conditions: {workflow_path: {include: (.conditions.workflow_path.include // null),
+          exclude: (.conditions.workflow_path.exclude // [])}},
+        rules: [(.rules // [])[] | {type,
+          parameters: ((.parameters // {}) | with_entries(select(.value != null)))}]}'
+      pp_checked=0
+      pp_changed=0
+      while IFS=$'\t' read -r pp_owner pp_repo pp_caller; do
+        [ -n "$pp_caller" ] || continue
+        pp_tok=$GITHUB_TOKEN
+        if [ "$pp_owner" = ${userName} ]; then
+          pp_tok=$TF_VAR_github_user_token
+        fi
+        # ALLOWLIST TRAP: a restrict_action_events rule is an ALLOWLIST. A policy WITHOUT
+        # the workflow_path include would allow ONLY pull_request_target for EVERY workflow
+        # in the repo and block push, merge_group, schedule and the rest. The API makes the
+        # omission easy: a create without workflow_path "targets all workflows", an update
+        # without it "preserves the existing workflow targeting" (OpenAPI,
+        # actions-policy-workflow-path-condition). So the body always carries exactly one
+        # caller, and this refuses to send one that does not.
+        pp_want=$(jq -nc --arg c "$pp_caller" '{name: "${prtPolicyName}", enforcement: "active",
+          conditions: {workflow_path: {include: [$c], exclude: []}},
+          rules: [{type: "restrict_action_events",
+            parameters: {allowed_events: ["pull_request_target"]}}]}')
+        jq -e '.conditions.workflow_path.include | length == 1 and (.[0] | length > 0)' \
+          <<<"$pp_want" >/dev/null || pp_fail "an empty workflow_path for $pp_owner/$pp_repo"
+        # has_parents=false: only this repo's own policies, so an org policy of the same
+        # name is never PUT at a repo path. --paginate + slurp: no silent 100-row cut.
+        pp_live=$(GH_TOKEN=$pp_tok gh api ${api} --paginate \
+          "repos/$pp_owner/$pp_repo/actions/policies?has_parents=false&per_page=100" |
+          jq -sc '[.[].policies[] | select(.name == "${prtPolicyName}")]') ||
+          pp_fail "reading $pp_owner/$pp_repo's Actions policies"
+        pp_n=$(jq length <<<"$pp_live")
+        if [ "$pp_n" -gt 1 ]; then
+          pp_fail "$pp_owner/$pp_repo, which has $pp_n policies named ${prtPolicyName} (delete the extra one by hand)"
+        fi
+        pp_want_n=$(jq -cS "$pp_norm" <<<"$pp_want")
+        pp_have_n=""
+        if [ "$pp_n" -eq 1 ]; then
+          # The list is used for the id only. The schema makes `conditions` and `rules`
+          # optional on a policy object, and the rulesets list omits them, so the
+          # comparison reads the single policy by id.
+          pp_id=$(jq -r '.[0].id' <<<"$pp_live")
+          pp_have_n=$(GH_TOKEN=$pp_tok gh api ${api} "repos/$pp_owner/$pp_repo/actions/policies/$pp_id" |
+            jq -cS "$pp_norm") || pp_fail "reading $pp_owner/$pp_repo's policy $pp_id"
+        fi
+        pp_checked=$((pp_checked + 1))
+        ${
+          if apply then
+            ''
+              if [ "$pp_n" -eq 0 ]; then
+                GH_TOKEN=$pp_tok gh api -X POST ${api} "repos/$pp_owner/$pp_repo/actions/policies" \
+                  --input - --silent <<<"$pp_want" ||
+                  pp_fail "creating $pp_owner/$pp_repo's policy"
+                echo "created $pp_owner/$pp_repo Actions policy ${prtPolicyName} (caller $pp_caller)" >&2
+                pp_changed=$((pp_changed + 1))
+              elif [ "$pp_have_n" != "$pp_want_n" ]; then
+                GH_TOKEN=$pp_tok gh api -X PUT ${api} "repos/$pp_owner/$pp_repo/actions/policies/$pp_id" \
+                  --input - --silent <<<"$pp_want" ||
+                  pp_fail "updating $pp_owner/$pp_repo's policy $pp_id"
+                echo "restored $pp_owner/$pp_repo Actions policy $pp_id (${prtPolicyName}, caller $pp_caller)" >&2
+                pp_changed=$((pp_changed + 1))
+              fi
+            ''
+          else
+            ''
+              if [ "$pp_n" -eq 0 ]; then
+                echo "DRIFT: $pp_owner/$pp_repo has no Actions policy named ${prtPolicyName}," >&2
+                echo "  so GitHub's default BLOCKS its pull_request_target workflow ($pp_caller)." >&2
+                pp_changed=$((pp_changed + 1))
+              elif [ "$pp_have_n" != "$pp_want_n" ]; then
+                echo "DRIFT: $pp_owner/$pp_repo's Actions policy ${prtPolicyName} differs from the declared one." >&2
+                echo "  live: $pp_have_n" >&2
+                echo "  want: $pp_want_n" >&2
+                pp_changed=$((pp_changed + 1))
+              fi
+            ''
+        }
+      done <<<"$pp_rows"
+      ${
+        if apply then
+          ''
+            echo "pull_request_target policy step: $pp_checked checked, $pp_changed written" >&2
+          ''
+        else
+          ''
+            if [ "$pp_changed" -gt 0 ]; then
+              echo "FAILED: $pp_changed of $pp_checked pull_request_target policies are missing or differ (above)." >&2
+              echo "  The tofu plan above cannot show them (no provider resource). github-apply's" >&2
+              echo "  post-apply step writes them; a saved plan from this run is still applicable." >&2
+              exit 1
+            fi
+            echo "pull_request_target policy check: $pp_checked checked, all match" >&2
+          ''
+      }
     '';
 
   mkGithubTofu =
@@ -2096,7 +2277,15 @@ let
           fi
           echo "ruleset post-check: $rs_checked checked, $rs_restored restored (fields the provider does not model)" >&2
         fi
+        ${prtPolicyStep {
+          mode = "apply";
+          inherit name;
+        }}
       '';
+      postPlan = prtPolicyStep {
+        mode = "check";
+        inherit name;
+      };
     };
 
 in
@@ -2210,6 +2399,140 @@ in
           run aaa bbb 1 || fail "the documented override must pass"
           echo "github-templates-guard: 5 cases pass" > "$out"
         '';
+
+      # prtPolicyStep, the SAME text github-apply and github-plan run, against a stubbed gh
+      # that serves a list page and a policy object per repo and logs every call with the token it got.
+      # Two rows, one per owner, so the token routing is tested too. Cases: absent (apply
+      # POSTs the full body, check fails), matching with GitHub's extra fields (no write,
+      # check passes), differing (apply PUTs the full body to /<id>, check fails), an
+      # unreadable list or policy and a duplicate name (both modes fail closed).
+      checks.github-prt-policy =
+        let
+          rows = "${orgName}\tnix-config\t.github/workflows/a.yml\n${userName}\tuserscripts\t.github/workflows/b.yml";
+          step =
+            mode:
+            pkgs.writeText "prt-policy-${mode}.sh" (prtPolicyStep {
+              inherit mode rows;
+              name = "github-${mode}";
+            });
+          # The full object, served at /policies/<id>; the list serves it WITHOUT conditions
+          # and rules, so a step that compared the list items would never match.
+          policy = caller: enforcement: {
+            id = 7;
+            name = prtPolicyName;
+            inherit enforcement;
+            source = "x";
+            source_type = "Repository";
+            target = "repository";
+            conditions.workflow_path = {
+              include = [ caller ];
+              exclude = [ ];
+            };
+            rules = [
+              {
+                type = "restrict_action_events";
+                parameters = {
+                  allowed_events = [ "pull_request_target" ];
+                  allowed_actors = null;
+                };
+              }
+            ];
+          };
+          # serve <caller> <enforcement>: two quoted shell words, the list page and the object.
+          serve =
+            caller: enforcement:
+            let
+              p = policy caller enforcement;
+            in
+            "'${
+              builtins.toJSON {
+                total_count = 1;
+                policies = [
+                  (removeAttrs p [
+                    "conditions"
+                    "rules"
+                  ])
+                ];
+              }
+            }' '${builtins.toJSON p}'";
+        in
+        pkgs.runCommand "github-prt-policy"
+          {
+            nativeBuildInputs = [
+              pkgs.bash
+              pkgs.jq
+            ];
+          }
+          ''
+            mkdir bin fix
+            cat > bin/gh <<EOS
+            #!${pkgs.bash}/bin/bash
+            m=GET; u=
+            while [ \$# -gt 0 ]; do
+              case "\$1" in -X) m=\$2; shift ;; repos/*) u=\$1 ;; esac
+              shift
+            done
+            echo "\$m \''${u%%\?*} \$GH_TOKEN" >> "\$GH_LOG"
+            if [ "\$m" = GET ]; then
+              f="\$FIX/\$(echo "\''${u%%\?*}" | tr / _)"
+              [ -f "\$f" ] || exit 1
+              cat "\$f"
+            else
+              cat > "\$GH_LOG.\$m.\$(echo "\$u" | tr / _)"
+            fi
+            EOS
+            chmod +x bin/gh
+            export PATH=$PWD/bin:$PATH FIX=$PWD/fix GH_LOG=$PWD/log
+            export GITHUB_TOKEN=orgtok TF_VAR_github_user_token=usertok
+            a=repos_${orgName}_nix-config_actions_policies
+            b=repos_${userName}_userscripts_actions_policies
+            # put <fixture> <list page> <object>
+            put() { echo "$2" > "fix/$1"; echo "$3" > "fix/$1_7"; }
+            run() { rm -f log log.*; bash -euo pipefail "$1" 2>err; }
+            fail() { echo "FAIL: $*"; cat err; [ -f log ] && cat log; exit 1; }
+            empty='{"total_count":0,"policies":[]}'
+
+            echo "$empty" > fix/$a; echo "$empty" > fix/$b
+            run ${step "apply"} || fail "absent: apply must succeed"
+            grep -qx "POST repos/${orgName}/nix-config/actions/policies orgtok" log || fail "absent: org repo must POST with the org token"
+            grep -qx "POST repos/${userName}/userscripts/actions/policies usertok" log || fail "absent: user repo must POST with the user token"
+            jq -e '.name == "${prtPolicyName}" and .enforcement == "active"
+              and .conditions.workflow_path == {include: [".github/workflows/a.yml"], exclude: []}
+              and .rules == [{type: "restrict_action_events", parameters: {allowed_events: ["pull_request_target"]}}]' \
+              log.POST.$a >/dev/null || fail "absent: the POST body is not the declared policy"
+            if run ${step "check"}; then fail "absent: check must fail"; fi
+            grep -q "has no Actions policy named" err || fail "absent: check must say what is missing"
+            ! grep -q '^\(POST\|PUT\)' log || fail "check mode must never write"
+
+            put $a ${serve ".github/workflows/a.yml" "active"}
+            put $b ${serve ".github/workflows/b.yml" "active"}
+            run ${step "apply"} || fail "match: apply must succeed"
+            ! grep -q '^\(POST\|PUT\)' log || fail "match: apply must not write"
+            grep -qx "GET repos/${orgName}/nix-config/actions/policies/7 orgtok" log || fail "match: must read the policy by id"
+            run ${step "check"} || fail "match: check must pass"
+
+            put $a ${serve ".github/workflows/a.yml" "disabled"}
+            run ${step "apply"} || fail "differs: apply must succeed"
+            grep -qx "PUT repos/${orgName}/nix-config/actions/policies/7 orgtok" log || fail "differs: must PUT to the policy id"
+            [ "$(grep -c '^\(POST\|PUT\)' log)" = 1 ] || fail "differs: only the differing repo is written"
+            jq -e '.enforcement == "active" and .conditions.workflow_path.include == [".github/workflows/a.yml"]' \
+              log.PUT.''${a}_7 >/dev/null || fail "differs: the PUT must carry the full body, workflow_path included"
+            if run ${step "check"}; then fail "differs: check must fail"; fi
+            grep -q "differs from the declared one" err || fail "differs: check must say it differs"
+
+            rm fix/''${a}_7
+            if run ${step "apply"}; then fail "unreadable policy: apply must fail closed"; fi
+            if run ${step "check"}; then fail "unreadable policy: check must fail closed"; fi
+            rm fix/$a
+            if run ${step "apply"}; then fail "unreadable list: apply must fail closed"; fi
+            if run ${step "check"}; then fail "unreadable list: check must fail closed"; fi
+
+            jq -c '.policies += .policies | .total_count = 2' fix/$b > fix/$a
+            if run ${step "apply"}; then fail "duplicate: apply must refuse"; fi
+            ! grep -q '^\(POST\|PUT\)' log || fail "duplicate: apply must not write"
+            if run ${step "check"}; then fail "duplicate: check must refuse"; fi
+            echo "github-prt-policy: 5 cases pass" > "$out"
+          '';
 
       # Cloudflare tunnel provisioning apps (terranix -> OpenTofu), exposed as
       # packages too so `nix flake check` builds them and runs the
