@@ -2336,8 +2336,16 @@ in
           # nix-dev-toolkit skill; rules, the ratchet and why static: scripts/cli-contract.sh.
           # The baseline (scripts/cli-contract-baseline.txt) holds today's accepted violations,
           # so this fails only on NEW drift or on a fixed-but-still-listed line.
+          #
+          # The darwin-only `nixos` app keeps its row but NOT its program: that wrapper embeds the
+          # aarch64-linux build-VM (see `nixosRunner` in modules/parts/packages.nix for why it is
+          # kept out of `packages`), so reading it forces the guest closure onto the darwin leg,
+          # which has no Linux builder. An unreadable program reports `?`, never a violation;
+          # its description and mainProgram columns are eval-only and still checked.
           cli-contract =
             let
+              linuxGuestApps = [ "nixos" ];
+              program = n: a: if lib.elem n linuxGuestApps then "/dev/null" else a.program;
               mainProgram =
                 n:
                 if self'.packages ? ${n} then
@@ -2348,7 +2356,7 @@ in
                 n: a:
                 lib.concatStringsSep "\t" [
                   n
-                  a.program
+                  (program n a)
                   (if (a.meta.description or "") != "" then "1" else "0")
                   (mainProgram n)
                 ]
