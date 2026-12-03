@@ -88,7 +88,7 @@ in
           })
           (fleetSeries {
             title = "raspberry: SoC temperature";
-            expr = ''max(node_thermal_zone_temp{instance=~"nixpi|raspberry"})'';
+            expr = ''max(node_thermal_zone_temp{instance="raspberry"})'';
             legend = "SoC";
             unit = "celsius";
             x = 12;
@@ -145,7 +145,7 @@ in
             {
               datasource_uid = "grafanacloud-prom";
               model = builtins.toJSON {
-                expr = "avg(avg_over_time(probe_success{job=~\"(nixpi|raspberry)-public-site\"}[10m]))";
+                expr = "avg(avg_over_time(probe_success{job=\"raspberry-public-site\"}[10m]))";
                 instant = true;
                 refId = "A";
               };
@@ -215,7 +215,7 @@ in
             {
               datasource_uid = "grafanacloud-prom";
               model = builtins.toJSON {
-                expr = "min((last_over_time(fleet_credential_expiry_timestamp_seconds[26h]) - time()) / 86400) or min((probe_ssl_earliest_cert_expiry{job=~\"(nixpi|raspberry)-public-site\"} - time()) / 86400)";
+                expr = "min((last_over_time(fleet_credential_expiry_timestamp_seconds[26h]) - time()) / 86400) or min((probe_ssl_earliest_cert_expiry{job=\"raspberry-public-site\"} - time()) / 86400)";
                 instant = true;
                 refId = "A";
               };
@@ -476,7 +476,7 @@ in
           name = "raspberry SD image release older than 30 days";
           summary = "The installer-latest raspberry SD image is {{ $values.A }} days old";
           description = "build-installers.yml republishes it when the raspberry closure changes; an old asset means a reflash would boot a stale generation.";
-          expr = "max(last_over_time({__name__=~\"(nixpi|raspberry)_sd_release_age_seconds\"}[26h])) / 86400";
+          expr = "max(last_over_time(raspberry_sd_release_age_seconds[26h])) / 86400";
           op = "gt";
           threshold = 30;
           for = "1h0m0s";
