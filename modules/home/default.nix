@@ -468,6 +468,12 @@ in
     scrape-egress = { };
     scrape-egress-tor = { };
     scrape-egress-van = { };
+    # mail-cloak's SOCKS proxy, supervised here instead of the plugin's on-demand
+    # `nohup wireproxy` (which outlived its shell as an orphan and was down after a
+    # reboot until the first send). Its egress-check starts one only when the port is
+    # closed (kattakath/skills plugins/mail-cloak scripts/egress-check.sh), so the two
+    # never run together while this agent is up.
+    mail-cloak = { };
   };
   local.fleetGauges = {
     enable = isMacosHost;
