@@ -228,7 +228,8 @@ over either path; the physical console is the last resort below them. `nixos`'s 
   event stream and answers a status-16 `ASSOC-REJECT` with `disconnect` + `reconnect`
   (backoff 60 s doubling to `wifiHealBackoff`; action mode `-a` never sees that event);
   `heal_wifi`'s carrier timer is the backstop. Gated by `wifi-reject-bounce-unit` (wiring)
-  and the Linux-only `wifi-reject-bounce` (rate limit + real `wpa_cli` on a fake socket). **It cannot conjure an
+  and the Linux-only `wifi-reject-bounce` (rate limit + real `wpa_cli` on a fake socket). State changes
+  and heal/bounce actions log at WARNING (`uplink-watchdog: state=…`), so Alloy ships them; gated by `uplink-watchdog-announce`. **It cannot conjure an
   uplink** — the fallback AP only helps while it is actually broadcasting, and a phone
   hotspot that sleeps with no client attached is not an unattended backup. **Nor is it a
   connector watchdog:** it only ever hands the tunnel a working uplink, so it did nothing for the
