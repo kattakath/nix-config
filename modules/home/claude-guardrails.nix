@@ -65,7 +65,8 @@ let
   # makes it a subtree. A Read deny also blocks Edit and Write.
   secretReadDenies =
     map (p: "Read(/${p}/**)") secretReadPaths.absolute
-    ++ map (p: "Read(~/${p}/**)") secretReadPaths.underHome;
+    ++ map (p: "Read(~/${p}/**)") secretReadPaths.underHome
+    ++ map (p: "Read(//${p})") secretReadPaths.readOnlyGlobs;
 
   # Every terranix stack's state dir is an ASK, except one already in the deny tier above
   # (cf-tunnel), so no path sits in both tiers.
@@ -279,7 +280,7 @@ lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
     # And NO catch-all `Read(**)`. A blanket Read deny disables Bash
     # auto-approve across the board — it trades one narrow leak for a
     # permanently noisier session everywhere, which is how a floor gets turned
-    # off wholesale by an irritated operator. The seven narrow `Read(...)` path
+    # off wholesale by an irritated operator. The narrow `Read(...)` path
     # denies above are the shape that holds; a broad one would undo them.
 
     # ── NOT secret egress: the operator's Google rule (2026-11-28) ──

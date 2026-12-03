@@ -243,6 +243,8 @@ changes too, and an Endpoint-only edit gives a handshake that silently never com
    (`wireguard.conf`), so the install step is also where the file gets its slot's `<NAME>`.
 2. Verify the copy by key HASH, never by printing the key: run
    `grep -i '^PrivateKey' <file> | shasum -a 256 | cut -c1-12` on both files; the two must match.
+   An agent's `grep` (or `cat`, or Read) on a conf in that folder is denied
+   (`readOnlyGlobs`, `modules/_lib/secret-read-paths.nix`), so this check is the operator's.
 3. Import the Drive file into WireGuard.app, connect once, and check the exit in Display My IP.
    A freshly generated key can take ~20 s to its first handshake: wait ~30 s (or retry once)
    before calling the exit dead. "Connected" alone proves nothing, so a dead key shows it too.

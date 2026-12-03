@@ -2,7 +2,8 @@
 #
 # WHY DATA AND NOT RULES. Each consumer renders its own spelling: Claude Code
 # `permissions.deny` globs (claude-guardrails.nix) and the Bash guard hook's
-# argv rule (.claude/hooks/pretooluse-bash-guard.js, Rule 1f). Data → strings cannot yield an empty floor on a
+# argv rule (.claude/hooks/pretooluse-bash-guard.js, Rule 1f; `absolute` and
+# `underHome` only, never `readOnlyGlobs`). Data → strings cannot yield an empty floor on a
 # reword the way a match-based derivation can; an EMPTY list is still caught by
 # claude-guardrails.nix's assertion and the Bash guard hook's "Rule 1f DISARMED".
 #
@@ -46,5 +47,25 @@
     ".local/state/nix-config-cf-tunnel"
     ".local/state/nix-config-mcp-public"
     ".aws/sso/cache"
+  ];
+
+  # Globs that match a secret file WHEREVER it sits, rendered verbatim as
+  # `Read(//<g>)` for Claude: `//` anchors at the filesystem root, so `//**/…` matches
+  # at any depth, outside the session's cwd too. A bare `**/…` would anchor at the cwd
+  # and never reach a Drive folder (code.claude.com/docs/en/permissions § How deep a
+  # pattern matches). Measured 2026-12-03 with a scratch settings file and a synthetic
+  # conf outside the cwd: the Read tool, `cat` and `grep` on it were denied, a sibling
+  # file outside the folder read fine, and `install -m 600` INTO the folder still ran.
+  #
+  # READ-ONLY ON PURPOSE: the Bash guard parses only `absolute` and `underHome`
+  # (loadSecretPaths), so these never reach Rule 1f. Rule 1f blocks a path in ANY
+  # argv word, which would block the runbook's agent-run intake (`install -m 600 …
+  # WireGuard/<NAME>.conf`). The cost: a reader Claude Code does not recognise still
+  # runs, and transcripts are the backstop (/fleet-doctor § E14).
+  #
+  # The WireGuard confs (docs/new-mac-runbook.md § WireGuard confs): each holds a
+  # private key. The folder name is generic and already public in that runbook.
+  readOnlyGlobs = [
+    "**/Machine Config/WireGuard/*.conf"
   ];
 }
