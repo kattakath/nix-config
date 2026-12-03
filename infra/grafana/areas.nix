@@ -42,6 +42,10 @@
   {
     name = "exposure";
     title = "Exposure";
+    # `note`: a blind spot the tile shows in its quiet text, so its 0 never reads as an
+    # all-clear for what no rule watches. Snapshots list only the caller's own below basic
+    # role Admin, and the reader is a Viewer (decision D4, option b; stack.nix).
+    note = "snapshots: not watched (needs Admin)";
   }
   {
     name = "doctors";

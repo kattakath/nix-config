@@ -59,9 +59,6 @@ let
   githubOrgTokenItem = items.githubPat orgName;
   githubUserTokenItem = items.githubPat userName;
 
-  # One copy: the grafana provider's URL is also nix-config's GRAFANA_URL Actions variable.
-  grafanaUrl = "https://kattakath.grafana.net";
-
   inherit (config.fleet)
     domainName
     cloudflareAccountId
@@ -84,6 +81,8 @@ let
     repoName
     userName
     grafanaRegion
+    grafanaUrl
+    grafanaExposureReader
     ;
 
   # The Grafana rollup's writer service account, ONE spelling: infra/gcp/foundation.nix
@@ -1634,6 +1633,7 @@ let
               addonGcpProjectId
               grafanaUrl
               grafanaRegion
+              grafanaExposureReader
               domainName
               ;
             publicSiteUrl = "https://${(builtins.head hostedSites).domain}/";

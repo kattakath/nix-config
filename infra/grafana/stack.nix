@@ -42,6 +42,8 @@
   grafanaUrl,
   # The stack's region (config.fleet.grafanaRegion), shared with fleet-gauges.
   grafanaRegion,
+  # The public-exposure reader's service-account name (config.fleet.grafanaExposureReader).
+  grafanaExposureReader,
   publicSiteUrl,
   # The fleet zone, for the raspberry SSH Access probe's hostname (derived-names.nix).
   domainName,
@@ -126,6 +128,9 @@ in
     value = "\${grafana_cloud_access_policy_token.li_logs.token}";
     sensitive = true;
   };
+  # Not a secret: the import id for the block this service account gets after its first
+  # apply (the provider takes `<id>` or `<orgID>:<id>`).
+  output.exposure_reader_id.value = "\${grafana_service_account.exposure_reader.id}";
 
   # `org_id` is deliberately absent from the resource files: in provider 4.50.0 it is ForceNew and
   # only suppresses a diff when unset, so a literal would turn a provider bump into a REPLACE
@@ -151,6 +156,24 @@ in
       access_policy_id = "\${grafana_cloud_access_policy.li_logs.policy_id}";
       name = "li-logs";
       display_name = "li run metadata (claude-otel collector, macos)";
+    };
+    # fleet-gauges' public-exposure source (the fleet-public-exposure rule, decision D4,
+    # option b). BASIC ROLE VIEWER: ListPublicDashboards is ReqSignedIn and filters to the
+    # dashboards the caller can read (dashboards:read), which a Viewer holds.
+    # It does NOT watch snapshots: `GET /api/dashboard/snapshots` returns every org
+    # snapshot only when `GetOrgRole() == org.RoleAdmin` and the caller's OWN otherwise
+    # (Grafana 13.4.0, commit 3148774c: pkg/services/dashboardsnapshots/database/
+    # database.go SearchDashboardSnapshots; same gate in pkg/registry/apis/dashboard/
+    # snapshot/storage_without_create.go), so a Viewer would read a false 0. The operator
+    # chose a Viewer over an Admin token on an hourly agent; the board says so.
+    # A Viewer cannot read its own token's expiry either (serviceaccounts:read is granted
+    # to Admin only, pkg/services/serviceaccounts/manager/roles.go), so the mint records
+    # it. The token is minted ONCE out of band, never by a grafana_service_account_token
+    # resource: its `key` is Sensitive and would sit in state.
+    grafana_service_account.exposure_reader = {
+      name = grafanaExposureReader;
+      role = "Viewer";
+      is_disabled = false;
     };
     grafana_data_source = lib.mapAttrs (_: ignoreSecret) resources.grafana_data_source;
     grafana_notification_policy.root = resources.grafana_notification_policy.root // {

@@ -209,6 +209,14 @@ let
   # (modules/parts/hosts.nix).
   grafanaRegion = "ca-east-0";
 
+  # The stack's URL, ONE spelling: the grafana provider, nix-config's GRAFANA_URL Actions
+  # variable (the github stack) and fleet-gauges' public-exposure source all read it.
+  grafanaUrl = "https://kattakath.grafana.net";
+
+  # The Viewer stack service account fleet-gauges counts public dashboards with
+  # (infra/grafana/stack.nix creates it; the token mint looks it up by this name).
+  grafanaExposureReader = "fleet-gauges-exposure-reader";
+
   # ---- The Cloudflare Access organisation, as data ------------------------
   # Rendered by infra/cloudflare/access-org.nix. Read that module's header before
   # changing anything here: the resource models the WHOLE organisation with every
@@ -385,6 +393,8 @@ in
         gcpStateBucket
         gcpStateBucketLocation
         grafanaRegion
+        grafanaUrl
+        grafanaExposureReader
         identityArgs
         ;
     };
