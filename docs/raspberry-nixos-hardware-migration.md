@@ -1,15 +1,15 @@
-# nixpi: leaving raspberry-pi-nix — in-place switch vs reflash
+# raspberry: leaving raspberry-pi-nix — in-place switch vs reflash
 
-> **Status: DONE** — nixpi (now `raspberry`) boots the nixos-hardware chain; the live config is `hosts/raspberry.nix`
+> **Status: DONE** — `raspberry` boots the nixos-hardware chain; the live config is `hosts/raspberry.nix`
 > § BOOT CHAIN. What follows is the pre-migration costing, kept as a record.
 
-Costing for moving `nixpi` (the LIVE Pi 4) off the archived `raspberry-pi-nix` input, written
+Costing for moving `raspberry` (the LIVE Pi 4) off the archived `raspberry-pi-nix` input, written
 2026-10-21 alongside the prototype. Sources read at their pinned revs: raspberry-pi-nix
 `3e8100d5` (`sd-image/`, `rpi/default.nix`), nixos-hardware `efb6d0d5`
 (`raspberry-pi/4/default.nix`, `raspberry-pi/common/{firmware,kernel,config-txt}.nix`) and
 nixpkgs' `nixos/modules/installer/sd-card/sd-image.nix`.
 
-`nixpi`'s hardware moved from the archived `raspberry-pi-nix` to nixos-hardware's
+`raspberry`'s hardware moved from the archived `raspberry-pi-nix` to nixos-hardware's
 `raspberry-pi/4` (kernel 6.6.51 → linux-rpi 6.18.50). The **boot chain** changed, not just the
 kernel:
 

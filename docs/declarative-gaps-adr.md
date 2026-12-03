@@ -129,7 +129,7 @@ reopening ADR-005 § 7 allows, not a reversal: the directory, Drive and sharing 
 |---|---|
 | Drift detection in GitHub Actions | needs the state passphrase in GitHub; § 5 step 1 keeps it in the Keychain |
 | Google Workspace via the TrogonStack provider | one release, 0 stars, and it would sit on the identity root |
-| impermanence on nixpi | more writes to an SD card that has already proven fragile |
+| impermanence on raspberry | more writes to an SD card that has already proven fragile |
 | devenv, Renovate, sops-nix | each duplicates a tool this repo already owns (the flake-parts devShell, update-flake-lock, agenix per ADR-004) |
 | GitLab under terranix, here or in a persona-side repo | either one risks linking the persona to the real name; the settings change rarely |
 | disko + nixos-anywhere for the `nixos` VM | works today via `nixos-vm create`; revisit only if that breaks |

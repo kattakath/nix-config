@@ -38,7 +38,7 @@
 # it read "uplink down" for 38 h and ran the ladder 401 times, one cycle every ~5.5
 # min: 801 supplicant restarts and 2,417 wlan0 carrier losses, all against an
 # uplink the tunnel was already using. That churn also drove two downstream
-# failures, avahi renaming the host `nixpi-3` and 371 IPv6 temporaries piling up
+# failures, avahi giving the host a `-3` suffix and 371 IPv6 temporaries piling up
 # (hosts/raspberry.nix). It ended at 17:04Z on 10-16, the same minute wlan0 joined the
 # fallback hotspot and the tunnel registered over IPv4 again. IPv4's default stays on
 # end0, so the router's IPv4 had probably just returned; cause vs coincidence is open.

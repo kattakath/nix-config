@@ -4,7 +4,7 @@ description: >
   Provision the raspberry host's (Raspberry Pi 4) SD card via the FAT FIRMWARE partition — the
   Cloudflare connector token and Wi-Fi credentials that a fresh flash needs, plus the
   optional heartbeat ping key and Grafana/Alloy env. Use when
-  asked to "reflash raspberry" (or the old name, "reflash nixpi"), "flash the Pi", "plant the tunnel token", "update the
+  asked to "reflash raspberry", "flash the Pi", "plant the tunnel token", "update the
   connector token", "rotate the tunnel key", "set up / change raspberry Wi-Fi", "raspberry
   can't reach the tunnel after a reflash", "test a new SD card", "is this card fake", or
   "the card got corrupt again". The token and Wi-Fi go through the all-Nix flake apps

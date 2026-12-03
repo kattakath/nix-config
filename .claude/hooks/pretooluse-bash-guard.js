@@ -681,8 +681,8 @@ const ACTIVATION_ARGV0 = new Set(["darwin-rebuild", "home-manager"]);
 //   ALLOWED   nixos-rebuild … --target-host <pi>    (builds HERE, activates there)
 //   ALLOWED   deploy --targets .#raspberry          (remoteBuild = false)
 // The distinction is the whole point: --target-host is the sanctioned path.
-// The host was `nixpi` until 2026-12. `(?:-\d+)?` keeps an avahi-renamed
-// `raspberry-2.local` blocked (avahi renamed it `nixpi-3` once); `(?![\w-])` stops
+// The host was renamed 2026-12. `(?:-\d+)?` keeps an avahi-renamed
+// `raspberry-2.local` blocked (avahi once gave the host a `-3` suffix); `(?![\w-])` stops
 // `raspberry` matching `raspberry-pi-imager` or `raspberrypi.local`, which the plain
 // `\b` the call sites add would allow (a hyphen is a word boundary).
 const PI_HOSTS = String.raw`(?:\S+@)?raspberry(?:-\d+)?(?:\.kattakath\.com|\.local)?(?![\w-])`;

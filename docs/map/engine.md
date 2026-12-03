@@ -382,7 +382,7 @@ The layer exists for its files' shape rather than their count:
   for two consumers: `hosts/raspberry.nix` ships all of them to Grafana, and the `grafana` stack's
   "service not active" rule alerts on `longRunning` only (a timer oneshot is idle between runs).
 - **`modules/_lib/derived-names.nix`** — the names derived from the identity once
-  (`googleAccount`, `nixpiSshHostname`), read by `identity.nix`, `deploy.nix`, the `raspberry` tunnel
+  (`googleAccount`, `raspberrySshHostname`), read by `identity.nix`, `deploy.nix`, the `raspberry` tunnel
   and home-manager instead of each re-deriving them.
 - **`modules/_lib/is-macos-host.nix`** — `osConfig -> bool`, the ONE `isMacosHost` predicate
   (#856) for the home modules that gate macos-only behaviour (`grep is-macos-host` lists them).

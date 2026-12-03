@@ -174,7 +174,7 @@ and it stays true whichever mechanism answers.
 
 | Object | Name |
 |---|---|
-| Access application over a hostname | that hostname — `upstream.kattakath.com`, `mcp.kattakath.com`, `nixpi.kattakath.com` |
+| Access application over a hostname | that hostname — `upstream.kattakath.com`, `mcp.kattakath.com`, the Pi's SSH hostname |
 | Access application over a published server | that server — `memory`, `sequential-thinking` |
 | registration id · portal app name · `/servers/<x>/mcp` path segment | the **same string**: the server's name |
 
@@ -230,7 +230,7 @@ that one list, the way `hostedSites` already drives ingress + DNS + rulesets.
 
 | Limit | Detail |
 |---|---|
-| **The Mac must be awake and online** | the gateway is on the laptop. Sleep it and every published server goes dark. Servers needing real uptime belong on `nixpi`, not here. |
+| **The Mac must be awake and online** | the gateway is on the laptop. Sleep it and every published server goes dark. Servers needing real uptime belong on the Pi, not here. |
 | **Two commands, not one** | `activate` handles the Mac side (agent + tunnel config). The Cloudflare side is a terranix apply. Wiring both to one list still leaves two applies. |
 | **Shared fate within the public gateway** | one `mcp-proxy` process; a crash darks all published servers (but not the private ones). |
 | **Access is the only boundary** | the gateway has no OAuth of its own (unlike `character-mcp`, the one Worker that ever did — retired 2026-09-14). §3's second process is what bounds the damage. |
@@ -350,7 +350,7 @@ the last Worker of any kind was decommissioned (§7).
    `macos-automator` (RCE) and `chrome-devtools` (live sessions); and §6's "the Mac must be awake"
    limit now applies to everything rather than to two tokenless servers. Narrowing is one edit to
    `config.fleet.publicMcpServers` plus an apply that confirms the drops.
-3. **Does anything belong on `nixpi` instead**, given §6's uptime limit? Still open.
+3. **Does anything belong on the Pi instead**, given §6's uptime limit? Still open.
 4. ~~Add Grok's redirect URI to the portal allowlist~~ — **done 2026-09-12**, `https://grok.com/*`.
    §7 removed Grok's direct path, so the portal is its only door, and `grok.com/connectors` takes
    a URL with no header field — which rules the service-token origin out for it entirely. The
@@ -500,7 +500,7 @@ everything above it is history.
 **ONE object survived, and Cloudflare was right to refuse it.** The Access policy
 `mcp_allow_operator` would not delete —
 `409 code 12132 "policy is being used by at least one app"` — because it is **shared with the
-`nixpi.kattakath.com` SSH Access app**. That refusal **protected the Pi's only Access-gated
+Pi's SSH Access app**. That refusal **protected the Pi's only Access-gated
 ingress**: the same class of object that vanished on 2026-08-20 and took `ssh` plus both deploy
 legs with it. **It is not cleanup debt and must not be finished off.** A destroy that had
 succeeded here would have reproduced the 2026-08-20 outage on purpose.

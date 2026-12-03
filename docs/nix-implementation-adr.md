@@ -11,12 +11,12 @@ the builder. The verdict holds for now; ADR-018 proposes the migration.
 Nix or Lix? And how should the Nix store be garbage-collected and optimised, so nobody has to do it by
 hand?
 
-**Trigger.** On 2026-11-27 a manual `sudo nix-collect-garbage -d` on nixpi freed **8.0 GiB** (13 GiB →
+**Trigger.** On 2026-11-27 a manual `sudo nix-collect-garbage -d` on the Pi freed **8.0 GiB** (13 GiB →
 4.3 GiB used). That was in spite of a weekly `nix.gc` timer.
 
 ## 1. Verdict
 
-- **Stay on Determinate Nix.** The Mac builds `aarch64-linux` (nixpi, the VMs) on Determinate's
+- **Stay on Determinate Nix.** The Mac builds `aarch64-linux` (raspberry, the VMs) on Determinate's
   native Linux builder. The rest of the fleet's tooling depends on Determinate too (§ 3).
 - **One retention policy, every host:** keep at least **3 generations**, drop anything older than
   **3 days**, run **daily**, with `nh clean all`. Each host also deduplicates as paths land
@@ -28,7 +28,7 @@ hand?
 
 | Fact | Evidence |
 |---|---|
-| nixpi's `nix-gc.timer` ran on 11-09, 11-16 and 11-23 | `systemctl list-timers` / journal on nixpi |
+| raspberry's `nix-gc.timer` ran on 11-09, 11-16 and 11-23 | `systemctl list-timers` / journal on raspberry |
 | Every run deleted **0 paths** | journal: `0 store paths deleted, 0.0 KiB freed` |
 | Cause: the card was reflashed 2026-11-09, so no generation was older than `--delete-older-than 30d` | the generation link dates |
 | The Mac had 15 system generations (744–758, oldest 11-20) | `ls /nix/var/nix/profiles`, 2026-11-27 |
@@ -84,7 +84,7 @@ Determinate 16 GiB). Every workload was a fresh derivation, one run each (n=1).
 | Caddy `cp --no-preserve=mode` repro | **fails**: `Permission denied` | **passes** |
 | `checks.aarch64-linux.pre-commit` | fails: `FileNotFoundError` | not measured: `--rebuild` never dispatched to the remote builder |
 
-- The vz builder **fixes the Caddy failure**, which is the reason a Mac-side build of a changed nixpi
+- The vz builder **fixes the Caddy failure**, which is the reason a Mac-side build of a changed raspberry
   generation cannot run today (`docs/map/hosts.md`).
 - **Re-run at n=5 (ADR-018 G2), medians with min–max:**
 
@@ -109,7 +109,7 @@ Sources: [determinate-nixd](https://docs.determinate.systems/determinate-nix/det
 
 | Host | Mechanism | Why this one |
 |---|---|---|
-| NixOS (nixpi, nixos, nixvm) | nixpkgs `programs.nh.clean` (`modules/nixos/core.nix`) | the upstream option. `programs.nh.enable` stays off, so `nh os switch` (a build on the Pi) is not on its PATH |
+| NixOS (raspberry, nixos, nixvm) | nixpkgs `programs.nh.clean` (`modules/nixos/core.nix`) | the upstream option. `programs.nh.enable` stays off, so `nh os switch` (a build on the Pi) is not on its PATH |
 | macos | `launchd.daemons.nix-store-clean` (`modules/darwin/store-clean.nix`) | nix-darwin's own `nh-clean` body, minus the `nix.enable` assertion. Home Manager's variant runs `nh clean user` and cannot prune system generations |
 
 - **Both `--keep` and `--keep-since` are floors.** A busy day keeps more than 3. The same window

@@ -26,7 +26,7 @@
 # avahi, which opens UDP 5353 itself (core.nix) — so the recovery path needs no
 # address written down anywhere, on either side. The NAME is published from the
 # wired interface only (hosts/raspberry.nix, since 2026-10-17 — two interfaces on one
-# LAN made avahi rename itself to nixpi-3), so with the cable out the port still
+# LAN made avahi rename itself with a -3 suffix), so with the cable out the port still
 # opens on wlan0 but is reached by its DHCP address, not by name.
 #
 # UPSTREAM FIRST (grepped the pinned nixpkgs 2026-10-01). OpenSSH has no

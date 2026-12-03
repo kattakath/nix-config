@@ -205,12 +205,12 @@ in
       inherit operatorSshKey;
     };
 
-    # (There is no separate `nixpi-installer`. The LIVE `raspberry` sdImage above
+    # (There is no separate installer image. The LIVE `raspberry` sdImage above
     # IS the flashable artifact — it bakes NO secrets (the tunnel token + Wi-Fi
     # are planted on the FAT FIRMWARE partition post-flash by raspberry-flash), so
     # it is a pure function of the flake and is prebuilt in CI, published to the
     # installer-latest release, and Cachix-warmed. `nix run .#raspberry-flash`
     # flashes it in one step — the old two-step "boot a minimal installer, ssh
-    # nixos@nixpi-installer.local, nixos-rebuild" image was redundant and removed.)
+    # into the retired installer, nixos-rebuild" image was redundant and removed.)
   };
 }

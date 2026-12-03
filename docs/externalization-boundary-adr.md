@@ -333,7 +333,7 @@ with no gate at all, while the VS Code extension and the `claude`/`claude-work` 
 The boundary in §1 survives, and this is an instance of it: governance belongs to the harness,
 and the harness had simply not been extended past one repo. Fixed by
 `modules/home/claude-guardrails.nix` — a user-scope `permissions.deny` floor for policy that is
-wrong in every repo. Repo-specific policy (Cloudflare scoping, nixpi builds) deliberately stays
+wrong in every repo. Repo-specific policy (Cloudflare scoping, Pi builds) deliberately stays
 project-scoped. A deny rule matches the command text Claude writes, not every way to run a
 program, so the tested project guard remains the deeper layer here.
 

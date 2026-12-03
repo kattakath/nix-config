@@ -106,7 +106,7 @@
   # both interfaces on one LAN, avahi can lose a probe race against ITSELF and
   # rename the host — measured 2026-10-17: a router blip dropped both links, end0
   # (00:06:19Z) and wlan0 (00:06:22Z) re-joined and re-probed, and at 00:06:27Z it
-  # logged "Host name conflict" twice and became `nixpi-3`. avahi never reverts, so
+  # logged "Host name conflict" twice and took a `-3` suffix. avahi never reverts, so
   # `raspberry.local` — the LAN ingress's entry point — stayed dead until a restart.
   # One event in 52 end0 re-joins since 2026-10-02: rare, but permanent.
   #
@@ -130,7 +130,7 @@
 
   networking.hostName = "raspberry";
   # avahi publishes `raspberry.local` (its host-name defaults to networking.hostName).
-  # The rename (2026-12) pinned it to `nixpi` for one step; `raspberry.local` was probed
+  # The rename (2026-12) pinned it to the previous name for one step; `raspberry.local` was probed
   # free from the Pi before the pin was dropped (`avahi-resolve` timed out).
 
   # ── BOOT CHAIN (nixos-hardware, since the raspberry-pi-nix exit) ─────────────

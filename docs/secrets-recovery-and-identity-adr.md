@@ -71,7 +71,7 @@ Three facts, each already true in this tree, set the problem:
 ## 3. Consequences
 
 - **Three secret models coexist, and the doc says so** (`docs/secrets-and-keychain.md` § Three
-  models): agenix for host-bound NixOS/macOS material; firmware-partition planting for nixpi's
+  models): agenix for host-bound NixOS/macOS material; firmware-partition planting for the Pi's
   first boot; Secret Manager → Keychain for the operator workstation. None replaces another.
 - **A fresh Mac gives nothing up:** bootstrap → `gcloud auth login` (SSO) → `secrets-rehydrate`
   → Keychain repopulated → biometrics as before.
@@ -337,7 +337,7 @@ Gate result after the fix: the template evaluates as shipped AND with both new k
 > 409  code 12132  "policy is being used by at least one app"
 > ```
 >
-> The app still using it is **`nixpi.kattakath.com`'s SSH Access application** — exactly the
+> The app still using it is **the Pi's SSH Access application** — exactly the
 > cross-stack coupling §9.11's reviewer flagged as *"cross-stack blast radius"* and as the reason a
 > `-/+ replace` must never be allowed ("a replace deletes the object `raspberry_ssh` references (sole
 > remote path to the Pi)"). **The API's reference count did what the plan gate was there to do.**

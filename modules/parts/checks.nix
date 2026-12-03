@@ -1266,7 +1266,7 @@ in
           # ---- raspberry's Nix must SUBSTITUTE, never build ------------------------
           #
           # Since 2026-11-27 (ADR-018) raspberry runs nixpkgs' Nix; until then it was
-          # Determinate's (this check was `determinate-daemon-nixpi`). The expensive
+          # Determinate's (this check had a Determinate-specific name). The expensive
           # failure guarded here is ONE substituter: nixpkgs' Nix comes from
           # cache.nixos.org (narinfo verified 2026-11-27), and losing that default
           # substituter means raspberry's next generation compiles Nix from C++ source

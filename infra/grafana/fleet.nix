@@ -137,7 +137,7 @@ in
       rule = [
         {
           annotations = {
-            description = "Outside-in view; ICMP stayed green through the 2026-10 outage. Check the tunnel first (nixpi-liveness-probing), then Caddy.";
+            description = "Outside-in view; ICMP stayed green through the 2026-10 outage. Check the tunnel first (raspberry-liveness-probing), then Caddy.";
             summary = "${publicSiteHost} failing from most Synthetic Monitoring probes (${smProbeCities})";
           };
           condition = "C";
