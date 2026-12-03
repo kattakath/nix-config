@@ -469,9 +469,11 @@ in
     account_id = accountId;
     # An Access application is named after what it points at. "nixpi SSH" was prose
     # that duplicated the Type column and had to be kept in sync by hand.
-    name = publicHostname;
+    # The host's primary name since rename step 8; `publicHostname` (nixpi.<domain>)
+    # stays a second destination until the aliases retire.
+    name = renamedHostname;
     type = "self_hosted";
-    domain = publicHostname;
+    domain = renamedHostname;
     # `self_hosted_domains` is DEPRECATED and mutually exclusive with
     # `destinations` — the provider errors with "Attribute self_hosted_domains
     # cannot be specified when destinations is specified". The API returns both

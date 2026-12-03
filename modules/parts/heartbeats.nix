@@ -130,14 +130,14 @@ in
       # per the interval option's own advice: a single missed ping must not page
       # anyone. Silence means nixpi is not SERVING — see the module header for why
       # absence is the signal.
-      nixpi-serving = {
+      raspberry-serving = {
         period = 300;
         grace = 900;
         tags = [
-          "nixpi"
+          "raspberry"
           "fleet"
         ];
-        desc = "nixpi self-test passes (Caddy answers, rootfs writable, required units active). Silence = not verified healthy.";
+        desc = "raspberry (the Pi) self-test passes (Caddy answers, rootfs writable, required units active). Silence = not verified healthy.";
       };
 
       # WIRED: the operator Mac's `nix-jobseek-weekly` agent (modules/home/jobseek-weekly.nix,

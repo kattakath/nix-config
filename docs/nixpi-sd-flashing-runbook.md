@@ -364,7 +364,7 @@ nix run .#nixpi-provision -- --wifi       # just refresh Wi-Fi
 - **Heartbeat ping key** (`heartbeat-ping-key` → `/run/heartbeat-ping-key`) — the THIRD planted
   file, and OPTIONAL: the healthchecks.io project ping key that `local.serviceHeartbeat` pings
   with (`hosts/nixpi.nix`). Absent ⇒ the Pi boots and serves but sends no heartbeat, so the
-  `nixpi-serving` check alerts until it is planted — by design, not a fault. **`nixpi-provision`
+  `raspberry-serving` check alerts until it is planted — by design, not a fault. **`nixpi-provision`
   and `nixpi-flash` have no flag for it**; plant it by hand from the Keychain item
   `hc:healthchecks.io:ping-key`, so the key goes over stdin and never reaches argv:
 

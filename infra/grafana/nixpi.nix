@@ -163,7 +163,7 @@ in
         }
         {
           annotations = {
-            description = "Value 100 means silence: Alloy is down or the token was lost. The healthchecks.io nixpi-serving check covers 'site down'.";
+            description = "Value 100 means silence: Alloy is down or the token was lost. The healthchecks.io raspberry-serving check covers 'site down'.";
             summary = "nixpi SoC above 75 C (throttles at 80), or no node metrics for 15 min";
           };
           condition = "C";
