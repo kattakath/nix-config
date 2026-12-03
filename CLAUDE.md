@@ -104,7 +104,7 @@ nix build .#nixosConfigurations.nixpi.config.system.build.sdImage   # aarch64-li
 nix run .#nixpi-flash -- --disk /dev/diskN --release   # Download the CI-prebuilt image → verified dd → auto-plant token+wifi on FIRMWARE
 nix run .#nixpi-provision                     # Plant/update token + Wi-Fi on a mounted card (--token / --wifi)
 # Flashing: do a FULL verified write (dd's byte count must equal the image's) — see docs/nixpi-sd-flashing-runbook.md §1
-# Companions: nixpi-wifi-creds (emit wpa_supplicant.conf from this Mac), nixpi-vault-token (re-encrypt a rotated token)
+# Companion: nixpi-wifi-creds (emit wpa_supplicant.conf); a rotated token: agenix -e (docs/secrets-and-keychain.md § 1)
 
 # terranix — every stack but gcp-foundation on one GCS backend. Run inside `nix develop` or tofu picks the WRONG ADC.
 # ALWAYS *-plan first — every stack has one. `cf-tunnel-destroy` is hard-blocked by the guard.

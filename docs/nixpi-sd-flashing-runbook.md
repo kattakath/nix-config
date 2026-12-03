@@ -328,8 +328,8 @@ nix run .#nixpi-provision -- --wifi       # just refresh Wi-Fi
   on any `+ create`, `-/+ replace` or `- destroy` of the Access policy, a change to its
   `include`, or any change to `raspberry_ssh` (`infra/cloudflare/nixpi-tunnel.nix` § ADOPTION IS IMPORT-FIRST) — then
   `cf-tunnel-apply` prints the tunnel's CURRENT token (a data source; no new token; a real
-  rotation means replacing the tunnel resource) → `nix run .#nixpi-vault-token` re-encrypts it into
-  the vault → re-plant.
+  rotation means replacing the tunnel resource) → `agenix -e cloudflared-token.age` re-encrypts it into
+  the vault ([`secrets-and-keychain.md`](secrets-and-keychain.md) § 1) → re-plant.
   This deliberately does NOT use agenix: agenix binds the token to nixpi's SSH host
   key, but a fresh flash mints a new host key, so the ciphertext would stop
   decrypting and the tunnel would die — and the tunnel is the only remote path in,
