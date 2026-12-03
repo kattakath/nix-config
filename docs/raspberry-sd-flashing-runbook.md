@@ -337,14 +337,17 @@ nix run .#raspberry-provision -- --wifi       # just refresh Wi-Fi
   so unrecoverably. A file on the macOS-writable FAT partition is immune.
 - **Wi-Fi** — `nix run .#raspberry-provision -- --wifi` writes a `wpa_supplicant.conf` from
   `nix run .#raspberry-wifi-creds`. With no `--ssid` that is the operator's **Wi-Fi roster**
-  (PSKs read from this Mac's keychain): `$RASPBERRY_WIFI_ROSTER`, default
+  (PSKs read from this Mac's `AirPort` Keychain items, System keychain first): `$RASPBERRY_WIFI_ROSTER`, default
   `~/.config/nix-config/raspberry-wifi-roster.json`, a hand-placed file symlinked into Drive's
   `Machine Config/raspberry/` — SSIDs are data, so this public repo holds none
   (`packages/raspberry-provision.nix` § THE ROSTER has the shape). A missing or invalid roster is
   an ERROR, and the card's existing `wpa_supplicant.conf` is left untouched; `raspberry-flash`
   generates the conf before its `dd`, so it fails with the card unwritten. An explicit
-  `--ssid` REPLACES the roster, so passing one plants a one-AP card; `--current` asks for this
-  Mac's network on purpose. It must carry
+  `--ssid` REPLACES the roster, so passing one plants a one-AP card. `--pick` (on any of the
+  three tools) shows this Mac's saved networks and checks the choice is in the roster;
+  `--pick --save` appends a missing one. `--from-current` exits 3 on current macOS, which
+  redacts the SSID. `raspberry-wifi-creds` refuses to print to a terminal (use `--out FILE`);
+  its exit codes, 1–6, are listed in its header in `packages/raspberry-provision.nix`. The conf must carry
   `country=` (the Pi 4 radio is rfkill-blocked without a regulatory domain). Wi-Fi is
   OPTIONAL — without it the Pi is LAN-only. With it, a headless Pi reaches
   `raspberry.kattakath.com` from first boot with no LAN cable, keyboard, or monitor.

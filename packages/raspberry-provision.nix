@@ -192,7 +192,21 @@ let
     ];
     text = ''
       # Emit a wpa_supplicant.conf for raspberry. With no arguments it emits the operator's
-      # Wi-Fi ROSTER (below); --current emits the one network this Mac is on.
+      # Wi-Fi ROSTER (below). --pick and --from-current only CONFIRM which roster entry
+      # this Mac uses (and, with --save, add a missing one); the card is always the
+      # whole roster, in roster order, so neither can silently re-rank or shrink it.
+      #
+      # Exit codes (shared with raspberry-provision / raspberry-flash, which pass them on):
+      #   1 usage, or refusing to print the conf (it holds PSKs) to a terminal
+      #   2 roster missing or invalid
+      #   3 --from-current: this Mac's current SSID cannot be read. macOS 14.4+ gates it
+      #     behind Location Services: ipconfig prints the literal `<redacted>`,
+      #     networksetup says "not associated", scutil's SSID_STR is empty (measured
+      #     2026-12-02 on macOS 27.2). Use --pick, which reads the saved-networks list
+      #     that is NOT redacted.
+      #   4 no saved password for a network (or the Keychain prompt was denied)
+      #   5 the picked/current network is not in the roster (add it with --save)
+      #   6 the conf failed validation (the renderer names the network and field)
       #
       # --ssid is REPEATABLE. Each one opens a new network={} block and the --psk
       # that FOLLOWS it belongs to it; blocks are emitted in the order given and
@@ -209,25 +223,39 @@ let
       # between "the router got reset" and that trip to the shelf. Measured
       # 2026-09-22: a two-block config failed over to the backup AP in ~6 s.
       #
-      # Prints to stdout. raspberry-provision takes it as a FILE, not a pipe: see its
-      # usage line (`--wifi-conf FILE`).
+      # Writes the conf to --out FILE (0600, renamed into place only once complete), or
+      # to stdout when that is a pipe or file. raspberry-provision takes it as a FILE
+      # (`--wifi-conf FILE`).
+      usage="usage: raspberry-wifi-creds [--out FILE] [--country CC]
+                [--pick [--save] | --from-current [--save]
+                 | (--ssid SSID [--psk PSK] [--security wpa2|wpa3|transition] [--band any|2.4|5])...]"
       ssids=()
       psks=()
       secs=()
       bands=()
       roles=()
       country=""
-      current=""
+      mode="roster"
+      save=""
+      out=""
       # A new --ssid opens a block with EMPTY psk/security/band slots; --psk,
-      # --security and --band fill the slots of the most recent one. --psk before
-      # any --ssid is the auto-detect case (one network, this Mac's), so it seeds
-      # slot 0.
+      # --security and --band fill the slots of the most recent one.
       new_block() { ssids+=("$1"); psks+=(""); secs+=(""); bands+=(""); roles+=(""); }
+      set_mode() {
+        if [ "$mode" != roster ] && [ "$mode" != "$1" ]; then
+          echo "raspberry-wifi-creds: --ssid, --pick and --from-current are mutually exclusive." >&2
+          exit 1
+        fi
+        mode=$1
+      }
       while [ $# -gt 0 ]; do
         case "$1" in
-          --ssid) new_block "''${2:?}"; shift 2 ;;
+          --ssid) set_mode ssid; new_block "''${2:?}"; shift 2 ;;
           --psk | --security | --band)
-            if [ ''${#ssids[@]} -eq 0 ]; then new_block ""; fi
+            if [ ''${#ssids[@]} -eq 0 ]; then
+              echo "raspberry-wifi-creds: $1 belongs to the --ssid before it." >&2
+              exit 1
+            fi
             last=$((''${#ssids[@]} - 1))
             case "$1" in
               --psk) psks[last]="''${2:?}" ;;
@@ -236,11 +264,89 @@ let
             esac
             shift 2 ;;
           --country) country="''${2:?}"; shift 2 ;;
-          --current) current=1; shift ;;
-          -h | --help) echo "usage: raspberry-wifi-creds [--ssid SSID [--psk PSK] [--security wpa2|wpa3|transition] [--band any|2.4|5]]... [--current] [--country CC]"; exit 0 ;;
+          --pick) set_mode pick; shift ;;
+          # --current is the old spelling; it used to take ipconfig's literal
+          # `<redacted>` for an SSID and then blame the Keychain.
+          --from-current | --current) set_mode current; shift ;;
+          --save) save=1; shift ;;
+          --out) out="''${2:?}"; shift 2 ;;
+          -h | --help) echo "$usage"; exit 0 ;;
           *) echo "raspberry-wifi-creds: unknown argument: $1" >&2; exit 1 ;;
         esac
       done
+      if [ -n "$save" ] && [ "$mode" != pick ] && [ "$mode" != current ]; then
+        echo "raspberry-wifi-creds: --save needs --pick or --from-current." >&2
+        exit 1
+      fi
+      # Checked before any Keychain read: the conf carries every PSK in clear.
+      if [ -z "$out" ] && [ -t 1 ]; then
+        echo "raspberry-wifi-creds: refusing to print PSKs to a terminal; pipe it, or use --out FILE." >&2
+        exit 1
+      fi
+
+      # Opened, not tested with -r/-w: /dev/tty is 0666 even with no controlling
+      # terminal (same probe as decrypt_operator_vault).
+      have_tty() { ( : </dev/tty ) 2>/dev/null && ( : >/dev/tty ) 2>/dev/null; }
+      # Only --pick/--from-current ask the hardware; a roster or --ssid run (and the
+      # raspberry-wifi-roster check's sandbox) never calls networksetup.
+      find_wifi_dev() {
+        wifi_dev=$(/usr/sbin/networksetup -listallhardwareports \
+          | awk '/Wi-Fi/{getline; print $2; exit}') || wifi_dev=""
+        wifi_dev="''${wifi_dev:-en0}"
+      }
+
+      # ---- WHICH network is meant (--pick / --from-current) -------------------------
+      chosen=""
+      if [ "$mode" = pick ]; then
+        if ! have_tty; then
+          echo "raspberry-wifi-creds: --pick needs a terminal to show its menu." >&2
+          exit 1
+        fi
+        find_wifi_dev
+        # The SAVED (preferred) networks list is not Location-gated (57 entries, 0
+        # redacted, measured 2026-12-02). RASPBERRY_WIFI_PREFERRED (one SSID per line)
+        # replaces it, for tests and for a Mac whose Wi-Fi device is elsewhere.
+        mapfile -t known < <(
+          if [ -n "''${RASPBERRY_WIFI_PREFERRED:-}" ]; then
+            cat "$RASPBERRY_WIFI_PREFERRED"
+          else
+            /usr/sbin/networksetup -listpreferredwirelessnetworks "$wifi_dev" | sed -n 's/^\t//p'
+          fi
+        )
+        if [ ''${#known[@]} -eq 0 ]; then
+          echo "raspberry-wifi-creds: this Mac has no saved Wi-Fi networks to pick from." >&2
+          exit 3
+        fi
+        for k in "''${!known[@]}"; do printf '%3d) %s\n' "$((k + 1))" "''${known[k]}"; done >/dev/tty
+        printf 'network number: ' >/dev/tty
+        IFS= read -r num </dev/tty || num=""
+        case "$num" in
+          "" | *[!0-9]*) echo "raspberry-wifi-creds: not a number from the list." >&2; exit 1 ;;
+        esac
+        if [ "$num" -lt 1 ] || [ "$num" -gt ''${#known[@]} ]; then
+          echo "raspberry-wifi-creds: not a number from the list." >&2; exit 1
+        fi
+        chosen="''${known[num - 1]}"
+      elif [ "$mode" = current ]; then
+        # Each rung must yield a REAL name: `<redacted>` is non-empty, which is how the
+        # old --current walked past its own guard.
+        real_ssid() { case "$1" in "" | "<redacted>") return 1 ;; esac; }
+        find_wifi_dev
+        chosen=$(/usr/sbin/ipconfig getsummary "$wifi_dev" 2>/dev/null \
+          | sed -n 's/^[[:space:]]*SSID : //p' | head -1) || chosen=""
+        if ! real_ssid "$chosen"; then
+          chosen=$(/usr/sbin/networksetup -getairportnetwork "$wifi_dev" 2>/dev/null \
+            | sed -n 's/^Current Wi-Fi Network: //p') || chosen=""
+        fi
+        if ! real_ssid "$chosen"; then
+          chosen=$(printf 'show State:/Network/Interface/%s/AirPort\n' "$wifi_dev" \
+            | /usr/sbin/scutil 2>/dev/null | sed -n 's/^[[:space:]]*SSID_STR : //p') || chosen=""
+        fi
+        if ! real_ssid "$chosen"; then
+          echo "raspberry-wifi-creds: this Mac's current Wi-Fi name is hidden or absent (macOS redacts it without Location access, or it is not on Wi-Fi). Use --pick." >&2
+          exit 3
+        fi
+      fi
       # ---- THE ROSTER ------------------------------------------------------------
       # Which networks, in which order, is the operator's DATA, so it is read at run
       # time from a hand-placed file and never baked into this public flake (the global
@@ -261,16 +367,18 @@ let
       #
       # FAIL CLOSED when it is missing. The old default, "whatever Wi-Fi THIS MAC is on",
       # is how the two-network ladder was lost on the 2026-10-01 reflash, so an absent
-      # roster is an error naming the path, not a silent one-AP card. --current is the
-      # explicit way to ask for that card; --ssid replaces the roster for one run.
+      # roster is an error naming the path, not a silent one-AP card. --ssid replaces
+      # the roster for one run; `--pick --save` starts one from this Mac's saved networks.
       roster="''${RASPBERRY_WIFI_ROSTER:-''${XDG_CONFIG_HOME:-$HOME/.config}/nix-config/raspberry-wifi-roster.json}"
-      if [ ''${#ssids[@]} -eq 0 ] && [ -z "$current" ]; then
+      if [ "$mode" != ssid ] && [ ! -r "$roster" ] && [ -n "$save" ]; then
+        : # --save with no roster yet: the chosen network becomes its first entry, below.
+      elif [ "$mode" != ssid ]; then
         if [ ! -r "$roster" ]; then
           echo "raspberry-wifi-creds: no Wi-Fi roster at $roster" >&2
           echo "  create it (symlinked into Drive), most-preferred network FIRST:" >&2
           echo '    {"networks":[{"ssid":"<house AP>","role":"primary"},{"ssid":"<hotspot>","role":"failover"}]}' >&2
-          echo "  or pass --ssid (repeatable) for a one-off, or --current for this Mac's network." >&2
-          exit 1
+          echo "  or run --pick --save to start one, or pass --ssid (repeatable) for a one-off." >&2
+          exit 2
         fi
         # Validated BEFORE anything is read or printed: a roster that parses but holds a
         # blank or non-string SSID would otherwise plant a block that cannot associate.
@@ -282,7 +390,7 @@ let
                       and all(.security, .band; . == null or type == "string" or type == "number"))' \
              "$roster" >/dev/null 2>&1; then
           echo "raspberry-wifi-creds: $roster is not a valid roster: need a non-empty .networks array whose every entry has a non-empty string .ssid." >&2
-          exit 1
+          exit 2
         fi
         # NUL-delimited, so an SSID is taken byte-for-byte whatever it contains.
         while IFS= read -r -d "" s; do new_block "$s"; done \
@@ -295,50 +403,85 @@ let
         if [ -z "$country" ]; then country=$(jq -r '.country // ""' "$roster"); fi
       fi
 
-      if [ ''${#ssids[@]} -eq 0 ]; then new_block ""; fi
-
-      # Only reached with --current, or a --psk given before any --ssid.
-      if [ -z "''${ssids[0]}" ]; then
-        wifi_dev=$(/usr/sbin/networksetup -listallhardwareports \
-          | awk '/Wi-Fi/{getline; print $2; exit}')
-        wifi_dev="''${wifi_dev:-en0}"
-        # Modern macOS gates `networksetup -getairportnetwork` behind Location
-        # privacy (it lies "not associated"); `ipconfig getsummary` reports the SSID
-        # without that. Fall back to networksetup if ipconfig ever comes up empty.
-        ssids[0]=$(/usr/sbin/ipconfig getsummary "$wifi_dev" 2>/dev/null \
-          | sed -n 's/^[[:space:]]*SSID : //p' | head -1)
-        if [ -z "''${ssids[0]}" ]; then
-          ssids[0]=$(/usr/sbin/networksetup -getairportnetwork "$wifi_dev" \
-            | sed 's/^Current Wi-Fi Network: //')
+      # ---- the chosen network must be IN the roster (or --save adds it) -----------
+      # Exact-bytes match. The SSID is not echoed in these messages: the menu already
+      # showed it, and a log of a failed run should not collect network names.
+      added=""
+      if [ -n "$chosen" ]; then
+        found=""
+        for s in "''${ssids[@]}"; do
+          if [ "$s" = "$chosen" ]; then found=1; break; fi
+        done
+        if [ -z "$found" ] && [ -z "$save" ]; then
+          echo "raspberry-wifi-creds: that network is not in the roster ($roster); re-run with --save to add it (lowest priority)." >&2
+          exit 5
+        fi
+        if [ -z "$found" ]; then
+          if ! have_tty; then
+            echo "raspberry-wifi-creds: --save asks for the new network's role, which needs a terminal." >&2
+            exit 1
+          fi
+          printf 'role label for this network (primary, failover, ...) [failover]: ' >/dev/tty
+          IFS= read -r role </dev/tty || role=""
+          new_block "$chosen"
+          roles[''${#roles[@]} - 1]="''${role:-failover}"
+          added=1
         fi
       fi
 
-      # Every block needs a resolvable SSID and PSK before anything is printed —
-      # a half-written conf that plants cleanly and then cannot associate is the
-      # failure this tool exists to prevent.
+      # ---- PSKs ------------------------------------------------------------------
+      # Only the Wi-Fi items: service "AirPort", kind "AirPort network password",
+      # account = the SSID, the System keychain first (where macOS keeps every joined
+      # network: 56 items there, 0 in login, measured 2026-12-02), then login. The old
+      # bare `-wa SSID` took ANY generic password whose account matched, in search-list
+      # order. Same pinning as rpi-imager's macOS reader (src/mac/macwlancredentials.cpp).
+      # RASPBERRY_WIFI_KEYCHAINS (colon-separated paths) replaces the list, for tests.
+      # Reading the System keychain shows macOS's admin prompt; denying it is exit 4.
+      #
+      # `-g`, NOT `-w`: for a password that is not all printable ASCII, `-w` prints
+      # bare HEX of its bytes, indistinguishable from a passphrase that happens to be
+      # hex (measured 2026-12-02 on a synthetic keychain: a UTF-8 passphrase came
+      # back as its hex, which the old tool then planted as the passphrase itself).
+      # `-g` marks the two cases on stderr: `password: "<raw>"` or `password: 0x<HEX> …`.
+      IFS=: read -r -a keychains <<<"''${RASPBERRY_WIFI_KEYCHAINS:-/Library/Keychains/System.keychain:$HOME/Library/Keychains/login.keychain-db}"
+      lookup_psk() {
+        local kc line hex
+        for kc in "''${keychains[@]}"; do
+          [ -e "$kc" ] || continue
+          line=$(/usr/bin/security find-generic-password -s AirPort \
+                   -D "AirPort network password" -a "$1" -g "$kc" 2>&1 >/dev/null \
+                 | grep '^password: ') || continue
+          case "$line" in
+            'password: 0x'*)
+              hex=''${line#password: 0x}
+              hex=''${hex%% *}
+              # printf %b decodes \xHH; a passphrase never holds a NUL (8-63 printable
+              # or UTF-8 bytes), so nothing is lost to the shell.
+              printf '%b' "$(printf '%s' "$hex" | sed 's/../\\x&/g')"
+              return 0 ;;
+            'password: "'*'"')
+              line=''${line#password: \"}
+              printf '%s' "''${line%\"}"
+              return 0 ;;
+          esac
+        done
+        return 1
+      }
+      # Every block needs its PSK before anything is written: a half conf that plants
+      # cleanly and then cannot associate is the failure this tool exists to prevent.
       for i in "''${!ssids[@]}"; do
-        case "''${ssids[i]}" in
-          "" | *"not associated"* | *"not currently"*)
-            echo "raspberry-wifi-creds: could not determine the current Wi-Fi SSID; pass --ssid (and --psk)." >&2
-            exit 1 ;;
-        esac
-
-        # PSK: --psk wins; else read it from the keychain for this SSID (may prompt
-        # for keychain auth). Band-split networks (e.g. a separate '<name>-5G') can
-        # be saved under a different name than the one you flash — pass --ssid/--psk
-        # then.
+        # --psk wins. Band-split networks (a separate '<name>-5G') may be saved under
+        # another name than the one you flash; pass --ssid/--psk then.
         if [ -z "''${psks[i]}" ]; then
           # `cur`, not the array element inline: inside a Nix indented string a
           # doubled apostrophe is an escape marker, so an apostrophe written
           # immediately before an escaped interpolation is swallowed as part of it
-          # and the interpolation becomes REAL Nix. nixfmt then reformats the
-          # expression into the middle of the message, which is how this was caught.
-          # A braceless `$cur` cannot collide. (The same trap is why this comment
-          # spells the characters out instead of showing them.)
+          # and the interpolation becomes REAL Nix. A braceless `$cur` cannot collide.
+          # (The same trap is why this comment spells the characters out.)
           cur="''${ssids[i]}"
-          if ! psks[i]=$(/usr/bin/security find-generic-password -wa "$cur" 2>/dev/null) || [ -z "''${psks[i]}" ]; then
-            echo "raspberry-wifi-creds: no saved password for '$cur' in the keychain; pass --psk." >&2
-            exit 1
+          if ! psks[i]=$(lookup_psk "$cur") || [ -z "''${psks[i]}" ]; then
+            echo "raspberry-wifi-creds: no saved password for '$cur' in the keychain (or the prompt was denied); join it on this Mac once, or pass --ssid/--psk." >&2
+            exit 4
           fi
         fi
       done
@@ -353,9 +496,44 @@ let
       # validates EVERY block before printing anything and exits 6 naming the bad one,
       # since wpa_supplicant drops the whole file over one bad block. Records go
       # NUL-delimited on stdin: printf is a bash builtin, so no PSK reaches an argv.
-      for i in "''${!ssids[@]}"; do
-        printf '%s\0' "''${ssids[i]}" "''${psks[i]}" "''${secs[i]}" "''${bands[i]}" "''${roles[i]}"
-      done | ${confRenderer}/bin/raspberry-wifi-conf --country "$country"
+      rc=0
+      conf=$(
+        for i in "''${!ssids[@]}"; do
+          printf '%s\0' "''${ssids[i]}" "''${psks[i]}" "''${secs[i]}" "''${bands[i]}" "''${roles[i]}"
+        done | ${confRenderer}/bin/raspberry-wifi-conf --country "$country"
+      ) || rc=$?
+      if [ "$rc" -ne 0 ]; then exit "$rc"; fi
+
+      # ---- --save: append to the roster, only once the conf rendered --------------
+      # Written THROUGH a symlink (the roster is normally one into Drive): a rename
+      # over the link itself would replace it with a local file and cut Drive out.
+      # SSID and role only, never a PSK.
+      if [ -n "$added" ]; then
+        target="$roster"
+        if [ -L "$roster" ]; then target=$(readlink -f "$roster"); fi
+        mkdir -p "$(dirname "$target")"
+        tmp_roster=$(mktemp "$(dirname "$target")/.raspberry-wifi-roster.XXXXXX")
+        last=$((''${#ssids[@]} - 1))
+        if ! { if [ -r "$target" ]; then cat "$target"; else echo '{"networks":[]}'; fi; } \
+             | jq --arg s "''${ssids[last]}" --arg r "''${roles[last]}" \
+                 '.networks += [{ssid: $s, role: $r}]' > "$tmp_roster"; then
+          rm -f "$tmp_roster"
+          echo "raspberry-wifi-creds: could not update the roster at $target." >&2
+          exit 2
+        fi
+        mv -f "$tmp_roster" "$target"
+        echo "raspberry-wifi-creds: added the network to the roster at $target (last, lowest priority; reorder the file to rank it)." >&2
+      fi
+
+      if [ -n "$out" ]; then
+        # mktemp makes it 0600 in the destination's own directory, so the rename is
+        # atomic and the PSKs are never world-readable, even briefly.
+        tmp_out=$(mktemp "$(dirname "$out")/.raspberry-wifi-conf.XXXXXX")
+        printf '%s\n' "$conf" > "$tmp_out"
+        mv -f "$tmp_out" "$out"
+      else
+        printf '%s\n' "$conf"
+      fi
     '';
   };
 
@@ -376,13 +554,17 @@ let
 
       what="all"
       wifi_conf=""
+      # Handed to raspberry-wifi-creds as given; it owns their meaning and exit codes.
+      wc_args=()
       while [ $# -gt 0 ]; do
         case "$1" in
           --token) what="token"; shift ;;
           --wifi) what="wifi"; shift ;;
           --all) what="all"; shift ;;
           --wifi-conf) wifi_conf="''${2:?}"; shift 2 ;;
-          -h | --help) echo "usage: raspberry-provision [--all|--token|--wifi] [--wifi-conf FILE]"; exit 0 ;;
+          --pick | --save | --from-current | --current) wc_args+=("$1"); shift ;;
+          --country) wc_args+=(--country "''${2:?}"); shift 2 ;;
+          -h | --help) echo "usage: raspberry-provision [--all|--token|--wifi] [--wifi-conf FILE | [--pick [--save] | --from-current] [--country CC]]"; exit 0 ;;
           *) echo "raspberry-provision: unknown argument: $1" >&2; exit 1 ;;
         esac
       done
@@ -406,12 +588,18 @@ let
         # generator runs, so any failure (no roster, a missing Keychain PSK) left a
         # card with an EMPTY Wi-Fi config — worse than not running at all.
         staged="$mnt/wpa_supplicant.conf.new"
+        rc=0
         if [ -n "$wifi_conf" ]; then
           cp "$wifi_conf" "$staged"
-        elif ! ${wifi-creds}/bin/raspberry-wifi-creds > "$staged"; then
+        else
+          # Its exit code (2 roster, 3 current SSID, 4 Keychain, 5 not in roster,
+          # 6 invalid conf) is passed on, not flattened to 1.
+          ${wifi-creds}/bin/raspberry-wifi-creds "''${wc_args[@]}" --out "$staged" || rc=$?
+        fi
+        if [ "$rc" -ne 0 ]; then
           rm -f "$staged"
           echo "raspberry-provision: Wi-Fi conf NOT generated; the card's existing wpa_supplicant.conf is untouched." >&2
-          exit 1
+          exit "$rc"
         fi
         if ! grep -q '^country=' "$staged"; then
           rm -f "$staged"
@@ -475,10 +663,10 @@ let
                 --repo) release_repo="''${2:?}"; shift 2 ;;
                 --wifi-conf) wifi_conf="''${2:?}"; shift 2 ;;
                 --ssid) wc_args+=(--ssid "''${2:?}"); shift 2 ;;
-                --psk) wc_args+=(--psk "''${2:?}"); shift 2 ;;
-                --current) wc_args+=(--current); shift ;;
+                --psk | --security | --band) wc_args+=("$1" "''${2:?}"); shift 2 ;;
+                --pick | --save | --from-current | --current) wc_args+=("$1"); shift ;;
                 --country) country="''${2:?}"; shift 2 ;;
-                -h | --help) echo "usage: raspberry-flash --disk /dev/diskN [--image FILE.img.zst | --release [--repo OWNER/NAME]] [--wifi-conf FILE | [--ssid SSID [--psk PSK]]... [--current] [--country CC]]"; exit 0 ;;
+                -h | --help) echo "usage: raspberry-flash --disk /dev/diskN [--image FILE.img.zst | --release [--repo OWNER/NAME]] [--wifi-conf FILE | [--pick [--save] | --from-current | (--ssid SSID [--psk PSK] [--security S] [--band B])...] [--country CC]]"; exit 0 ;;
                 *) echo "raspberry-flash: unknown argument: $1" >&2; exit 1 ;;
               esac
             done
@@ -522,11 +710,12 @@ let
             # Wi-Fi FIRST, before anything is downloaded or written: the roster is a
             # hand-placed file that can be missing (raspberry-wifi-creds § THE ROSTER), and
             # finding that out AFTER the dd would leave a wiped card. With no Wi-Fi args
-            # this is the roster; --ssid/--current replace it.
+            # this is the roster; --ssid replaces it, --pick/--from-current confirm it.
+            # Its exit code (raspberry-wifi-creds' header) ends this script unchanged.
             if [ -z "$wifi_conf" ]; then
               wifi_conf="$tmp/wpa.conf"
               if [ -n "$country" ]; then wc_args+=(--country "$country"); fi
-              ${wifi-creds}/bin/raspberry-wifi-creds "''${wc_args[@]}" > "$wifi_conf"
+              ${wifi-creds}/bin/raspberry-wifi-creds "''${wc_args[@]}" --out "$wifi_conf"
             fi
 
             if [ -n "$image" ] && [ -n "$use_release" ]; then
