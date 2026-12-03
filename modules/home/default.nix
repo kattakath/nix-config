@@ -11,12 +11,12 @@
 # here (use one-time CLI logins: gh/hf/docker, and claude/claude-work).
 #
 # SYSTEM/SERVICE secrets are separate from this profile — FIVE agenix ciphertexts on
-# two models (secrets/secrets.nix is the count of record): nixpi's Cloudflare tunnel
+# two models (secrets/secrets.nix is the count of record): raspberry's Cloudflare tunnel
 # token (secrets/cloudflared-token.age) is an
 # operator-only vault (encrypted to the operator's keys alone, secrets/secrets.nix `operatorKeys`, decrypted on the Mac,
 # planted on the FAT FIRMWARE partition → /run/cloudflared-token) precisely BECAUSE
 # host-decryption would bind it to the SSH host key a fresh SD flash rotates (see
-# hosts/nixpi.nix); the three runner secrets (gh-app-dontsell-ai-key.age,
+# hosts/raspberry.nix); the three runner secrets (gh-app-dontsell-ai-key.age,
 # gh-app-fleet-key.age, gitlab-runner-token.age) and Chrome's enrollment token
 # (chrome-enrollment-token.age) ARE host-decrypted into /run/agenix
 # at activation — macos's host key is stable.
@@ -24,14 +24,14 @@
 # Deliberately MINIMAL: no nixvim — the operator uses VSCode/Cursor and
 # prefers a lean profile with starship for the shell prompt. Add tools only for
 # a clear cross-host need. (tmux added 2026-09-24 for persistent SSH sessions
-# on nixpi.)
+# on raspberry.)
 {
   pkgs,
   lib,
   config,
   fullName,
   userEmail,
-  # The fleet's DNS zone (identityArgs in modules/parts/identity.nix). Used to build nixpi's
+  # The fleet's DNS zone (identityArgs in modules/parts/identity.nix). Used to build raspberry's
   # tunnelled SSH hostname below, so the domain is never re-typed.
   domainName,
   # Source-only flake inputs holding Claude Code skills (see programs.claude-code
@@ -82,9 +82,9 @@ let
   derivedNames = import ../_lib/derived-names.nix;
 
   # Fonts are rendered by the machine with the SCREEN, never by an SSH target:
-  # tmux/starship glyphs on nixpi are drawn by the client's terminal. So fonts go
+  # tmux/starship glyphs on raspberry are drawn by the client's terminal. So fonts go
   # where something can display them — any Mac, and no Linux host. Measured
-  # 2026-10-17: the three below were ~269 MiB of nixpi's SD-card closure, with
+  # 2026-10-17: the three below were ~269 MiB of raspberry's SD-card closure, with
   # fontconfig indexing 164 faces and no display service on the host to use one.
   wantsFonts = pkgs.stdenv.hostPlatform.isDarwin;
 
@@ -147,7 +147,7 @@ let
   # pkgs.claude-code once the weekly reaches the input's version. That only happens because
   # the weekly bot holds this input still; a manual `/update-input nixpkgs-claude-code` moves
   # it ahead again.
-  # Linux keeps pkgs.claude-code, so nixpi's closure is untouched.
+  # Linux keeps pkgs.claude-code, so raspberry's closure is untouched.
   claudeCodeUnstable =
     pkgs.callPackage "${nixpkgs-claude-code}/pkgs/by-name/cl/claude-code/package.nix"
       { };
@@ -709,7 +709,7 @@ in
     [
       fh # FlakeHub CLI — flake input publishing/management, wanted on every host
       git-lfs # see programs.git.lfs.package below
-      tmux # persistent terminal multiplexing — mainly for long-running sessions over SSH on nixpi
+      tmux # persistent terminal multiplexing — mainly for long-running sessions over SSH on raspberry
       # Terminal background switcher, backing the red/green/blue aliases in
       # programs.zsh below. Off-the-shelf rather than three hand-rolled printfs:
       # it emits the same OSC 10/11/12 but also wraps them for tmux passthrough
@@ -717,11 +717,11 @@ in
       theme-sh
       # Postgres lives in the local-rag capsule, NOT here. See pgvector-local.nix's
       # `pgPkg` — it is what puts a pgvector-capable postgresql_16 in this profile.
-      # No second `hiPrio` postgres here: it made the capsule's superset lose and bloated nixpi.
+      # No second `hiPrio` postgres here: it made the capsule's superset lose and bloated raspberry.
     ]
     # claude-code is NOT installed on the Linux hosts (2026-11-25, operator's call). It is
     # unfree with `redistributable = false` in nixpkgs, and every Linux host closure
-    # reaches public channels: CI pushes it to the public Cachix, and nixpi's ships as a
+    # reaches public channels: CI pushes it to the public Cachix, and raspberry's ships as a
     # public Release SD image. On darwin the programs.claude-code module below wires it,
     # and that closure is built on the Mac only. `checks.<system>.ci-closures-redistributable`
     # keeps it out.
@@ -1314,7 +1314,7 @@ in
           ForwardAgent = true;
         };
 
-        # nixpi over the Cloudflare Tunnel — the ONLY way to reach the Pi when the
+        # The Pi over the Cloudflare Tunnel — the ONLY way to reach it when the
         # Mac is not on its LAN (it has no public IP and no port-forward; the
         # `*.local` block above covers the mDNS path).
         #
@@ -1327,10 +1327,11 @@ in
         # caller's environment, and a PATH miss is an opaque "Connection closed".
         #
         # This path ALSO needs a Cloudflare Zero Trust *Access Application* for the
-        # hostname — declared in infra/cloudflare/nixpi-tunnel.nix (`raspberry_ssh`) since
+        # hostname — declared in infra/cloudflare/raspberry-tunnel.nix (`raspberry_ssh`) since
         # it silently vanished once (2026-08-20). Symptom + fix: docs/private-home-modules.md.
-        # OPERATOR-ONLY — the nixpi tunnel exists only in the operator's fleet, so a template
+        # OPERATOR-ONLY — the raspberry tunnel exists only in the operator's fleet, so a template
         # consumer's Mac gets the generic "*" defaults above and no entry (or cloudflared) for it.
+        # This first block is the OLD name, nixpi.<domain>, an alias until rename step 10.
         ${derivedNames.nixpiSshHostname domainName} = lib.mkIf isMacosHost {
           User = config.home.username;
           ProxyCommand = "${lib.getExe pkgs.cloudflared} access ssh --hostname %h";
@@ -1510,7 +1511,7 @@ in
         # ---- Shell integration ------------------------------------------------
         # `ssh-env` and `ssh-terminfo` are the load-bearing pair for this fleet:
         # without them a remote host meets an unknown `xterm-ghostty` and garbles
-        # every full-screen program, which matters because nixpi is
+        # every full-screen program, which matters because raspberry is
         # reached over ssh.
         shell-integration-features = "cursor,title,sudo,ssh-env,ssh-terminfo";
 

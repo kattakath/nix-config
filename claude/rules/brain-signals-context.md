@@ -5,7 +5,7 @@
   rather than pre-explaining.
 - He builds mental maps from structure: lead with the big picture, then layer detail.
 - He scans by keyword. Never bury alarm-adjacent words (down, failed, unreachable,
-  uncacheable) mid-sentence, and disambiguate name lookalikes explicitly (e.g. nixpi
+  uncacheable) mid-sentence, and disambiguate name lookalikes explicitly (e.g. `raspberry`
   the host vs linux-rpi the kernel package) — verdict first, then the detail.
   (Origin: 2026-08-22, "linux-rpi … uncacheable" in a long sentence read as "nixpi down".)
 - Default answer shape lives in the "Brain Signals" output style — follow it in the

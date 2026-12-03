@@ -4,7 +4,7 @@
      push runs on main. -->
 [![nix-ci](https://github.com/kattakath/nix-config/actions/workflows/nix-ci.yml/badge.svg?branch=main&event=push)](https://github.com/kattakath/nix-config/actions/workflows/nix-ci.yml?query=branch%3Amain+event%3Apush)
 [![gitleaks](https://github.com/kattakath/nix-config/actions/workflows/gitleaks.yml/badge.svg)](https://github.com/kattakath/nix-config/actions/workflows/gitleaks.yml)
-[![warm-nixpi-cache](https://github.com/kattakath/nix-config/actions/workflows/warm-nixpi-cache.yml/badge.svg)](https://github.com/kattakath/nix-config/actions/workflows/warm-nixpi-cache.yml)
+[![warm-raspberry-cache](https://github.com/kattakath/nix-config/actions/workflows/warm-raspberry-cache.yml/badge.svg)](https://github.com/kattakath/nix-config/actions/workflows/warm-raspberry-cache.yml)
 [![build-devcontainer](https://github.com/kattakath/nix-config/actions/workflows/build-devcontainer.yml/badge.svg)](https://github.com/kattakath/nix-config/actions/workflows/build-devcontainer.yml)
 <!-- Live status from healthchecks.io: the Pi's dead man's switch, and this repo's scheduled jobs. -->
 [![nixpi heartbeat](https://img.shields.io/endpoint?url=https%3A%2F%2Fhealthchecks.io%2Fbadge%2F528186e9-b02b-4c28-ae0e-64e2f1%2F-EhhE_KW%2Fnixpi.shields&label=nixpi%20heartbeat)](#monitoring)
@@ -99,7 +99,7 @@ nix flake show                  # List every exported configuration and package.
 ```bash
 activate                                     # macOS: a self-elevating darwin-rebuild switch
 nix run github:kattakath/nix-config#macos    # macOS FIRST activation only, before `activate` exists
-nix develop -c deploy --targets .#nixpi      # Raspberry Pi: builds HERE, activates THERE, and
+nix develop -c deploy --targets .#raspberry      # Raspberry Pi: builds HERE, activates THERE, and
                                              # rolls itself back if the Pi becomes unreachable
 ```
 
@@ -123,7 +123,7 @@ lives and how to reset it: [`docs/map/hosts.md`](docs/map/hosts.md).
 - **The darwin leg** runs only on PRs and is advisory; `activate` is the darwin check.
 - **Each leg builds the flake's `checks`.** The linux leg also evaluates every host toplevel,
   `macos` included, without building it.
-- **Publishing:** `warm-nixpi-cache` pushes the Pi's closure to Cachix, `build-devcontainer`
+- **Publishing:** `warm-raspberry-cache` pushes the Pi's closure to Cachix, `build-devcontainer`
   publishes the image to GHCR, `build-installers` publishes the Pi's SD image, and
   `flakehub-publish` releases each push to `main` to
   [FlakeHub](https://flakehub.com/flake/kattakath/nix-config) over OIDC.
@@ -135,7 +135,7 @@ Every workflow, job and required check: [`docs/map/ci.md`](docs/map/ci.md).
 Silence is the alarm. Every scheduled job pings a [healthchecks.io](https://healthchecks.io)
 check declared in Nix (`fleet.heartbeats`), and a missed or failed ping emails the operator.
 
-- **nixpi heartbeat** is the Pi's dead man's switch: it pings only while the public site serves.
+- **`raspberry` heartbeat** is the Pi's dead man's switch: it pings only while the public site serves.
 - **scheduled jobs** covers this repo's own scheduled workflows.
 
 Metrics and logs go to Grafana Cloud:

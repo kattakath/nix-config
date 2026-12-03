@@ -1,5 +1,5 @@
-# nixpi's systemd units worth a panel or an alert, ONE list for two consumers:
-# hosts/nixpi.nix ships all of them to Grafana (`local.alloyShipper.systemdUnits`), and
+# raspberry's systemd units worth a panel or an alert, ONE list for two consumers:
+# hosts/raspberry.nix ships all of them to Grafana (`local.alloyShipper.systemdUnits`), and
 # infra/grafana/ alerts "service not active" on `longRunning` only — a
 # timer-driven oneshot is inactive between runs by design.
 #

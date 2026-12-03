@@ -19,7 +19,7 @@ let
   #
   # `unsafeDiscardStringContext "${profile.path}"` (the previous fix) dropped
   # that BUILD edge but kept the EVAL edge: producing the string still
-  # instantiates the whole nixpi closure. Measured on aarch64-darwin with
+  # instantiates the whole raspberry closure. Measured on aarch64-darwin with
   # `nix eval --debug .#checks.aarch64-darwin.deploy-schema.drvPath`, eval-cache
   # off: 13,871 derivations instantiated, `linux-rpi-6.6.51` and
   # `raspberrypi-firmware` among them — on a darwin CI leg that cold-fetches
@@ -40,12 +40,12 @@ let
   #
   # Rejected: keeping the real path and only discarding context (above — the
   # eval edge is the cost); deriving the placeholder's NAME from the real
-  # toplevel (`.name` is cheap to read but still evaluates nixpi's module
+  # toplevel (`.name` is cheap to read but still evaluates raspberry's module
   # system, which is most of the eval cost).
   #
   # `profile // { path = … }` overrides without forcing the original thunk, so
-  # the `deploy-rs.lib.<nixpi system>.activate.nixos …` application below is
-  # never evaluated by this check. `flake.deploy.nodes.nixpi` itself still
+  # the `deploy-rs.lib.<raspberry system>.activate.nixos …` application below is
+  # never evaluated by this check. `flake.deploy.nodes.raspberry` itself still
   # carries the REAL toplevel — only the schema's copy is substituted.
   # (`config.flake.deploy` rather than `self.deploy`: the same value, reached
   # without a round trip through `processedFlake`.)
@@ -65,15 +65,15 @@ in
 {
   # ---- Remote activation: deploy-rs nodes (MAGIC ROLLBACK) -----------------
   #
-  # `deploy --targets .#nixpi` deploys the REAL nixpi config: `hostedSites`
+  # `deploy --targets .#raspberry` deploys the REAL raspberry config: `hostedSites`
   # (config.fleet.hostedSites, modules/parts/identity.nix) carries the real
   # site list directly in this repo since the private [redacted] flake was
   # retired (2026-09-15) — there is no longer a site-free baseline to trip
   # over.
   #
   # `remoteBuild = false` means the MAC builds — which is correct, because it
-  # does not actually build: `.github/workflows/warm-nixpi-cache.yml` warms the
-  # whole nixpi closure into Cachix on every closure change, so the Mac
+  # does not actually build: `.github/workflows/warm-raspberry-cache.yml` warms the
+  # whole raspberry closure into Cachix on every closure change, so the Mac
   # substitutes it; a cache MISS builds on the Mac's `nix.linux-builder`
   # (docs/map/hosts.md). Building on the Pi is NOT the fallback — it is hard-blocked by
   # .claude/hooks/pretooluse-bash-guard.js Rule 1d, because a power cut during
@@ -82,12 +82,12 @@ in
   # `deploy` with no `--targets` fans out over EVERY node, so an
   # argument-less `deploy` in this repo IS a live-Pi deploy. Always name the
   # target.
-  flake.deploy.nodes.nixpi = {
-    # The TUNNELLED hostname, not nixpi.local: the Pi has no public IP and no
+  flake.deploy.nodes.raspberry = {
+    # The TUNNELLED hostname, not raspberry.local: the Pi has no public IP and no
     # port-forward, and the LAN name only resolves when the Mac happens to be
     # on the same network. Reaching it needs a `ProxyCommand cloudflared
     # access ssh --hostname %h`, which modules/home/default.nix now declares as
-    # a real `Host nixpi.<domain>` block — so plain `ssh` resolves it, and so
+    # a real `Host raspberry.<domain>` block — so plain `ssh` resolves it, and so
     # does the `nix copy --to ssh://…` leg (nix shells out to the system ssh,
     # which reads ~/.ssh/config). That is why `sshOpts` stays EMPTY: deploy-rs
     # space-joins sshOpts into NIX_SSHOPTS, which nix re-splits on whitespace,
@@ -96,7 +96,7 @@ in
     # ProxyCommand survives both legs.
     # NOTE: this path also depends on a Cloudflare Zero Trust *Access
     # Application* for the hostname existing — DECLARED in
-    # infra/cloudflare/nixpi-tunnel.nix (`raspberry_ssh`) because it silently vanished
+    # infra/cloudflare/raspberry-tunnel.nix (`raspberry_ssh`) because it silently vanished
     # once (2026-08-20). See docs/private-home-modules.md.
     hostname = (import ../_lib/derived-names.nix).raspberrySshHostname domainName;
 
@@ -109,7 +109,7 @@ in
     # THE WHOLE REASON THIS EXISTS. magicRollback makes the Pi wait for a
     # confirmation over a fresh ssh connection after activating; autoRollback
     # covers the other half (an activation script that exits non-zero). With
-    # both on, the failure mode of a bad nixpi generation is "deploy failed,
+    # both on, the failure mode of a bad raspberry generation is "deploy failed,
     # Pi still serving" instead of "drive home and reflash the SD card".
     magicRollback = true;
     autoRollback = true;
@@ -118,7 +118,7 @@ in
     # claimed "a dead Caddy is a GREEN deploy with both sites down" and that is
     # WRONG. Recorded here so it is not re-raised.
     #
-    # COVERED. The two ingresses really are separate — `nixpi.<domain>` ->
+    # COVERED. The two ingresses really are separate — `raspberry.<domain>` ->
     # ssh://localhost:22, the sites -> http://localhost:80 — and magicRollback's
     # confirmation really does ride the SSH one, so it alone proves nothing about
     # Caddy. But `autoRollback` covers exactly that gap: a unit that fails to
@@ -185,8 +185,8 @@ in
       # `nixos-rebuild --rollback` stay unified across both tools.
       # The system is read off the config rather than written twice.
       path =
-        deploy-rs.lib.${config.flake.nixosConfigurations.nixpi.config.nixpkgs.hostPlatform.system}.activate.nixos
-          config.flake.nixosConfigurations.nixpi;
+        deploy-rs.lib.${config.flake.nixosConfigurations.raspberry.config.nixpkgs.hostPlatform.system}.activate.nixos
+          config.flake.nixosConfigurations.raspberry;
     };
   };
 
@@ -210,7 +210,7 @@ in
   #                      with magic rollback silently OFF. Renaming a setting is
   #                      still a HUMAN review item; this gate cannot catch it.
   #   deploy-activate ❌ EXCLUDED. It interpolates `toString profile.path`, so
-  #                      the derivation BUILD-DEPENDS on nixpi's activatable
+  #                      the derivation BUILD-DEPENDS on raspberry's activatable
   #                      closure — i.e. the full aarch64-linux toplevel, worst
   #                      case the cold linux-rpi kernel. `checks` is what
   #                      `nix flake check`, /eval and nix-ci.yml build, and all

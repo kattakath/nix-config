@@ -111,14 +111,4 @@ in
     assert lib.assertMsg (builtins.length (builtins.attrNames heartbeats) <= freePlanLimit)
       "fleet.heartbeats declares more than the healthchecks.io free plan's ${toString freePlanLimit} checks";
     lib.mapAttrs entry heartbeats;
-
-  # The nixpi → raspberry rename (2026-12): the Pi's check keeps its healthchecks.io
-  # object (and alert history) and changes its slug in place. Drop this block once the
-  # state that held the old address has been applied past it.
-  moved = [
-    {
-      from = "healthchecksio_check.nixpi-serving";
-      to = "healthchecksio_check.raspberry-serving";
-    }
-  ];
 }

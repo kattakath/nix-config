@@ -1,4 +1,4 @@
-# The ACTIVE redaction canary (ADR-013): one WARNING line nixpi logs daily, carrying
+# The ACTIVE redaction canary (ADR-013): one WARNING line raspberry logs daily, carrying
 # addresses that MUST be redacted before Grafana sees them. Shared DATA, read by:
 #   modules/nixos/alloy-shipper.nix  — the daily timer that logs it
 #   infra/grafana/      — two rules: the line arrived UNREDACTED (the redact

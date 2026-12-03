@@ -1,7 +1,7 @@
 ---
 description: >
   Fleet-wide consistency sweep — branches/worktrees, open PRs, CI, nix-config's
-  own hygiene, Nix store GC, launchd/terranix drift, heartbeats, nixpi unit
+  own hygiene, Nix store GC, launchd/terranix drift, heartbeats, `raspberry` unit
   health and cache warmth, host re-activation — across every repo in the
   fleet manifest. Composes the fleet-doctor skill with nix-hygiene, git-purity
   and pr-title.
@@ -50,7 +50,7 @@ Examples:
 
 - Merge any PR, ever, regardless of mode — always a reported finding.
 - Auto-fix CI failures — diagnosis is repo/workflow-specific; offer to investigate, don't guess.
-- Touch nixpi beyond its read-only reports (disk usage, step E8's unit status) without an explicit ask.
+- Touch `raspberry` beyond its read-only reports (disk usage, step E8's unit status) without an explicit ask.
 - Run any `*-apply`, or re-run a workflow, to clear an E6–E9 finding — those steps are report-only.
 
 $ARGUMENTS

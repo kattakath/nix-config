@@ -47,7 +47,7 @@
 #
 # SCOPE RULE for adding an entry: it must be a FLEET-WIDE policy already written
 # down somewhere (claude/CLAUDE.md, mcp-scout, CLAUDE.md § Security), and wrong
-# in every repo. Repo-specific policy (Cloudflare scoping, nixpi builds) stays in
+# in every repo. Repo-specific policy (Cloudflare scoping, raspberry builds) stays in
 # that repo's `.claude/`. Escape hatch for the operator: run it yourself — a
 # `!`-prefixed command in the prompt, or a normal terminal.
 #
@@ -55,7 +55,7 @@
 # `/` in USER settings anchors at ~/.claude, not `/` — the classic miswrite.
 #
 # Top-level `lib.mkIf isDarwin`, matching ./claude-brain.nix: programs.claude-code
-# is darwin-only (default.nix), and the gate keeps nixpi/nixos byte-identical.
+# is darwin-only (default.nix), and the gate keeps raspberry/nixos byte-identical.
 let
   # The secret-path COORDINATES, shared with the Bash guard hook so the layers cannot drift.
   # See that file for why this is data rather than a second copy of the rules.

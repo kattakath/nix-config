@@ -261,7 +261,7 @@ If `nix` unavailable: `nix-instantiate --parse` on changed `.nix` + state CI-def
 
 | Scope | Command |
 |---|---|
-| nixpi flash/provision | skill `nixpi-firmware-provision` |
+| `raspberry` flash/provision | skill `raspberry-firmware-provision` |
 
 ### H. Optional second opinions
 

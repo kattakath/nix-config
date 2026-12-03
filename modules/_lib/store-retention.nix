@@ -23,7 +23,7 @@
 
   # Daily, so a 3-day window means ~3 days. A weekly timer would let a path
   # live up to 3 + 7 = 10 days, which is what made the old `--delete-older-than
-  # 30d` weekly timer free 0 KiB for the whole first month after nixpi's reflash.
+  # 30d` weekly timer free 0 KiB for the whole first month after raspberry's reflash.
   # systemd calendar spec (NixOS) and launchd StartCalendarInterval (darwin).
   systemdCalendar = "daily";
   launchdCalendar = {

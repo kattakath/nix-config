@@ -1,7 +1,7 @@
 # The RDK-B gateway contract (Rogers CGM4981)
 
 The household's internet comes through a **Technicolor CGM4981** — Rogers' "Ignite"
-gateway, the Comcast XB8's sibling. When it fails, `nixpi` goes with it
+gateway, the Comcast XB8's sibling. When it fails, `raspberry` goes with it
 (the `uplink-watchdog.nix` entry under `docs/map/modules-nixos.md` § `modules/nixos/`), so being able to *ask the gateway questions* without
 clicking a GUI is operationally useful.
 
@@ -228,7 +228,7 @@ CSRF and session machinery, and the substrate is leased hardware whose local adm
 UI the vendor is progressively gating behind its app.
 
 For "is the internet up?", the fleet already has a strictly better signal: the
-**Cloudflare tunnel to `nixpi`** (`infra/cloudflare/nixpi-tunnel.nix`). Tunnel down
+**Cloudflare tunnel to `raspberry`** (`infra/cloudflare/raspberry-tunnel.nix`). Tunnel down
 *is* WAN down, it is already declared, Cloudflare already notifies, and it observes
 from **outside the house** — so the alert can escape when the gateway cannot.
 

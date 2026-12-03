@@ -61,9 +61,9 @@ KPIS = {
     "claude_cost_usd_day": (PROM, day_total("claude_code_cost_usage_USD_total")),
     "claude_active_hours_day": (PROM, f'({day_total("claude_code_active_time_seconds_total")}) / 3600'),
     # sum(): node_uname_info splits into a new series when the kernel changes.
-    "nixpi_reporting_ratio_day": (PROM, 'sum(count_over_time(node_uname_info{instance=~"nixpi|raspberry"}[1d])) / 1440'),
-    "nixpi_soc_max_c_day": (PROM, 'max(max_over_time(node_thermal_zone_temp{instance=~"nixpi|raspberry"}[1d]))'),
-    "public_site_success_ratio_day": (PROM, 'avg(avg_over_time(probe_success{job="nixpi-public-site"}[1d]))'),
+    "raspberry_reporting_ratio_day": (PROM, 'sum(count_over_time(node_uname_info{instance=~"nixpi|raspberry"}[1d])) / 1440'),
+    "raspberry_soc_max_c_day": (PROM, 'max(max_over_time(node_thermal_zone_temp{instance=~"nixpi|raspberry"}[1d]))'),
+    "public_site_success_ratio_day": (PROM, 'avg(avg_over_time(probe_success{job=~"(nixpi|raspberry)-public-site"}[1d]))'),
     "github_security_open_alerts": (PROM, "sum(last_over_time(github_security_open_alerts[2d]))"),
     "grafana_billable_series": (USAGE, "max(max_over_time(grafanacloud_org_metrics_billable_series[1d]))"),
 }

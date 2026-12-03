@@ -66,7 +66,7 @@ secret is re-issuable by the vendor that minted it:
 
 | Secret | Re-issue from |
 |---|---|
-| `cloudflared-token.age` | Cloudflare — the `cf-tunnel-apply` app re-prints the tunnel's CURRENT connector token (a data source; `cf-tunnel-plan` first — see nixpi-tunnel.nix § ADOPTION IS IMPORT-FIRST); re-encrypt it to the new key |
+| `cloudflared-token.age` | Cloudflare — the `cf-tunnel-apply` app re-prints the tunnel's CURRENT connector token (a data source; `cf-tunnel-plan` first — see raspberry-tunnel.nix § ADOPTION IS IMPORT-FIRST); re-encrypt it to the new key |
 | `gh-app-dontsell-ai-key.age` | GitHub App settings — generate a new private key |
 | `gh-app-fleet-key.age` | the same App (identical material on purpose — rotate both together) |
 | `gitlab-runner-token.age` | GitLab — re-register the runner |
@@ -95,12 +95,12 @@ inline in `activate` — but the self-hosted runners will crash-loop under
 `KeepAlive` until their secrets exist. Expected, and harmless if you are not
 running CI that hour.
 
-### `nixpi` is the one real lock-out risk
+### `raspberry` is the one real lock-out risk
 
 `modules/nixos/core.nix` gives the Pi `authorizedKeys = [ operatorSshKey ]` with
 `PasswordAuthentication = false`. Lose the operator key and you cannot SSH, which
 means you cannot deploy a replacement key — the fix is a **physical SD reflash**
-([`nixpi-sd-flashing-runbook.md`](nixpi-sd-flashing-runbook.md), ~40 min).
+([`raspberry-sd-flashing-runbook.md`](raspberry-sd-flashing-runbook.md), ~40 min).
 
 AWS hands you a new keypair from its console; a Pi on a shelf does not. The
 durable answer is to stop treating a static key as the credential at all —
@@ -220,6 +220,6 @@ is for writing one from scratch.
 | `~/.config/nix-config/claude-settings.overlay.json` | optional local settings | **None needed since 2026-11-01** (no private repo; client sign-ins are official connectors). Hand-place only if you want a local override, then `activate` |
 | the login Keychain's secrets | never in Nix | `macos` runs `local.keychainSecrets.backend.type = "gcp"` (since 2026-10-17): `gcloud auth login` → `secrets-rehydrate`, both under `CLOUDSDK_CONFIG=~/.config/gcloud-nix-config`. Or `secret set …` by hand |
 | the PGP secret key (GnuPG keyring) | a private key; it travels as a Keychain entry instead | AFTER `secrets-rehydrate`: `secret exec V=<pgp-key-entry> -- sh -c 'printf %s "$V" \| base64 -d \| gpg --import'` (find the entry with `secret ls`; swap `--import` for `--show-keys` to check the entry without importing — that is the form tested 2026-10-17; the `pgp-ops` plugin's skill carries the full procedure). `~/.gnupg/gpg-agent.conf` is DECLARED (`hosts/macos.nix`) and comes back by itself |
-| `~/.config/nix-config/nixpi-wifi-roster.json` | the household SSIDs and which one is the failover are the operator's alone | **Drive** (`Machine Config/nixpi/wifi-roster.json`). `{"networks":[{"ssid":"…","role":"primary"},{"ssid":"…","role":"failover"}]}`, most-preferred FIRST; SSIDs only, PSKs stay in the Keychain. Without it `nixpi-wifi-creds`/`nixpi-provision --wifi`/`nixpi-flash` REFUSE (by design) — `packages/nixpi-provision.nix` § THE ROSTER |
+| `~/.config/nix-config/raspberry-wifi-roster.json` | the household SSIDs and which one is the failover are the operator's alone | **Drive** (`Machine Config/nixpi/wifi-roster.json`). `{"networks":[{"ssid":"…","role":"primary"},{"ssid":"…","role":"failover"}]}`, most-preferred FIRST; SSIDs only, PSKs stay in the Keychain. Without it `raspberry-wifi-creds`/`raspberry-provision --wifi`/`raspberry-flash` REFUSE (by design) — `packages/raspberry-provision.nix` § THE ROSTER |
 | WireGuard tunnel confs | each holds a private key | **Drive**, with NO local symlink: import into WireGuard.app (or the `nixos` guest's GNOME Settings › VPN) straight from the Drive folder |
 | `~/.gnupg/gpg.conf` | names the key id, and the public repo must not | **Drive.** `encrypt-to <your fingerprint>` + `default-key <your fingerprint>` — `encrypt-to` makes every message also readable by you later |

@@ -1,7 +1,7 @@
 # A dead man's switch for "this host is still SERVING", not "this host is powered".
 #
 # WHY THIS EXISTS, and the measurement that justifies it: the 2026-09-23 -> 10-01
-# outage ran EIGHT DAYS. `checks.*.nixpi-security-posture` was green 18/18 the whole
+# outage ran EIGHT DAYS. `checks.*.raspberry-security-posture` was green 18/18 the whole
 # time — it cannot see reachability and now says so itself. ICMP answered `ttl=64`
 # throughout, so anything that merely proved the host was alive would have reported
 # healthy for eight days.
@@ -40,7 +40,7 @@
 # WHY A SELF-TEST AND NOT A BARE PING. A bare `curl` on a timer is VACUOUS here:
 # every failure that kills userspace also kills `cloudflared`, which the Cloudflare
 # `tunnel_health_event` alert already catches from the edge (infra/cloudflare/
-# nixpi-tunnel.nix). So the only failures this adds are the ones that leave
+# raspberry-tunnel.nix). So the only failures this adds are the ones that leave
 # `cloudflared` ALIVE — Caddy dead, rootfs read-only, disk full — and a bare ping
 # sails straight through all of them. A success ping only on a passing self-test
 # (a failing one sends `/<exit code>`) is what turns "am I powered" into "am I

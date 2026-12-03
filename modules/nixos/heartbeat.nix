@@ -39,7 +39,7 @@
         It is read at RUN time by the pinger, never at eval, so the key reaches
         neither the Nix store nor argv.
 
-        Plant it with `local.firmwareProvisioning` (hosts/nixpi.nix) — NOT agenix,
+        Plant it with `local.firmwareProvisioning` (hosts/raspberry.nix) — NOT agenix,
         for the reason that module's header gives: agenix encrypts to the SSH host
         key, and a fresh SD flash mints a new one.
 

@@ -14,7 +14,7 @@ pass=0; fail=0
 
 # Assembled rather than written literally, so this file's own text does not read
 # as an invocation to a future grep-based rule.
-PI=nixpi.kattakath.com
+PI=raspberry.kattakath.com
 NR=nixos-rebuild
 BH="--build-""host"
 TH="--target-""host"
@@ -35,56 +35,56 @@ ck() { # ck <want> <cmd>
 }
 
 echo "== must BLOCK (the build would happen ON the Pi) =="
-ck block "$NR switch --flake .#nixpi $BH $PI"
-ck block "$NR switch --flake .#nixpi $BH ismail@nixpi"
-ck block "$NR switch $BH=nixpi"
-ck block "deploy --targets .#nixpi --remote-build"
+ck block "$NR switch --flake .#raspberry $BH $PI"
+ck block "$NR switch --flake .#raspberry $BH ismail@raspberry"
+ck block "$NR switch $BH=raspberry"
+ck block "deploy --targets .#raspberry --remote-build"
 ck block "ssh $PI $NR switch"
-ck block "ssh ismail@nixpi nix build .#foo"
-ck block "nix build .#foo --builders ssh://ismail@nixpi"
+ck block "ssh ismail@raspberry nix build .#foo"
+ck block "nix build .#foo --builders ssh://ismail@raspberry"
 
 echo "== must BLOCK through a wrapper (the 2026-09-16 bypass class) =="
 # argv0 used to resolve to the WRAPPER, so every per-argv0 rule fell through to
 # `default: false` and the guard approved a build on the SD card.
-ck block "$SH $DC '$NR switch --flake .#nixpi $BH $PI'"
-ck block "/bin/$SH $LC \"ssh nixpi nix build .#foo\""
-ck block "env $NR switch $BH=nixpi"
-ck block "sudo -u ismail $NR switch $BH=nixpi"
+ck block "$SH $DC '$NR switch --flake .#raspberry $BH $PI'"
+ck block "/bin/$SH $LC \"ssh raspberry nix build .#foo\""
+ck block "env $NR switch $BH=raspberry"
+ck block "sudo -u ismail $NR switch $BH=raspberry"
 # The form CLAUDE.md documents, since nixos-rebuild is not on the Mac's PATH.
-ck block "nix run --inputs-from . nixpkgs#${NR}-ng -- switch --flake .#nixpi $BH $PI --sudo"
+ck block "nix run --inputs-from . nixpkgs#${NR}-ng -- switch --flake .#raspberry $BH $PI --sudo"
 # A payload containing `&&` proves the wrapper's payload is re-segmented.
-ck block "$SH $DC 'true $AND nix build .#foo --builders ssh://nixpi'"
+ck block "$SH $DC 'true $AND nix build .#foo --builders ssh://raspberry'"
 # A QUOTED payload on a remote shell. The old splitter was quote-blind and the
 # ssh regex stopped at `[^\n|;&]`, so the `&&` inside the quotes cut the match
 # short and this was APPROVED — a build on the SD card.
 ck block "ssh $PI 'true $AND nix build .#foo'"
 # A REAL second line that RUNS the shape (as opposed to quoting it) still blocks.
 ck block "echo hi
-$SH $DC '$NR switch $BH nixpi'"
+$SH $DC '$NR switch $BH raspberry'"
 
-echo "== must BLOCK under the new name too (nixpi → raspberry rename, 2026-12) =="
-ck block "$NR switch $BH raspberry"
-ck block "$NR switch $BH=raspberry.local"
-ck block "$NR switch $BH ismail@raspberry.kattakath.com"
-ck block "$NR switch $BH raspberry-2.local"
+echo "== must BLOCK under the OLD name too (nixpi, an alias until rename step 10) =="
+ck block "$NR switch $BH nixpi"
+ck block "$NR switch $BH=nixpi.local"
+ck block "$NR switch $BH ismail@nixpi.kattakath.com"
 ck block "$NR switch $BH nixpi-3.local"
-ck block "ssh raspberry nix build .#foo"
-ck block "nix build .#foo --builders ssh://ismail@raspberry"
+ck block "$NR switch $BH raspberry-2.local"
+ck block "ssh nixpi nix build .#foo"
+ck block "nix build .#foo --builders ssh://ismail@nixpi"
 
-echo "== must APPROVE: names that only CONTAIN the new one =="
+echo "== must APPROVE: names that only CONTAIN the host's =="
 ck none "$NR switch $BH raspberry-pi-imager"
 ck none "$NR switch $BH raspberrypi.local"
 ck none "ssh raspberrypi.local nix build .#foo"
 
 echo "== must APPROVE (builds HERE, or does not build at all) =="
-ck none "$NR switch --flake .#nixpi $TH ismail@$PI"
-ck none "nix run --inputs-from . nixpkgs#${NR}-ng -- switch --flake .#nixpi $TH ismail@$PI --sudo"
-ck none "deploy --targets .#nixpi"
+ck none "$NR switch --flake .#raspberry $TH ismail@$PI"
+ck none "nix run --inputs-from . nixpkgs#${NR}-ng -- switch --flake .#raspberry $TH ismail@$PI --sudo"
+ck none "deploy --targets .#raspberry"
 ck none "darwin-rebuild switch --flake .#macos"
-ck none "nix build .#nixosConfigurations.nixpi.config.system.build.toplevel"
+ck none "nix build .#nixosConfigurations.raspberry.config.system.build.toplevel"
 ck none "ssh $PI systemctl status caddy"
 ck none "$NR switch $BH builder.example.com"
-ck none "$SH $DC '$NR switch --flake .#nixpi $TH ismail@$PI'"
+ck none "$SH $DC '$NR switch --flake .#raspberry $TH ismail@$PI'"
 ck none "$SH $DC 'echo hi'"
 
 echo "== must APPROVE: the shape MENTIONED as data, not run =="
@@ -94,14 +94,14 @@ ck none "echo \"do not run: ssh $PI nix build\""
 ck none "grep -rn \"$BH\" .claude/hooks/"
 # A wrapper quoted INSIDE a message is part of that message's segment, so it is
 # never mistaken for one that would RUN.
-ck none "git commit -m \"$SH $DC '$NR switch $BH nixpi' is blocked\""
+ck none "git commit -m \"$SH $DC '$NR switch $BH raspberry' is blocked\""
 # The MULTI-LINE version, which is the shape this repo actually writes. Until
 # quote-aware splitting (2026-09-16) the body's newline was read as a command
 # boundary, so this exact commit message was BLOCKED — the third time this rule
 # would have blocked its own carrier commit.
 ck none "git commit -m \"fix the guard
 
-$SH $DC '$NR switch $BH nixpi' is blocked now\""
+$SH $DC '$NR switch $BH raspberry' is blocked now\""
 
 echo
 echo "pass=$pass fail=$fail"

@@ -6,7 +6,7 @@
 #
 # Adopted 2026-11-07. cf-tunnel created the ruleset (its name is that stack's
 # `redirect-www-to-apex-<key>` scheme) while kattakath.com was a hosted site, then
-# dropped it from state when the site moved off nixpi; the last three rules were
+# dropped it from state when the site moved off raspberry; the last three rules were
 # added by hand. `rulesetId` is the bare ruleset id (zones.nix composes the
 # `zones/<zone_id>/<ruleset_id>` import id); `ref` keeps each live rule's id, so
 # adopting it rewrites nothing.

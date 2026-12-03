@@ -13,7 +13,7 @@ Not one model with exceptions: three, each owning a different place a secret has
 | Model | Owns | Bound to | Recovery |
 |---|---|---|---|
 | **agenix** (`secrets/*.age`) | host-bound material a NixOS or macOS *system* needs at activation — runner App keys, the GitLab token | an SSH host key (+ the operator key) | re-issue from the vendor; re-encrypt |
-| **Firmware-partition planting** (`local.firmwareProvisioning`) | what `nixpi` needs *before* it has a host key at all — the tunnel token, Wi-Fi | the SD card's FAT `FIRMWARE` partition | `nixpi-flash` / `nixpi-provision` plant it again |
+| **Firmware-partition planting** (`local.firmwareProvisioning`) | what `raspberry` needs *before* it has a host key at all — the tunnel token, Wi-Fi | the SD card's FAT `FIRMWARE` partition | `raspberry-flash` / `raspberry-provision` plant it again |
 | **Secret Manager → login Keychain** (`local.keychainSecrets.backend`, ADR-004) | the operator's *personal* tokens, injected into every shell | the operator's Google identity; the Keychain is a fast local cache | `gcloud auth login` → `secrets-rehydrate` — off by default (`backend.type = "none"`); **`macos` runs `"gcp"` since 2026-10-17** (#826) |
 
 The first two are unchanged by ADR-004 and never will be touched by `secrets-*`: agenix stays
@@ -39,20 +39,20 @@ operator-only, the rest host-decrypted. Assuming one model covers all of them is
 
 ### 1. `cloudflared-token.age` — operator-only
 
-`nixpi`'s Cloudflare tunnel token, encrypted to the **operator's keys alone**: `operatorKeys` in `secrets/secrets.nix`, the one
+`raspberry`'s Cloudflare tunnel token, encrypted to the **operator's keys alone**: `operatorKeys` in `secrets/secrets.nix`, the one
 list of them (§ Recovery).
 This is the **operator-only vault** model: the operator decrypts it on the Mac and plants it on
-nixpi's SD card FIRMWARE partition, where the in-tree `modules/features/firmware-secrets/`
+`raspberry`'s SD card FIRMWARE partition, where the in-tree `modules/features/firmware-secrets/`
 capsule's
-`local.firmwareProvisioning` copies it into a `/run` file at boot. **nixpi never decrypts it
+`local.firmwareProvisioning` copies it into a `/run` file at boot. **`raspberry` never decrypts it
 on-device.**
 
 Why not host-decrypt it? agenix binds a secret to the host's SSH host key, and a fresh SD flash
 **rotates that key** — which would break decryption and kill the tunnel, the sole remote path
-into `nixpi`. For this secret, host-decryption is a lockout risk.
+into `raspberry`. For this secret, host-decryption is a lockout risk.
 
 **Storing a rotated token.** The plaintext is ONE line, `TUNNEL_TOKEN=<token>` — the line
-`cf-tunnel-apply` prints, and the shape `nixpi-provision` refuses to plant without. From the
+`cf-tunnel-apply` prints, and the shape `raspberry-provision` refuses to plant without. From the
 repo root, inside `nix develop`, with `age-plugin-yubikey` on PATH (it is on `macos`; age needs it
 to encrypt to the YubiKey recipient, never the device):
 
@@ -63,7 +63,7 @@ pbpaste | AGENIX_RULES=secrets/secrets.nix agenix -e cloudflared-token.age   # t
 Piped stdin replaces the cleartext and needs no decrypt identity (agenix's `agenix.sh`: "Piped
 input replaces the cleartext without needing a decryption identity"); without the pipe it opens
 `$EDITOR` on the decrypted file instead. agenix encrypts to every `operatorKeys` recipient, so the
-YubiKey stays on it. Commit the `.age`, then re-plant (`nixpi-provision -- --token`).
+YubiKey stays on it. Commit the `.age`, then re-plant (`raspberry-provision -- --token`).
 
 ### 2–5. `gh-app-dontsell-ai-key.age`, `gh-app-fleet-key.age`, `gitlab-runner-token.age`, `chrome-enrollment-token.age` — host-decrypted on `macos`
 
@@ -87,7 +87,7 @@ check — never `agenix -e`. `secrets/secrets.nix` carries the full App history 
 the retired `kattakath-fleet-ci`, `kattakath-ci` and `dontsell-ai` Apps on 2026-09-06) and the
 two-key split against the `kattakath` org secret `CI_BOT_APP_PRIVATE_KEY`.
 
-That is safe here for the reason it wasn't for nixpi: `macos` is a persistent machine whose host
+That is safe here for the reason it wasn't for `raspberry`: `macos` is a persistent machine whose host
 key isn't reflashed, and the keys never leave it. Every GitHub runner registration uses the App
 key to mint a fresh ~1 h installation token, so no long-lived bearer credential is stored or
 transmitted. (The GitLab `glrt-` token is the exception — it is long-lived by design; rotating it
@@ -114,7 +114,7 @@ current directory, then resolves `<name>.age` from the rules file's own director
 History: agenix was adopted **2026-07-08**, replacing **sops-nix** — a deliberate preference for
 the simpler age/SSH model. The older `/etc/secrets` operator-placed model was retired in #109.
 The `cloudflared-connector` module still *defaults* `tokenFile` to
-`/etc/secrets/cloudflared-token` for hosts that don't opt into agenix, but `nixpi` overrides it
+`/etc/secrets/cloudflared-token` for hosts that don't opt into agenix, but `raspberry` overrides it
 to a `/run` file planted from the FIRMWARE partition.
 
 ### Recovery — the YubiKey recipient
@@ -210,7 +210,7 @@ for is not cosmetic** — the broad one is refused on the newest API surface:
 
 | Keychain entry | Scope | Bound to an env var? |
 |---|---|---|
-| `cf:cloudflare.com:nixpi-tunnel` | Account **Cloudflare Tunnel:Edit** (Personal only) + **DNS / Zone Settings / Dynamic URL Redirects :Edit** on `kattakath.com` + `snoringirl.com`. No Access scope, so the `cf-tunnel` stack uses `:api` for now (`infra/cloudflare/nixpi-tunnel.nix`, ADOPTION IS IMPORT-FIRST) | **no** — `secret exec` only |
+| `cf:cloudflare.com:nixpi-tunnel` | Account **Cloudflare Tunnel:Edit** (Personal only) + **DNS / Zone Settings / Dynamic URL Redirects :Edit** on `kattakath.com` + `snoringirl.com`. No Access scope, so the `cf-tunnel` stack uses `:api` for now (`infra/cloudflare/raspberry-tunnel.nix`, ADOPTION IS IMPORT-FIRST) | **no** — `secret exec` only |
 | `cf:cloudflare.com:mcp-public` | **LIVE again since 2026-11-14:** the `cf-mcp-portals` stack's token, and the only handle that works on `/access/ai-controls/mcp/*`. It had no consumer from 2026-10-02 (the `mcp-public` stack's deletion) until then. **Never `secret rm` it** | **no** |
 | ~~`cf:cloudflare.com:mcp-connector`~~ | **ORPHANED 2026-10-02.** Was the published gateway's tunnel connector token (a credential the connector ran with, not an API token). `nix-mcp-tunnel-connector` no longer exists | **no** |
 | `cf:cloudflare.com:api` | broad (both accounts, all zones) — ad-hoc work, and the stacks no scoped handle serves yet (the `cf-*` wrappers' own hints in `modules/parts/terranix.nix` name it) | **no** (was bound, now unbound) |
@@ -219,8 +219,8 @@ for is not cosmetic** — the broad one is refused on the newest API surface:
 read-write **API key**, used only by `hc-checks-{plan,apply}` as
 `secret exec HEALTHCHECKSIO_API_KEY=hc:healthchecks.io:api -- …` (unbound, like the tokens above).
 It is not the **ping key**, `hc:healthchecks.io:ping-key` — that one only pings, and reaches
-nixpi as the FIRMWARE-planted `heartbeat-ping-key`, written from the Keychain over stdin
-(`docs/nixpi-sd-flashing-runbook.md` § 4b; consumer `modules/nixos/heartbeat.nix`).
+`raspberry` as the FIRMWARE-planted `heartbeat-ping-key`, written from the Keychain over stdin
+(`docs/raspberry-sd-flashing-runbook.md` § 4b; consumer `modules/nixos/heartbeat.nix`).
 
 **Measured 2026-09-14, and worth keeping although its subject is gone:** `cf:cloudflare.com:api`,
 despite being the **broad** token, returned **403 Forbidden** on

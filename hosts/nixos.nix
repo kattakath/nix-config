@@ -2,7 +2,7 @@
 # behind `nix run .#nixos`: SSH on 127.0.0.1:2222, and an XFCE desktop over RDP on
 # 127.0.0.1:13389 (Windows App on the Mac). There is no installed nixos, no disk
 # layout to provision, no builder VM and no self-hosted runner — CI is GitHub-hosted and
-# local aarch64-linux builds use the Mac's nix.linux-builder (modules/darwin/nix.nix). Distinct from `nixpi`, which targets real
+# local aarch64-linux builds use the Mac's nix.linux-builder (modules/darwin/nix.nix). Distinct from `raspberry`, which targets real
 # Raspberry Pi 4 hardware via nixos-hardware's raspberry-pi/4.
 #
 # DISPOSABLE, NOT EPHEMERAL — only the Nix STORE is rebuilt per boot
@@ -258,7 +258,7 @@
       # `lib.mkNixos` consumer inherits — loopback-only. Its own comment says "do
       # not relax it HERE" for exactly that reason. `virtualisation.vmVariant`
       # applies only to `system.build.vm`, so this reaches the hand-booted QEMU
-      # runner and nothing else: not the base config, not `nixpi`, not a consumer.
+      # runner and nothing else: not the base config, not `raspberry`, not a consumer.
       #
       # EXPOSURE IS THE MAC'S LOOPBACK ONLY. `host.address = "127.0.0.1"` is
       # emitted verbatim into the qemu arg (`hostfwd=${proto}:${host.address}:…`,
@@ -377,7 +377,7 @@
       # over hand-adding
       # `networking.firewall.allowedTCPPorts = [ 22 ]`: sshd's own module derives
       # the port list from `cfg.ports`, which stays correct if the port ever moves.
-      # IPv4 wildcard ONLY, and deliberately not the `0.0.0.0` + `::` pair nixpi
+      # IPv4 wildcard ONLY, and deliberately not the `0.0.0.0` + `::` pair raspberry
       # uses: QEMU's SLiRP forwards IPv4 exclusively ("Currently QEMU supports
       # only IPv4 forwarding", qemu-vm.nix forwardPorts description), so a v6
       # bind here would listen for traffic that cannot arrive. Nothing in this

@@ -103,12 +103,12 @@ let
   # NixOS builder's specialArgs (modules/nixos/nix-cache.nix) and into the
   # macOS host's `nix.settings` (modules/parts/compose.nix) — one literal, no duplication.
   cachixUrl = "https://${orgName}.cachix.org";
-  # ---- nixpi Wi-Fi roster: NOT here (2026-11-02) ----------------------------
-  # The ordered SSID list `nixpi-wifi-creds` ranks into `priority=` blocks is the
+  # ---- raspberry Wi-Fi roster: NOT here (2026-11-02) ----------------------------
+  # The ordered SSID list `raspberry-wifi-creds` ranks into `priority=` blocks is the
   # operator's DATA (would it read the same for a different person? no), so it lives
   # in a hand-placed, Drive-backed roster file read at PROVISION time — never in this
-  # public flake. Path, shape and the fail-closed rule: packages/nixpi-provision.nix
-  # § THE ROSTER. nixpi itself never needed it: uplink-watchdog only restarts the
+  # public flake. Path, shape and the fail-closed rule: packages/raspberry-provision.nix
+  # § THE ROSTER. raspberry itself never needed it: uplink-watchdog only restarts the
   # supplicant and restores the planted card, whose `priority=` lines ARE the roster.
 
   cachixKey = "${orgName}.cachix.org-1:y/w6wnb4ZArdlbfWJ82c81uCXeYgG/sGDUYCszavmEw=";
@@ -128,11 +128,11 @@ let
   cloudflareAccountId = "726e0b2aa2bc2c6944f96a042e3c461b";
   cloudflareZoneId = "6e28971881e488941d052bbbf50d69cd"; # the domainName zone
 
-  # ---- Sites served on nixpi ------------------------------------------------
-  # nixpi's PUBLIC Caddy vhosts (the LAN-only `http://nixpi.local` one is
-  # hosts/nixpi.nix's own) are driven ENTIRELY by mkNixos's `hostedSites`
-  # parameter (see modules/parts/compose.nix): hosts/nixpi.nix generates one
-  # Caddy virtualHost per entry, and infra/cloudflare/nixpi-tunnel.nix's
+  # ---- Sites served on raspberry ------------------------------------------------
+  # raspberry's PUBLIC Caddy vhosts (the LAN-only `http://raspberry.local` one is
+  # hosts/raspberry.nix's own) are driven ENTIRELY by mkNixos's `hostedSites`
+  # parameter (see modules/parts/compose.nix): hosts/raspberry.nix generates one
+  # Caddy virtualHost per entry, and infra/cloudflare/raspberry-tunnel.nix's
   # `cfTunnelConfig` maps the SAME shape to tunnel ingress + DNS
   # (modules/parts/terranix.nix). Shape: { domain; zoneId ? null; root;
   # www ? true; ownTunnel ? false } (root = a path Caddy file_servers).
@@ -144,7 +144,7 @@ let
       zoneId = "21de2a6be1b268b2b151ae0b3592e562";
       root = ../../sites/snoringirl;
     }
-    # ismail.kattakath.com moved OFF nixpi/Caddy to GitHub Pages 2026-09-16 (nixpi
+    # ismail.kattakath.com moved OFF raspberry/Caddy to GitHub Pages 2026-09-16 (raspberry
     # was down; decoupled from the Pi). Now served by the kattakath/ismail-landing
     # repo; DNS is a plain CNAME -> kattakath.github.io (DNS-only), no longer a
     # tunnel CNAME here. That repo is the source: the in-tree copy was deleted
@@ -214,13 +214,13 @@ let
   # changing anything here: the resource models the WHOLE organisation with every
   # attribute optional, so a field dropped from this attrset is an instruction to
   # BLANK it, and `authDomain` is the sign-in host for every Access application in
-  # the account — nixpi's SSH gate included.
+  # the account — raspberry's SSH gate included.
   #
   # `name` and `authDomain` are mirrored live state, not settings chosen here.
   # Note `name` is "Family" and is NOT `orgName` ("kattakath", the GitHub org) —
   # two different namespaces that happen to describe the same person.
   #
-  # WHY THE BRANDING MATTERS AT ALL (it fronts nixpi's SSH Access login and, again
+  # WHY THE BRANDING MATTERS AT ALL (it fronts raspberry's SSH Access login and, again
   # since 2026-11-14, the Workspace MCP portal's): the login page is the ONLY surface
   # in the connector flow that carries the operator's mark. Claude renders a generic
   # globe for every custom connector — `serverInfo.icons` exists in MCP spec
@@ -273,7 +273,7 @@ let
   # Threaded into mkNixos + mkDarwin so system specialArgs and the embedded
   # Home-Manager block can never drift. Only args with a live module consumer
   # are carried: loginName (core/host), fullName+userEmail (modules/home/default.nix),
-  # domainName (the `nixpi.<domain>` ssh host block + the darwin file-rotation launchd label).
+  # domainName (the `raspberry.<domain>` ssh host block + the darwin file-rotation launchd label).
   # userName and orgName reach only the ENGINE (config.fleet) and, through it,
   # PACKAGES (via callPackage, not specialArgs) — the Mac's runner lanes take
   # their org from their own options (local.macosGithubRunner.org,
@@ -333,7 +333,7 @@ in
             };
             domainName = lib.mkOption {
               type = lib.types.str;
-              description = "The `nixpi.<domain>` ssh host block and the darwin file-rotation launchd label.";
+              description = "The `raspberry.<domain>` ssh host block and the darwin file-rotation launchd label.";
             };
           };
         };

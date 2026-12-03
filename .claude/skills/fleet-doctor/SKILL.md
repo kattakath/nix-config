@@ -3,7 +3,7 @@ name: fleet-doctor
 description: >
   Fleet-wide consistency sweep across every repo in the fleet manifest:
   stray branches/worktrees, unmerged PRs, red CI, Nix store garbage,
-  launchd drift, terranix drift, heartbeats, nixpi unit health, nixpi
+  launchd drift, terranix drift, heartbeats, `raspberry` unit health, `raspberry`
   cache warmth, and unactivated host generations (macos). Use when asked to "clean up the fleet", "sync everything",
   "is everything in sync", "garbage collect and activate", or after a
   multi-repo change (identity rename, secret rotation, cross-repo pin bump)
@@ -105,8 +105,8 @@ D's own SARIF is filed separately under `hygiene/`.
 | Deleting a **local-only branch already merged into the repo's default branch** | Force-push, `git reset --hard`, `git clean -f`, any destructive git op |
 | Re-running `nix fmt` / the repo's own format-fix on a repo already being touched | Reactivating a host when the guest/host is unreachable — report as skipped, don't retry-loop |
 | Re-activating macos (`activate`) when its composing repos moved | Disk operations of any kind (`diskutil`, partitioning) |
-| Nixpi: **read-only reports only** (disk usage, E8's unit status) — no GC/activation/restart without an explicit ask (it's the live server; see `docs/nixpi-sd-flashing-runbook.md`) | Rotating secrets/tokens, editing `secrets/*.age`, anything with `secret set` |
-| E6–E9 (drift, heartbeats, nixpi units, cache warmth): **report only**, in every mode | Any `*-apply` (E6's remedy is a re-login or a reasoned plan, never an apply), `hc-checks-apply`, re-running a workflow |
+| Raspberry: **read-only reports only** (disk usage, E8's unit status) — no GC/activation/restart without an explicit ask (it's the live server; see `docs/raspberry-sd-flashing-runbook.md`) | Rotating secrets/tokens, editing `secrets/*.age`, anything with `secret set` |
+| E6–E9 (drift, heartbeats, `raspberry` units, cache warmth): **report only**, in every mode | Any `*-apply` (E6's remedy is a re-login or a reasoned plan, never an apply), `hc-checks-apply`, re-running a workflow |
 | — | `sudo nix-collect-garbage -d` on the host — a daily `nh clean all` collects on every host (`modules/_lib/store-retention.nix`, ADR-017), and `-d` drops **every** old generation, leaving no rollback target |
 
 These map onto the global Git Safety Protocol (never commit unless asked,
@@ -239,7 +239,7 @@ sudo nix-collect-garbage -d     # only on an explicit ask; the background collec
                                 # otherwise handles this, and `-d` drops EVERY old
                                 # generation, leaving no rollback target
 
-# nixpi — report only, never collect without an explicit ask (live server)
+# raspberry — report only, never collect without an explicit ask (live server)
 ```
 
 ### E2. Nix version drift (macos) — `FD-E2-nix-version`
@@ -372,14 +372,14 @@ secret exec K=hc:healthchecks.io:api -- sh -c 'curl -fsS -H "X-Api-Key: $K" http
   A weekly job wired yesterday is not.
 - `up`, `grace` and `paused` are not findings.
 
-### E8. nixpi units (read-only) — `FD-E8-*`
+### E8. `raspberry` units (read-only) — `FD-E8-*`
 
 One SSH call, short timeout, no prompts. An unreachable Pi is a finding — report it as
-skipped, never retry-loop (and see the nixpi liveness-probing memory before calling the
+skipped, never retry-loop (and see the nixpi-liveness-probing memory before calling the
 tunnel down):
 
 ```bash
-units=$(nix eval --raw --file "$snap/modules/_lib/nixpi-units.nix" longRunning --apply 'builtins.concatStringsSep " "')
+units=$(nix eval --raw --file "$snap/modules/_lib/raspberry-units.nix" longRunning --apply 'builtins.concatStringsSep " "')
 ssh -o BatchMode=yes -o ConnectTimeout=10 ismail@raspberry.kattakath.com \
   "systemctl --failed --no-legend --plain; systemctl is-active $units"
 ```
@@ -392,29 +392,29 @@ under **always confirm**.
 toplevel is EVALUATED, never built, so it cannot negative-cache anything (unlike E9's warning):
 
 ```bash
-want=$(nix eval --raw "$snap#nixosConfigurations.nixpi.config.system.build.toplevel.outPath")
+want=$(nix eval --raw "$snap#nixosConfigurations.raspberry.config.system.build.toplevel.outPath")
 ssh -o BatchMode=yes -o ConnectTimeout=10 ismail@raspberry.kattakath.com \
   'readlink /run/booted-system; readlink /run/current-system; stat -c %Y /run/current-system'
 ```
 
 A finding when booted ≠ current (a reboot is pending) or current ≠ `$want` (the Pi is behind
 `main`) **for more than 14 days** (the `stat` epoch is when current was switched in). Report
-which pair differs and the age. The Grafana rule `nixpi-kernel-stale` alerts on the same
+which pair differs and the age. The Grafana rule `raspberry-kernel-stale` alerts on the same
 drift from the outside, at 12 days (the metrics keep only 14).
 
-### E9. nixpi cache warmth — `FD-E9-*`
+### E9. `raspberry` cache warmth — `FD-E9-*`
 
 The Pi must only substitute, so its closure must be warm on Cachix:
 
 ```bash
-gh run list --repo kattakath/nix-config --workflow warm-nixpi-cache.yml --branch main --limit 1 \
+gh run list --repo kattakath/nix-config --workflow warm-raspberry-cache.yml --branch main --limit 1 \
   --json conclusion,status,headSha,createdAt,url
 ```
 
 A non-`success` conclusion is a finding (name the run URL). `in_progress` is not. The workflow
 is **path-filtered**, so a `headSha` behind `origin/main` is normal after docs-only commits —
-it is a finding only if a nixpi-closure path (its `paths:` list) changed after that sha.
-Never test warmth with a `--dry-run` of the nixpi toplevel: it negative-caches the 404s for 1h.
+it is a finding only if a raspberry-closure path (its `paths:` list) changed after that sha.
+Never test warmth with a `--dry-run` of the `raspberry` toplevel: it negative-caches the 404s for 1h.
 
 ### E10. Undeclared apps (macos) — `FD-E10-undeclared-app`
 
@@ -579,13 +579,13 @@ The health+json file is the report; this block points at it and reads from it.
 - **Branches/worktrees:** clean | findings: …
 - **Open PRs:** none | repo #n — title — CI status — action (report only)
 - **CI:** all green | repo — workflow — conclusion — needs investigation
-- **GC:** host Nix Store volume used / container free (report) | nixpi: N free (report only)
+- **GC:** host Nix Store volume used / container free (report) | raspberry: N free (report only)
 - **Nix (macos):** current | running A.B.C, declared X.Y.Z — activate | report only
 - **launchd (macos):** rc 0 | rc 1 — <section>: <kind> <label>, … (report only)
 - **Terranix drift:** all clean (finished <time>) | <stack> drift +a ~c -d / reauth / error — remedy (report only)
 - **Heartbeats:** all up | <slug> down since <last_ping> | <slug> new after a scheduled run
-- **nixpi units:** none failed, longRunning all active | <unit> failed/inactive | skipped (unreachable)
-- **nixpi cache:** warm-nixpi-cache green (<sha>) | red — <run URL> | stale — closure path changed since <sha>
+- **raspberry units:** none failed, longRunning all active | <unit> failed/inactive | skipped (unreachable)
+- **raspberry cache:** warm-raspberry-cache green (<sha>) | red — <run URL> | stale — closure path changed since <sha>
 - **Undeclared apps (macos):** none | `<App>.app` (candidate cask `<token>` or none) — report only
 - **Google Cloud APIs:** live = declared (N) | <api> live only / declared only — report only
 - **Hosts:** macos re-activated (branch@rev built) | skipped (why) | NOT activated — main checkout behind origin

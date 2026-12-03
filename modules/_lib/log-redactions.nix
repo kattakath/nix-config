@@ -1,4 +1,4 @@
-# What nixpi's journal lines lose before they leave the host (ADR-011 § 5: no client IPs,
+# What raspberry's journal lines lose before they leave the host (ADR-011 § 5: no client IPs,
 # MACs or network names). Shared DATA, read by two places so they cannot drift:
 #   modules/nixos/alloy-shipper.nix  — one Alloy `stage.replace` per entry, in this order
 #   modules/parts/checks.nix         — `checks.<system>.log-redaction`, which feeds sample
