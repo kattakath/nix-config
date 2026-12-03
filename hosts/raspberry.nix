@@ -173,9 +173,29 @@
   # adds ~70 initrd modules — sata_*, pata_*, sun4i-drm, rockchip — that
   # bcm2711_defconfig does not build; makeModulesClosure treats every
   # availableKernelModules entry as required, so modules-shrunk would fail. The
-  # Pi's own initrd modules come from nixos-hardware; its firmware we keep below.
+  # Pi's own initrd modules come from nixos-hardware, and so does its Wi-Fi/BT firmware.
   hardware.enableAllHardware = lib.mkForce false;
-  hardware.enableRedistributableFirmware = true;
+  # The Pi study's R11: NO generic redistributable firmware. It pulled ~825 MiB of
+  # linux-firmware (sound, TV-tuner and other blobs a Pi 4 never loads) plus a second,
+  # older brcm copy. nixos-hardware's raspberry-pi/4 module already adds
+  # `raspberrypi-wireless-firmware` (brcmfmac43455 + bluez) to hardware.firmware
+  # unconditionally, and that is the only firmware this kernel was measured loading.
+  # The flag also carried the regulatory database, which `country=` in the planted Wi-Fi
+  # conf needs, so it is kept on by itself.
+  hardware.enableRedistributableFirmware = false;
+  hardware.wirelessRegulatoryDatabase = true;
+  # The Wi-Fi failover leg: the BCM43455's FullMAC firmware roams on its own, and its
+  # re-associations against the house AP (WPA2/WPA3 transition, PSK+SAE) were rejected
+  # with status 16 (auth timeout), measured 2026-12-03 across 13 connects. roamoff=1 hands
+  # roaming to the host's wpa_supplicant. The module exposes only roamoff on this kernel (no
+  # feature_disable). If reassociation still fails with this, the next step is iwd, not more
+  # module parameters (operator decision).
+  boot.extraModprobeConfig = "options brcmfmac roamoff=1";
+  # wpa_cli's client socket directory. nixpkgs patches wpa_cli to bind
+  # /run/wpa_supplicant/client, which only the networking.wireless module creates (its
+  # ExecStartPre); this host uses networking.supplicant, so `wpa_cli` could not reach the
+  # supplicant at all until this.
+  systemd.tmpfiles.rules = [ "d /run/wpa_supplicant/client 0770 root root - -" ];
   # FIRMWARE is mounted at boot, as it was under raspberry-pi-nix. nixpkgs'
   # sd-image.nix marks it `noauto`, which would leave the firmware activation
   # script above skipping every switch. `nofail` keeps a bad FAT from blocking

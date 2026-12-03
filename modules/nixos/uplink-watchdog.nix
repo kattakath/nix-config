@@ -187,6 +187,33 @@ let
       }
 
 
+      # WI-FI SELF-HEAL, independent of the uplink ladder below (which acts only when the
+      # uplink is DOWN). Measured 2026-12-03: after one ASSOC-REJECT (status 16) the
+      # supplicant never retried, so the failover leg stayed dead for hours while end0
+      # served and every probe passed. One restart reconnected it at once. Here: no carrier
+      # for wifiHealAfter seconds while the conf exists → restart the supplicant, then wait
+      # wifiHealBackoff before the next, so an absent AP cannot recreate the 10-15/16
+      # restart storm. Extending this unit, not a new one: it already owns every supplicant
+      # restart and runs every interval.
+      NOCARRIER=/run/uplink-watchdog.wifi-nocarrier-since
+      LASTHEAL=/run/uplink-watchdog.wifi-last-heal
+      heal_wifi() {
+        if [ ! -e "$WPA_LIVE" ] || [ "$(cat /sys/class/net/${cfg.wifiInterface}/carrier 2>/dev/null || echo 0)" = 1 ]; then
+          rm -f "$NOCARRIER"
+          return 0
+        fi
+        now=$(date +%s)
+        [ -e "$NOCARRIER" ] || printf '%s' "$now" > "$NOCARRIER"
+        since=$(cat "$NOCARRIER")
+        last=$(cat "$LASTHEAL" 2>/dev/null || echo 0)
+        if [ $(( now - since )) -ge ${toString cfg.wifiHealAfter} ] && [ $(( now - last )) -ge ${toString cfg.wifiHealBackoff} ]; then
+          echo "uplink-watchdog: ${cfg.wifiInterface} without carrier for $(( now - since )) s — restarting ${cfg.supplicantUnit}"
+          systemctl restart ${cfg.supplicantUnit} || true
+          printf '%s' "$now" > "$LASTHEAL"
+        fi
+      }
+      heal_wifi
+
       if ${probe}/bin/uplink-probe; then
         clear_fails
         # Healthy. If we are degraded, try the normal configuration again — that
@@ -339,6 +366,27 @@ in
       type = lib.types.str;
       default = "supplicant-wlan0.service";
       description = "Unit the watchdog restarts when it fails over or recovers.";
+    };
+
+    wifiInterface = lib.mkOption {
+      type = lib.types.str;
+      default = "wlan0";
+      description = "Wireless interface the self-heal watches for carrier.";
+    };
+
+    wifiHealAfter = lib.mkOption {
+      type = lib.types.int;
+      default = 300;
+      description = ''
+        Seconds without carrier on wifiInterface (while the Wi-Fi conf exists) before the
+        watchdog restarts the supplicant. After a heal it waits wifiHealBackoff before the next.
+      '';
+    };
+
+    wifiHealBackoff = lib.mkOption {
+      type = lib.types.int;
+      default = 1800;
+      description = "Minimum seconds between two self-heal restarts.";
     };
 
     probeTimeout = lib.mkOption {
