@@ -200,39 +200,6 @@
       visibility = "public";
       web_commit_signoff_required = false;
     };
-    listing-lens = {
-      allow_auto_merge = true;
-      allow_forking = true;
-      allow_merge_commit = true;
-      allow_rebase_merge = true;
-      allow_squash_merge = true;
-      allow_update_branch = false;
-      default_branch = "main";
-      delete_branch_on_merge = true;
-      description = "Offline analysis of classified-listing crawls, built on scrape-harness";
-      has_discussions = false;
-      has_issues = true;
-      has_projects = true;
-      has_wiki = true;
-      homepage_url = "";
-      is_template = false;
-      merge_commit_message = "PR_TITLE";
-      merge_commit_title = "MERGE_MESSAGE";
-      squash_merge_commit_message = "COMMIT_MESSAGES";
-      squash_merge_commit_title = "COMMIT_OR_PR_TITLE";
-      topics = [
-        "data-analysis"
-        "geocoding"
-        "grafana"
-        "nix"
-        "nix-flake"
-        "python"
-        "postgresql"
-        "web-scraping"
-      ];
-      visibility = "public";
-      web_commit_signoff_required = false;
-    };
     repo-kit = {
       allow_auto_merge = true;
       allow_forking = true;
