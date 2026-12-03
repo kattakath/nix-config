@@ -66,10 +66,7 @@ let
   # public ingress.
   tunnelName = "raspberry";
   # The SSH ingress host — one spelling shared with deploy-rs and ~/.ssh/config.
-  publicHostname = (import ../../modules/_lib/derived-names.nix).nixpiSshHostname domainName;
-  # The rename's new name. Access covers it BEFORE any ingress or DNS routes it
-  # (rename step 3a), so the edge never serves it ungated.
-  renamedHostname = (import ../../modules/_lib/derived-names.nix).raspberrySshHostname domainName;
+  publicHostname = (import ../../modules/_lib/derived-names.nix).raspberrySshHostname domainName;
 
   tunnelId = "\${cloudflare_zero_trust_tunnel_cloudflared.raspberry.id}";
 
@@ -277,7 +274,7 @@ in
         # static key in modules/nixos/core.nix), behind the `raspberry_ssh` Access app below.
         # (The old name's rule, nixpi.<domain>, was retired at rename step 10b.)
         {
-          hostname = renamedHostname;
+          hostname = publicHostname;
           service = "ssh://localhost:22";
         }
       ]
@@ -303,7 +300,7 @@ in
     # The old name's record (nixpi.<domain>) was retired at rename step 10 (2026-12-03).
     raspberry = {
       zone_id = zoneId;
-      name = renamedHostname;
+      name = publicHostname;
       type = "CNAME";
       content = "${tunnelId}.cfargotunnel.com";
       proxied = true;
@@ -456,24 +453,19 @@ in
     account_id = accountId;
     # An Access application is named after what it points at. "nixpi SSH" was prose
     # that duplicated the Type column and had to be kept in sync by hand.
-    # The host's primary name since rename step 8; `publicHostname` (nixpi.<domain>)
-    # stays a second destination until the aliases retire.
-    name = renamedHostname;
+    name = publicHostname;
     type = "self_hosted";
-    domain = renamedHostname;
+    domain = publicHostname;
     # `self_hosted_domains` is DEPRECATED and mutually exclusive with
     # `destinations` — the provider errors with "Attribute self_hosted_domains
     # cannot be specified when destinations is specified". The API returns both
     # (it mirrors one into the other), so read the live object and declare only
     # `destinations`.
+    # (The old name's destination, nixpi.<domain>, was retired last, at rename step 10c.)
     destinations = [
       {
         type = "public";
         uri = publicHostname;
-      }
-      {
-        type = "public";
-        uri = renamedHostname;
       }
     ];
     # Google Workspace only. Leaving this empty accepts EVERY configured IdP,
