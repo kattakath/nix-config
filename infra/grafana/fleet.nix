@@ -503,23 +503,30 @@ in
             severity = "warning";
           };
         })
-        # Public dashboards and snapshots stay at zero (operator decision D4, 2026-12-03: a
-        # guard rule only; the stack-level switch stays as the 2026-11-08 decision left it).
-        # Both features are ON for the stack and one click publishes a board, its queries
-        # and its data to anyone with the link. The counts come from fleet-gauges (packages/
-        # fleet-gauges.py: GET /api/dashboards/public-dashboards and
-        # /api/dashboard/snapshots with a stack-scoped read token). Chosen over the
-        # stack's grafanacloud-infinity datasource calling the same API: that puts a token
-        # in a datasource secret and makes the rule depend on a plugin, where the gauge route
-        # reuses the hourly pipeline every other fleet rule reads. Each family matches with
-        # or without `_total` (OTLP name translation) and counts as 0 while absent, so one
-        # missing family never hides the other; until the gauges ship the rule reads 0 (OK).
+        # Public dashboards stay at zero (operator decision D4, 2026-12-03: a guard rule
+        # only; the stack-level switch stays as the 2026-11-08 decision left it). The
+        # feature is ON for the stack, and one click publishes a board, its queries and its
+        # data to anyone with the link. The count comes from fleet-gauges (packages/
+        # fleet-gauges.py: GET /api/dashboards/public-dashboards with the exposure_reader
+        # service account's token, stack.nix, basic role Viewer).
+        # SNAPSHOTS ARE NOT WATCHED (D4 option b). GET /api/dashboard/snapshots lists every
+        # org snapshot only for basic role Admin and the caller's OWN otherwise (Grafana
+        # 13.4.0, pkg/services/dashboardsnapshots/database/database.go
+        # SearchDashboardSnapshots: `GetOrgRole() == org.RoleAdmin`), so a Viewer would read
+        # a false 0. The operator chose a Viewer reader over an Admin token on an hourly
+        # agent; the Exposure tile shows the gap (areas.nix `note`).
+        # Chosen over the stack's grafanacloud-infinity datasource calling the same API: that
+        # puts a token in a datasource secret and makes the rule depend on a plugin, where
+        # the gauge route reuses the hourly pipeline every other fleet rule reads. The family
+        # matches with or without `_total` (OTLP name translation). A failed read (401, no
+        # token yet) emits no count but fleet_gauges_source_errors{source="grafana-exposure"},
+        # so the fleet-gauges-source-errors rule fires after 26 h while this one reads 0.
         (mkRule {
           uid = "fleet-public-exposure";
-          name = "Grafana: a public dashboard or snapshot exists";
-          summary = "{{ $values.A }} public dashboard(s) or snapshot(s) exist on the Grafana stack: anyone with the link can read them";
-          description = "Delete it unless it was meant: Dashboards > Shared dashboards, and Dashboards > Snapshots. Counts from fleet-gauges (grafana_public_dashboards_total, grafana_snapshots_total), hourly.";
-          expr = ''(max(last_over_time({__name__=~"grafana_public_dashboards(_total)?"}[26h])) or vector(0)) + (max(last_over_time({__name__=~"grafana_snapshots(_total)?"}[26h])) or vector(0))'';
+          name = "Grafana: a public dashboard exists";
+          summary = "{{ $values.A }} public dashboard(s) exist on the Grafana stack: anyone with the link can read them (snapshots: not watched (needs Admin))";
+          description = "Delete it unless it was meant: Dashboards > Shared dashboards. Count from fleet-gauges (grafana_public_dashboards_total), hourly. Snapshots: not watched (needs Admin); check Dashboards > Snapshots by hand.";
+          expr = ''max(last_over_time({__name__=~"grafana_public_dashboards(_total)?"}[26h])) or vector(0)'';
           op = "gt";
           threshold = 0;
           for = "0s";

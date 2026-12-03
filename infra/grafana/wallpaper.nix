@@ -201,12 +201,14 @@ let
     if builtins.elem a.name ruleAreas then
       stat {
         inherit (a) title;
-        description = "Alert instances firing now with area=${a.name}, KNOWN and NEW together.";
+        description =
+          "Alert instances firing now with area=${a.name}, KNOWN and NEW together."
+          + (if a ? note then " Blind spot: ${a.note}." else "");
         expr = guardedCount ''GRAFANA_ALERTS{alertstate="firing", area="${a.name}"}'';
         gridPos = pos;
         unit = "suffix: firing !";
         steps = loud;
-        mappings = [ (zeroText "ok") ];
+        mappings = [ (zeroText (if a ? note then "ok · ${a.note}" else "ok")) ];
       }
     else
       {
