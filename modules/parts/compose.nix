@@ -308,7 +308,7 @@ let
         # host to upstream Nix and retired that lane. The Linux builder and the
         # store GC are nix-darwin's own (modules/darwin/nix.nix).
         (
-          { pkgs, ... }:
+          _:
           let
             daemonSettings = {
               extra-substituters = [ cachixUrl ];
@@ -374,7 +374,8 @@ let
           in
           {
             nix = {
-              package = pkgs.nix;
+              # `nix.package` is left to nix-darwin's default (`pkgs.nix`),
+              # except where modules/darwin/nix.nix backports a fix.
               settings = daemonSettings // {
                 # Upstream still marks flakes experimental (Determinate turned
                 # them on by default).
