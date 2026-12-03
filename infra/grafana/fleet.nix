@@ -503,6 +503,32 @@ in
             severity = "warning";
           };
         })
+        # The doctors run on demand only: ADR-013 § 6 retired their weekly schedule on
+        # 2026-11-19, and nothing (launchd, CI, a Desktop or cloud task) schedules them since.
+        # So this rule is the reminder: it fires when the OLDER of the two latest published
+        # runs passes doctorStaleDays (helpers.nix; twice the retired weekly cadence). The
+        # longest gap between run days so far was 6 d (2026-11-19 -> 11-25), so it does not
+        # fire on the on-demand rhythm the operator keeps. The count is never alerted on
+        # (backlogStat); only the age is. 30 d lookback: the gauge is re-sent hourly while
+        # the file exists, so a stopped fleet-gauges still shows the true age.
+        (mkRule {
+          uid = "fleet-doctor-report-age";
+          name = "Doctor report older than ${toString h.doctorStaleDays} days";
+          summary = "The oldest doctor report is {{ printf \"%.1f\" $values.A.Value }} days old";
+          description = "Run /fleet-doctor and /hygiene (both audit by default; ADR-013). Age from doctor_report_timestamp_seconds (fleet-gauges, the doctors' latest runs).";
+          expr = "(time() - min(last_over_time(doctor_report_timestamp_seconds[30d]))) / 86400";
+          rangeSeconds = 30 * 86400;
+          op = "gt";
+          threshold = h.doctorStaleDays;
+          for = "1h0m0s";
+          labels = {
+            area = "doctors";
+            domain = "infra";
+            host = "macos";
+            severity = "info";
+          };
+          repeat = "1w";
+        })
         # Public dashboards stay at zero (operator decision D4, 2026-12-03: a guard rule
         # only; the stack-level switch stays as the 2026-11-08 decision left it). The
         # feature is ON for the stack, and one click publishes a board, its queries and its
