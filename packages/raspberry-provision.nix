@@ -32,6 +32,7 @@
   gnused,
   gawk,
   gh,
+  gitMinimal,
   jq,
   orgName,
   repoName,
@@ -439,6 +440,8 @@ let
       # For the provenance line below — the attestation's own JSON is the only place
       # the bound nix-config commit exists on the operator's side.
       jq
+      # --release reads the checkout's origin to tell the operator's fleet from a fork.
+      gitMinimal
     ];
     text = ''
             # Fresh reflash: acquire the image → decompress → verified dd → auto-plant.
@@ -451,11 +454,15 @@ let
             #                         warm this substitutes the kernel/intermediates, but
             #                         the final image assembly still needs an aarch64-linux
             #                         builder — so on the Mac, prefer --release (CI-prebuilt).
+            #   --repo OWNER/NAME     whose installer-latest --release downloads. Without it,
+            #                         --release takes the fleet's own repo and REFUSES unless
+            #                         this checkout's origin is that repo (see below).
             ${firmwareMountFn}
 
             disk=""
             image=""
             use_release=""
+            release_repo=""
             wifi_conf=""
             # Collected verbatim and handed to raspberry-wifi-creds in ORDER: --ssid is
             # repeatable there (first = preferred, rest = fallbacks), and flattening
@@ -467,12 +474,13 @@ let
                 --disk) disk="''${2:?}"; shift 2 ;;
                 --image) image="''${2:?}"; shift 2 ;;
                 --release) use_release=1; shift ;;
+                --repo) release_repo="''${2:?}"; shift 2 ;;
                 --wifi-conf) wifi_conf="''${2:?}"; shift 2 ;;
                 --ssid) wc_args+=(--ssid "''${2:?}"); shift 2 ;;
                 --psk) wc_args+=(--psk "''${2:?}"); shift 2 ;;
                 --current) wc_args+=(--current); shift ;;
                 --country) country="''${2:?}"; shift 2 ;;
-                -h | --help) echo "usage: raspberry-flash --disk /dev/diskN [--image FILE.img.zst | --release] [--wifi-conf FILE | [--ssid SSID [--psk PSK]]... [--current] [--country CC]]"; exit 0 ;;
+                -h | --help) echo "usage: raspberry-flash --disk /dev/diskN [--image FILE.img.zst | --release [--repo OWNER/NAME]] [--wifi-conf FILE | [--ssid SSID [--psk PSK]]... [--current] [--country CC]]"; exit 0 ;;
                 *) echo "raspberry-flash: unknown argument: $1" >&2; exit 1 ;;
               esac
             done
@@ -482,6 +490,33 @@ let
               /dev/disk*) : ;;
               *) echo "raspberry-flash: --disk must be /dev/diskN." >&2; exit 1 ;;
             esac
+
+            # ---- WHOSE IMAGE --release FLASHES (public-user safety) --------------------
+            # The installer-latest image is the operator's LIVE Pi: it trusts the operator's
+            # SSH keys. A fork that never changed orgName/repoName would still download it,
+            # and the card it writes would let the OPERATOR in, not the person flashing it.
+            # So without an explicit --repo, --release runs only from a checkout whose origin
+            # IS the fleet repo this tool was built for (${orgName}/${repoName}, from the
+            # flake's identity). Checked before anything is read, downloaded or written.
+            if [ -n "$release_repo" ] && [ -z "$use_release" ]; then
+              echo "raspberry-flash: --repo only applies to --release." >&2; exit 1
+            fi
+            if [ -n "$use_release" ] && [ -z "$release_repo" ]; then
+              fleet_repo="${orgName}/${repoName}"
+              origin=$(git config --get remote.origin.url 2>/dev/null || true)
+              origin_repo=$(printf '%s\n' "$origin" \
+                | sed -E 's#^(git@github\.com:|ssh://git@github\.com/|https://github\.com/)##; s#\.git$##; s#/$##')
+              if [ "''${origin_repo,,}" != "''${fleet_repo,,}" ]; then
+                echo "raspberry-flash: REFUSING --release: this checkout's origin (''${origin:-none})" >&2
+                echo "  is not $fleet_repo, whose installer-latest image is that fleet's LIVE Pi and" >&2
+                echo "  trusts ITS operator's SSH keys, not yours." >&2
+                echo "  Flash your own fork's release:    --release --repo <you>/<your-repo>" >&2
+                echo "  Or knowingly take the fleet's:    --release --repo $fleet_repo" >&2
+                echo "  Forking? docs/how-to/fork-this-fleet.md § Running your own Pi." >&2
+                exit 1
+              fi
+              release_repo="$fleet_repo"
+            fi
 
             tmp=$(mktemp -d)
             trap 'rm -rf "$tmp"' EXIT
@@ -500,14 +535,14 @@ let
               echo "raspberry-flash: --image and --release are mutually exclusive." >&2; exit 1
             fi
             if [ -z "$image" ] && [ -n "$use_release" ]; then
-              echo "raspberry-flash: downloading the latest prebuilt raspberry image (installer-latest release)…"
+              echo "raspberry-flash: downloading the latest prebuilt raspberry image ($release_repo installer-latest release)…"
               # Pick by updatedAt (newest wins), not shell glob order. installer-latest is
               # a rolling slot that can briefly hold multiple nixos-sd-image-*.img.zst
               # names (nixpkgs rev in the basename); alphabetical $1 would flash the
               # OLDEST — e.g. a pre-key-rotate image — and lock the operator out.
               # Download only that one asset (multi-GB). The publish path also retires
               # stale assets; this is defense in depth for residual multi-asset slots.
-              asset=$(gh release view installer-latest -R ${orgName}/${repoName} --json assets \
+              asset=$(gh release view installer-latest -R "$release_repo" --json assets \
                 --jq '[.assets[] | select(.name | test("^nixos-sd-image-.*\\.img\\.zst$"))]
                       | if length == 0 then empty else sort_by(.updatedAt) | last | .name end')
               if [ -z "''${asset:-}" ]; then
@@ -515,7 +550,7 @@ let
                 exit 1
               fi
               echo "raspberry-flash: selected asset: $asset"
-              gh release download installer-latest -R ${orgName}/${repoName} \
+              gh release download installer-latest -R "$release_repo" \
                 -p "$asset" -D "$tmp" --clobber
               image="$tmp/$asset"
               [ -f "$image" ] || { echo "raspberry-flash: download failed: $image" >&2; exit 1; }
@@ -548,11 +583,11 @@ let
               # of its own (its whole report IS the JSON we captured), which the line below
               # replaces with strictly more information. On FAILURE gh still writes to stderr,
               # so the diagnosis is unchanged.
-              if ! gh attestation verify "$image" --repo ${orgName}/${repoName} \
+              if ! gh attestation verify "$image" --repo "$release_repo" \
                    --format json > "$tmp/attestation.json"; then
                 echo "" >&2
                 echo "raspberry-flash: PROVENANCE VERIFICATION FAILED for $asset." >&2
-                echo "  The asset is NOT provably built by ${orgName}/${repoName}'s" >&2
+                echo "  The asset is NOT provably built by $release_repo's" >&2
                 echo "  installer workflow. REFUSING to decompress or flash it." >&2
                 echo "" >&2
                 echo "  If this image predates provenance (added 2026-09-30), re-run the" >&2
