@@ -74,9 +74,15 @@ let
       y,
       unit ? "short",
       target,
+      id,
     }:
     mapsPanel {
-      inherit title description unit;
+      inherit
+        title
+        description
+        unit
+        id
+        ;
       type = "timeseries";
       gridPos = {
         h = 8;
@@ -85,6 +91,16 @@ let
       };
       targets = [ (mapsTarget "A" target) ];
     };
+  # Pinned panel ids, at the ids Grafana had given them by position (read 2026-12-03), so
+  # the MCP rules' mail links (boardLink) keep pointing at the same panels after a reorder.
+  board.uid = "self-hosted-mcp";
+  ids = {
+    about = 1;
+    requests = 2;
+    errors5xx = 3;
+    latency = 4;
+    instances = 5;
+  };
 in
 {
   grafana_dashboard.self_hosted_mcp = {
@@ -105,10 +121,12 @@ in
             mode = "markdown";
           };
           title = "About";
+          id = ids.about;
           type = "text";
         }
         (series {
           title = "Requests by service";
+          id = ids.requests;
           description = "run.googleapis.com/request_count, per 5 minutes.";
           x = 0;
           y = 3;
@@ -119,6 +137,7 @@ in
         })
         (series {
           title = "5xx by service";
+          id = ids.errors5xx;
           description = "Server errors only. A 401 is a call without a valid Google token and is not counted here.";
           x = 12;
           y = 3;
@@ -130,6 +149,7 @@ in
         })
         (series {
           title = "p95 latency by service";
+          id = ids.latency;
           description = "run.googleapis.com/request_latencies, 95th percentile per 5 minutes. Cold starts show as spikes.";
           x = 0;
           y = 11;
@@ -144,6 +164,7 @@ in
         })
         (series {
           title = "Instances by service";
+          id = ids.instances;
           description = "run.googleapis.com/container/instance_count (max 1 each; 0 = scaled to zero).";
           x = 12;
           y = 11;
@@ -167,7 +188,7 @@ in
       };
       timezone = "browser";
       title = "Self-hosted MCP servers";
-      uid = "self-hosted-mcp";
+      inherit (board) uid;
     };
     folder = "fleet";
     message = null;
@@ -224,6 +245,9 @@ in
     rule = [
       (mkRule {
         uid = "self-hosted-mcp-5xx";
+        board = board // {
+          panel = ids.errors5xx;
+        };
         name = "Self-hosted MCP: 5xx ratio above 10%";
         summary = "{{ humanizePercentage $values.B.Value }} of self-hosted MCP calls in the last hour were 5xx";
         description = "5xx over all calls to the portal's self-hosted MCP servers (${serviceRe}), 1 h window, only when there were at least 5 calls. Check the service's logs in Cloud Logging, then its last revision. Dashboard: self-hosted-mcp.";
@@ -272,6 +296,9 @@ in
       # free tier's 2M requests a month would run out (~2,700/h sustained).
       (mkRule {
         uid = "self-hosted-mcp-spike";
+        board = board // {
+          panel = ids.requests;
+        };
         name = "Self-hosted MCP: request spike";
         summary = "{{ $values.B.Value }} self-hosted MCP requests in the last hour";
         description = "All calls to the portal's self-hosted MCP servers (${serviceRe}) over 1 h exceeded 300. They accept any valid Google token, so a spike can be a stranger spending this project's Cloud Run time. Check request counts per service on the dashboard and the callers in Cloud Logging. Dashboard: self-hosted-mcp.";
@@ -296,6 +323,9 @@ in
       })
       (mkRule {
         uid = "self-hosted-mcp-down";
+        board = board // {
+          panel = ids.requests;
+        };
         name = "Self-hosted MCP: /health failing";
         summary = "A self-hosted MCP server failed its /health check from most probes";
         description = "Synthetic Monitoring's hourly GET /health (jobs self-hosted-mcp-*) succeeded from under half the probes over the last 3 h. Check the Cloud Run service's latest revision and logs. Dashboard: self-hosted-mcp.";

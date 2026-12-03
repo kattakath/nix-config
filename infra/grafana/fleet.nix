@@ -191,7 +191,8 @@ in
           annotations = {
             description = "Outside-in view; ICMP stayed green through the 2026-10 outage. Check the tunnel first (raspberry-liveness-probing), then Caddy.";
             summary = "${publicSiteHost} failing from most Synthetic Monitoring probes (${smProbeCities})";
-          };
+          }
+          // h.boardLink h.fleetOverviewBoard;
           condition = "C";
           data = [
             {
@@ -262,7 +263,8 @@ in
           annotations = {
             description = "Sources: fleet_credential_expiry_timestamp_seconds (packages/fleet-gauges.nix) and probe_ssl_earliest_cert_expiry.";
             summary = "A fleet credential or the public TLS certificate expires in under 14 days ({{ $values.A }} d)";
-          };
+          }
+          // h.boardLink h.fleetOverviewBoard;
           condition = "C";
           data = [
             {
@@ -332,7 +334,8 @@ in
           annotations = {
             description = "Check ~/Library/Logs/fleet-gauges.log and launchctl print gui/$UID/org.nix-community.home.fleet-gauges.";
             summary = "No fleet-gauges push for {{ $values.A }} h (it runs hourly while the Mac is awake)";
-          };
+          }
+          // h.boardLink h.fleetOverviewBoard;
           condition = "C";
           data = [
             {
@@ -640,6 +643,8 @@ in
             severity = "none";
           };
           muteTimings = [ "\${grafana_mute_timing.always.name}" ];
+          # It never mails, so it links nowhere.
+          board = null;
         })
       ]
       ++ addon.rules;
@@ -654,7 +659,8 @@ in
           annotations = {
             description = "Cut per ADR-011 § 5 (nix-config docs/observability-hub-adr.md): top consumers are raspberry node_exporter (Alloy), Mac hostmetrics and Claude Code metrics (both via claude-otel).";
             summary = "Grafana Cloud active series above 70% of the free 10k";
-          };
+          }
+          // h.boardLink h.fleetOverviewBoard;
           condition = "C";
           data = [
             {
@@ -724,7 +730,8 @@ in
           annotations = {
             description = "Check ADR-011 § 5 volume bombs: unified log, unfiltered Claude logs, journald debug lines.";
             summary = "Grafana Cloud log ingest above 70% of the free 50 GB";
-          };
+          }
+          // h.boardLink h.fleetOverviewBoard;
           condition = "C";
           data = [
             {

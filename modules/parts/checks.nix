@@ -3535,6 +3535,10 @@ in
           # mcp-portal-posture does), not the domain files, so a rule added by any file or
           # helper is covered. Only uids are printed: rule names carry template braces.
           #
+          # The same render also proves every mailing rule links a board (helpers.nix
+          # boardLink): a hand-built rule that forgets it mails with no way to the board, and
+          # a career rule pointed at fleet-overview would put career back on it (D3).
+          #
           # NOT COVERED: whether the area is the RIGHT one for the rule, and whether a live
           # rule made by hand in Grafana carries one (it is outside the render).
           grafana-rule-areas =
@@ -3546,6 +3550,20 @@ in
               missing = map (r: r.uid) (lib.filter (r: !(r.labels ? area)) rules);
               unknown = map (r: r.uid) (
                 lib.filter (r: (r.labels ? area) && !(lib.elem r.labels.area allowed)) rules
+              );
+              # The canary never mails (an always-on mute timing), so it alone links nowhere.
+              unlinked = map (r: r.uid) (
+                lib.filter (
+                  r:
+                  (r.labels.area or null) != "canary"
+                  && !((r.annotations or { }) ? __dashboardUid__ && (r.annotations or { }) ? __panelId__)
+                ) rules
+              );
+              careerOnBoard = map (r: r.uid) (
+                lib.filter (
+                  r:
+                  (r.labels.area or null) == "career" && (r.annotations.__dashboardUid__ or null) == "fleet-overview"
+                ) rules
               );
             in
             mkHostContract {
@@ -3565,10 +3583,19 @@ in
                   name = "every area is one of ${lib.concatStringsSep "|" allowed}; unknown on: ${lib.concatStringsSep ", " unknown}";
                   ok = unknown == [ ];
                 }
+                {
+                  name = "every mailing rule sets __dashboardUid__ and __panelId__; missing on: ${lib.concatStringsSep ", " unlinked}";
+                  ok = unlinked == [ ];
+                }
+                {
+                  name = "no career rule links the Fleet overview; linked: ${lib.concatStringsSep ", " careerOnBoard}";
+                  ok = careerOnBoard == [ ];
+                }
               ];
               advice = [
                 "Add area = <one of infra/grafana/areas.nix> to the rule's labels, or add the"
                 "new area to areas.nix (it then gets its own tile on the Fleet overview board)."
+                "A rule built without mkRule merges h.boardLink into its annotations."
               ];
             };
 
