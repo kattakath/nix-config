@@ -89,6 +89,18 @@ in
       uid = "fleet";
     };
   };
+  # Mutes all the time: the provider's own documented spelling, "Use an empty block to mute
+  # all the time" (terraform-provider-grafana v4.53.0 docs/resources/mute_timing.md). Only
+  # the wallpaper canary uses it, so that rule fires forever and never e-mails. Chosen over
+  # a child notification policy (that would edit the adopted root policy, which carries
+  # prevent_destroy) and over a do-nothing contact point (a fake webhook target).
+  grafana_mute_timing = {
+    always = {
+      disable_provenance = true;
+      name = "always-muted";
+      intervals = [ { } ];
+    };
+  };
   grafana_notification_policy = {
     root = {
       contact_point = "operator-email";
