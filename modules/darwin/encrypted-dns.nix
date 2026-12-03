@@ -42,8 +42,8 @@
 # `networking.knownNetworkServices` with an EMPTY `networking.dns` makes every activation
 # write `empty`, which is DHCP DNS. That is deliberate. It clears the 127.0.0.1 that the
 # dnscrypt version set, and it keeps activation from ever fighting the profile. The
-# profile, not the per-service DNS, makes queries encrypted. The a VPN exit
-) stay out, so a tunnel keeps the DNS it pushes.
+# profile, not the per-service DNS, makes queries encrypted. The WireGuard tunnels'
+# network services stay out of the list, so a tunnel keeps the DNS it pushes.
 #
 # CAPTIVE-PORTAL ESCAPE (hotel/airport Wi-Fi), with failover off: remove the profile.
 #   sudo profiles remove -identifier com.kattakath.encrypted-dns
