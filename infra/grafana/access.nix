@@ -1,8 +1,7 @@
 # Who can READ which folder: the stack's basic role Viewer sees the Fleet folder only.
 #
 # Why: least privilege for any Viewer: a Viewer must not read the career boards. No Viewer
-# user exists today; the Plash wallpaper signs in with the operator's own session (the
-# planned dedicated Viewer user was dropped, operator's choice 2026-12-03). Fleet keeps Grafana's default grant (role Viewer: View), so it has no
+# user exists today. Fleet keeps Grafana's default grant (role Viewer: View), so it has no
 # resource here. `li-private` already grants no basic role but Admin (live read
 # 2026-12-03), and this stack does not own that folder, so it is not declared here either.
 #
