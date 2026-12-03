@@ -1,7 +1,7 @@
 ---
 description: >
   Fleet-wide consistency sweep — branches/worktrees, open PRs, CI, nix-config's
-  own hygiene, Nix store GC, launchd/terranix drift, heartbeats, `raspberry` unit
+  own hygiene, Nix store GC, launchd/terranix drift, heartbeats, raspberry (the Pi) unit
   health and cache warmth, host re-activation — across every repo in the
   fleet manifest. Composes the fleet-doctor skill with nix-hygiene, git-purity
   and pr-title.
