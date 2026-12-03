@@ -1452,6 +1452,13 @@ in
           # HERE, outside the scanned set, so the list cannot trip on itself. Case-sensitive
           # whole words: `~/.Trash` (a rule) and `PermissionError` do not match. `--gc` is
           # allowed only as `--gc --print-dead`, the dry run. All systems: it is a text scan.
+          #
+          # The per-item `cleaner` strings (the commands an operator may approve) are DATA in
+          # packages/disk-report-rules.toml, deliberately NOT scanned: they must say `trash`
+          # and `prune`. What keeps that honest: (1) this scan still covers all CODE, plus the
+          # ways code could run a string (os.system, Popen, shell=True, exec*/spawn*) and any
+          # line that hands a `cleaner` to run()/subprocess; (2) disk-report-cleaners below
+          # runs build() with `run` stubbed and fails on any argv off a read-only allowlist.
           disk-report-read-only =
             let
               scan = pkgs.writeText "disk-report-read-only.py" ''
@@ -1462,6 +1469,8 @@ in
                     r"\bclean\b", r"nix-collect-garbage", r"nix\s+store\s+(gc|delete)",
                     r"""--gc(?!["',\s]*--print-dead)""", r"send2trash", r"shutil\.move",
                     r"\bos\.rename\b", r"\btruncate\b",
+                    r"os\.system", r"\bPopen\b", r"shell\s*=\s*True", r"os\.exec", r"os\.spawn",
+                    r"\b(run|subprocess\.\w+)\(.*\bcleaner\b",
                 ]
                 bad = 0
                 for path in sys.argv[1:]:
@@ -1478,6 +1487,22 @@ in
               python3 -I ${scan} ${../../packages/disk-report.py} ${../../packages/disk-report.nix} > "$out" || { cat "$out"; exit 1; }
               cat "$out"
             '';
+
+          # ---- disk-report's cleaners: complete, and never run ----------------------------
+          #
+          # Every non-keep rule names a cleaner or the reason there is none, keep rules never
+          # carry one, and a build() with `run` stubbed hands only read-only probes to a
+          # subprocess (packages/disk-report-test.py lists the assertions). Imports the BUILT
+          # script, so the rules file and retention values are the shipped ones.
+          disk-report-cleaners =
+            pkgs.runCommand "disk-report-cleaners" { nativeBuildInputs = [ pkgs.python3 ]; }
+              ''
+                python3 -I ${../../packages/disk-report-test.py} \
+                  ${
+                    pkgs.callPackage ../../packages/disk-report.nix { }
+                  }/bin/disk-report > "$out" || { cat "$out"; exit 1; }
+                cat "$out"
+              '';
 
           # ---- fleet-gauges' pure parsers, on synthetic fixtures -------------------------
           #
