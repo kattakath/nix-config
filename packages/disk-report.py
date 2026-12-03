@@ -88,6 +88,7 @@ RULES = [
     ("**/target", "build output", "ask", "build tree (Rust/Maven)"),
     # backups and personal data
     ("**/*Backup*", "user data", "ask", "backups: confirm another copy exists"),
+    ("**/*backup*", "user data", "ask", "backups: confirm another copy exists"),
     ("~/Library/Metadata", "system", "keep", "Spotlight index"),
     ("~/Downloads", "user data", "ask", "review by hand"),
     ("~/Documents", "user data", "keep", "personal files"),
@@ -172,7 +173,7 @@ def load_rules():
             warn = f"{tilde(str(cfg))}: {e}"
     client = [(tilde(os.path.abspath(expand(k))), "client data", "keep", "client data (operator list)")
               for k in keep]
-    return client + extra + RULES, [c[0] for c in client], warn
+    return client + extra + RULES, [c[0] for c in client], {r[0] for r in client + extra}, warn
 
 
 def classify(path, rules):
@@ -204,7 +205,7 @@ def dua_tree(roots, depth, dedupe, apparent=False, ignore=()):
     levels = (depth or 0) + (0 if single else 1)
     cmd += ["aggregate", "--no-sort"] + (["--depth", str(levels)] if levels else []) + roots
     out, err = run(cmd, 1800)
-    sizes, errors = {}, 0
+    sizes, errors, total_seen = {}, 0, False
     stack = [roots[0]] if single else []
     shift = 1 if single else 0
     for line in out.splitlines():
@@ -212,14 +213,17 @@ def dua_tree(roots, depth, dedupe, apparent=False, ignore=()):
         if not m:
             continue
         size, indent, name, ioerr = int(m[1]), len(m[2]) // 2, m[3], m[4]
-        if ioerr:
-            errors += int(ioerr)
         if indent == 0 and name == "total":
+            errors, total_seen = int(ioerr or 0), True
             if single:
                 sizes[roots[0]] = size
             continue
         stack = stack[:indent + shift] + [name]
         sizes[os.path.join(*stack)] = size
+    # dua exits 1 whenever it met an unreadable entry; with its total printed that is a
+    # partial walk (counted in `errors`), not a failed one.
+    if err and total_seen and errors and err.endswith("exit 1"):
+        err = None
     return sizes, errors, err
 
 
@@ -336,8 +340,8 @@ def snapshots(data_dev):
     out, err = run(["tmutil", "listlocalsnapshots", "/"], 30)
     tm = [ln for ln in out.splitlines() if ln.startswith("com.apple")]
     snaps = plist(["diskutil", "apfs", "listSnapshots"], data_dev) if data_dev else None
-    apfs = [s.get("SnapshotName") for s in (snaps or {}).get("Snapshots", [])]
-    return {"tmutil": len(tm), "data_volume": len(apfs), "error": err}
+    apfs = None if snaps is None else len(snaps.get("Snapshots", []))
+    return {"tmutil": None if err else len(tm), "data_volume": apfs, "error": err}
 
 
 def nix_dead():
@@ -415,14 +419,23 @@ CLOUD_ROOTS = ["~/Library/CloudStorage", "~/Library/Mobile Documents"]
 
 
 def build(args):
-    rules, client_roots, rules_warn = load_rules()
+    rules, client_roots, operator_globs, rules_warn = load_rules()
     roots = [r for r in ROOTS if os.path.isdir(r)]
     cloud = [expand(c) for c in CLOUD_ROOTS if os.path.isdir(expand(c))]
     depth = 8 if args.deep else 4
+    # A keep path below the walk depth would fold into its parent as "ask": walk to it.
+    for k in client_roots:
+        full = expand(k)
+        for r in roots:
+            if full.startswith(r.rstrip("/") + "/"):
+                depth = max(depth, full[len(r.rstrip("/")):].count("/"))
     min_bytes = int(args.min_gib * GIB)
     t0 = time.monotonic()
     sizes, io_errors, dua_err = dua_tree(roots, depth, dedupe=False, ignore=cloud)
-    dedup, _, _ = dua_tree(roots, depth, dedupe=True, ignore=cloud)
+    dedup, _, dedup_err = dua_tree(roots, depth, dedupe=True, ignore=cloud)
+    dua_err = dua_err or dedup_err
+    if not sizes or not dedup:
+        dua_err = dua_err or "dua: no output"
     walk_s = time.monotonic() - t0
     kids = children_index(sizes)
     items = select(roots, sizes, kids, rules, min_bytes, depth)
@@ -462,9 +475,11 @@ def build(args):
         items.append(nix_item)
     docker = docker_df()
     for it in items:
-        it.setdefault("reclaim", 0 if it["risk"] == "keep" else it["size"])
         if it["category"] == "container images" and "reclaimable" in docker:
-            it["note"] += f"; Docker reports {docker['reclaimable'] / GIB:.1f} GiB reclaimable inside"
+            # Docker's own figure; it frees host space only once the VM disk is trimmed
+            it["reclaim"] = docker["reclaimable"]
+            it["note"] += "; RECLAIM is Docker's figure, inside the VM disk"
+        it.setdefault("reclaim", 0 if it["risk"] == "keep" else it["size"])
     items.sort(key=lambda i: -i["size"])
     walked_dedup = sum(dedup.get(r, 0) for r in roots)
     walked = walked_dedup + sum(row["on_disk"] for row in cloud_rows)
@@ -491,7 +506,7 @@ def build(args):
         "rules_warning": rules_warn,
     }
     if args.redact:
-        redact(report, client_roots)
+        redact(report, client_roots, operator_globs)
     for it in report["items"]:
         it["path"] = tilde(it["path"])
     for row in report["cloud"]:
@@ -499,9 +514,11 @@ def build(args):
     return report
 
 
-def redact(report, client_roots):
+def redact(report, client_roots, operator_globs):
     hidden = [expand(r) for r in client_roots + REDACT_UNDER]
     for i, it in enumerate(report["items"]):
+        if it.get("rule") in operator_globs:
+            it["rule"], it["note"] = "(operator rule)", "operator rule"
         for h in hidden:
             if it["path"] == h or it["path"].startswith(h + "/"):
                 it["path"] = f"<{it['category']} #{i + 1}>"
@@ -520,9 +537,13 @@ def text(r):
     out.append(f"Full Disk Access: {fda['state']} (" + ", ".join(f"{k} {v}" for k, v in fda["probes"].items()) + ")")
     if fda["state"] != "granted":
         bar = "!" * 78
-        out += [bar, f"!! UNDERCOUNT: no Full Disk Access (probe: {fda['state']}). Protected app",
+        head = ("UNDERCOUNT: no Full Disk Access" if fda["state"] == "denied"
+                else "Full Disk Access UNKNOWN: no probe path exists; the walk may undercount")
+        out += [bar, f"!! {head}. Protected app",
                 "!! data (Mail, Messages, Safari, other apps' containers) is NOT counted.",
                 "!! Granting FDA to the terminal app is the operator's call.", bar]
+    if r["dua_error"]:
+        out.append(f"!! WALK FAILED ({r['dua_error']}): sizes below are incomplete or missing.")
     if r["dua_io_errors"]:
         out.append(f"!! dua could not read {r['dua_io_errors']} entries: their bytes are missing below.")
     v = r["volumes"]
@@ -530,7 +551,10 @@ def text(r):
     p = r["purgeable"]
     out.append(f"purgeable (Finder's extra): {g(p.get('purgeable'))} GiB" + (f"  [{p['error']}]" if "error" in p else ""))
     s = r["snapshots"]
-    out.append(f"local snapshots: tmutil {s['tmutil']}, Data volume {s['data_volume']}")
+
+    def n(x):
+        return "unavailable" if x is None else x
+    out.append(f"local snapshots: tmutil {n(s['tmutil'])}, Data volume {n(s['data_volume'])}")
     out.append("\n  VOLUME                       USED GiB")
     for vol in v.get("volumes", []):
         out.append(f"  {vol['device']:<8} {vol['name'][:18]:<18} {g(vol['used'])}")
@@ -583,7 +607,7 @@ def main():
         return 2
     r = build(args)
     print(json.dumps(r, indent=2) if args.json else text(r))
-    return 0
+    return 1 if r["dua_error"] else 0
 
 
 if __name__ == "__main__":
