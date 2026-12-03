@@ -1803,8 +1803,9 @@ let
       # Runs after a SUCCESSFUL apply only (errexit): a stack's own hand-off of outputs.
       postApply ? "",
       # Runs after a plan tofu completed (exit 0 or 2): a read-only check of what no
-      # provider resource models. It exits non-zero itself on a finding, and the plan's
-      # output and any -out file stay as tofu wrote them.
+      # provider resource models. It exits 2 on drift and anything else on an error
+      # (postPlanRun combines the two codes), and the plan's output and any -out file stay
+      # as tofu wrote them.
       postPlan ? "",
     }:
     let
@@ -1910,21 +1911,10 @@ let
 
         ${
           if action == "plan" && postPlan != "" then
-            ''
-              # savedPlanRun ends the script (its exit, or tofu plan as the last command), so
-              # it runs in a subshell. Its own `set -e` holds: the subshell is not in a ||.
-              set +e
-              (
-                set -e
-                ${savedPlanRun pkgs action name}
-              )
-              plan_rc=$?
-              set -e
-              if [ "$plan_rc" -eq 0 ] || [ "$plan_rc" -eq 2 ]; then
-                ${postPlan}
-              fi
-              exit "$plan_rc"
-            ''
+            postPlanRun {
+              run = savedPlanRun pkgs action name;
+              post = postPlan;
+            }
           else
             savedPlanRun pkgs action name
         }
@@ -2016,25 +2006,70 @@ let
       fi
     '';
 
+  # POST-PLAN EXIT CODES. tofu's -detailed-exitcode reads 0 clean, 2 drift, anything else an
+  # error, and packages/terranix-drift.nix classes a plan wrapper's exit the same way. A
+  # postPlan check keeps that contract: its 2 (drift) lifts a clean plan to 2, any other
+  # non-zero is an error and wins, and a plan that failed (not 0 or 2) is returned as-is
+  # without running the check, so a tofu 1 never reads as drift. The ERR trap turns a
+  # command that fails INSIDE the check (jq or gh can exit 2) into 1, so only the check's
+  # own `exit 2` reads as drift.
+  # Tested by checks.<system>.github-prt-policy with a stubbed plan.
+  postPlanRun =
+    { run, post }:
+    ''
+      # run ends the script (savedPlanRun's exit, or tofu plan as the last command), so
+      # it runs in a subshell. Its own `set -e` holds: the subshell is not in a ||.
+      set +e
+      (
+        set -e
+        ${run}
+      )
+      plan_rc=$?
+      if [ "$plan_rc" -eq 0 ] || [ "$plan_rc" -eq 2 ]; then
+        (
+          set -eE
+          trap 'exit 1' ERR
+          ${post}
+        )
+        post_rc=$?
+        if [ "$post_rc" -eq 2 ]; then
+          plan_rc=2
+        elif [ "$post_rc" -ne 0 ]; then
+          plan_rc=$post_rc
+        fi
+      fi
+      set -e
+      exit "$plan_rc"
+    '';
+
   # PULL_REQUEST_TARGET ALLOW POLICY (infra/github/actions-policies.nix). Since 2026-12-02
   # GitHub blocks `pull_request_target` on a public repo with no applicable Actions event
   # policy, and provider 6.13.0 has no resource for one. So github-apply writes one policy
   # per listed repo over REST (mode "apply": GET, then POST when absent or PUT when it
-  # differs, nothing when it matches) and github-plan fails while one is missing or differs
-  # (mode "check": the same GET, no write). One snippet for both, so they cannot disagree.
-  # The default block is INVISIBLE to the API: an empty list is the blocked state.
+  # differs, nothing when it matches) and github-plan exits 2, tofu's drift code, while one
+  # is missing or differs (mode "check": the same GETs, no write). One snippet for both, so
+  # they cannot disagree. The default block is INVISIBLE to the API: an empty list is the
+  # blocked state.
+  # MANAGED BY NAME: the policy name below is this step's. Every repo in repo-settings.nix
+  # (the one list of public repos) is read, and one NOT in the registry that holds a policy
+  # of that name gets it DELETED by apply and reported as drift by check, so dropping a
+  # registry row removes the policy. A policy of any other name is never touched. Cost: one
+  # list GET per declared repo per run (pagination aside), plus one GET per registered
+  # policy, plus, in check mode, one contents GET per registered caller outside this repo.
   # Retire this REST step and the drift GET when integrations/terraform-provider-github#3683
   # ships a resource; then declare it as a resource.
   # Tested by checks.<system>.github-prt-policy with a stubbed gh.
   prtPolicyName = "allow-pull_request_target-status-labels";
-  # owner<TAB>repo<TAB>caller, one line per entry. Owner and repo must be in
-  # repo-settings.nix, the one list of public repos (no second list here).
-  prtPolicyRows =
+  # A workflow's trigger set, sorted, from its YAML as JSON: `on` may be a string, a list or
+  # a map. One program for checks.<system>.github-prt-triggers and the check mode's GET.
+  prtTriggersJq = ''.on | (if type == "object" then keys elif type == "array" then . elif type == "string" then [.] else [] end) | sort'';
+  # owner -> repo -> caller, each entry validated: owner and repo must be in
+  # repo-settings.nix, the one list of public repos (no second list here). May be empty.
+  prtPolicyRegistry =
     let
       inherit (nixpkgs) lib;
-      policies = import ../../infra/github/actions-policies.nix;
       settings = import ../../infra/github/repo-settings.nix;
-      row =
+      entry =
         owner: repo: caller:
         assert lib.assertMsg (
           owner == orgName || owner == userName
@@ -2045,15 +2080,32 @@ let
         # Never an empty or wildcard caller: see the ALLOWLIST TRAP in prtPolicyStep.
         assert lib.assertMsg (builtins.match "\\.github/workflows/[A-Za-z0-9._-]+\\.ya?ml" caller != null)
           "infra/github/actions-policies.nix: ${owner}/${repo}'s caller '${caller}' is not one .github/workflows/<file>.yml";
-        "${owner}\t${repo}\t${caller}";
-      rows = lib.concatLists (lib.mapAttrsToList (owner: lib.mapAttrsToList (row owner)) policies);
+        caller;
     in
-    assert lib.assertMsg (rows != [ ]) "infra/github/actions-policies.nix lists no repo";
-    lib.concatStringsSep "\n" rows;
+    lib.mapAttrs (owner: lib.mapAttrs (entry owner)) (import ../../infra/github/actions-policies.nix);
+  # owner<TAB>repo<TAB>caller, one line per DECLARED public repo; caller `-` = not in the
+  # registry (any policy of the managed name there is a stray). deepSeq forces every
+  # registry assert, including an entry whose owner the declared list lacks.
+  prtPolicyRows =
+    let
+      inherit (nixpkgs) lib;
+      settings = import ../../infra/github/repo-settings.nix;
+      rows = lib.concatLists (
+        lib.mapAttrsToList (
+          owner: repos:
+          map (repo: "${owner}\t${repo}\t${prtPolicyRegistry.${owner}.${repo} or "-"}") (
+            builtins.attrNames repos
+          )
+        ) settings
+      );
+    in
+    builtins.deepSeq prtPolicyRegistry (lib.concatStringsSep "\n" rows);
   prtPolicyStep =
     {
       mode,
       name,
+      # The yq-go binary (a store path): the check mode parses a remote caller's YAML.
+      yq,
       rows ? prtPolicyRows,
     }:
     assert builtins.elem mode [
@@ -2082,6 +2134,7 @@ let
           exclude: (.conditions.workflow_path.exclude // [])}},
         rules: [(.rules // [])[] | {type,
           parameters: ((.parameters // {}) | with_entries(select(.value != null)))}]}'
+      pp_read=0
       pp_checked=0
       pp_changed=0
       while IFS=$'\t' read -r pp_owner pp_repo pp_caller; do
@@ -2089,6 +2142,39 @@ let
         pp_tok=$GITHUB_TOKEN
         if [ "$pp_owner" = ${userName} ]; then
           pp_tok=$TF_VAR_github_user_token
+        fi
+        # has_parents=false: only this repo's own policies, so an org policy of the same
+        # name is never PUT or DELETEd at a repo path; source_type is the same guarantee read
+        # from the row itself, in case the server ever ignores the filter (untested live: no
+        # org policy exists). --paginate + slurp: no silent 100-row cut.
+        pp_live=$(GH_TOKEN=$pp_tok gh api ${api} --paginate \
+          "repos/$pp_owner/$pp_repo/actions/policies?has_parents=false&per_page=100" |
+          jq -sc '[.[].policies[] | select(.name == "${prtPolicyName}" and (.source_type // "Repository") == "Repository")]') ||
+          pp_fail "reading $pp_owner/$pp_repo's Actions policies"
+        pp_read=$((pp_read + 1))
+        pp_n=$(jq length <<<"$pp_live")
+        if [ "$pp_caller" = "-" ]; then
+          # Not in the registry: the managed name must be absent here.
+          [ "$pp_n" -gt 0 ] || continue
+          ${
+            if apply then
+              ''
+                pp_ids=$(jq -r '.[].id' <<<"$pp_live")
+                for pp_id in $pp_ids; do
+                  GH_TOKEN=$pp_tok gh api -X DELETE ${api} "repos/$pp_owner/$pp_repo/actions/policies/$pp_id" \
+                    --silent || pp_fail "deleting $pp_owner/$pp_repo's policy $pp_id"
+                  echo "deleted $pp_owner/$pp_repo Actions policy $pp_id (${prtPolicyName}; the repo is not in actions-policies.nix)" >&2
+                  pp_changed=$((pp_changed + 1))
+                done
+              ''
+            else
+              ''
+                echo "DRIFT: $pp_owner/$pp_repo is not in actions-policies.nix but has $pp_n Actions" >&2
+                echo "  policy named ${prtPolicyName}; github-apply deletes it." >&2
+                pp_changed=$((pp_changed + 1))
+              ''
+          }
+          continue
         fi
         # ALLOWLIST TRAP: a restrict_action_events rule is an ALLOWLIST. A policy WITHOUT
         # the workflow_path include would allow ONLY pull_request_target for EVERY workflow
@@ -2103,13 +2189,6 @@ let
             parameters: {allowed_events: ["pull_request_target"]}}]}')
         jq -e '.conditions.workflow_path.include | length == 1 and (.[0] | length > 0)' \
           <<<"$pp_want" >/dev/null || pp_fail "an empty workflow_path for $pp_owner/$pp_repo"
-        # has_parents=false: only this repo's own policies, so an org policy of the same
-        # name is never PUT at a repo path. --paginate + slurp: no silent 100-row cut.
-        pp_live=$(GH_TOKEN=$pp_tok gh api ${api} --paginate \
-          "repos/$pp_owner/$pp_repo/actions/policies?has_parents=false&per_page=100" |
-          jq -sc '[.[].policies[] | select(.name == "${prtPolicyName}")]') ||
-          pp_fail "reading $pp_owner/$pp_repo's Actions policies"
-        pp_n=$(jq length <<<"$pp_live")
         if [ "$pp_n" -gt 1 ]; then
           pp_fail "$pp_owner/$pp_repo, which has $pp_n policies named ${prtPolicyName} (delete the extra one by hand)"
         fi
@@ -2153,23 +2232,40 @@ let
                 echo "  want: $pp_want_n" >&2
                 pp_changed=$((pp_changed + 1))
               fi
+              # TRIGGER GUARD, remote half: the policy is a path-scoped ALLOWLIST, so any
+              # other trigger on the caller is silently blocked. This repo's own callers
+              # are read from source by checks.<system>.github-prt-triggers; another
+              # repo's file cannot be, so it is read here, from that repo's default branch.
+              if [ "$pp_owner/$pp_repo" != "${orgName}/${repoName}" ]; then
+                pp_events=$(GH_TOKEN=$pp_tok gh api ${api} "repos/$pp_owner/$pp_repo/contents/$pp_caller" |
+                  jq -r '.content | gsub("\\s"; "") | @base64d' | ${yq} -o json '.' |
+                  jq -c ${nixpkgs.lib.escapeShellArg prtTriggersJq}) ||
+                  pp_fail "reading $pp_owner/$pp_repo's $pp_caller"
+                if [ "$pp_events" != '["pull_request_target"]' ]; then
+                  pp_extra=$(jq -r 'map(select(. != "pull_request_target")) | join(", ")' <<<"$pp_events")
+                  echo "DRIFT: $pp_owner/$pp_repo's $pp_caller triggers on $pp_events; the policy allows" >&2
+                  echo "  only pull_request_target for it, so GitHub BLOCKS: ''${pp_extra:-nothing else, but pull_request_target is missing}." >&2
+                  echo "  Move those triggers to another workflow file." >&2
+                  pp_changed=$((pp_changed + 1))
+                fi
+              fi
             ''
         }
       done <<<"$pp_rows"
       ${
         if apply then
           ''
-            echo "pull_request_target policy step: $pp_checked checked, $pp_changed written" >&2
+            echo "pull_request_target policy step: $pp_read repos read, $pp_checked registered, $pp_changed written or deleted" >&2
           ''
         else
           ''
             if [ "$pp_changed" -gt 0 ]; then
-              echo "FAILED: $pp_changed of $pp_checked pull_request_target policies are missing or differ (above)." >&2
+              echo "DRIFT: $pp_changed pull_request_target policy finding(s) above ($pp_read repos read, $pp_checked registered)." >&2
               echo "  The tofu plan above cannot show them (no provider resource). github-apply's" >&2
-              echo "  post-apply step writes them; a saved plan from this run is still applicable." >&2
-              exit 1
+              echo "  post-apply step writes or deletes the policies; a saved plan from this run is still applicable." >&2
+              exit 2
             fi
-            echo "pull_request_target policy check: $pp_checked checked, all match" >&2
+            echo "pull_request_target policy check: $pp_read repos read, $pp_checked registered, all match" >&2
           ''
       }
     '';
@@ -2180,6 +2276,9 @@ let
       name,
       action,
     }:
+    let
+      yq = "${(pkgsFor system).yq-go}/bin/yq";
+    in
     mkAdoptedTofu {
       inherit system name action;
       stack = "github";
@@ -2279,12 +2378,12 @@ let
         fi
         ${prtPolicyStep {
           mode = "apply";
-          inherit name;
+          inherit name yq;
         }}
       '';
       postPlan = prtPolicyStep {
         mode = "check";
-        inherit name;
+        inherit name yq;
       };
     };
 
@@ -2401,26 +2500,43 @@ in
         '';
 
       # prtPolicyStep, the SAME text github-apply and github-plan run, against a stubbed gh
-      # that serves a list page and a policy object per repo and logs every call with the token it got.
-      # Two rows, one per owner, so the token routing is tested too. Cases: absent (apply
-      # POSTs the full body, check fails), matching with GitHub's extra fields (no write,
-      # check passes), differing (apply PUTs the full body to /<id>, check fails), an
-      # unreadable list or policy and a duplicate name (both modes fail closed).
+      # that serves a list page, a policy object and a caller file per repo and logs every
+      # call with the token it got. The check mode runs inside postPlanRun, the wrapper's
+      # exit combiner, with a stubbed plan exiting $TOFU_RC. Rows: one registered repo per
+      # owner (token routing; the user repo's caller is "remote", so check GETs its file) and
+      # one unregistered org repo. Cases: absent (apply POSTs the full body, check exits 2),
+      # matching with GitHub's extra fields (no write, check 0, or tofu's 2), differing (apply
+      # PUTs the full body to /<id>, check 2), a failed plan (its 1 stays 1, nothing read), an
+      # unreadable list or policy and a duplicate name (both modes fail closed with 1, never
+      # 2), a stray managed policy in an unregistered repo (apply DELETEs it and only it,
+      # check 2), an empty registry (deletes only), and a caller with an extra push trigger
+      # (check 2, naming the file and the trigger).
       checks.github-prt-policy =
         let
-          rows = "${orgName}\tnix-config\t.github/workflows/a.yml\n${userName}\tuserscripts\t.github/workflows/b.yml";
-          step =
-            mode:
-            pkgs.writeText "prt-policy-${mode}.sh" (prtPolicyStep {
-              inherit mode rows;
-              name = "github-${mode}";
+          yq = "${pkgs.yq-go}/bin/yq";
+          rows2 = "${orgName}\t${repoName}\t.github/workflows/a.yml\n${userName}\tuserscripts\t.github/workflows/b.yml\n${orgName}\tskills\t-";
+          rows0 = "${orgName}\t${repoName}\t-\n${userName}\tuserscripts\t-\n${orgName}\tskills\t-";
+          applyStep =
+            rows:
+            pkgs.writeText "prt-policy-apply.sh" (prtPolicyStep {
+              inherit rows yq;
+              mode = "apply";
+              name = "github-apply";
+            });
+          checkStep =
+            rows:
+            pkgs.writeText "prt-policy-check.sh" (postPlanRun {
+              run = ''exit "$TOFU_RC"'';
+              post = prtPolicyStep {
+                inherit rows yq;
+                mode = "check";
+                name = "github-plan";
+              };
             });
           # The full object, served at /policies/<id>; the list serves it WITHOUT conditions
           # and rules, so a step that compared the list items would never match.
-          policy = caller: enforcement: {
-            id = 7;
-            name = prtPolicyName;
-            inherit enforcement;
+          policy = id: name: caller: enforcement: {
+            inherit id name enforcement;
             source = "x";
             source_type = "Repository";
             target = "repository";
@@ -2438,23 +2554,28 @@ in
               }
             ];
           };
+          listOf = ps: {
+            total_count = builtins.length ps;
+            policies = map (
+              p:
+              removeAttrs p [
+                "conditions"
+                "rules"
+              ]
+            ) ps;
+          };
           # serve <caller> <enforcement>: two quoted shell words, the list page and the object.
           serve =
             caller: enforcement:
             let
-              p = policy caller enforcement;
+              p = policy 7 prtPolicyName caller enforcement;
             in
-            "'${
-              builtins.toJSON {
-                total_count = 1;
-                policies = [
-                  (removeAttrs p [
-                    "conditions"
-                    "rules"
-                  ])
-                ];
-              }
-            }' '${builtins.toJSON p}'";
+            "'${builtins.toJSON (listOf [ p ])}' '${builtins.toJSON p}'";
+          # A stray managed policy (id 9) next to one of another name (id 10): a list page.
+          strayList = builtins.toJSON (listOf [
+            (policy 9 prtPolicyName ".github/workflows/x.yml" "active")
+            (policy 10 "someone-elses-policy" ".github/workflows/x.yml" "active")
+          ]);
         in
         pkgs.runCommand "github-prt-policy"
           {
@@ -2473,65 +2594,170 @@ in
               shift
             done
             echo "\$m \''${u%%\?*} \$GH_TOKEN" >> "\$GH_LOG"
-            if [ "\$m" = GET ]; then
-              f="\$FIX/\$(echo "\''${u%%\?*}" | tr / _)"
-              [ -f "\$f" ] || exit 1
-              cat "\$f"
-            else
-              cat > "\$GH_LOG.\$m.\$(echo "\$u" | tr / _)"
-            fi
+            case "\$m" in
+              GET)
+                f="\$FIX/\$(echo "\''${u%%\?*}" | tr / _)"
+                [ -f "\$f" ] || exit 1
+                cat "\$f" ;;
+              DELETE) ;;
+              *) cat > "\$GH_LOG.\$m.\$(echo "\$u" | tr / _)" ;;
+            esac
             EOS
             chmod +x bin/gh
             export PATH=$PWD/bin:$PATH FIX=$PWD/fix GH_LOG=$PWD/log
             export GITHUB_TOKEN=orgtok TF_VAR_github_user_token=usertok
-            a=repos_${orgName}_nix-config_actions_policies
+            a=repos_${orgName}_${repoName}_actions_policies
             b=repos_${userName}_userscripts_actions_policies
+            c=repos_${orgName}_skills_actions_policies
+            bwf=repos_${userName}_userscripts_contents_.github_workflows_b.yml
             # put <fixture> <list page> <object>
             put() { echo "$2" > "fix/$1"; echo "$3" > "fix/$1_7"; }
-            run() { rm -f log log.*; bash -euo pipefail "$1" 2>err; }
+            # caller <yaml>: serve it as b.yml's contents object (base64 with line breaks, as GitHub does)
+            caller() { printf '%s' "$1" > wf.yml; jq -n --arg c "$(base64 < wf.yml)" '{content: $c, encoding: "base64"}' > fix/$bwf; }
+            # rc <script> [tofu rc]: run it, print its exit code
+            rc() { rm -f log log.*; touch log; r=0; TOFU_RC=''${2:-0} bash -euo pipefail "$1" 2>err || r=$?; echo "$r"; }
             fail() { echo "FAIL: $*"; cat err; [ -f log ] && cat log; exit 1; }
+            expect() { got=$(rc "$2" "''${3:-0}"); [ "$got" = "$1" ] || fail "$4 (exit $got, want $1)"; }
             empty='{"total_count":0,"policies":[]}'
+            writes() { grep -c '^\(POST\|PUT\|DELETE\)' log || true; }
+            caller $'name: x\non:\n  pull_request_target:\n    types: [closed]\njobs: {}\n'
 
-            echo "$empty" > fix/$a; echo "$empty" > fix/$b
-            run ${step "apply"} || fail "absent: apply must succeed"
-            grep -qx "POST repos/${orgName}/nix-config/actions/policies orgtok" log || fail "absent: org repo must POST with the org token"
+            # 1 absent
+            echo "$empty" > fix/$a; echo "$empty" > fix/$b; echo "$empty" > fix/$c
+            expect 0 ${applyStep rows2} 0 "absent: apply must succeed"
+            grep -qx "POST repos/${orgName}/${repoName}/actions/policies orgtok" log || fail "absent: org repo must POST with the org token"
             grep -qx "POST repos/${userName}/userscripts/actions/policies usertok" log || fail "absent: user repo must POST with the user token"
+            grep -qx "GET repos/${orgName}/skills/actions/policies orgtok" log || fail "absent: an unregistered declared repo must be read"
             jq -e '.name == "${prtPolicyName}" and .enforcement == "active"
               and .conditions.workflow_path == {include: [".github/workflows/a.yml"], exclude: []}
               and .rules == [{type: "restrict_action_events", parameters: {allowed_events: ["pull_request_target"]}}]' \
               log.POST.$a >/dev/null || fail "absent: the POST body is not the declared policy"
-            if run ${step "check"}; then fail "absent: check must fail"; fi
+            expect 2 ${checkStep rows2} 0 "absent: check must exit 2 (drift) after a clean plan"
             grep -q "has no Actions policy named" err || fail "absent: check must say what is missing"
-            ! grep -q '^\(POST\|PUT\)' log || fail "check mode must never write"
+            [ "$(writes)" = 0 ] || fail "check mode must never write"
+            expect 1 ${checkStep rows2} 1 "a failed plan: tofu's 1 must stay 1"
+            [ ! -s log ] || fail "a failed plan: the policy check must not run"
+            expect 3 ${checkStep rows2} 3 "a failed plan: any other tofu code is returned as-is"
 
+            # 2 match
             put $a ${serve ".github/workflows/a.yml" "active"}
             put $b ${serve ".github/workflows/b.yml" "active"}
-            run ${step "apply"} || fail "match: apply must succeed"
-            ! grep -q '^\(POST\|PUT\)' log || fail "match: apply must not write"
-            grep -qx "GET repos/${orgName}/nix-config/actions/policies/7 orgtok" log || fail "match: must read the policy by id"
-            run ${step "check"} || fail "match: check must pass"
+            expect 0 ${applyStep rows2} 0 "match: apply must succeed"
+            [ "$(writes)" = 0 ] || fail "match: apply must not write"
+            grep -qx "GET repos/${orgName}/${repoName}/actions/policies/7 orgtok" log || fail "match: must read the policy by id"
+            expect 0 ${checkStep rows2} 0 "match: check must pass"
+            grep -qx "GET repos/${userName}/userscripts/contents/.github/workflows/b.yml usertok" log || fail "match: check must read the remote caller"
+            ! grep -q "contents/.github/workflows/a.yml" log || fail "match: this repo's caller is checked from source, not GET"
+            expect 2 ${checkStep rows2} 2 "match: tofu's drift (2) must stay 2"
 
+            # 3 differs
             put $a ${serve ".github/workflows/a.yml" "disabled"}
-            run ${step "apply"} || fail "differs: apply must succeed"
-            grep -qx "PUT repos/${orgName}/nix-config/actions/policies/7 orgtok" log || fail "differs: must PUT to the policy id"
-            [ "$(grep -c '^\(POST\|PUT\)' log)" = 1 ] || fail "differs: only the differing repo is written"
+            expect 0 ${applyStep rows2} 0 "differs: apply must succeed"
+            grep -qx "PUT repos/${orgName}/${repoName}/actions/policies/7 orgtok" log || fail "differs: must PUT to the policy id"
+            [ "$(writes)" = 1 ] || fail "differs: only the differing repo is written"
             jq -e '.enforcement == "active" and .conditions.workflow_path.include == [".github/workflows/a.yml"]' \
               log.PUT.''${a}_7 >/dev/null || fail "differs: the PUT must carry the full body, workflow_path included"
-            if run ${step "check"}; then fail "differs: check must fail"; fi
+            expect 2 ${checkStep rows2} 0 "differs: check must exit 2"
             grep -q "differs from the declared one" err || fail "differs: check must say it differs"
+            put $a ${serve ".github/workflows/a.yml" "active"}
 
+            # 4 unreadable: an error (1), never drift (2)
             rm fix/''${a}_7
-            if run ${step "apply"}; then fail "unreadable policy: apply must fail closed"; fi
-            if run ${step "check"}; then fail "unreadable policy: check must fail closed"; fi
+            expect 1 ${applyStep rows2} 0 "unreadable policy: apply must fail closed"
+            expect 1 ${checkStep rows2} 0 "unreadable policy: check must exit 1"
+            expect 1 ${checkStep rows2} 2 "unreadable policy: an error beats tofu's 2"
             rm fix/$a
-            if run ${step "apply"}; then fail "unreadable list: apply must fail closed"; fi
-            if run ${step "check"}; then fail "unreadable list: check must fail closed"; fi
+            expect 1 ${applyStep rows2} 0 "unreadable list: apply must fail closed"
+            expect 1 ${checkStep rows2} 0 "unreadable list: check must exit 1"
+            put $a ${serve ".github/workflows/a.yml" "active"}
+            rm fix/$bwf
+            expect 1 ${checkStep rows2} 0 "unreadable caller file: check must exit 1"
+            caller $'on: {pull_request_target: {}}\n'
 
+            # 5 duplicate
             jq -c '.policies += .policies | .total_count = 2' fix/$b > fix/$a
-            if run ${step "apply"}; then fail "duplicate: apply must refuse"; fi
-            ! grep -q '^\(POST\|PUT\)' log || fail "duplicate: apply must not write"
-            if run ${step "check"}; then fail "duplicate: check must refuse"; fi
-            echo "github-prt-policy: 5 cases pass" > "$out"
+            expect 1 ${applyStep rows2} 0 "duplicate: apply must refuse"
+            [ "$(writes)" = 0 ] || fail "duplicate: apply must not write"
+            expect 1 ${checkStep rows2} 0 "duplicate: check must refuse with 1"
+            put $a ${serve ".github/workflows/a.yml" "active"}
+
+            # 6 stray managed policy in an unregistered repo
+            echo '${strayList}' > fix/$c
+            expect 0 ${applyStep rows2} 0 "stray: apply must succeed"
+            grep -qx "DELETE repos/${orgName}/skills/actions/policies/9 orgtok" log || fail "stray: apply must DELETE the managed policy with the org token"
+            [ "$(writes)" = 1 ] || fail "stray: exactly one write, never the other-named policy (10)"
+            expect 2 ${checkStep rows2} 0 "stray: check must exit 2"
+            grep -q "skills is not in actions-policies.nix" err || fail "stray: check must name the repo"
+            [ "$(writes)" = 0 ] || fail "stray: check must not write"
+            echo "$empty" > fix/$c
+
+            # 7 empty registry: the step only enforces absence
+            expect 0 ${applyStep rows0} 0 "empty registry: apply must succeed"
+            grep -qx "DELETE repos/${orgName}/${repoName}/actions/policies/7 orgtok" log || fail "empty registry: org policy must be DELETEd"
+            grep -qx "DELETE repos/${userName}/userscripts/actions/policies/7 usertok" log || fail "empty registry: user policy must be DELETEd with the user token"
+            ! grep -q '^\(POST\|PUT\)' log || fail "empty registry: deletes only"
+            expect 2 ${checkStep rows0} 0 "empty registry with policies: check must exit 2"
+            echo "$empty" > fix/$a; echo "$empty" > fix/$b
+            expect 0 ${applyStep rows0} 0 "empty registry, none live: apply must succeed"
+            [ "$(writes)" = 0 ] || fail "empty registry, none live: no writes"
+            expect 0 ${checkStep rows0} 0 "empty registry, none live: check must pass"
+            put $a ${serve ".github/workflows/a.yml" "active"}
+            put $b ${serve ".github/workflows/b.yml" "active"}
+
+            # 8 a remote caller gains a push trigger
+            caller $'on:\n  pull_request_target:\n  push:\n    branches: [main]\n'
+            expect 2 ${checkStep rows2} 0 "push trigger: check must exit 2"
+            grep -q "\.github/workflows/b.yml triggers on" err || fail "push trigger: must name the file"
+            grep -q "BLOCKS: push\." err || fail "push trigger: must name the offending trigger"
+            caller $'on: [pull_request_target, schedule]\n'
+            expect 2 ${checkStep rows2} 0 "list-form schedule trigger: check must exit 2"
+            grep -q "BLOCKS: schedule\." err || fail "list form: must name schedule"
+            caller $'on: pull_request_target\n'
+            expect 0 ${checkStep rows2} 0 "string-form pull_request_target only: check must pass"
+
+            echo "github-prt-policy: 8 cases pass" > "$out"
+          '';
+
+      # TRIGGER GUARD, local half: each registered caller in THIS repo must trigger on
+      # pull_request_target and nothing else, because its policy is a path-scoped ALLOWLIST
+      # and GitHub would silently block any other event (push, schedule, workflow_dispatch,
+      # merge_group, pull_request, workflow_call, ...). Read from source with yq-go (YAML 1.2,
+      # so the key `on` stays a string). Callers in other repos cannot be read hermetically:
+      # github-plan's check mode GETs those (prtPolicyStep). A negative control proves the
+      # guard fires on an extra push trigger.
+      checks.github-prt-triggers =
+        let
+          local = nixpkgs.lib.attrByPath [ orgName repoName ] null prtPolicyRegistry;
+          files = nixpkgs.lib.optional (local != null) "${../.. + "/${local}"}=${local}";
+          bad = pkgs.writeText "bad.yml" "on:\n  pull_request_target:\n  push:\n";
+        in
+        pkgs.runCommand "github-prt-triggers"
+          {
+            nativeBuildInputs = [
+              pkgs.yq-go
+              pkgs.jq
+            ];
+          }
+          ''
+            on=${nixpkgs.lib.escapeShellArg prtTriggersJq}
+            # guard <file> <label>: fail unless the trigger set is exactly pull_request_target
+            guard() {
+              ev=$(yq -o json . "$1" | jq -c "$on")
+              if [ "$ev" != '["pull_request_target"]' ]; then
+                extra=$(jq -r 'map(select(. != "pull_request_target")) | join(", ")' <<<"$ev")
+                echo "$2 triggers on $ev; its Actions policy allows only pull_request_target, so GitHub BLOCKS: ''${extra:-nothing else, but pull_request_target is missing}." >&2
+                echo "  Move those triggers to another workflow file, or drop $2 from infra/github/actions-policies.nix." >&2
+                return 1
+              fi
+            }
+            if guard ${bad} bad.yml 2>err; then echo "negative control: an extra push trigger passed"; exit 1; fi
+            grep -q "BLOCKS: push\." err || { echo "negative control: the error must name push"; cat err; exit 1; }
+            n=0
+            for pair in ${nixpkgs.lib.escapeShellArgs files}; do
+              guard "''${pair%%=*}" "''${pair#*=}"
+              n=$((n + 1))
+            done
+            echo "github-prt-triggers: $n local caller(s) trigger on pull_request_target only" > "$out"
           '';
 
       # Cloudflare tunnel provisioning apps (terranix -> OpenTofu), exposed as

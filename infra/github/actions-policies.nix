@@ -4,12 +4,24 @@
 # Actions event policy (changelog 2026-12-02). Each entry here is `owner.repo = caller`: that
 # repo gets ONE repository Actions policy that allows `pull_request_target` for the caller
 # workflow file only. Provider 6.13.0 has no resource for it, so github-apply writes it over
-# REST after the apply and github-plan fails when it is missing or differs (both in
+# REST after the apply and github-plan exits 2 (drift) when it is missing or differs (both in
 # modules/parts/terranix.nix, `prtPolicyStep`).
+#
+# REMOVING an entry deletes the policy: the step owns the policy NAME, and on every repo in
+# repo-settings.nix that is not listed here apply DELETEs a policy of that name (plan reports
+# it). An empty set `{ }` is valid and leaves no policy anywhere. So apply ONLY from an
+# up-to-date main: an apply from a checkout that lacks a newer row deletes that row's live
+# policy, and a no-change tofu apply shows no prompt (github-plan's DRIFT line is the warning).
 #
 # Owner and repo must already be in repo-settings.nix (every public repo; the default block
 # only hits public ones), and the owner picks the token, as for the rulesets. The caller is
 # the repo-relative path of the workflow that holds the `pull_request_target` trigger.
+#
+# THE CALLER MUST TRIGGER ON pull_request_target ONLY: the policy is a path-scoped allowlist,
+# so GitHub silently blocks any other event on that file (push, schedule, workflow_dispatch,
+# ...). A caller in nix-config is checked from source by checks.<system>.github-prt-triggers;
+# another repo's file cannot be read hermetically, so github-plan GETs it and exits 2 on an
+# extra trigger.
 #
 # STAGED ROLLOUT: nix-config first. The rest are one line each once its first run is green:
 #   kattakath.".github" = ".github/workflows/status-labels-caller.yml";
