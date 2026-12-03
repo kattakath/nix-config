@@ -1340,6 +1340,14 @@ in
           # `ssh-keygen -R nixpi.${domainName}` after a reflash.
           StrictHostKeyChecking = "accept-new";
         };
+        # The same host under the rename's new name (step 4): same tunnel path, and the
+        # host key already pinned under the old name, so the first connection is not TOFU.
+        ${derivedNames.raspberrySshHostname domainName} = lib.mkIf isMacosHost {
+          User = config.home.username;
+          ProxyCommand = "${lib.getExe pkgs.cloudflared} access ssh --hostname %h";
+          HostKeyAlias = derivedNames.nixpiSshHostname domainName;
+          StrictHostKeyChecking = "accept-new";
+        };
 
         # The Pi's LAN names check the host key pinned under its tunnel name, so an
         # unattended LAN deploy (deploy-rs over the LAN, with magic rollback) never meets a
