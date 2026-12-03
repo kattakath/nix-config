@@ -272,15 +272,10 @@ in
     tunnel_id = tunnelId;
     config = {
       ingress = [
-        # SSH ingress — nixpi.<domain> -> local sshd. Reached client-side with
-        # `cloudflared access ssh --hostname nixpi.<domain>` (keys-only, the operator's
+        # SSH ingress — raspberry.<domain> -> local sshd. Reached client-side with
+        # `cloudflared access ssh --hostname raspberry.<domain>` (keys-only, the operator's
         # static key in modules/nixos/core.nix), behind the `raspberry_ssh` Access app below.
-        {
-          hostname = publicHostname;
-          service = "ssh://localhost:22";
-        }
-        # The same sshd under the rename's new name (step 3b). Access covered it first
-        # (step 3a: the app's second destination).
+        # (The old name's rule, nixpi.<domain>, was retired at rename step 10b.)
         {
           hostname = renamedHostname;
           service = "ssh://localhost:22";
