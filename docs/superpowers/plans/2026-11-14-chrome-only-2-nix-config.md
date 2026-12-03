@@ -38,7 +38,7 @@
 ### Task 1: Pre-zap exports (operator-confirmed)
 
 - [ ] **Step 1:** Violentmonkey in Chromium: list installed scripts (name + Greasy Fork URL) from its extension storage or its Export ZIP into `$S`; hand the list to the operator. They live on Greasy Fork, so the list is enough to reinstall.
-- [ ] **Step 2:** `buku --ai` imports bookmarks from the Chromium, Brave and Opera profiles (dedup is buku's). Report the bookmark count before/after.
+- [ ] **Step 2:** `buku --ai` imports bookmarks from the Chromium and Brave profiles (dedup is buku's). Report the bookmark count before/after. **Correction (2026-12-03):** `buku --ai` has NO Opera path (buku 5.1 and upstream master: Opera is not in `auto_import_from_browser`'s list, and its Chromium reader would raise `KeyError` on Opera's `custom_root`), so this step never imported Opera's bookmarks; whether that run held any is unknown.
 - [ ] **Step 3:** AskUserQuestion: "Exports done (N scripts, M bookmarks). Anything else to keep from Chromium/Brave/Opera before zap deletes their profiles?" — `Nothing, proceed (Recommended)` / `Wait`.
 
 ### Task 2: Chrome extensions module
