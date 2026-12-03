@@ -3448,6 +3448,52 @@ in
               ];
             };
 
+          # ---- Every Grafana alert rule names its `area`, from the one allowed list ----
+          #
+          # The Fleet overview board's per-area tiles and its NEW/KNOWN counts select on the
+          # `area` label (infra/grafana/areas.nix). A rule without one is invisible to every
+          # tile, so the board reads quiet while it fires; a misspelt value lands in no tile
+          # at all. Both legs read the RENDERED stack (flake.lib.terranixStackRenders, as
+          # mcp-portal-posture does), not the domain files, so a rule added by any file or
+          # helper is covered. Only uids are printed: rule names carry template braces.
+          #
+          # NOT COVERED: whether the area is the RIGHT one for the rule, and whether a live
+          # rule made by hand in Grafana carries one (it is outside the render).
+          grafana-rule-areas =
+            let
+              res =
+                (config.flake.lib.terranixStackRenders pkgs.stdenv.hostPlatform.system).grafana.config.resource;
+              allowed = map (a: a.name) (import ../../infra/grafana/areas.nix);
+              rules = lib.concatMap (g: g.rule) (lib.attrValues (res.grafana_rule_group or { }));
+              missing = map (r: r.uid) (lib.filter (r: !(r.labels ? area)) rules);
+              unknown = map (r: r.uid) (
+                lib.filter (r: (r.labels ? area) && !(lib.elem r.labels.area allowed)) rules
+              );
+            in
+            mkHostContract {
+              inherit pkgs;
+              name = "grafana-rule-areas";
+              subject = "grafana: every alert rule carries an area label from infra/grafana/areas.nix";
+              expect = [
+                {
+                  name = "the render holds rules at all (${toString (lib.length rules)} found)";
+                  ok = rules != [ ];
+                }
+                {
+                  name = "every rule has an area label; missing on: ${lib.concatStringsSep ", " missing}";
+                  ok = missing == [ ];
+                }
+                {
+                  name = "every area is one of ${lib.concatStringsSep "|" allowed}; unknown on: ${lib.concatStringsSep ", " unknown}";
+                  ok = unknown == [ ];
+                }
+              ];
+              advice = [
+                "Add area = <one of infra/grafana/areas.nix> to the rule's labels, or add the"
+                "new area to areas.nix (it then gets its own tile on the Fleet overview board)."
+              ];
+            };
+
           # ---- The Workspace MCP portal's security posture, read off the RENDER --------
           #
           # The Workspace connectors reach Google through ONE Cloudflare MCP portal

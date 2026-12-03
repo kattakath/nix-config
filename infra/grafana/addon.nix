@@ -129,6 +129,7 @@ in
       # Monitoring error should not email. An error stays in the hour bucket long enough.
       for = "10m";
       labels = {
+        area = "services";
         domain = "product";
         severity = "warning";
       };
