@@ -129,11 +129,9 @@
   services.journald.settings.Journal.Storage = "persistent";
 
   networking.hostName = "raspberry";
-  # Rename step 6: the kernel hostname is `raspberry`, but avahi keeps publishing the old
-  # mDNS name for one more step, so `nixpi.local` (the LAN recovery path) never goes dark
-  # mid-rename. Step 7 drops this pin after probing that `raspberry.local` is free.
-  # (pinned nixpkgs avahi-daemon.nix: `server.host-name` defaults to networking.hostName.)
-  services.avahi.settings.server.host-name = "nixpi";
+  # avahi publishes `raspberry.local` (its host-name defaults to networking.hostName).
+  # The rename (2026-12) pinned it to `nixpi` for one step; `raspberry.local` was probed
+  # free from the Pi before the pin was dropped (`avahi-resolve` timed out).
 
   # ── BOOT CHAIN (nixos-hardware, since the raspberry-pi-nix exit) ─────────────
   # GPU firmware -> U-Boot (u-boot.bin on FIRMWARE) -> extlinux.conf on the ROOT
