@@ -471,29 +471,6 @@ in
     done
   '';
 
-  # ---- Plash (masApps.Plash below) ----------------------------------------------
-  # Keys are Plash's top-level `Defaults.Keys` (Constants.swift in the latest public
-  # source found: sindresorhus/Plash 364f3e10, after 2.16.0, removed upstream when
-  # the app went closed-source and kept in forks). Values are written as `<real>`
-  # where the key is declared `Double`: opacity and reloadInterval (the `.0`), and
-  # reloadInterval is SECONDS (AppState `resetTimer` hands it straight to `Timer`;
-  # the Settings field converts with `secondsToMinutes`). An absent reloadInterval
-  # means "never reload". isBrowsingMode is app-toggled state; pinning it false
-  # means every activation leaves browsing mode.
-  # NOT declared: `websites` (a plist array of JSON-encoded `Website` structs, whose
-  # 2.17 schema is unverifiable, and a whole-array `defaults write` on every switch
-  # would revert any site edited in the GUI) and `display` (machine-specific).
-  # Invert colours is a PER-WEBSITE field (`invertColors2`, default "never"), so
-  # there is no top-level key for it.
-  # upstream-first: nix-darwin `system.defaults.CustomUserPreferences`
-  # (defaults-write.nix `userDefaultsToList`: `defaults write` as the primary user).
-  system.defaults.CustomUserPreferences."com.sindresorhus.Plash" = {
-    deactivateOnBattery = true;
-    reloadInterval = 3600.0;
-    opacity = 1.0;
-    isBrowsingMode = false;
-  };
-
   # ---- Homebrew apps for THIS host --------------------------------------------
   # The framework (enable/onActivation) lives in modules/darwin/homebrew.nix;
   # this is macos's app set. onActivation.cleanup = "zap" removes anything
