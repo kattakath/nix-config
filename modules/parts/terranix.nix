@@ -1633,6 +1633,7 @@ let
               addonGcpProjectId
               grafanaUrl
               grafanaRegion
+              domainName
               ;
             publicSiteUrl = "https://${(builtins.head hostedSites).domain}/";
           };

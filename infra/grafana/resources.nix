@@ -18,6 +18,7 @@
   gcpProjectNumber,
   addonGcpProjectId,
   publicSiteUrl,
+  domainName,
 }:
 let
   h = import ./helpers.nix { inherit gcpProjectId publicSiteUrl; };
@@ -28,7 +29,7 @@ let
     career = import ./career.nix { inherit h; };
     maps = import ./maps.nix { inherit h gcpProjectId; };
     self-hosted-mcp = import ./self-hosted-mcp.nix { inherit h gcpProjectId gcpProjectNumber; };
-    raspberry = import ./raspberry.nix { inherit h publicSiteUrl; };
+    raspberry = import ./raspberry.nix { inherit h publicSiteUrl domainName; };
   };
   # Two levels deep, and a resource address declared by two files THROWS: a plain `//`
   # would let one file silently drop another's resource.

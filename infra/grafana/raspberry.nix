@@ -1,8 +1,9 @@
 # raspberry: its rule group (units, filesystem, SoC, the redaction canary) and the outside-in
-# Synthetic Monitoring check of the public site.
+# Synthetic Monitoring checks of the public site and of the SSH hostname's Access gate.
 {
   h,
   publicSiteUrl,
+  domainName,
 }:
 let
   inherit (h)
@@ -12,6 +13,7 @@ let
     leakShapes
     mkRule
     ;
+  sshHostname = (import ../../modules/_lib/derived-names.nix).raspberrySshHostname domainName;
 in
 {
   grafana_rule_group = {
@@ -347,6 +349,24 @@ in
             severity = "warning";
           };
         })
+        # The Access gate probe (`raspberry_ssh_access` below). Two consecutive failures
+        # (15-min frequency) before alerting, so one dropped probe never pages.
+        (mkRule {
+          uid = "raspberry-ssh-access-gate";
+          name = "raspberry: SSH hostname not behind Access";
+          summary = "The raspberry SSH hostname no longer redirects to the Cloudflare Access login: the Access app may be gone, so sshd is reachable behind its key alone";
+          description = "Synthetic Monitoring job raspberry-ssh-access expects a 302 to *.cloudflareaccess.com. Check the Access app in infra/cloudflare/raspberry-tunnel.nix (cf-tunnel-plan) first.";
+          expr = "max(max_over_time(probe_success{job=\"raspberry-ssh-access\"}[35m]))";
+          rangeSeconds = 2100;
+          op = "lt";
+          threshold = 1;
+          for = "0s";
+          labels = {
+            domain = "infra";
+            host = "raspberry";
+            severity = "critical";
+          };
+        })
       ];
     };
   };
@@ -378,6 +398,49 @@ in
         }
       ];
       target = publicSiteUrl;
+      timeout = 10000;
+    };
+    # The Access gate in front of the Pi's SSH hostname (nixpi study R10, operator choice:
+    # detect, not enforce at the origin). Access answers an unauthenticated request with a
+    # 302 to the team's cloudflareaccess.com login. If the Access application vanishes again
+    # (it did on 2026-08-20), the edge forwards straight to the tunnel and that redirect
+    # stops. Chosen over origin-side JWT enforcement (`originRequest.access`), which nothing
+    # documents for `cloudflared access ssh` and which would 403 every SSH session if wrong;
+    # and over a scheduled Cloudflare-API probe, which needs a token in CI that this repo
+    # does not hold. One probe every 15 min keeps it cheap on the free tier.
+    raspberry_ssh_access = {
+      alert_sensitivity = "";
+      basic_metrics_only = true;
+      enabled = true;
+      frequency = 900000;
+      job = "raspberry-ssh-access";
+      labels = {
+        domain = "infra";
+        host = "raspberry";
+      };
+      probes = [ (builtins.head smProbeIds) ];
+      settings = [
+        {
+          http = [
+            {
+              fail_if_not_ssl = true;
+              fail_if_ssl = false;
+              ip_version = "V4";
+              method = "GET";
+              no_follow_redirects = true;
+              valid_status_codes = [ 302 ];
+              fail_if_header_not_matches_regexp = [
+                {
+                  header = "Location";
+                  regexp = "^https://[a-z0-9-]+\\.cloudflareaccess\\.com/";
+                  allow_missing = false;
+                }
+              ];
+            }
+          ];
+        }
+      ];
+      target = "https://${sshHostname}/";
       timeout = 10000;
     };
   };

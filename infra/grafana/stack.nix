@@ -42,6 +42,8 @@
   # The stack's region (config.fleet.grafanaRegion), shared with fleet-gauges.
   grafanaRegion,
   publicSiteUrl,
+  # The fleet zone, for the raspberry SSH Access probe's hostname (derived-names.nix).
+  domainName,
   ...
 }:
 let
@@ -52,6 +54,7 @@ let
       gcpProjectNumber
       addonGcpProjectId
       publicSiteUrl
+      domainName
       ;
   };
   # The stack slug is the grafana.net subdomain; the stack id and its gcom region are read
