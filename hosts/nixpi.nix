@@ -293,6 +293,7 @@
       before = [ "cloudflared-connector.service" ];
       requiredBy = [ "cloudflared-connector.service" ];
     };
+    # (The unit's switch behaviour is set below, outside this attrset.)
     # Wi-Fi so a headless nixpi (no LAN/keyboard/monitor) associates and reaches
     # nixpi.kattakath.com from first boot. Plant a standard wpa_supplicant.conf that
     # carries `country=` (the Pi 4 radio is rfkill-blocked without a regulatory
@@ -344,6 +345,14 @@
       wantedBy = [ "alloy.service" ];
     };
   };
+
+  # NEVER restart the token oneshot on a switch. It is `requiredBy` the connector, so
+  # switch-to-configuration's stop of a changed oneshot takes the connector down WITH it:
+  # the journal shows both stopping in the same second on 2026-11-25 (15:23:58, 23:07:33),
+  # with no reboot, and a deploy riding the tunnel dies in that gap (the 2026-10-21 shape).
+  # The connector's own `restartIfChanged = false` (its capsule) does not cover this.
+  # A changed token still installs at the next boot, or by a manual restart over the LAN.
+  systemd.services.firmware-file-cloudflared-token.restartIfChanged = false;
 
   # ADR-011 step 4-5: metrics + WARN+ journal to Grafana Cloud. The unit list
   # (modules/_lib/nixpi-units.nix, shared with the Grafana "service not active" alert) is
