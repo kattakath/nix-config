@@ -280,7 +280,7 @@ over either path; the physical console is the last resort below them. `nixos`'s 
   `<local.heartbeat.baseUrl>/<ping key>/<slug>` — the key read at runtime from
   `local.heartbeat.pingKeyFile` (`modules/nixos/heartbeat.nix`; nixpi: `/run/heartbeat-ping-key`,
   planted on the FIRMWARE partition as `heartbeat-ping-key`), so no key reaches the store or `ps`.
-  The `slug` (nixpi: `nixpi-serving`, set in `hosts/nixpi.nix`) must be a key of
+  The `slug` (nixpi: `raspberry-serving`, set in `hosts/nixpi.nix`) must be a key of
   `config.fleet.heartbeats` (`modules/parts/heartbeats.nix`, the registry
   [`infra.md`](infra.md) § `infra/healthchecks/checks.nix` renders into healthchecks.io checks) —
   asserted at eval. An absent or empty key file means warn, exit 0, and never start runitor. The

@@ -1340,12 +1340,12 @@ in
           # `ssh-keygen -R nixpi.${domainName}` after a reflash.
           StrictHostKeyChecking = "accept-new";
         };
-        # The same host under the rename's new name (step 4): same tunnel path, and the
-        # host key already pinned under the old name, so the first connection is not TOFU.
+        # The host's primary name since the rename (step 8). Its known_hosts entry was
+        # recorded over the LAN and checked equal to the one pinned under nixpi.<domain>
+        # (same ED25519 fingerprint, 2026-12-03).
         ${derivedNames.raspberrySshHostname domainName} = lib.mkIf isMacosHost {
           User = config.home.username;
           ProxyCommand = "${lib.getExe pkgs.cloudflared} access ssh --hostname %h";
-          HostKeyAlias = derivedNames.nixpiSshHostname domainName;
           StrictHostKeyChecking = "accept-new";
         };
 
@@ -1355,7 +1355,7 @@ in
         # `raspberry.local` is the name the host takes in the rename. The LAN IP gets the
         # same alias from the hand-placed include below, never from this public repo.
         "nixpi.local raspberry.local" = lib.mkIf isMacosHost {
-          HostKeyAlias = derivedNames.nixpiSshHostname domainName;
+          HostKeyAlias = derivedNames.raspberrySshHostname domainName;
         };
 
       };

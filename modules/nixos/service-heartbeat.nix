@@ -213,7 +213,7 @@ in
     slug = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
-      example = "nixpi-serving";
+      example = "raspberry-serving";
       description = ''
         The check this host pings: a key of `config.fleet.heartbeats`
         (modules/parts/heartbeats.nix), asserted at eval. runitor builds the URL
