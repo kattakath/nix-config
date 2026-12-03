@@ -463,7 +463,12 @@ in
   # The scraping harness's own egress: a loopback HTTP proxy over its own WireGuard key,
   # so no provider login ever crosses the wire in cleartext. The config (which tunnel,
   # which port) is hand-placed operator data: modules/home/wireproxy-agents.nix.
-  local.wireproxyAgents = lib.mkIf isMacosHost { scrape-egress = { }; };
+  # Three exits, three keys (one key = one consumer), so the harness can spread a crawl.
+  local.wireproxyAgents = lib.mkIf isMacosHost {
+    scrape-egress = { };
+    scrape-egress-tor = { };
+    scrape-egress-van = { };
+  };
   local.fleetGauges = {
     enable = isMacosHost;
     cloudflareItems = with (import ../_lib/keychain-items.nix).cloudflare; [
