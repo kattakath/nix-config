@@ -345,6 +345,58 @@ rec {
       type = "stat";
     }
     // (if description == null then { } else { inherit description; });
+  # A backlog number: shown, never judged. No thresholds and a fixed text colour, so a
+  # count that only a doctor run or a triage pass can lower never paints the board red
+  # (the 2026-12-03 observability study's M1: red that never clears teaches blindness).
+  # Its rule was deleted on purpose; the number lives here and nowhere alerts on it.
+  backlogStat =
+    {
+      title,
+      expr,
+      x,
+      y,
+      w ? 4,
+      h ? 4,
+      description ? null,
+    }:
+    {
+      datasource = fleetProm;
+      inherit title;
+      fieldConfig = {
+        defaults.color = {
+          mode = "fixed";
+          fixedColor = "text";
+        };
+        overrides = [ ];
+      };
+      gridPos = {
+        inherit
+          h
+          w
+          x
+          y
+          ;
+      };
+      options = {
+        colorMode = "none";
+        graphMode = "none";
+        reduceOptions = {
+          calcs = [ "lastNotNull" ];
+          fields = "";
+          values = false;
+        };
+      };
+      targets = [
+        {
+          datasource = fleetProm;
+          inherit expr;
+          instant = true;
+          refId = "A";
+        }
+      ];
+      type = "stat";
+    }
+    // (if description == null then { } else { inherit description; });
   fleetSeries =
     {
       title,
@@ -352,6 +404,7 @@ rec {
       legend,
       x,
       y,
+      w ? 12,
       unit ? "short",
       description ? null,
     }:
@@ -364,8 +417,7 @@ rec {
       };
       gridPos = {
         h = 8;
-        w = 12;
-        inherit x y;
+        inherit w x y;
       };
       options.legend = {
         displayMode = "list";
