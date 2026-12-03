@@ -244,4 +244,5 @@ slot. One conf is one account key slot; a server change edits only its `Endpoint
 
 **Retire** — first check that nothing reads the conf by path (`~/.config/mail-cloak`'s
 wireproxy config does), and repoint it the same day. Then remove the tunnel in WireGuard.app and
-move the conf to the Trash. The same check applies before a rename.
+move the conf to the Trash. The same check applies before a rename. `/fleet-doctor` § E13
+reports app-only and Drive-only names, and any conf not at mode 0600.
