@@ -26,7 +26,6 @@
       main = 25995382;
       releaseTags = 25995384;
     };
-    "listing-lens".main = 27248511;
     "scrape-harness".main = 27248510;
     "userscripts".main = 23271873;
     "design-system".main = 28197899;

@@ -79,7 +79,7 @@
 }:
 let
   repos = import ./repos.nix;
-  # Archived repos the stack has stopped managing (the `removed` blocks below).
+  # Archived (or made private) repos the stack has stopped managing (the `removed` blocks below).
   retiredRepos = [
     {
       owner = userOwner;
@@ -94,6 +94,14 @@ let
         "ci_bot_client_id"
         "resume_json_gist"
       ];
+    }
+    # Not archived: made PRIVATE by the operator (2026-12-03). This stack declares public
+    # repos only, and a private free-plan repo answers its ruleset GET with 403, which
+    # failed every terranix-drift run; the stack's render also wanted it public again.
+    {
+      owner = userOwner;
+      repo = "listing-lens";
+      variables = [ "ci_bot_client_id" ];
     }
   ];
   # Renamed repos (the `moved` blocks below). Rename on GitHub FIRST: the variable and
