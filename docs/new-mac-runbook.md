@@ -243,6 +243,13 @@ changes too, and an Endpoint-only edit gives a handshake that silently never com
 2. Verify the copy by key HASH, never by printing the key: run
    `grep -i '^PrivateKey' <file> | shasum -a 256 | cut -c1-12` on both files; the two must match.
 3. Import the Drive file into WireGuard.app, connect once, and check the exit in Display My IP.
+   A freshly generated key can take ~20 s to its first handshake: wait ~30 s (or retry once)
+   before calling the exit dead. "Connected" alone proves nothing, so a dead key shows it too.
+
+**A key read by a proxy** (mail-cloak's wireproxy) may also be imported in WireGuard.app as a
+standby, but that tunnel must **never be started**: one key on two live peers knocks the proxy's
+egress off. `/fleet-doctor` § E13 keeps flagging it as `SHARED-KEY`, and that standing line is the
+reminder, not a fault to clear.
 4. Delete the `~/Downloads` copy only once Drive has the file: a local, checkable signal is
    a Drive item-id extended attribute on the Drive copy
    (`xattr <file> | grep -q '^com\.google\.drivefs\.item-id'` succeeds; the attribute's full
