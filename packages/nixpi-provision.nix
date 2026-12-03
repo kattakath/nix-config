@@ -1,6 +1,6 @@
 # nixpi provisioning toolkit — the macOS-side, all-Nix companion to the in-tree
 # firmware-secrets capsule (modules/features/firmware-secrets/, formerly the
-# nix-firmware-secrets flake). Returns four `writeShellApplication`s
+# nix-firmware-secrets flake). Returns three `writeShellApplication`s
 # (shellcheck'd at `nix flake check`), wired as flake apps in modules/parts/packages.nix:
 #
 #   nix run .#nixpi-flash       — acquire image (--release download / --image / build)
@@ -9,7 +9,9 @@
 #   nix run .#nixpi-wifi-creds  — emit a wpa_supplicant.conf from the hand-placed Wi-Fi
 #                                 roster (§ THE ROSTER below), or from --ssid (repeatable:
 #                                 first = preferred AP, the rest are ranked fallbacks)
-#   nix run .#nixpi-vault-token — re-encrypt a new connector token into the vault (rotate)
+#
+# A rotated connector token goes into the vault with agenix itself (docs/secrets-and-keychain.md
+# § 1), not a wrapper of ours.
 #
 # These are the ONLY supported way to provision an SD card, so the runbook is
 # executable, not prose. Design notes:
@@ -19,7 +21,7 @@
 #   * macOS-only tools are called by absolute path (house style);
 #     age/zstd/grep/etc. are pinned via runtimeInputs.
 #   * The token vault (secrets/cloudflared-token.age) is read from the WORKING TREE
-#     (run these from the repo root) so a freshly `nixpi-vault-token`-ed token is
+#     (run these from the repo root) so a freshly re-encrypted token is
 #     planted without a rebuild.
 {
   writeShellApplication,
@@ -33,15 +35,8 @@
   jq,
   orgName,
   repoName,
-  writeText,
-  age-plugin-yubikey,
-  # The vault file's recipients, from secrets/secrets.nix (passed by modules/parts/packages.nix).
-  vaultRecipients,
 }:
 let
-  recipientsFile = writeText "cloudflared-token-recipients.txt" (
-    builtins.concatStringsSep "\n" vaultRecipients + "\n"
-  );
   operatorKey = "$HOME/.ssh/id_ed25519";
   vault = "secrets/cloudflared-token.age";
 
@@ -714,56 +709,11 @@ let
             echo "nixpi-flash: done. Insert the card and boot the Pi."
     '';
   };
-
-  vault-token = writeShellApplication {
-    name = "nixpi-vault-token";
-    # Pinned PATH only: every command it runs is in runtimeInputs or an absolute system path (audited 2026-11-28).
-    inheritPath = false;
-    runtimeInputs = [
-      age
-      age-plugin-yubikey
-      coreutils
-    ];
-    text = ''
-      # Re-encrypt a NEW connector token into the vault (secrets/cloudflared-token.age),
-      # to every recipient secrets/secrets.nix lists for it (its `operatorKeys`). Feed the token on stdin or via $TUNNEL_TOKEN —
-      # e.g. from `cf-tunnel-apply`. Run from the repo root; commit the result.
-      case "''${1:-}" in
-        -h | --help)
-          echo "usage: nixpi-vault-token  (token on stdin, or in TUNNEL_TOKEN)"
-          echo "Re-encrypt a new nixpi connector token into secrets/cloudflared-token.age. Run from the repo root."
-          echo "Exit: 0 re-encrypted; 1 no token, not the repo root, or age failed."
-          exit 0
-          ;;
-      esac
-      ${requireRepoRootFn}
-      require_repo_root
-
-      if [ -n "''${TUNNEL_TOKEN:-}" ]; then
-        line="TUNNEL_TOKEN=$TUNNEL_TOKEN"
-      elif [ ! -t 0 ]; then
-        line=$(cat)
-      else
-        echo "nixpi-vault-token: provide the token on stdin or via \$TUNNEL_TOKEN." >&2
-        exit 1
-      fi
-      case "$line" in
-        TUNNEL_TOKEN=*) : ;;
-        *) line="TUNNEL_TOKEN=$line" ;;
-      esac
-
-      # EVERY recipient secrets/secrets.nix lists (`operatorKeys`), never just the SSH key:
-      # encrypting to one alone would silently drop the YubiKey from the operator-only secret.
-      printf '%s\n' "$line" | age -e -R ${recipientsFile} -o ${vault}
-      echo "nixpi-vault-token: re-encrypted ${vault} — commit it, then re-plant/rebuild."
-    '';
-  };
 in
 {
   inherit
     wifi-creds
     provision
     flash
-    vault-token
     ;
 }

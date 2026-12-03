@@ -51,6 +51,20 @@ Why not host-decrypt it? agenix binds a secret to the host's SSH host key, and a
 **rotates that key** — which would break decryption and kill the tunnel, the sole remote path
 into `nixpi`. For this secret, host-decryption is a lockout risk.
 
+**Storing a rotated token.** The plaintext is ONE line, `TUNNEL_TOKEN=<token>` — the line
+`cf-tunnel-apply` prints, and the shape `nixpi-provision` refuses to plant without. From the
+repo root, inside `nix develop`, with `age-plugin-yubikey` on PATH (it is on `macos`; age needs it
+to encrypt to the YubiKey recipient, never the device):
+
+```bash
+pbpaste | AGENIX_RULES=secrets/secrets.nix agenix -e cloudflared-token.age   # the copied TUNNEL_TOKEN= line
+```
+
+Piped stdin replaces the cleartext and needs no decrypt identity (agenix's `agenix.sh`: "Piped
+input replaces the cleartext without needing a decryption identity"); without the pipe it opens
+`$EDITOR` on the decrypted file instead. agenix encrypts to every `operatorKeys` recipient, so the
+YubiKey stays on it. Commit the `.age`, then re-plant (`nixpi-provision -- --token`).
+
 ### 2–5. `gh-app-dontsell-ai-key.age`, `gh-app-fleet-key.age`, `gitlab-runner-token.age`, `chrome-enrollment-token.age` — host-decrypted on `macos`
 
 The three credentials the `macos` CI runner lanes need, plus Chrome's browser enrollment token.

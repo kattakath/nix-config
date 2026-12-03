@@ -227,7 +227,7 @@ keeps the `[ ]` default so tearing the real stack down still needs the explicit
 `CF_TUNNEL_ALLOW_SITE_FREE=1` override (`modules/parts/terranix.nix`). Applied/destroyed via the
 `cf-tunnel-apply`/`cf-tunnel-destroy`
 flake apps (an API credential must be exported first — never in Nix); `cf-tunnel-apply` prints
-the token to stdout to be stored via `nix run .#nixpi-vault-token` into
+the token to stdout to be stored via `agenix -e` into
 `secrets/cloudflared-token.age`, never written to git/store in plaintext.
 
 **`cf-tunnel-import` — run it before the next apply, once.** #737 DECLARED
