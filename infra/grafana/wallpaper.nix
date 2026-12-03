@@ -124,6 +124,21 @@ let
       value = after;
     }
   ];
+  # Amber from `warn` (a heads-up, no rule behind it), red from `after` (where a rule fires).
+  staleStepsWarn = warn: after: [
+    {
+      color = "text";
+      value = null;
+    }
+    {
+      color = "orange";
+      value = warn;
+    }
+    {
+      color = "red";
+      value = after;
+    }
+  ];
   staleText = after: {
     type = "range";
     options = {
@@ -172,6 +187,27 @@ let
       }
     ];
   };
+  # ageOverride with an amber step at `warn` before the red one.
+  ageOverrideWarn =
+    name: warn: after:
+    let
+      base = ageOverride name after;
+    in
+    base
+    // {
+      properties = map (
+        p:
+        if p.id == "thresholds" then
+          p
+          // {
+            value = p.value // {
+              steps = staleStepsWarn warn after;
+            };
+          }
+        else
+          p
+      ) base.properties;
+    };
   stat =
     {
       title,
@@ -429,14 +465,16 @@ let
 
   # ---- D: freshness and deploy. How old the inputs behind the tiles are ----
   # Six areas read fleet-gauges (hourly, Mac awake only) through [26h], so a sleeping Mac
-  # leaves their tiles showing old values as current: ONE stamp covers them. Red at the
-  # line of the "fleet-gauges stopped reporting" rule (fleetGaugesStaleHours), not at 2 h:
-  # a 2 h tile was red 6.7 % of a week with no rule firing (study X6, D2).
+  # leaves their tiles showing old values as current: ONE stamp covers them. AMBER at 2 h
+  # (the tiles may be stale; no rule fires), RED at the line of the "fleet-gauges stopped
+  # reporting" rule (fleetGaugesStaleHours), so the stamp is never red without an alert
+  # (a 2 h RED tile was red 6.7 % of a week with no rule firing: study X6, D2; operator's
+  # choice 2026-12-03: amber 2 h, red 26 h).
   driftStaleAfter = 48 * 3600;
   strip = [
     (stat {
       title = "Mac inputs (fleet-gauges)";
-      description = "When fleet-gauges last pushed: the hourly Mac-side source of the Jobs, CI, Egress, Secrets and Exposure tiles. They hold their last value through a sleep; STALE at ${toString fleetGaugesStaleHours} h, where its rule fires.";
+      description = "When fleet-gauges last pushed: the hourly Mac-side source of the Jobs, CI, Egress, Secrets and Exposure tiles. They hold their last value through a sleep: amber past 2 h (may be stale), STALE at ${toString fleetGaugesStaleHours} h, where its rule fires.";
       expr = "max(last_over_time(fleet_gauges_last_run_timestamp_seconds[3d])) * 1000";
       gridPos = grid 0 stripY 8 stripH;
       unit = "dateTimeAsLocalNoDateIfToday";
@@ -445,7 +483,7 @@ let
         (target "B" "time() - max(last_over_time(fleet_gauges_last_run_timestamp_seconds[3d]))")
       ];
       overrides = [
-        (ageOverride "age" (fleetGaugesStaleHours * 3600))
+        (ageOverrideWarn "age" (2 * 3600) (fleetGaugesStaleHours * 3600))
         {
           matcher = {
             id = "byFrameRefID";
