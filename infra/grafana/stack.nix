@@ -12,8 +12,9 @@
 # refuses an empty-state run where the counts differ.
 #
 # PROVIDER FROM NIXPKGS (ADR-012 § 3): the wrapper runs `opentofu.withPlugins` with
-# `grafana_grafana` (4.50.0 in the pinned nixpkgs), so there is no registry download and no
-# entry in provider-pins.nix. The version follows the flake's nixpkgs.
+# `grafana_grafana` from the pinned nixpkgs, so there is no registry download and no entry in
+# provider-pins.nix. The version follows flake.lock's nixpkgs: read it with
+# `nix eval --raw --inputs-from . nixpkgs#terraform-providers.grafana_grafana.version`.
 #
 # CREDENTIALS are the provider's own env vars, filled by `secret exec` in the wrapper:
 # GRAFANA_AUTH (service account `terranix`, Admin), GRAFANA_SM_ACCESS_TOKEN (the Synthetic
