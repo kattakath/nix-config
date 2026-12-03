@@ -42,19 +42,17 @@ let
   guardedCount = sel: "(count(${sel}) or vector(0)) and on() ${canary}";
   noSignal = "NO SIGNAL: the alert feed is silent (canary missing)";
 
-  # ---- Fit: the block fills the Plash screen; the Details row is its last thin strip ----
+  # ---- Fit: the block fills the Mac's screen in kiosk; the Details row is its last strip ----
   # The screen is the built-in display, 3024x1964 px at @2x = 1512x982 CSS px (= pt).
   # A Grafana grid row is 30 px plus an 8 px gap, so a block of N rows is 38N - 8 px.
   # Measured 2026-12-03 with the stack's renderer at 1512x945, kiosk + hideTimePicker: the
   # grid starts at y = 18 and the 15-row block ended at 580 (18 + 38*15 - 8); the page frame
   # ends at ~910 and a "Powered by Grafana" strip takes the last ~35 px. Usable: 945 - 18
   # - 35 - 8 (bottom gap) = 884 px -> N = floor((884 + 8) / 38) = 23 rows (866 px).
-  # 945 is the height with Plash kept clear of the 37 pt menu bar; with
-  # extendPlashBelowMenuBar (982 px, top 37 under the bar) the same 23 rows still fit, so
-  # N survives either setting. The collapsed Details row starts at 18 + 38 * 23 = 892 px,
-  # so its one-line header shows under the data-age row and its charts stay folded; 24
-  # rows would hide it but clip the data-age row at 945. With extendPlashBelowMenuBar the
-  # top ~19 px of the verdict panels' title bars sit under the menu bar (values clear). Split 4 (verdict) + 15 (NEW table | 3 rows of 5-row
+  # 945 is the height below the 37 pt menu bar; at the full 982 px the same 23 rows still
+  # fit. The collapsed Details row starts at 18 + 38 * 23 = 892 px, so its one-line header
+  # shows under the data-age row and its charts stay folded; 24 rows would hide it but clip
+  # the data-age row at 945. Split 4 (verdict) + 15 (NEW table | 3 rows of 5-row
   # tiles) + 4 (data age) = 23. No pinned font size: stat values auto-size to the panel,
   # so the taller panels are the larger text, and a pinned size would clip the long
   # mapped texts (NO SIGNAL, the Exposure note).
