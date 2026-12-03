@@ -49,6 +49,10 @@
   # The healthchecks.io project PING key: runitor pings with it (terranix-drift).
   healthchecksPingKey = "hc:healthchecks.io:ping-key";
 
+  # A long-lived Claude Code OAuth token (`claude setup-token`) for unattended headless runs
+  # (jobseek-weekly): the interactive login expires and a launchd job cannot renew it.
+  claudePersonalOauth = "claude:personal:oauth";
+
   grafana = {
     # The OTLP gateway: base URL, instance id (basic-auth user), write token. Read by the
     # claude-otel collector and the fleet-gauges push.

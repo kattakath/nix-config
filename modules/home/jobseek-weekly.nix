@@ -39,8 +39,11 @@ let
         shift
         exec "$script" "$@"
       fi
-      # The ping key arrives only through `secret exec`'s environment, never argv.
-      exec ${config.home.profileDirectory}/bin/secret exec PING_KEY=${items.healthchecksPingKey} -- \
+      # The ping key and the Claude token arrive only through `secret exec`'s environment, never
+      # argv. CLAUDE_CODE_OAUTH_TOKEN is the long-lived `claude setup-token` credential: the
+      # interactive login it replaces expires, and a launchd job cannot renew it.
+      exec ${config.home.profileDirectory}/bin/secret exec PING_KEY=${items.healthchecksPingKey} \
+        CLAUDE_CODE_OAUTH_TOKEN=${items.claudePersonalOauth} -- \
         runitor -slug "${slug}" -on-nonzero-exit fail -- "$script" "$@"
     '';
   };
