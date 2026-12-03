@@ -44,6 +44,13 @@ source that errors is skipped and counted in fleet_gauges_source_errors, never f
       counter: launchd resets `runs` on every load. The github/tart/gitlab runner
       instances collapse to one label per kind (runs summed, the exit with the largest
       magnitude kept), because their Labels carry the runner's registered name.
+  orphan_processes{kind}
+      Processes of a fleet daemon binary (ORPHAN_KINDS) whose parent is launchd (PPID 1)
+      but whose PID is no job in `launchctl print system` or `gui/<uid>`: a daemon that
+      outlived or escaped its unit, e.g. a wireproxy left running after its agent was
+      replaced. kind = the process's accounting name (ps ucomm), never argv, which can
+      carry paths. Zeros included for every kind. PPID 1 alone proves nothing: every
+      launchd job has it, hence the PID cross-check.
   mac_backup_destinations, mac_backup_last_success_timestamp_seconds
       Time Machine. With no destination only the first is emitted (0). Informational:
       no rule alerts on it (the operator accepts no backup, 2026-11-04).
@@ -86,7 +93,8 @@ GH_USERS = os.environ.get("GH_USERS", "").split()
 SD_RELEASE_REPO = os.environ.get("SD_RELEASE_REPO", "")
 ALERT_KINDS = ["dependabot", "code-scanning", "secret-scanning"]
 # Every source family fail() can name; each gets a fleet_gauges_source_errors point.
-SOURCES = ["grafana", "cloudflare", "github", "time-machine", "terranix-drift", "healthchecks", "launchd-doctor", "doctors"]
+SOURCES = ["grafana", "cloudflare", "github", "time-machine", "terranix-drift", "healthchecks", "launchd-doctor", "doctors",
+           "orphans"]
 # A PR is "unarmed" only past the arming schedule: the shared arm-dependabot workflow
 # runs every 6 h, so 8 h leaves one missed tick of slack.
 UNARMED_AFTER_H = 8
@@ -402,6 +410,64 @@ def launchd_doctor():
         fail("launchd-doctor", e)
 
 
+# Fleet daemon binaries (ps ucomm) that should only ever run as a launchd job. A short
+# allowlist, not "every process with PPID 1": most of macOS is that.
+ORPHAN_KINDS = ["wireproxy", "ollama", "cloudflared", "gitlab-runner", "tart", "Runner.Listener"]
+
+
+def parse_ps(text):
+    """`ps -axo pid=,ppid=,ucomm=` -> [(pid, ppid, name)]."""
+    out = []
+    for line in text.splitlines():
+        parts = line.split(None, 2)
+        if len(parts) == 3 and parts[0].isdigit() and parts[1].isdigit():
+            out.append((int(parts[0]), int(parts[1]), parts[2].strip()))
+    return out
+
+
+def launchd_pids(text):
+    """PIDs of the running jobs in one `launchctl print <domain>`'s services block."""
+    pids, inside = set(), False
+    for line in text.splitlines():
+        s = line.strip()
+        if s == "services = {":
+            inside = True
+        elif inside and s == "}":
+            break
+        elif inside and s.split(None, 1)[0].isdigit():
+            pid = int(s.split(None, 1)[0])
+            if pid > 0:
+                pids.add(pid)
+    return pids
+
+
+def orphan_counts(procs, managed, kinds=ORPHAN_KINDS):
+    """kind -> processes with that name, parent launchd, and no launchd job of their own."""
+    counts = {k: 0 for k in kinds}
+    for pid, ppid, name in procs:
+        if name in counts and ppid == 1 and pid not in managed:
+            counts[name] += 1
+    return counts
+
+
+def orphans():
+    try:
+        managed = set()
+        for domain in ("system", f"gui/{os.getuid()}"):
+            out = subprocess.run(["/bin/launchctl", "print", domain], capture_output=True, text=True, timeout=60)
+            if out.returncode != 0:
+                raise RuntimeError(f"launchctl print {domain} exited {out.returncode}")
+            managed |= launchd_pids(out.stdout)
+        if not managed:
+            # An empty job table would make every daemon an "orphan": refuse, not report.
+            raise RuntimeError("no launchd job PIDs parsed")
+        ps = subprocess.run(["/bin/ps", "-axo", "pid=,ppid=,ucomm="], capture_output=True, text=True, timeout=60)
+        for kind, n in orphan_counts(parse_ps(ps.stdout), managed).items():
+            gauge("orphan_processes", n, kind=kind)
+    except Exception as e:  # noqa: BLE001
+        fail("orphans", e)
+
+
 def pages(url, tok):
     # Follow Link rel="next": the Dependabot alerts endpoint is cursor-paged and answers
     # HTTP 400 to `page=` (measured 2026-11-03); the other endpoints accept either.
@@ -492,6 +558,7 @@ def main():
     terranix_drift()
     healthchecks()
     launchd_doctor()
+    orphans()
     doctors()
     by_family = errors_by_family(errors)
     for family in sorted(set(SOURCES) | set(by_family)):
