@@ -1263,6 +1263,35 @@ in
             );
         }
         // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+          # ---- raspberry's wpa_supplicant.conf, judged by wpa_supplicant itself -------
+          #
+          # The renderer behind raspberry-wifi-creds (packages/raspberry-wifi-conf.nix, the
+          # SAME derivation the Mac tool runs) is fed synthetic networks covering every
+          # encoding rule, and each conf is parsed by the pinned wpa_supplicant's own
+          # validate-only mode (`-c FILE`, no `-i`: wpa_supplicant_parse_config). The test
+          # compares the parser's dumped SSID/PSK/sae_password BYTES to the intended ones,
+          # with wpa_passphrase as a second PBKDF2 witness. Linux-only because
+          # wpa_supplicant is (meta.platforms); the renderer itself is platform-neutral.
+          # Cases, and the two negative controls: packages/raspberry-wifi-conf-test.py.
+          raspberry-wifi-conf =
+            let
+              renderer = pkgs.callPackage ../../packages/raspberry-wifi-conf.nix { };
+            in
+            pkgs.runCommand "raspberry-wifi-conf"
+              {
+                nativeBuildInputs = [
+                  pkgs.python3
+                  pkgs.coreutils
+                ];
+              }
+              ''
+                python3 -I ${../../packages/raspberry-wifi-conf-test.py} \
+                  ${renderer}/bin/raspberry-wifi-conf \
+                  ${pkgs.wpa_supplicant}/bin/wpa_supplicant \
+                  ${pkgs.wpa_supplicant}/bin/wpa_passphrase > "$out"
+                cat "$out"
+              '';
+
           # ---- raspberry's Nix must SUBSTITUTE, never build ------------------------
           #
           # Since 2026-11-27 (ADR-018) raspberry runs nixpkgs' Nix; until then it was
