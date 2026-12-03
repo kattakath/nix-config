@@ -40,6 +40,28 @@ The `loginName` guard makes this safe. If your login does not match the flake's 
 `bootstrap.sh` stops **before** activating and tells you to fork. It never half-activates
 Home Manager for a user that does not exist.
 
+## Running your own Pi
+
+`hosts/raspberry.nix` is the operator's LIVE Pi, not a template. A fork that keeps it as-is
+builds a host that lets the **operator** in, not you. Replace all of these first:
+
+| Replace | Where | Why |
+|---|---|---|
+| Your login key | `secrets/operator-key.nix` | It becomes the Pi's authorized SSH key |
+| Your break-glass key | `secrets/operator-yubikey-ssh.nix` | The second authorized key, granted in `modules/parts/hosts.nix` |
+| The agenix recipients | `secrets/secrets.nix` | Re-encrypt every `.age` to your keys; the committed ones decrypt only for the operator |
+| Your sites | `hostedSites` in `modules/parts/identity.nix` | Caddy vhosts plus their tunnel ingress and DNS records |
+| Your heartbeats | `fleet.heartbeats` in `modules/parts/heartbeats.nix` | The Pi pings a healthchecks.io slug from this registry |
+| Your Cloudflare account and zone | `cloudflareAccountId`, `cloudflareZoneId` (and each site's `zoneId`) in `modules/parts/identity.nix` | Every `cf-*` stack writes there |
+
+**Never call `lib.mkNixos { hostname = "raspberry"; }` from your own flake.** `hostname`
+picks `hosts/<hostname>.nix` from THIS repo, so that call loads the operator's whole Pi.
+`checks.<system>.template-consumer` keeps it from evaluating for a foreign identity. Pass your
+own `hostModule` instead, or start from `hosts/generic-linux.nix`.
+
+The flash tool's `--release` downloads the operator's prebuilt image, which trusts the
+operator's keys. From a fork it refuses unless you name a release repo with `--repo`.
+
 ## Trust model
 
 You are piping remote code into `bash`, and it uses `sudo`.
