@@ -19,9 +19,11 @@
   addonGcpProjectId,
   publicSiteUrl,
   domainName,
+  # config.fleet.heartbeats: the hc rule splits its slugs by tag (helpers.nix hcOverdue).
+  heartbeats,
 }:
 let
-  h = import ./helpers.nix { inherit gcpProjectId publicSiteUrl; };
+  h = import ./helpers.nix { inherit gcpProjectId publicSiteUrl heartbeats; };
   addon = import ./addon.nix { inherit h addonGcpProjectId; };
   domains = {
     core = import ./core.nix { inherit h operatorEmail gcpProjectId; };

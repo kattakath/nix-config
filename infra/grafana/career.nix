@@ -1,5 +1,6 @@
 # agentic-jobseek: its folder, the Evidence pipeline dashboard and the career rule group.
-_: {
+{ h }:
+{
   grafana_folder = {
     agentic_jobseek = {
       prevent_destroy_if_not_empty = null;
@@ -485,6 +486,25 @@ _: {
           ];
           uid = "bg354l7tlo074e";
         }
+        # The career heartbeats (helpers.nix careerHeartbeatSlugs: the `jobseek`-tagged
+        # registry entries), split off fleet.nix's fleet-hc-status so they alert under
+        # area=career and stay off the Fleet overview board (study D1). Same expression,
+        # threshold and `for` as that rule; only the slug selector differs.
+        (h.mkRule {
+          uid = "career-hc-status";
+          name = "Career heartbeat down or overdue";
+          summary = "healthchecks.io check {{ $labels.slug }} is down, or never pinged past its first due time";
+          description = "From hc_check_overdue (fleet-gauges, hourly), for the jobseek-tagged checks only (modules/parts/heartbeats.nix). healthchecks.io emails on down itself; this catches a pinger that never pinged.";
+          expr = h.hcOverdue { career = true; };
+          op = "gt";
+          threshold = 0;
+          for = "1h0m0s";
+          labels = {
+            area = "career";
+            domain = "career";
+            severity = "warning";
+          };
+        })
       ];
     };
   };

@@ -47,6 +47,8 @@
   publicSiteUrl,
   # The fleet zone, for the raspberry SSH Access probe's hostname (derived-names.nix).
   domainName,
+  # config.fleet.heartbeats (modules/parts/heartbeats.nix), the registry hc-checks renders.
+  heartbeats,
   ...
 }:
 let
@@ -58,6 +60,7 @@ let
       addonGcpProjectId
       publicSiteUrl
       domainName
+      heartbeats
       ;
   };
   # The stack slug is the grafana.net subdomain; the stack id and its gcom region are read

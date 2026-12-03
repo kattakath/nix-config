@@ -1635,6 +1635,7 @@ let
               grafanaRegion
               grafanaExposureReader
               domainName
+              heartbeats
               ;
             publicSiteUrl = "https://${(builtins.head hostedSites).domain}/";
           };
