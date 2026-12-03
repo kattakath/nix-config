@@ -18,6 +18,13 @@ rec {
   # doctors at (docs/doctors-coverage-adr.md), the study's M4. One binding for the
   # wallpaper's data-age tile and the doctors rule (fleet.nix), so they cannot disagree.
   doctorStaleDays = 14;
+  # How long a Mac-side rule holds its last sample through a sleep: the same 26 h the other
+  # fleet-gauges rules read (`last_over_time(...[26h])`). Shorter, a sleep ends the series,
+  # the rule resolves through NoData (mkRule no_data_state = OK) and fires again on wake,
+  # mailing a standing fault as new (study D4). Replayed 2026-12-03 over 13 d against
+  # GRAFANA_ALERTS: the hc rule 17 -> 12 episodes, Mac disk 7 -> 4; no onset later, no
+  # episode added or lost. Its weakest point: a sleep over 26 h still resolves them.
+  macHold = "26h";
 
   # ---- healthchecks.io heartbeats, split by area ----
   # The career heartbeats are the registry entries tagged `jobseek` (heartbeats.nix), read
@@ -30,7 +37,7 @@ rec {
   hcOverdue =
     { career }:
     assert careerHeartbeatSlugs != [ ];
-    "max by (slug) (last_over_time(hc_check_overdue{slug${if career then "=~" else "!~"}\"${builtins.concatStringsSep "|" careerHeartbeatSlugs}\"}[2h]))";
+    "max by (slug) (last_over_time(hc_check_overdue{slug${if career then "=~" else "!~"}\"${builtins.concatStringsSep "|" careerHeartbeatSlugs}\"}[${macHold}]))";
 
   # The public site's host, from the same hostedSites entry the probe targets.
   publicSiteHost = builtins.head (builtins.match "https://([^/]+)/" publicSiteUrl);
@@ -306,14 +313,16 @@ rec {
     uid = "grafanacloud-prom";
   };
   # The Mac's Data volume: APFS volumes share one container, so its free space is the
-  # container's. Same 10% line as fleet-doctor's FD-E-disk-free.
+  # container's. Same 10% line as fleet-doctor's FD-E-disk-free. `window`: the chart reads
+  # 1h, so a sleep shows as a gap; the rule reads macHold, so a sleep does not resolve it.
   macDiskFreePct =
+    window:
     let
       sel =
         state:
         ''system_filesystem_usage_bytes{service_name="macos-host",mountpoint="/System/Volumes/Data",state${state}}'';
     in
-    "100 * sum(last_over_time(${sel ''="free"''}[1h])) / sum(last_over_time(${sel ''=~"free|used"''}[1h]))";
+    "100 * sum(last_over_time(${sel ''="free"''}[${window}])) / sum(last_over_time(${sel ''=~"free|used"''}[${window}]))";
   # A count that should be 0: green at 0, red from 1.
   fleetStat =
     {

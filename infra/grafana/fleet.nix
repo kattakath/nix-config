@@ -114,7 +114,7 @@ in
               (fleetSeries {
                 title = "Mac: free space on the Data volume";
                 description = "The alert line is 10%.";
-                expr = macDiskFreePct;
+                expr = macDiskFreePct "1h";
                 legend = "free";
                 unit = "percent";
                 x = 12;
@@ -491,10 +491,11 @@ in
           name = "Mac: under 10% free on the Data volume";
           summary = "The Mac's Data volume has {{ printf \"%.1f\" $values.A.Value }}% free";
           description = "From the collector's hostmetrics (service_name macos-host). APFS volumes share the container, so this is the container's free space. Same line as fleet-doctor's FD-E-disk-free.";
-          expr = macDiskFreePct;
+          expr = macDiskFreePct h.macHold;
           op = "lt";
           threshold = 10;
-          # 6 h, not 1 h: the live value sits near the line, and a short `for` would flap.
+          # 6 h, not 1 h: the live value sits near the line, and a short `for` would flap. The
+          # hold (macHold) keeps a sleep from resolving it; the chart keeps its 1 h window.
           for = "6h0m0s";
           labels = {
             area = "fleet-hosts";
