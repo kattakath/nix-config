@@ -81,10 +81,6 @@ let
     grafanaRegion
     ;
 
-  # The repo (owned by userName) whose Actions read the RESUME_JSON_GIST variable: the
-  # github stack declares it, the github wrapper reads its live value back.
-  resumeSiteRepo = "website";
-
   # The Grafana rollup's writer service account, ONE spelling: infra/gcp/foundation.nix
   # creates it from this account id, and infra/github/stack.nix is handed its email.
   rollupWriterAccountId = "grafana-rollup-writer";
@@ -1658,7 +1654,7 @@ let
             orgOwner = orgName;
             userOwner = userName;
             fleetRepo = repoName;
-            inherit grafanaUrl resumeSiteRepo;
+            inherit grafanaUrl;
             rollupWriterSa = "${rollupWriterAccountId}@${gcpProjectId}.iam.gserviceaccount.com";
             # The operator's immutable GitHub user id, PARSED from the one place it already
             # lives: identityArgs.userEmail, GitHub's `<id>+<login>@users.noreply.github.com`
@@ -2300,17 +2296,16 @@ let
         fi
         export GH_TOKEN="$GITHUB_TOKEN"
       '';
-      # `gh` reads the data-valued variables with the token of the owner it reads
-      # (infra/github/stack.nix header): the org's by default, the user's for the one
-      # user repo. A missing one fails here, which the drift check classes as an error.
+      # `gh` reads the data-valued variables with the org's token (infra/github/stack.nix
+      # header): every one lives on the org or this repo. A missing one fails here, which
+      # the drift check classes as an error.
       vars = ''
         TF_VAR_ci_bot_client_id=$(gh variable get CI_BOT_CLIENT_ID --org ${orgName})
         TF_VAR_rollup_sheet_id=$(gh variable get ROLLUP_SHEET_ID -R ${orgName}/${repoName})
         TF_VAR_rollup_wif_provider=$(gh variable get ROLLUP_WIF_PROVIDER -R ${orgName}/${repoName})
-        TF_VAR_resume_json_gist=$(GH_TOKEN="$TF_VAR_github_user_token" gh variable get RESUME_JSON_GIST -R ${userName}/${resumeSiteRepo})
         TF_VAR_gws_customer_id=$(gh variable get GWS_CUSTOMER_ID -R ${orgName}/${repoName})
         TF_VAR_gws_chrome_org_unit_id=$(gh variable get GWS_CHROME_ORG_UNIT_ID -R ${orgName}/${repoName})
-        export TF_VAR_ci_bot_client_id TF_VAR_rollup_sheet_id TF_VAR_rollup_wif_provider TF_VAR_resume_json_gist
+        export TF_VAR_ci_bot_client_id TF_VAR_rollup_sheet_id TF_VAR_rollup_wif_provider
         export TF_VAR_gws_customer_id TF_VAR_gws_chrome_org_unit_id
       '';
       createLine = "The others would be CREATED next to their live objects.";

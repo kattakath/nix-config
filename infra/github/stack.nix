@@ -71,8 +71,6 @@
   userOwner,
   # This repo (config.fleet.repoName), whose Actions carry the rollup variables.
   fleetRepo,
-  # The userOwner repo whose Actions read RESUME_JSON_GIST (modules/parts/terranix.nix).
-  resumeSiteRepo,
   grafanaUrl,
   # The operator's numeric GitHub user id, derived (modules/parts/terranix.nix), never typed.
   operatorId,
@@ -88,6 +86,14 @@ let
       repo = "dotfiles";
       # Its Actions variables (state addresses <slug>_<name>), forgotten with it.
       variables = [ "ci_bot_client_id" ];
+    }
+    {
+      owner = userOwner;
+      repo = "website";
+      variables = [
+        "ci_bot_client_id"
+        "resume_json_gist"
+      ];
     }
   ];
   # Renamed repos (the `moved` blocks below). Rename on GitHub FIRST: the variable and
@@ -252,9 +258,6 @@ let
             (mk "GWS_CUSTOMER_ID" "\${var.gws_customer_id}" { })
             (mk "GWS_CHROME_ORG_UNIT_ID" "\${var.gws_chrome_org_unit_id}" { })
           ]
-          ++ lib.optional (owner == userOwner && repo == resumeSiteRepo) (
-            mk "RESUME_JSON_GIST" "\${var.resume_json_gist}" { }
-          )
         ) byRepo
       )
     ) repos
@@ -323,9 +326,6 @@ let
     assert lib.assertMsg (
       repos.${orgOwner} ? ${fleetRepo}
     ) "infra/github/repos.nix has no '${orgOwner}/${fleetRepo}' (fleetRepo)";
-    assert lib.assertMsg (
-      repos.${userOwner} ? ${resumeSiteRepo}
-    ) "infra/github/repos.nix has no '${userOwner}/${resumeSiteRepo}' (resumeSiteRepo)";
     assert lib.assertMsg (lib.allUnique (
       map (e: e.addr) (rulesetEntries ++ variableEntries)
     )) "infra/github: two repos slug to one resource address";
@@ -356,7 +356,6 @@ in
     ci_bot_client_id = dataVar "The CI App's client id (org variable CI_BOT_CLIENT_ID).";
     rollup_sheet_id = dataVar "Drive id of the fleet-history Sheet (repo variable ROLLUP_SHEET_ID).";
     rollup_wif_provider = dataVar "The rollup's WIF provider path (repo variable ROLLUP_WIF_PROVIDER).";
-    resume_json_gist = dataVar "website's RESUME_JSON_GIST (repo variable).";
     gws_customer_id = dataVar "The Workspace customer id (repo variable GWS_CUSTOMER_ID).";
     gws_chrome_org_unit_id = dataVar "The enrolled-browsers unit id (repo variable GWS_CHROME_ORG_UNIT_ID).";
     # A credential, not data, in the same sensitive-string shape (TF_VAR_github_user_token).

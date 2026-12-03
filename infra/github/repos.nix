@@ -29,7 +29,6 @@
     "[redacted]".main = 27248511;
     "scrape-harness".main = 27248510;
     "userscripts".main = 23271873;
-    "website".main = 26397049;
     "design-system".main = 28197899;
     "free-rag".main = 26397055;
     "repo-kit".main = 28300359;
