@@ -400,7 +400,7 @@ in
       target = publicSiteUrl;
       timeout = 10000;
     };
-    # The Access gate in front of the Pi's SSH hostname (nixpi study R10, operator choice:
+    # The Access gate in front of the Pi's SSH hostname (the Pi study's R10, operator choice:
     # detect, not enforce at the origin). Access answers an unauthenticated request with a
     # 302 to the team's cloudflareaccess.com login. If the Access application vanishes again
     # (it did on 2026-08-20), the edge forwards straight to the tunnel and that redirect
