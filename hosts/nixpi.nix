@@ -128,7 +128,12 @@
   # could also cause on nixpi itself.
   services.journald.settings.Journal.Storage = "persistent";
 
-  networking.hostName = "nixpi";
+  networking.hostName = "raspberry";
+  # Rename step 6: the kernel hostname is `raspberry`, but avahi keeps publishing the old
+  # mDNS name for one more step, so `nixpi.local` (the LAN recovery path) never goes dark
+  # mid-rename. Step 7 drops this pin after probing that `raspberry.local` is free.
+  # (pinned nixpkgs avahi-daemon.nix: `server.host-name` defaults to networking.hostName.)
+  services.avahi.settings.server.host-name = "nixpi";
 
   # ── BOOT CHAIN (nixos-hardware, since the raspberry-pi-nix exit) ─────────────
   # GPU firmware -> U-Boot (u-boot.bin on FIRMWARE) -> extlinux.conf on the ROOT
