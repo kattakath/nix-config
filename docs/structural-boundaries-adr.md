@@ -96,7 +96,7 @@ fourteen files under `modules/parts/` hold everything it produces — `compose.n
 `mkDarwin`/`mkNixos` builders), `checks.nix`, `packages.nix`, `terranix.nix`, `templates.nix`,
 `capsules.nix`, and so on, one file per concern, discovered by `import-tree`.
 
-**May reach anywhere.** `../../hosts/nixpi.nix` in `compose.nix` is correct and deliberately
+**May reach anywhere.** `../../hosts/raspberry.nix` in `compose.nix` is correct and deliberately
 left unflagged by both ast-grep layer rules — each one says so in its own `files:` comment.
 
 **A file belongs here when** it decides *what the flake exports*. A file that decides *what a
@@ -329,7 +329,7 @@ yields a `lambda`; renamed away, eval fails naming `modules/home/default.nix` �
 | Carried | Cost of missing it |
 |---|---|
 | the `files:` glob, the `id:` **and both filenames** of the layer rule (now `home-must-not-cross-layers`) | the glob matches **zero files**, the scan finds zero violations, the check is permanently and **silently green**, and the layer boundary stops existing. **No test in this repo catches it** — the fixtures prove the PATTERN, never the glob's scope, and that fixture file's own header says so |
-| `modules/shared/**` in `warm-nixpi-cache.yml` | home-module changes stop warming the Pi's closure → **the Pi builds**, with a symptom indistinguishable from the two documented benign cases (cache not warm; Nix's 1 h `narinfo-cache-negative-ttl` 404) |
+| `modules/shared/**` in `warm-raspberry-cache.yml` | home-module changes stop warming the Pi's closure → **the Pi builds**, with a symptom indistinguishable from the two documented benign cases (cache not warm; Nix's 1 h `narinfo-cache-negative-ttl` 404) |
 | `modules/shared/**` in `build-installers.yml` | `installer-latest` serves a **stale SD image** while CI is green — a bug that already happened once for exactly this reason |
 | `../shared/home.nix` in `modules/parts/compose.nix:210` → `../home` | eval failure. Loud, so this is the cheap one. It was **the only import literal left**: the `nix-cache.nix`/`nix-ld-libraries.nix` literals this list used to name were retired by §9b's own move the same day |
 | the prescriptive `grep -rn … modules/shared/home.nix …` in `.claude/rules/upstream-first.md:61` | the motto's own mechanisation **errors** instead of probing, so it degrades quietly |

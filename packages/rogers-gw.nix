@@ -16,7 +16,7 @@
 #   * The customer-facing log carries ONLY OneWifi entries — no WAN, no DOCSIS
 #     tier. There is nothing here worth polling on a timer.
 #   * The fleet already has a strictly better "is the internet up" signal in the
-#     Cloudflare tunnel to nixpi (infra/cloudflare/nixpi-tunnel.nix): tunnel down
+#     Cloudflare tunnel to raspberry (infra/cloudflare/raspberry-tunnel.nix): tunnel down
 #     IS WAN down, it is already declared, and it is observed from OUTSIDE the
 #     house, so the alert can escape when the gateway cannot.
 #   * check.jst:215-224 increments and PERSISTS NumOfFailedAttempts on every
@@ -74,7 +74,7 @@ writeShellApplication {
   text = ''
     # ---- configuration -----------------------------------------------------
     # The gateway is the default route's gateway. Overridable for a second box
-    # or a port-forward (e.g. reaching it through nixpi when off-LAN).
+    # or a port-forward (e.g. reaching it through raspberry when off-LAN).
     discover_gw() {
       if command -v ip >/dev/null 2>&1; then
         ip route show default 2>/dev/null | awk '{print $3; exit}'
@@ -307,7 +307,7 @@ writeShellApplication {
       Speaks the gateway's web UI contract documented in docs/rdkb-gateway-contract.md.
       Inspection only: it authenticates once and never retries, because a failed login
       increments a persisted server-side lockout counter. Not for polling or alerting —
-      the Cloudflare tunnel to nixpi is the fleet's WAN-health signal.
+      the Cloudflare tunnel to raspberry is the fleet's WAN-health signal.
     '';
     platforms = lib.platforms.unix;
     mainProgram = "rogers-gw";

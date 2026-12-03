@@ -63,7 +63,7 @@ let
       # DEPENDENCY-FAILED this unit -- and a dependency failure is not a start attempt,
       # so `Restart=` cannot retry it and `Type=oneshot` never ran again. Combined with
       # a consumer's `requiredBy`, one failed mount was a PERMANENT loss of that
-      # consumer. For nixpi that consumer is the Cloudflare connector, i.e. the only
+      # consumer. For raspberry that consumer is the Cloudflare connector, i.e. the only
       # REMOTE route in, and the recovery is a physical reflash.
       #
       # Wants= keeps the ordering and drops the veto: the mount is still pulled in and
@@ -71,7 +71,7 @@ let
       # which is what lets the cache below work and what lets `required` still fail
       # loudly when there is genuinely nothing to install.
       #
-      # Same shape as the USB storage volume's `nofail` in hosts/nixpi.nix, and for the
+      # Same shape as the USB storage volume's `nofail` in hosts/raspberry.nix, and for the
       # same stated reason: on a remote-only host a failed mount must never be able to
       # block the way back in.
       after = [ firmwareMountUnit ];

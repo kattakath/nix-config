@@ -144,7 +144,7 @@ in
                 "prod-${grafanaRegion}"
                 "prod-us-west-0"
               ];
-              # build-installers.yml publishes the live nixpi image here.
+              # build-installers.yml publishes the live raspberry image here.
               sdReleaseRepo = "${orgName}/${repoName}";
             };
           }
@@ -155,16 +155,16 @@ in
 
   # ---- NixOS system configurations -------------------------------------------
   # Built with `nixos-rebuild switch --flake .#<hostname>`.
-  # SD card image for the Pi: nix build .#nixosConfigurations.nixpi.config.system.build.sdImage
+  # SD card image for the Pi: nix build .#nixosConfigurations.raspberry.config.system.build.sdImage
   flake.nixosConfigurations = {
     # Raspberry Pi 4 — the fleet's LIVE server, carrying its real site list
     # directly (config.fleet.hostedSites, modules/parts/identity.nix) since the
     # private [redacted] flake was retired 2026-09-15.
-    # hosts/nixpi.nix imports its own Pi hardware modules via mkNixos specialArgs;
+    # hosts/raspberry.nix imports its own Pi hardware modules via mkNixos specialArgs;
     # the one extraModules entry is the break-glass login grant below.
-    "nixpi" = mkNixos {
+    "raspberry" = mkNixos {
       system = "aarch64-linux";
-      hostname = "nixpi";
+      hostname = "raspberry";
       # EXPLICIT, because it is the login credential. mkNixos defaults it to
       # null so a downstream consumer of `lib.mkNixos` cannot inherit it by
       # omission; the fleet's own hosts opt in here, where the host is declared.
@@ -183,7 +183,7 @@ in
         )
       ];
       # The slug registry local.serviceHeartbeat asserts against
-      # (modules/parts/heartbeats.nix). Only nixpi pings among the HOSTS; the other
+      # (modules/parts/heartbeats.nix). Only raspberry pings among the HOSTS; the other
       # entries are pinged by workflows and a cloud routine.
       fleetHeartbeats = heartbeats;
     };
@@ -205,11 +205,11 @@ in
       inherit operatorSshKey;
     };
 
-    # (There is no separate `nixpi-installer`. The LIVE `nixpi` sdImage above
+    # (There is no separate `nixpi-installer`. The LIVE `raspberry` sdImage above
     # IS the flashable artifact — it bakes NO secrets (the tunnel token + Wi-Fi
-    # are planted on the FAT FIRMWARE partition post-flash by nixpi-flash), so
+    # are planted on the FAT FIRMWARE partition post-flash by raspberry-flash), so
     # it is a pure function of the flake and is prebuilt in CI, published to the
-    # installer-latest release, and Cachix-warmed. `nix run .#nixpi-flash`
+    # installer-latest release, and Cachix-warmed. `nix run .#raspberry-flash`
     # flashes it in one step — the old two-step "boot a minimal installer, ssh
     # nixos@nixpi-installer.local, nixos-rebuild" image was redundant and removed.)
   };

@@ -35,7 +35,7 @@ boot. No host key involved.
 The capsule registers itself as `flake.modules.nixos.firmware-secrets` (flake-parts'
 own module registry). [`modules/parts/compose.nix`](../../parts/compose.nix) threads
 it into `mkNixos`'s `specialArgs` as `firmwareSecretsModule`, and
-[`hosts/nixpi.nix`](../../../hosts/nixpi.nix) imports it from there — nothing outside
+[`hosts/raspberry.nix`](../../../hosts/raspberry.nix) imports it from there — nothing outside
 this directory imports its files by path, which is what makes it a capsule.
 
 ```nix
@@ -48,17 +48,17 @@ local.firmwareProvisioning.files.my-token = {
 };
 ```
 
-`hosts/nixpi.nix` is the live example: the Cloudflare Tunnel connector token
+`hosts/raspberry.nix` is the live example: the Cloudflare Tunnel connector token
 (`required`) and the Wi-Fi `wpa_supplicant.conf` (optional — absent means the Pi
 stays LAN-only rather than restart-looping a supplicant).
 
 ### The unit names are a load-bearing contract
 
 `local.firmwareProvisioning` derives `firmware-file-<key>.service` from each
-attribute key, and `hosts/nixpi.nix` names those units back by hand in its
+attribute key, and `hosts/raspberry.nix` names those units back by hand in its
 `before` / `after` / `requiredBy` edges. A rename anywhere in that triangle still
 evaluates and still `--dry-activate`s on an already-provisioned card — it only bites
-on the NEXT FLASH. `checks.<system>.nixpi-firmware-names`
+on the NEXT FLASH. `checks.<system>.raspberry-firmware-names`
 ([`modules/parts/checks.nix`](../../parts/checks.nix)) pins all four names for
 exactly that reason. Do not relax it.
 
@@ -82,16 +82,16 @@ The table is not the whole surface; [`module.nix`](module.nix) is.
 
 The satellite shipped a `firmware-plant` app for this. It did **not** come along:
 this repo already owns that procedure as
-[`packages/nixpi-provision.nix`](../../../packages/nixpi-provision.nix), the
-`nixpi-provision` flake app the flashing runbook tells the operator to run.
+[`packages/raspberry-provision.nix`](../../../packages/raspberry-provision.nix), the
+`raspberry-provision` flake app the flashing runbook tells the operator to run.
 
 ```sh
-nix run .#nixpi-provision           # plant/update token + Wi-Fi on a mounted card
-nix run .#nixpi-flash -- --disk /dev/diskN --release   # flash, then auto-plant
+nix run .#raspberry-provision           # plant/update token + Wi-Fi on a mounted card
+nix run .#raspberry-flash -- --disk /dev/diskN --release   # flash, then auto-plant
 ```
 
 Full procedure — including the full verified `dd` write — is
-[`docs/nixpi-sd-flashing-runbook.md`](../../../docs/nixpi-sd-flashing-runbook.md).
+[`docs/raspberry-sd-flashing-runbook.md`](../../../docs/raspberry-sd-flashing-runbook.md).
 
 ## Security model — read this
 

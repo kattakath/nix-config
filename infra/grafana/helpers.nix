@@ -1,6 +1,6 @@
 # The shared builders of the Grafana stack's resources: alert rules (`mkRule`, `ruleNode`),
 # the Cloud Monitoring query and panel builders, the Fleet overview panel builders, and the
-# values several domains read (nixpi units, the redaction canary). One copy, handed to
+# values several domains read (raspberry units, the redaction canary). One copy, handed to
 # each domain file by resources.nix as `h`; a domain file never imports another.
 {
   gcpProjectId,
@@ -17,13 +17,15 @@ rec {
     45
   ];
   smProbeCities = "Montreal, Calgary, Ohio";
-  # The units hosts/nixpi.nix ships; the alert watches the long-running ones only.
-  # Imported by relative path, as infra/cloudflare/nixpi-tunnel.nix does derived-names.nix.
-  nixpiUnits = (import ../../modules/_lib/nixpi-units.nix).longRunning;
+  # The units hosts/raspberry.nix ships; the alert watches the long-running ones only.
+  # Imported by relative path, as infra/cloudflare/raspberry-tunnel.nix does derived-names.nix.
+  raspberryUnits = (import ../../modules/_lib/raspberry-units.nix).longRunning;
   # The planted line (ADR-013); its values carry no regex metacharacters, so they join as-is.
   canary = import ../../modules/_lib/redaction-canary.nix;
-  nixpiUnitRegex = "(${
-    builtins.concatStringsSep "|" (map (u: builtins.replaceStrings [ ".service" ] [ "" ] u) nixpiUnits)
+  raspberryUnitRegex = "(${
+    builtins.concatStringsSep "|" (
+      map (u: builtins.replaceStrings [ ".service" ] [ "" ] u) raspberryUnits
+    )
   })\\\\.service";
 
   # The canary matches with the SAME shapes Alloy's redact stage rewrites, so it can only

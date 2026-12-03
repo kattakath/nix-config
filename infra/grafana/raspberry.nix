@@ -1,4 +1,4 @@
-# nixpi: its rule group (units, filesystem, SoC, the redaction canary) and the outside-in
+# raspberry: its rule group (units, filesystem, SoC, the redaction canary) and the outside-in
 # Synthetic Monitoring check of the public site.
 {
   h,
@@ -8,30 +8,30 @@ let
   inherit (h)
     smProbeIds
     canary
-    nixpiUnitRegex
+    raspberryUnitRegex
     leakShapes
     mkRule
     ;
 in
 {
   grafana_rule_group = {
-    nixpi = {
+    raspberry = {
       disable_provenance = true;
       folder_uid = "fleet";
       interval_seconds = 60;
-      name = "nixpi";
+      name = "raspberry";
       rule = [
         {
           annotations = {
             description = "From Alloy's node_systemd_unit_state (ADR-011 step 4). Its journal: {service_name=~\"(nixpi|raspberry)-journal\"} | unit=\"{{ $labels.name }}\" in grafanacloud-logs.";
-            summary = "nixpi unit {{ $labels.name }} is not active";
+            summary = "raspberry unit {{ $labels.name }} is not active";
           };
           condition = "C";
           data = [
             {
               datasource_uid = "grafanacloud-prom";
               model = builtins.toJSON {
-                expr = "max by (name) (node_systemd_unit_state{instance=~\"nixpi|raspberry\", state=\"active\", name=~\"${nixpiUnitRegex}\"})";
+                expr = "max by (name) (node_systemd_unit_state{instance=~\"nixpi|raspberry\", state=\"active\", name=~\"${raspberryUnitRegex}\"})";
                 instant = true;
                 refId = "A";
               };
@@ -74,11 +74,11 @@ in
           is_paused = false;
           labels = {
             domain = "infra";
-            host = "nixpi";
+            host = "raspberry";
             severity = "warning";
           };
           missing_series_evals_to_resolve = 0;
-          name = "nixpi: service not active";
+          name = "raspberry: service not active";
           no_data_state = "OK";
           notification_settings = [
             {
@@ -93,8 +93,8 @@ in
         }
         {
           annotations = {
-            description = "The 2026-10-01 failure shape: the SD card corrupted, the tunnel stayed up. See docs/nixpi-sd-flashing-runbook.md.";
-            summary = "nixpi rootfs remounted read-only (errors=remount-ro)";
+            description = "The 2026-10-01 failure shape: the SD card corrupted, the tunnel stayed up. See docs/raspberry-sd-flashing-runbook.md.";
+            summary = "raspberry rootfs remounted read-only (errors=remount-ro)";
           };
           condition = "C";
           data = [
@@ -144,11 +144,11 @@ in
           is_paused = false;
           labels = {
             domain = "infra";
-            host = "nixpi";
+            host = "raspberry";
             severity = "critical";
           };
           missing_series_evals_to_resolve = 0;
-          name = "nixpi: root filesystem read-only";
+          name = "raspberry: root filesystem read-only";
           no_data_state = "OK";
           notification_settings = [
             {
@@ -164,7 +164,7 @@ in
         {
           annotations = {
             description = "Value 100 means silence: Alloy is down or the token was lost. The healthchecks.io raspberry-serving check covers 'site down'.";
-            summary = "nixpi SoC above 75 C (throttles at 80), or no node metrics for 15 min";
+            summary = "raspberry SoC above 75 C (throttles at 80), or no node metrics for 15 min";
           };
           condition = "C";
           data = [
@@ -214,11 +214,11 @@ in
           is_paused = false;
           labels = {
             domain = "infra";
-            host = "nixpi";
+            host = "raspberry";
             severity = "warning";
           };
           missing_series_evals_to_resolve = 0;
-          name = "nixpi: SoC hot or telemetry silent";
+          name = "raspberry: SoC hot or telemetry silent";
           no_data_state = "OK";
           notification_settings = [
             {
@@ -232,8 +232,8 @@ in
           uid = "eg34wqldz9slcb";
         }
         (mkRule {
-          uid = "nixpi-canary-unredacted";
-          name = "nixpi: redaction canary arrived unredacted";
+          uid = "raspberry-canary-unredacted";
+          name = "raspberry: redaction canary arrived unredacted";
           summary = "The daily redaction canary reached Loki with a planted address intact: the redact stage is not running";
           description = "modules/_lib/redaction-canary.nix plants reserved addresses in one WARNING line a day; this matches any of them verbatim.";
           datasource = "grafanacloud-logs";
@@ -244,14 +244,14 @@ in
           for = "0s";
           labels = {
             domain = "infra";
-            host = "nixpi";
+            host = "raspberry";
             severity = "critical";
           };
         })
         (mkRule {
-          uid = "nixpi-canary-missing";
-          name = "nixpi: redaction canary missing";
-          summary = "No redaction canary line from nixpi in 26 h: journal shipping (or its timer) is broken";
+          uid = "raspberry-canary-missing";
+          name = "raspberry: redaction canary missing";
+          summary = "No redaction canary line from raspberry in 26 h: journal shipping (or its timer) is broken";
           description = "The redaction-canary timer logs one line a day; `or vector(0)` makes its absence a 0 rather than no data.";
           datasource = "grafanacloud-logs";
           expr = "sum(count_over_time({service_name=~\"(nixpi|raspberry)-journal\"} |= `${canary.marker}` [26h])) or vector(0)";
@@ -261,14 +261,14 @@ in
           for = "1h";
           labels = {
             domain = "infra";
-            host = "nixpi";
+            host = "raspberry";
             severity = "warning";
           };
         })
         (mkRule {
-          uid = "nixpi-redaction-canary";
-          name = "nixpi: journal redaction gap";
-          summary = "{{ $values.A }} nixpi journal line(s) in the last hour still carry a MAC or IPv6 address";
+          uid = "raspberry-redaction-canary";
+          name = "raspberry: journal redaction gap";
+          summary = "{{ $values.A }} raspberry journal line(s) in the last hour still carry a MAC or IPv6 address";
           description = "Same shapes as Alloy's redact stage (modules/_lib/log-redactions.nix), so this means the stage was not applied, not that a shape is missing. Find them: {service_name=~\"(nixpi|raspberry)-journal\"} |~ the rule's regex, in grafanacloud-logs.";
           datasource = "grafanacloud-logs";
           expr = "sum(count_over_time({service_name=~\"(nixpi|raspberry)-journal\"} |~ `(?i)(?:${leakShapes})` [1h]))";
@@ -278,11 +278,11 @@ in
           for = "0s";
           labels = {
             domain = "infra";
-            host = "nixpi";
+            host = "raspberry";
             severity = "warning";
           };
         })
-        # Patch drift (nixpi study R5). nixpkgs moves the Pi's kernel roughly weekly, so
+        # Patch drift (raspberry study R5). nixpkgs moves the Pi's kernel roughly weekly, so
         # one running kernel `release` for 12+ days means the Pi was not deployed, or not
         # rebooted after a deploy. The age is how long the CURRENT node_uname_info series
         # has existed (`and on (release)` drops the retired ones); measured 2026-12-02:
@@ -293,9 +293,9 @@ in
         # exact booted-vs-current-vs-main check is fleet-doctor's FD-E8-generation-drift.
         # `raspberry` is the host's name after the rename; both match until it lands.
         (mkRule {
-          uid = "nixpi-kernel-stale";
-          name = "nixpi: running kernel unchanged for 12+ days";
-          summary = "nixpi has run kernel {{ $labels.release }} for {{ $values.A }} days: deploy or reboot it";
+          uid = "raspberry-kernel-stale";
+          name = "raspberry: running kernel unchanged for 12+ days";
+          summary = "raspberry has run kernel {{ $labels.release }} for {{ $values.A }} days: deploy or reboot it";
           description = "Age of the current node_uname_info series. Check: fleet-doctor FD-E8-generation-drift (booted vs current vs main).";
           expr = "max by (release) (((time() - min_over_time(timestamp(node_uname_info{instance=~\"nixpi|raspberry\"})[14d:1h])) / 86400) and on (release) node_uname_info{instance=~\"nixpi|raspberry\"})";
           op = "gt";
@@ -303,7 +303,7 @@ in
           for = "1h";
           labels = {
             domain = "infra";
-            host = "nixpi";
+            host = "raspberry";
             severity = "warning";
           };
         })
@@ -316,10 +316,10 @@ in
       basic_metrics_only = true;
       enabled = true;
       frequency = 300000;
-      job = "nixpi-public-site";
+      job = "raspberry-public-site";
       labels = {
         domain = "infra";
-        host = "nixpi";
+        host = "raspberry";
       };
       probes = smProbeIds;
       settings = [

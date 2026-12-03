@@ -202,8 +202,8 @@ let
     );
 
   # ---- Cloudflare TUNNEL provisioning (terranix -> OpenTofu) --------------
-  # Renders infra/cloudflare/nixpi-tunnel.nix (the remotely-managed tunnel +
-  # ingress + proxied CNAME + connector-token output for nixpi) to its own
+  # Renders infra/cloudflare/raspberry-tunnel.nix (the remotely-managed tunnel +
+  # ingress + proxied CNAME + connector-token output for raspberry) to its own
   # config.tf.json, per system.
   cfTunnelConfig =
     {
@@ -217,7 +217,7 @@ let
       # domainName is the zone name, plus the account/zone ids — threaded from
       # the single flake bindings above (one source of truth, no re-hardcoding).
       modules = [
-        ../../infra/cloudflare/nixpi-tunnel.nix
+        ../../infra/cloudflare/raspberry-tunnel.nix
         (tofuGcsBackend "cf-tunnel")
         {
           _module.args = {
@@ -232,7 +232,7 @@ let
             #
             # `config.fleet.googleAccount` is the fleet's CANONICAL identity
             # (docs/identity-and-offboarding.md) and is deliberately NOT one of the
-            # four `identityArgs`. REJECTED: an email literal in nixpi-tunnel.nix —
+            # four `identityArgs`. REJECTED: an email literal in raspberry-tunnel.nix —
             # that is a second copy of an identity this repo already holds once
             # (the duplication this repo treats as a bug) and it would put that
             # identity in a public repo.
@@ -281,11 +281,11 @@ let
     '';
 
   # writeShellApplication wrapper around `tofu <action>` for the rendered
-  # nixpi tunnel config (guards on CLOUDFLARE_API_TOKEN, copies the read-only
+  # raspberry tunnel config (guards on CLOUDFLARE_API_TOKEN, copies the read-only
   # rendered config out of the store first). On `apply`, it additionally prints the
   # SENSITIVE connector token (a sensitive tofu output) to STDOUT, clearly
   # labeled, so the operator can store it in the vault (`agenix -e`,
-  # docs/secrets-and-keychain.md § 1) and plant it on nixpi's FIRMWARE partition. The token
+  # docs/secrets-and-keychain.md § 1) and plant it on raspberry's FIRMWARE partition. The token
   # is NEVER written to git or the /nix/store — only echoed to the terminal.
   mkCfTunnelTofu =
     {
@@ -298,14 +298,14 @@ let
       pkgs = pkgsFor system;
       printToken = ''
 
-        echo "----- CONNECTOR TOKEN for nixpi (SECRET) -----"
+        echo "----- CONNECTOR TOKEN for raspberry (SECRET) -----"
         echo "TUNNEL_TOKEN=$(tofu output -raw raspberry_connector_token)"
         echo ""
         echo "Store it (repo root, inside nix develop): copy the TUNNEL_TOKEN= line above, then"
         echo "  pbpaste | AGENIX_RULES=secrets/secrets.nix agenix -e cloudflared-token.age"
         echo "then plant it on a mounted card with"
-        echo "  nix run .#nixpi-provision -- --token     # (or reflash)"
-        echo "----- end nixpi -----"
+        echo "  nix run .#raspberry-provision -- --token     # (or reflash)"
+        echo "----- end raspberry -----"
       '';
     in
     pkgs.writeShellApplication {
@@ -343,7 +343,7 @@ let
         ${tofuHelp name}
         if [ -z "''${CLOUDFLARE_API_TOKEN:-}" ]; then
           echo "ERROR: CLOUDFLARE_API_TOKEN is unset." >&2
-          echo "  Which handle: infra/cloudflare/nixpi-tunnel.nix, its ADOPTION IS IMPORT-FIRST block:" >&2
+          echo "  Which handle: infra/cloudflare/raspberry-tunnel.nix, its ADOPTION IS IMPORT-FIRST block:" >&2
           echo "    nix develop -c secret exec CLOUDFLARE_API_TOKEN=cf:cloudflare.com:<handle> -- nix run .#${name}" >&2
           echo "  The token needs SIX scopes (the two Account ones below are easy to miss):" >&2
           echo "    Account > Cloudflare Tunnel:Edit          (Personal account only)" >&2
@@ -516,12 +516,12 @@ let
   #
   # WHAT IT ADOPTS, and why an apply alone will not do: PR #737 moved
   # `cloudflare_zero_trust_access_policy.raspberry_ssh_operator` into
-  # infra/cloudflare/nixpi-tunnel.nix but never imported the live object. No
+  # infra/cloudflare/raspberry-tunnel.nix but never imported the live object. No
   # wrapper guard catches that — mkCfTunnelTofu compares state-minus-render and
   # empty-state, and a `+ create` is in neither set — so a bare apply mints a
   # SECOND policy and leaves `raspberry_ssh` pinned to the old one. The full runbook,
   # including the measured evidence that the live policy survived the mcp-public
-  # teardown, is in nixpi-tunnel.nix's §(e2).
+  # teardown, is in raspberry-tunnel.nix's §(e2).
   #
   # It imports and STOPS: no plan, no apply, nothing that can write to Cloudflare.
   mkCfTunnelImport =
@@ -646,7 +646,7 @@ let
 
   # A FOURTH Cloudflare stack, for ONE resource, and that is the right shape:
   # `cloudflare_zero_trust_organization` owns `auth_domain`, the sign-in host for
-  # EVERY Access application in the account. Breaking it takes out nixpi's SSH
+  # EVERY Access application in the account. Breaking it takes out raspberry's SSH
   # gate and any future Access app together — a blast radius that shares nothing with a
   # tunnel or a DNS record, which is exactly when ADR-005 §4 says to split.
   #
@@ -804,7 +804,7 @@ let
           echo "    state:  $state_ad" >&2
           echo "    render: $render_ad" >&2
           echo "  auth_domain is the sign-in host for EVERY Access application in" >&2
-          echo "  the account. Rewriting it locks nixpi's SSH gate (today the only" >&2
+          echo "  the account. Rewriting it locks raspberry's SSH gate (today the only" >&2
           echo "  Access app) in the same apply. If this is a typo in" >&2
           echo "  modules/parts/identity.nix (fleet.accessOrg.authDomain), fix it." >&2
           echo "  If you genuinely mean to move the sign-in host:" >&2
@@ -2383,8 +2383,8 @@ in
       };
 
       # `nix run .#cf-tunnel-apply` / `.#cf-tunnel-destroy` — render
-      # infra/cloudflare/nixpi-tunnel.nix (terranix) then `tofu init` + apply
-      # (destroy). Provisions nixpi's remotely-managed tunnel + ingress +
+      # infra/cloudflare/raspberry-tunnel.nix (terranix) then `tofu init` + apply
+      # (destroy). Provisions raspberry's remotely-managed tunnel + ingress +
       # proxied CNAME; cf-tunnel-apply additionally PRINTS the connector token to
       # be stored in the vault (`agenix -e`) and planted on the
       # FIRMWARE partition (never written to git/store). The token's scopes are
@@ -2399,12 +2399,12 @@ in
         cf-tunnel-plan = {
           type = "app";
           program = "${config.packages.cf-tunnel-plan}/bin/cf-tunnel-plan";
-          meta.description = "Render infra/cloudflare/nixpi-tunnel.nix (terranix) and tofu PLAN nixpi's tunnel + ingress + zone settings — read-only, run it before cf-tunnel-apply (needs CLOUDFLARE_API_TOKEN)";
+          meta.description = "Render infra/cloudflare/raspberry-tunnel.nix (terranix) and tofu PLAN raspberry's tunnel + ingress + zone settings — read-only, run it before cf-tunnel-apply (needs CLOUDFLARE_API_TOKEN)";
         };
         cf-tunnel-apply = {
           type = "app";
           program = "${config.packages.cf-tunnel-apply}/bin/cf-tunnel-apply";
-          meta.description = "Render infra/cloudflare/nixpi-tunnel.nix (terranix), tofu apply it, and print the connector token (needs CLOUDFLARE_API_TOKEN)";
+          meta.description = "Render infra/cloudflare/raspberry-tunnel.nix (terranix), tofu apply it, and print the connector token (needs CLOUDFLARE_API_TOKEN)";
         };
         gcp-foundation-plan = {
           type = "app";
@@ -2494,7 +2494,7 @@ in
         cf-tunnel-import = {
           type = "app";
           program = "${config.packages.cf-tunnel-import}/bin/cf-tunnel-import";
-          meta.description = "Import the EXISTING nixpi SSH Access policy into the cf-tunnel state — read-only at Cloudflare, and the mandatory first step after PR #737 declared it; without it cf-tunnel-apply mints a DUPLICATE policy and leaves the Pi's gate pinned to the old one (needs CLOUDFLARE_API_TOKEN)";
+          meta.description = "Import the EXISTING raspberry SSH Access policy into the cf-tunnel state — read-only at Cloudflare, and the mandatory first step after PR #737 declared it; without it cf-tunnel-apply mints a DUPLICATE policy and leaves the Pi's gate pinned to the old one (needs CLOUDFLARE_API_TOKEN)";
         };
         cf-access-org-import = {
           type = "app";
@@ -2519,7 +2519,7 @@ in
         cf-tunnel-destroy = {
           type = "app";
           program = "${config.packages.cf-tunnel-destroy}/bin/cf-tunnel-destroy";
-          meta.description = "tofu destroy the nixpi Cloudflare tunnel/ingress/CNAME (needs CLOUDFLARE_API_TOKEN)";
+          meta.description = "tofu destroy the raspberry Cloudflare tunnel/ingress/CNAME (needs CLOUDFLARE_API_TOKEN)";
         };
       };
     };

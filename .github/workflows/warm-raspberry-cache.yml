@@ -1,10 +1,10 @@
-name: warm-nixpi-cache
+name: warm-raspberry-cache
 
-# WARM THE LIVE nixpi CLOSURE INTO CACHIX — so nothing ever builds it on the Pi.
+# WARM THE LIVE raspberry CLOSURE INTO CACHIX — so nothing ever builds it on the Pi.
 #
-# THE PROBLEM THIS SOLVES. `nixpi` is a Pi 4 on an SD card. Building a generation
+# THE PROBLEM THIS SOLVES. `raspberry` is a Pi 4 on an SD card. Building a generation
 # on it is slow, and a power cut mid-build corrupts the card — which needs physical
-# proximity to reflash (docs/nixpi-sd-flashing-runbook.md, ~40 min), defeating the
+# proximity to reflash (docs/raspberry-sd-flashing-runbook.md, ~40 min), defeating the
 # whole remotely-managed design. So the Pi must only ever SUBSTITUTE a closure
 # someone else built.
 #
@@ -21,7 +21,7 @@ name: warm-nixpi-cache
 #
 # WHY NOT just reuse build-installers. That workflow already warms the closure, but
 # only as a side effect of building the ~5.7 GB sdImage for the Release, and only on
-# ITS path filter. Warming must fire on EVERY input to the nixpi closure (a one-line
+# ITS path filter. Warming must fire on EVERY input to the raspberry closure (a one-line
 # `sites/**` copy edit changes Caddy's vhost root and therefore the closure), and a
 # multi-GB image rebuild + Release re-upload is far too heavy a price for that. So
 # the two concerns are split: this job warms (cheap, broad trigger), build-installers
@@ -33,7 +33,7 @@ name: warm-nixpi-cache
 # push. A gate would add more machinery than it saves.
 #
 # THE NEGATIVE-CACHE TRAP, because it makes a WARMED cache look broken. If you
-# evaluate a nixpi change locally BEFORE this job has pushed it, Nix records the 404
+# evaluate a raspberry change locally BEFORE this job has pushed it, Nix records the 404
 # in its narinfo negative cache for an hour (`narinfo-cache-negative-ttl`, default
 # 3600). For that hour the Mac keeps planning a BUILD
 # even though Cachix now has the path. It is not a broken cache and not a reason to
@@ -43,11 +43,11 @@ name: warm-nixpi-cache
 on:
   push:
     branches: [main]
-    # TWIN LIST with build-installers.yml: checks.<system>.nixpi-closure-paths-parity.
+    # TWIN LIST with build-installers.yml: checks.<system>.raspberry-closure-paths-parity.
     paths:
       - "flake.nix"
       - "flake.lock"
-      - "hosts/nixpi.nix"
+      - "hosts/raspberry.nix"
       - "modules/nixos/**"
       - "modules/home/**"
       # modules/_lib/nix-ld-libraries.nix — imported by modules/nixos/core.nix for
@@ -58,22 +58,22 @@ on:
       # config.fleet.hostedSites (the real vhost list, folded in when [redacted]
       # was retired 2026-09-15) and hosts.nix/compose.nix make the mkNixos call.
       - "modules/parts/**"
-      # cloudflared-connector + firmware-secrets are imported by hosts/nixpi.nix.
+      # cloudflared-connector + firmware-secrets are imported by hosts/raspberry.nix.
       - "modules/features/**"
       # Served site trees: `hostedSites[].root` is a DIRECTORY path literal, so
       # every byte lands in the live closure (.claude/rules/store-copied-trees.md).
       - "sites/**"
       # Baked in as users.users.<login>.openssh.authorizedKeys.
       - "secrets/operator-key.nix"
-      # The break-glass key, granted at nixpi's mkNixos call (modules/parts/hosts.nix).
+      # The break-glass key, granted at raspberry's mkNixos call (modules/parts/hosts.nix).
       - "secrets/operator-yubikey-ssh.nix"
-      - ".github/workflows/warm-nixpi-cache.yml"
+      - ".github/workflows/warm-raspberry-cache.yml"
   workflow_dispatch:
 
 # Warming is idempotent and cheap; a superseding push makes an in-flight warm
 # pointless, so cancel it rather than pushing a closure nobody will deploy.
 concurrency:
-  group: warm-nixpi-cache-${{ github.ref }}
+  group: warm-raspberry-cache-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -81,7 +81,7 @@ permissions:
 
 jobs:
   warm:
-    name: warm (nixpi toplevel)
+    name: warm (raspberry toplevel)
     runs-on: ubuntu-24.04-arm # native aarch64-linux: builds what the Pi runs
     outputs:
       out: ${{ steps.build.outputs.out }}
@@ -114,10 +114,10 @@ jobs:
       - name: Stage tree (git purity)
         run: git add -A
 
-      - name: Build the nixpi toplevel
+      - name: Build the raspberry toplevel
         id: build
         run: |
-          out=$(nix build .#nixosConfigurations.nixpi.config.system.build.toplevel \
+          out=$(nix build .#nixosConfigurations.raspberry.config.system.build.toplevel \
             --no-link --print-build-logs --print-out-paths)
           echo "out=$out" >> "$GITHUB_OUTPUT"
 

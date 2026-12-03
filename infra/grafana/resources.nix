@@ -28,7 +28,7 @@ let
     career = import ./career.nix { inherit h; };
     maps = import ./maps.nix { inherit h gcpProjectId; };
     self-hosted-mcp = import ./self-hosted-mcp.nix { inherit h gcpProjectId gcpProjectNumber; };
-    nixpi = import ./nixpi.nix { inherit h publicSiteUrl; };
+    raspberry = import ./raspberry.nix { inherit h publicSiteUrl; };
   };
   # Two levels deep, and a resource address declared by two files THROWS: a plain `//`
   # would let one file silently drop another's resource.

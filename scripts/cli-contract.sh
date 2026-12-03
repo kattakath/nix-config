@@ -4,7 +4,7 @@
 #
 # STATIC ON PURPOSE: it reads each app's built program, it never runs one. An app that ignores
 # flags would run its action on `--help`, and several here act on real things (`*-apply`,
-# `activate`, `nixpi-flash` writing a disk).
+# `activate`, `raspberry-flash` writing a disk).
 #
 # Input: a TSV of  name <TAB> program-path <TAB> has-description(1|0) <TAB> mainProgram(1|0|-)
 # Rules (violation ids):  help        no -h/--help handling found in a shell program

@@ -141,9 +141,11 @@ they bite any future second account:
   `gpg-agent` REFUSE TO START while `gpgconf --check-options` still passes (#832 → #834), so prove
   a change by starting the agent on it. `~/.gnupg/gpg.conf` (`encrypt-to` self) stays hand-placed —
   [`new-mac-runbook.md`](../new-mac-runbook.md) § Hand-placed files.
-- **`nixpi.nix`** — Pi 4, LIVE: nixos-hardware + U-Boot ([no in-place undo](../nixpi-nixos-hardware-migration.md)) + cloudflared + `services.caddy`. Its
+- **`raspberry.nix`** — Pi 4, LIVE: nixos-hardware + U-Boot ([no in-place undo](../raspberry-nixos-hardware-migration.md)) + cloudflared + `services.caddy`. Its
   `sdImage` is prebuilt in CI and published to the `installer-latest` release, since it bakes
   no secrets.
+  - **Formerly `nixpi`** (renamed 2026-12). Older docs, dated notes and git history use the old
+    name. `nixpi.<domain>` stays a DNS/Access alias until rename step 10.
   - **Audiobookshelf: removed 2026-12-02** (unused since 2026-11-09). Its data stays on the
     card in `/var/lib/audiobookshelf`; git history has the module and its LAN vhost.
   - **No IPv6 temporary addresses** (`networking.tempAddresses = "disabled"`, since 2026-10-17).
@@ -159,17 +161,17 @@ they bite any future second account:
     Determinate-builder bug and passes on `linux-builder-vz` (§ The Linux builder below).
     - **NEVER BUILD ON THE PI.** It is hard-blocked (`.claude/hooks/pretooluse-bash-guard.js`
       Rule 1d): the Pi is on an SD card, and a power cut mid-build corrupts it, which needs
-      hands on the hardware to reflash. `.github/workflows/warm-nixpi-cache.yml` builds the
+      hands on the hardware to reflash. `.github/workflows/warm-raspberry-cache.yml` builds the
       toplevel on a real `ubuntu-24.04-arm` runner and pushes the closure to Cachix on every
-      nixpi-closure change, so the Mac and the Pi both substitute.
-    - **A cache MISS can OUTLIVE the warm.** Evaluate a nixpi change before CI has pushed it,
+      raspberry-closure change, so the Mac and the Pi both substitute.
+    - **A cache MISS can OUTLIVE the warm.** Evaluate a `raspberry` change before CI has pushed it,
       and Nix records the 404 in its narinfo negative cache for an hour
       (`narinfo-cache-negative-ttl`, default 3600). It then plans a local build against an
       already-warmed cache. `--narinfo-cache-negative-ttl 0` clears it (the operator is
-      trusted, `modules/parts/compose.nix`). The devShell `deploy` and `nixpi-flash` set it by
+      trusted, `modules/parts/compose.nix`). The devShell `deploy` and `raspberry-flash` set it by
       default — why not machine-wide: `modules/parts/devshell.nix`.
     - **Your own `nix build --dry-run` counts as that evaluation.** Measured 2026-10-18 (#877,
-      Determinate era): a dry-run of the nixpi toplevel before the warm-up finished poisoned
+      Determinate era): a dry-run of the `raspberry` toplevel before the warm-up finished poisoned
       the cache, and the deploy 13 min later still built (and EPERMed on) `Caddyfile-formatted`
       while Cachix answered 200 for the same narinfo. To check a not-yet-warmed closure,
       `curl -w '%{http_code}'` the narinfos instead — that goes around the daemon's cache.
@@ -224,7 +226,7 @@ they bite any future second account:
   the measurement). `templates/default` builds on `generic-darwin`; `checks.<system>.template-consumer`
   builds both, so a regression fails the gate rather than a stranger's build.
 
-## Building `aarch64-linux` on the Mac, and deploying `nixpi`
+## Building `aarch64-linux` on the Mac, and deploying `raspberry`
 
 The long form of CLAUDE.md § Important Notes. Those bullets keep the imperatives; the
 measurements that justify them live here, because they are read once and obeyed thereafter.
@@ -243,7 +245,7 @@ measurements that justify them live here, because they are read once and obeyed 
 | Speed | aarch64 `hello`: 10.1 s, vs 26.1 s on Determinate's builder (n=5) |
 
 - **The build space is RAM.** `/` and `/tmp` are one tmpfs of half the guest RAM. The size
-  covers disk images (nixpi's sdImage); the `memorySize` comment in `hosts/macos.nix` has the measurement.
+  covers disk images (`raspberry`'s sdImage); the `memorySize` comment in `hosts/macos.nix` has the measurement.
 - **`x86_64-linux` is real**, which is what lets `packages.x86_64-linux.devcontainerImage`
   build here. It does **not** dent the aarch64-only invariant: that is about **hosts**
   ([`../repo-map.md`](../repo-map.md) § The fleet), and a build-only VM is not one.
@@ -258,10 +260,10 @@ measured 2026-11-27:
 
 | Build | Determinate's builder | `linux-builder-vz` |
 |---|---|---|
-| `cp --no-preserve=mode` into `$out` — nixpkgs' caddy `Caddyfile-formatted`, so every Caddy-serving `nixpi` generation | EPERM, "setting permissions" | passes, 5/5 |
+| `cp --no-preserve=mode` into `$out` — nixpkgs' caddy `Caddyfile-formatted`, so every Caddy-serving `raspberry` generation | EPERM, "setting permissions" | passes, 5/5 |
 | `checks.aarch64-linux.pre-commit` | `FileNotFoundError` in the treefmt hook | passes |
 
-**Still substitute `nixpi`; never build on the Pi** (Rule 1d). `warm-nixpi-cache.yml` builds the
+**Still substitute `raspberry`; never build on the Pi** (Rule 1d). `warm-raspberry-cache.yml` builds the
 closure on a real ARM runner and pushes it to Cachix. Heavy builds (the Pi SD image) go to CI
 for the same reason.
 
@@ -269,10 +271,10 @@ A **full-tunnel VPN** (MTU 1420) blackholes its TLS 1.3 source fetches: disconne
 
 ### Two operator lanes the Access gate and Rule 1d leave open
 
-- **Deploy over the LAN when the Access login is in the way.** `deploy.nodes.nixpi.hostname`
+- **Deploy over the LAN when the Access login is in the way.** `deploy.nodes.raspberry.hostname`
   is the tunnel name, whose ssh needs a browser Cloudflare Access login. From the same LAN,
-  `nix develop -c deploy --targets .#nixpi --hostname nixpi.local` keeps magic rollback and
-  needs no login (the `local.lanRecovery` ingress). If `nixpi.local` does not resolve, pass the Pi's LAN IP (`arp -an`, OUI `e4:5f:01`).
+  `nix develop -c deploy --targets .#raspberry --hostname raspberry.local` keeps magic rollback and
+  needs no login (the `local.lanRecovery` ingress). If `raspberry.local` does not resolve, pass the Pi's LAN IP (`arp -an`, OUI `e4:5f:01`).
 - **Deploy over the LAN whenever it restarts `cloudflared`** (any nixpkgs bump). 2026-10-21,
   over the tunnel: activation STOPPED `cloudflared-connector` + `caddy`, cutting its own ssh
   (`exit status 255`); magic rollback restored the old generation but left both units stopped —
@@ -281,18 +283,18 @@ A **full-tunnel VPN** (MTU 1420) blackholes its TLS 1.3 source fetches: disconne
   `ssh <pi> nix build`/`nix shell` shape — even a substitute-only one. Realise the
   `aarch64-linux` package on the Mac and push the closure instead:
   `nix build --print-out-paths nixpkgs#legacyPackages.aarch64-linux.<pkg>`, then
-  `nix copy --to ssh://<user>@nixpi.local <path>`, then call `<path>/bin/<tool>` on the Pi
+  `nix copy --to ssh://<user>@raspberry.local <path>`, then call `<path>/bin/<tool>` on the Pi
   (in a `systemd-run` unit if it outlives the ssh session).
 
 ### What magic rollback actually buys
 
-`deploy.nodes.nixpi.magicRollback = true`: the Pi activates behind a watchdog and reverts
+`deploy.nodes.raspberry.magicRollback = true`: the Pi activates behind a watchdog and reverts
 **itself** to the previous generation unless the deployer reconnects over a second ssh session
 and confirms.
 
 That converts the fleet's worst failure into an ordinary one. A change that kills sshd, the
 tunnel connector, or networking becomes a **failed deploy** instead of a trip to the shelf to
-pull the SD card and reflash ([`nixpi-sd-flashing-runbook.md`](../nixpi-sd-flashing-runbook.md),
+pull the SD card and reflash ([`raspberry-sd-flashing-runbook.md`](../raspberry-sd-flashing-runbook.md),
 ~40 min with hands on the hardware).
 
 `nixos-rebuild switch --target-host` has **no such undo** — it is the faster command and the one

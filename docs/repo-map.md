@@ -37,15 +37,15 @@ ceiling of its own, so the budget table is not a thing you can forget.
 |---|---|
 | [The fleet](#the-fleet) | The four targets in one list, below. **Start here.** |
 | [`map/entry-points.md`](map/entry-points.md) | The root files: `flake.nix` · `flake.lock` · `treefmt.nix` · `sgconfig.yml` + `ast-grep/` · `deploy.nodes` (deploy-rs magic rollback) · devShell · `scripts/drv-snapshot.sh` · `scripts/grafana-rollup.py` · the other `scripts/` · `secrets/secrets.nix` · `templates/` · `.vscode/` · `.worktreeinclude` · `.devcontainer/` · GitHub community files + `.gitignore` |
-| [`map/hosts.md`](map/hosts.md) | `hosts/` per-host entry profiles, including the two identity-free `generic-*` ones the templates build on — **plus building `aarch64-linux` on the Mac and deploying `nixpi`**: the Linux builder (`nix.linux-builder`, vz), and what magic rollback actually buys. **Read before any `nixpi` deploy.** |
+| [`map/hosts.md`](map/hosts.md) | `hosts/` per-host entry profiles, including the two identity-free `generic-*` ones the templates build on — **plus building `aarch64-linux` on the Mac and deploying `raspberry`**: the Linux builder (`nix.linux-builder`, vz), and what magic rollback actually buys. **Read before any `raspberry` deploy.** |
 | [`map/modules-home.md`](map/modules-home.md) | `modules/home/` — the Home Manager profile on every host — **and the Home-Manager modules that are NOT in it.** The largest of these files. |
 | [`map/modules-darwin.md`](map/modules-darwin.md) | `modules/darwin/` — macOS system scope. |
-| [`map/modules-nixos.md`](map/modules-nixos.md) | `modules/nixos/` — `nixpi` and `nixos` system scope — the NixOS modules **not** in it, and web serving on `nixpi` (the `sites/` trees). |
+| [`map/modules-nixos.md`](map/modules-nixos.md) | `modules/nixos/` — `raspberry` and `nixos` system scope — the NixOS modules **not** in it, and web serving on `raspberry` (the `sites/` trees). |
 | [`map/engine.md`](map/engine.md) | `modules/parts/` (the flake engine) · `modules/features/` (the capsules — read the mechanical boundary and the only-entry/three-seams sections before touching any) · `modules/_lib/` (shared **data**, not modules). |
-| [`map/packages.md`](map/packages.md) | `packages/` — package definitions (some flake outputs, some built by `modules/home/`, e.g. `activate`) and the `nixpi-*` provisioning CLIs — plus the record of why there is no `userscripts/` tree to look for. |
+| [`map/packages.md`](map/packages.md) | `packages/` — package definitions (some flake outputs, some built by `modules/home/`, e.g. `activate`) and the `raspberry-*` provisioning CLIs — plus the record of why there is no `userscripts/` tree to look for. |
 | [`map/infra.md`](map/infra.md) | `infra/` — the terranix stacks (its opening table: state, credential and blast radius per stack) and the `mcp-public` teardown — plus the Cachix binary cache. |
 | [`map/claude-code.md`](map/claude-code.md) | Claude Code surface. **Read § MCP after the gateway first — it supersedes every older MCP sentence.** Then `claude/` (the GLOBAL context), `.claude/{commands,rules,hooks,skills}/`, global skills, the operator's marketplace, project memory. |
-| [`map/ci.md`](map/ci.md) | CI, release, publishing — the hosted legs and `warm-nixpi-cache.yml`, the workflow that keeps the Pi from ever building. |
+| [`map/ci.md`](map/ci.md) | CI, release, publishing — the hosted legs and `warm-raspberry-cache.yml`, the workflow that keeps the Pi from ever building. |
 | [`map/docs-index.md`](map/docs-index.md) | **Every `docs/*.md`, annotated.** The place to look when you want a document and not an architecture. |
 
 ## The fleet
@@ -53,12 +53,12 @@ ceiling of its own, so the budget table is not a thing you can forget.
 All-in-one Nix mono-repo managing a fully declarative **aarch64-only** fleet:
 
 - **`macos`** (aarch64-darwin) — macOS/nix-darwin, the sole client Mac. No remote/incoming
-  traffic; it is the SSH *client*, reaching `nixpi` via `cloudflared access ssh` over the
+  traffic; it is the SSH *client*, reaching `raspberry` via `cloudflared access ssh` over the
   tunnel, and builds `aarch64-linux` locally on nix-darwin's `nix.linux-builder`.
-- **`nixpi`** (aarch64-linux) — NixOS Raspberry Pi 4, the **LIVE server**: static-key SSH
+- **`raspberry`** (aarch64-linux) — NixOS Raspberry Pi 4, the **LIVE server**: static-key SSH
   over a Cloudflare Tunnel connector + Caddy, serving its real sites directly
   (`config.fleet.hostedSites`, `modules/parts/identity.nix` — **one** today, `snoringirl.com`),
-  plus a SECOND, LAN ingress (`nixpi.local`, sshd on `end0`/`wlan0` — `local.lanRecovery`).
+  plus a SECOND, LAN ingress (`raspberry.local`, sshd on `end0`/`wlan0` — `local.lanRecovery`).
 - **`nixos`** (aarch64-linux) — a disposable NixOS dev VM materialised **only** as
   `nix run .#nixos` (no installed VM, no builder, no runner). Reached over SSH on `127.0.0.1:2222`,
   and as an XFCE desktop over RDP on `127.0.0.1:13389` (Windows App). Its

@@ -37,4 +37,4 @@ invalid:
   # Up into a host — hosts import home, so this is a cycle.
   - '{ host = ../../hosts/macos.nix; }'
   # Across into terranix, a different axis with no shared runtime.
-  - '{ tf = ../../infra/cloudflare/nixpi-tunnel.nix; }'
+  - '{ tf = ../../infra/cloudflare/raspberry-tunnel.nix; }'

@@ -25,20 +25,20 @@ The export list is `nix flake show` — a hand-kept one here had already dropped
 `identity` and `lib`. Notes on the outputs whose shape is not obvious from that listing:
 
 - `darwinConfigurations."macos"` (aarch64-darwin).
-- `nixosConfigurations."nixpi"` / `"nixos"` (aarch64-linux) — `nixos` is the dev VM (XFCE over
+- `nixosConfigurations."raspberry"` / `"nixos"` (aarch64-linux) — `nixos` is the dev VM (XFCE over
   RDP), materialised only via `nix run .#nixos`. The exported base (non-`vmVariant`) toplevel is
   an EVAL SUBSTRATE only — it carries no `virtualisation.diskImage` and is never booted.
 - `packages` / `devShells` / `checks` / `formatter` per system via flake-parts' `perSystem`
   (the old `forAllSystems` fold is gone).
-- `deploy.nodes.nixpi` — the deploy-rs remote-activation node (see below). **deploy-rs has no
+- `deploy.nodes.raspberry` — the deploy-rs remote-activation node (see below). **deploy-rs has no
   `flakeModule`** (grepped in the pinned source), so this stays hand-written in the freeform
   `flake` attr, as do `mkDarwin` / `mkNixos` / `mkHomeManagerModule`.
 - `templates.default` (top-level `templates/default/`) — `nix flake init -t github:kattakath/nix-config` scaffolds a
   tiny consumer fleet flake (identity override + host deltas over `lib.mkDarwin`), the
   no-fork alternative to README.md § Fork this for your own fleet.
 
-There is **no `nixpi-installer`** — the LIVE `nixpi` sdImage is secret-free, so it *is* the
-flashable artifact, prebuilt in CI as the `nixpi-sd-image` package and published to the
+There is **no `nixpi-installer`** — the LIVE `raspberry` sdImage is secret-free, so it *is* the
+flashable artifact, prebuilt in CI as the `raspberry-sd-image` package and published to the
 `installer-latest` release; token + Wi-Fi are planted post-flash on the FIRMWARE partition.
 
 The FLEET is two systems: `aarch64-darwin` and `aarch64-linux` — **no x86_64 HOST anywhere**.
@@ -49,7 +49,7 @@ The devcontainer image is the sole exception: it also builds `x86_64-linux` (via
 is defined once in `modules/parts/identity.nix` (`identityArgs`) and threaded through
 `specialArgs`/`extraSpecialArgs`. `mkDarwin` takes an optional per-host `identity` override
 (and `mkHomeManagerModule` is a function of it) so a host *could* run under a different
-identity, but nothing in the fleet uses it today — `macos` and `nixpi` both inherit
+identity, but nothing in the fleet uses it today — `macos` and `raspberry` both inherit
 the same global identity; per-host divergence (leanness, package sets) is
 achieved via an option flag gating `lib.mkIf` ([CLAUDE.md](../../CLAUDE.md) § Configuration),
 never via a separate identity.
@@ -66,7 +66,7 @@ CLAUDE.md § Overview and [`hosts.md`](hosts.md).
 |---|---|---|---|
 | `macos` | `darwinConfigurations` | `aarch64-darwin` | `hosts/macos.nix` |
 | `nixos` | `nixosConfigurations` | `aarch64-linux` | `hosts/nixos.nix` |
-| `nixpi` | `nixosConfigurations` | `aarch64-linux` | `hosts/nixpi.nix` |
+| `raspberry` | `nixosConfigurations` | `aarch64-linux` | `hosts/raspberry.nix` |
 
 | App | `aarch64-darwin` | `aarch64-linux` |
 |---|---|---|
@@ -110,9 +110,9 @@ CLAUDE.md § Overview and [`hosts.md`](hosts.md).
 | `link-hook-types` | yes | yes |
 | `macos` | yes |  |
 | `nixos` | yes |  |
-| `nixpi-flash` | yes |  |
-| `nixpi-provision` | yes |  |
-| `nixpi-wifi-creds` | yes |  |
+| `raspberry-flash` | yes |  |
+| `raspberry-provision` | yes |  |
+| `raspberry-wifi-creds` | yes |  |
 | `remove-secret` | yes |  |
 | `rogers-gw` | yes |  |
 | `secret` | yes |  |
@@ -238,22 +238,22 @@ and `utils/systems` deduped — § `flake.lock` above) exists for one property
 not have: **an undo**. It is consumed purely as a `lib` (`activate.nixos`, `deployChecks`) plus
 the `deploy` CLI in the devShell — it is **not** a NixOS/HM module and no host imports it.
 
-`deploy.nodes.nixpi` (defined in [`modules/parts/deploy.nix`](../../modules/parts/deploy.nix)):
+`deploy.nodes.raspberry` (defined in [`modules/parts/deploy.nix`](../../modules/parts/deploy.nix)):
 
 | Setting | Value | Why |
 |---|---|---|
-| `magicRollback` | `true` | The Pi activates behind a watchdog and **reverts itself** unless the deployer reconnects over a *second* ssh session and confirms. A change that kills sshd / the tunnel connector / networking becomes a failed deploy, not a physical SD-card pull (`nixpi-sd-flashing-runbook.md`, ~40 min). |
+| `magicRollback` | `true` | The Pi activates behind a watchdog and **reverts itself** unless the deployer reconnects over a *second* ssh session and confirms. A change that kills sshd / the tunnel connector / networking becomes a failed deploy, not a physical SD-card pull (`raspberry-sd-flashing-runbook.md`, ~40 min). |
 | `autoRollback` | `true` | Roll back if the activation script itself fails. |
 | `remoteBuild` | `false` | **The Pi must never build.** Closures are built on the Mac / CI and `nix copy`'d, substituting from Cachix on the destination. |
 | `fastConnection` | `false` | Keeps `--substitute-on-destination`, so the Pi pulls most paths straight from Cachix instead of over the tunnel. |
 | `activationTimeout` / `confirmTimeout` | `600` / `120` | Upstream defaults are too tight for a Pi 4 over a Cloudflare Tunnel, and a timeout here does not mean "slow" — it means an unattended **rollback of a good deploy**. |
-| `hostname` | `nixpi.${domainName}` | The tunnelled name, not `nixpi.local` — see the ssh block in `modules/home/default.nix`. |
+| `hostname` | `raspberry.${domainName}` | The tunnelled name, not `raspberry.local` — see the ssh block in `modules/home/default.nix`. |
 | `sshUser` / `profiles.system.user` | `loginName` / `root` | SSH in as the operator (keys-only), activate as root via passwordless `wheel` sudo (`modules/nixos/core.nix`), so no `interactiveSudo`. |
 
 `sshOpts` is deliberately **empty**. deploy-rs space-joins `sshOpts` into `NIX_SSHOPTS`, which
 nix then re-splits on whitespace, so a spaced `-o ProxyCommand=…` is mangled for the `nix copy`
 leg. `~/.ssh/config` is the one place a spaced `ProxyCommand` survives **both** legs — hence
-the declarative `Host nixpi.<domain>` block in `modules/home/default.nix` (store-path
+the declarative `Host raspberry.<domain>` block in `modules/home/default.nix` (store-path
 `cloudflared`, `StrictHostKeyChecking = accept-new` because a reflash mints a new host key).
 That block replaces the old "hand-edit `~/.ssh/config`" instruction in the runbooks, which was
 unfollowable — the file is a read-only `/nix/store` symlink.
@@ -264,16 +264,16 @@ style preference. Measured 2026-09-16 — a bare `deploy` outside the devShell *
 EMPTY output**, a silent failure rather than a `command not found`. And a bare `deploy` with no
 `--targets` **fans out over EVERY node in `deploy.nodes`**, so always name the target.
 
-`deploy --targets .#nixpi` deploys the real Pi directly — the private [redacted] flake that
+`deploy --targets .#raspberry` deploys the real Pi directly — the private [redacted] flake that
 used to gate this (a separate checkout carrying the real `hostedSites`) was retired 2026-09-15;
-this repo's own `nixosConfigurations.nixpi` now carries the real data. `remoteBuild = false`
-still means the Pi never builds. With the closure warm in Cachix (`warm-nixpi-cache.yml`) the
+this repo's own `nixosConfigurations.raspberry` now carries the real data. `remoteBuild = false`
+still means the Pi never builds. With the closure warm in Cachix (`warm-raspberry-cache.yml`) the
 Mac substitutes rather than builds, and this deploy-rs node IS the working path — used for the
 2026-10-18 and 2026-10-21 deploys. Deploy over the LAN (`--hostname`) when the change restarts
 `cloudflared` — see [`hosts.md`](hosts.md).
 
 **That is `--target-host`, NOT `--build-host`** — an earlier revision of this paragraph named
-the `--build-host nixpi` form, which is the one shape that must never run: it builds ON the Pi,
+the `--build-host raspberry` form, which is the one shape that must never run: it builds ON the Pi,
 and `.claude/hooks/pretooluse-bash-guard.js` Rule 1d (`BUILD_HOST_PI`) hard-blocks it for that
 reason. `--target-host` builds HERE and only activates there, which is why the guard
 deliberately allows it. When the Mac plans a build rather than a fetch, the Cachix closure is
@@ -292,7 +292,7 @@ Only **one** of deploy-rs' two `deployChecks` is wired into `checks.<system>`:
   a copy of `self.deploy` whose `profiles.*.path` is **replaced by a context-free PLACEHOLDER**
   store path (`deploySchemaSubject` in `modules/parts/deploy.nix`, since 2026-10-18). Fed raw,
   `builtins.toJSON` renders the derivation *with string context* and `writeText` turns it into a
-  real `inputDrv` — the check would BUILD nixpi's cold `linux-rpi` kernel. The earlier fix
+  real `inputDrv` — the check would BUILD `raspberry`'s cold `linux-rpi` kernel. The earlier fix
   (`unsafeDiscardStringContext` on the real path) dropped that build edge but kept the **eval**
   edge: measured on aarch64-darwin, the check's eval instantiated **13,871** derivations incl.
   `linux-rpi`; with the placeholder, **1,827** and none. What the gate gives up is `path`'s
@@ -300,7 +300,7 @@ Only **one** of deploy-rs' two `deployChecks` is wired into `checks.<system>`:
   and the schema now only ever sees the placeholder string. `path`'s **presence** is still
   checked — the placeholder is substituted only where a profile already has a `path`, so a
   missing one fails as the schema's own required-key error.
-  `deploy.nodes.nixpi` itself still carries the REAL toplevel (same `.drv`, measured).
+  `deploy.nodes.raspberry` itself still carries the REAL toplevel (same `.drv`, measured).
 - **`deploy-activate` ❌ excluded** — it interpolates `toString profile.path`, so it
   build-depends on the full aarch64-linux toplevel. It only asserts an upstream invariant
   (`activate.nixos` adds its own activator scripts), which is not worth a Pi closure build per
@@ -340,7 +340,7 @@ First use needs **two** logins, because the CLI and Terraform read different fil
 XDG, never in the worktree — it holds live credentials.
 
 The `deploy` CLI is in the devShell on **darwin only** (from the deploy-rs *input*, not
-`pkgs.deploy-rs`, so the CLI and the `activate` binary baked into nixpi's closure come from one
+`pkgs.deploy-rs`, so the CLI and the `activate` binary baked into `raspberry`'s closure come from one
 lock entry and stay in lockstep). `macos` is the fleet's only SSH client and the only holder of
 the operator key + the cloudflared Access path, so a deploy can originate nowhere else — and
 keeping it out of `devPackages` (the option declared in `modules/parts/devshell.nix`) keeps a from-source Rust build out of the devcontainer image
@@ -350,7 +350,7 @@ keeping it out of `devPackages` (the option declared in `modules/parts/devshell.
 (`deploy-rs-0.1.0`) is in **no** binary cache — verified absent from both `cache.nixos.org` and
 `kattakath.cachix.org`, on both arches — while `pkgs.deploy-rs` (`0-unstable-*`) substitutes
 fine. So a fresh Mac's first `nix develop` builds it, and the first real deploy builds the
-`aarch64-linux` `activate` for nixpi's closure on the Mac's Linux builder
+`aarch64-linux` `activate` for `raspberry`'s closure on the Mac's Linux builder
 ([`hosts.md`](hosts.md) § The Linux builder).
 Deliberately **not** warmed via `checks`: `checks` is strictly lint-only (`nix flake check`,
 `/eval`, `nix-ci.yml` all build it), and paying a Rust build on every `/eval` to save it on a
@@ -394,13 +394,13 @@ its purpose. Not check helpers: `scripts/bump-watch/` ([ci.md](ci.md)) and
 agenix recipients rules — the one list of committed secrets, on **two different models**. The operator
 public key they all share is single-sourced in **`secrets/operator-key.nix`** (also the fleet's
 `authorizedKeys`, via `modules/parts/identity.nix` (`operatorSshKey`) → `mkNixos`), so a key rotation is one edit.
-nixpi's `authorizedKeys` also carry **`secrets/operator-yubikey-ssh.nix`**, the YubiKey PIV
-break-glass SSH key (granted at nixpi's `mkNixos` call, never the default identity); its
+`raspberry`'s `authorizedKeys` also carry **`secrets/operator-yubikey-ssh.nix`**, the YubiKey PIV
+break-glass SSH key (granted at `raspberry`'s `mkNixos` call, never the default identity); its
 header is the how-to.
 
-- **Operator-only vault.** `secrets/cloudflared-token.age` (nixpi's Cloudflare tunnel token)
+- **Operator-only vault.** `secrets/cloudflared-token.age` (`raspberry`'s Cloudflare tunnel token)
   — encrypted to the **operator's keys alone** (`operatorKeys`, `secrets/secrets.nix`): the operator decrypts it on the Mac to plant on
-  the SD card's FAT `FIRMWARE` partition, and it is NEVER decrypted on nixpi.
+  the SD card's FAT `FIRMWARE` partition, and it is NEVER decrypted on `raspberry`.
 - **Host-decrypted on `macos` at activation.** Recipients are operator **+ the `macos` host
   key**, landing in `/run/agenix/`: `gh-app-dontsell-ai-key.age` and `gh-app-fleet-key.age` (the
   two runner lanes' GitHub App RS256 keys — **identical key material on purpose**, because an

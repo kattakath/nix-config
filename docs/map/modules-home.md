@@ -21,11 +21,11 @@ in the repo can catch that; see that fixture file's header for the measurement.
 
 - **`default.nix`** (the entry point; was `home.nix`) — git/ssh-signing, zsh+starship, direnv, gh, bash, claude-code + nerd-fonts;
   darwin-only ssh/vscode blocks gated `lib.mkIf pkgs.stdenv.isDarwin`. Inside it, the
-  `Host nixpi.<domain>` entry is gated again on `isMacosHost` (a template consumer has no
-  nixpi): the `cloudflared access ssh` `ProxyCommand` (store path, not `/opt/homebrew`) is the
-  Internet path to the Pi (the LAN path is `nixpi.local`), and what makes both deploy-rs legs work
+  `Host raspberry.<domain>` entry is gated again on `isMacosHost` (a template consumer has no
+  `raspberry`): the `cloudflared access ssh` `ProxyCommand` (store path, not `/opt/homebrew`) is the
+  Internet path to the Pi (the LAN path is `raspberry.local`), and what makes both deploy-rs legs work
   (`ssh` for activation + `nix copy` for the closure); see [`entry-points.md`](entry-points.md) § `deploy.nodes`. Host-gated
-  on the operator's Mac (`isMacosHost`): that nixpi entry and RAG (ollama/pgvector). **The public-MCP-tunnel half of
+  on the operator's Mac (`isMacosHost`): that `raspberry` entry and RAG (ollama/pgvector). **The public-MCP-tunnel half of
   that gate is gone** — it went with the gateway on 2026-10-02
   ([`claude-code.md`](claude-code.md) § MCP after the gateway).
   `home.packages` also carries `pandoc`/`poppler-utils` (nixpkgs, darwin-only) — together with
@@ -602,7 +602,7 @@ behind **one** `enable` — all of them in-tree capsules under `modules/features
   `checks.<system>.local-rag-module` still pins that URI as a **literal** so a
   port/role/db rename fails there instead of silently returning zero rows, and
   `local-rag-inert` is the kill-switch gate — both switches unset must contribute nothing,
-  which is the state `nixpi`/`nixos` are in since `modules/home/default.nix` imports it
+  which is the state `raspberry`/`nixos` are in since `modules/home/default.nix` imports it
   unconditionally. There is deliberately **no** wrapping `programs.localRag.enable`
   (ADR-002 §4's "two-switch regression"). It registers no packages: everything it installs is
   nixpkgs', reached through `home.packages` from inside the two modules.

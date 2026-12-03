@@ -32,7 +32,7 @@ id: capsule-must-not-reach-out
 language: nix
 severity: error
 
-# Scoped to the capsules, not all Nix: `../../hosts/nixpi.nix` in
+# Scoped to the capsules, not all Nix: `../../hosts/raspberry.nix` in
 # modules/parts/compose.nix is CORRECT and must stay unflagged. Kept as a glob so
 # a NEW capsule is covered the moment its directory exists.
 files:

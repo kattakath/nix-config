@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rule 1g cases: a nixpi deploy WITHOUT `--hostname` rides the Cloudflare tunnel
+# Rule 1g cases: a raspberry deploy WITHOUT `--hostname` rides the Cloudflare tunnel
 # it may restart (2026-10-21 self-cut, 13 min down), so it NUDGES.
 #
 # The rule never changes a DECISION — every case here has NONE — so a
@@ -39,38 +39,37 @@ ckq() { # ckq <cmd> — must APPROVE with NO Rule 1g nudge
 }
 
 echo "== without --hostname: NUDGE (the documented form and its spellings) =="
-ckn "$ND $DEP --targets .#nixpi"
-ckn "$DEP --targets .#nixpi"
-ckn "$DEP .#nixpi"
-ckn "$DEP --targets .#nixpi.system"
-ckn "$DEP --targets '.#nixpi'"
-ckn "$DEP --targets github:kattakath/nix-config#nixpi"
-ckn "$DEP --dry-activate --targets .#nixpi"
+ckn "$ND $DEP --targets .#raspberry"
+ckn "$DEP --targets .#raspberry"
+ckn "$DEP --targets .#nixpi"            # the old attr name: still nudged (alias regex, step 10)
+ckn "$DEP .#raspberry"
+ckn "$DEP --targets .#raspberry.system"
+ckn "$DEP --targets '.#raspberry'"
+ckn "$DEP --targets github:kattakath/nix-config#raspberry"
+ckn "$DEP --dry-activate --targets .#raspberry"
 # Extra nix build args after `--` are not deploy's own: a hostname there is not one.
-ckn "$DEP --targets .#nixpi -- --hostname x"
-ckn "$ND $DEP --targets .#nixpi -- --narinfo-cache-negative-ttl 0"
-ckn "cd /tmp $AND $ND $DEP --targets .#nixpi"
+ckn "$DEP --targets .#raspberry -- --hostname x"
+ckn "$ND $DEP --targets .#raspberry -- --narinfo-cache-negative-ttl 0"
+ckn "cd /tmp $AND $ND $DEP --targets .#raspberry"
 
 echo "== with --hostname: SILENT (the LAN path) =="
-ckq "$ND $DEP --targets .#nixpi --hostname 192.168.0.42"
-ckq "$DEP --hostname 192.168.0.42 --targets .#nixpi"
-ckq "$DEP --targets .#nixpi --hostname=192.168.0.42"
-ckq "$ND $DEP .#nixpi --hostname nixpi.local"
+ckq "$ND $DEP --targets .#raspberry --hostname 192.168.0.42"
+ckq "$DEP --hostname 192.168.0.42 --targets .#raspberry"
+ckq "$DEP --targets .#raspberry --hostname=192.168.0.42"
+ckq "$ND $DEP .#raspberry --hostname raspberry.local"
 
-echo "== a non-nixpi target: SILENT =="
-ckn "$DEP --targets .#raspberry"
-ckq "$DEP --targets .#raspberry --hostname 192.168.0.42"
+echo "== a non-raspberry target: SILENT =="
 ckq "$DEP --targets .#nixos"
-ckq "$DEP --targets .#nixpi-staging"
+ckq "$DEP --targets .#raspberry-staging"
 ckq "$DEP --targets .#othernode.system"
 
 echo "== a MENTION is not a run: SILENT =="
-ckq "git commit -m \"docs: $ND $DEP --targets .#nixpi\""
-ckq "echo \"$DEP --targets .#nixpi\""
-ckq "grep -rn '$DEP --targets .#nixpi' docs/"
+ckq "git commit -m \"docs: $ND $DEP --targets .#raspberry\""
+ckq "echo \"$DEP --targets .#raspberry\""
+ckq "grep -rn '$DEP --targets .#raspberry' docs/"
 
 echo "== Rule 1d still wins over the nudge =="
-got="$(nudge "$DEP --targets .#nixpi --remote-build")"
+got="$(nudge "$DEP --targets .#raspberry --remote-build")"
 case "$got" in
   block\|*) printf '  ok    block    remote-build\n'; pass=$((pass+1)) ;;
   *) printf '  FAIL  want block, got %s\n' "$got"; fail=$((fail+1)) ;;

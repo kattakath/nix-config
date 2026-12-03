@@ -26,7 +26,7 @@ rules:
       - nix-ci-impl.yml
       - nix-ci.yml
       - no-build-change.yml
-      - warm-nixpi-cache.yml
+      - warm-raspberry-cache.yml
 
   # 8 findings, a style rule. Its fix (`./x` -> `$/x`) is REJECTED by the pinned
   # actionlint 1.7.12 ("not following the format ... ./path/to/workflow.yml",

@@ -51,7 +51,7 @@ in
     sdReleaseRepo = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
-      description = "owner/repo whose `installer-latest` release carries the nixpi SD image; its age is reported. null = not probed.";
+      description = "owner/repo whose `installer-latest` release carries the raspberry SD image; its age is reported. null = not probed.";
     };
   };
 

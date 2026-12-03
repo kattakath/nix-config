@@ -5,7 +5,7 @@
 # WHERE EACH PIECE LIVES, and why it is split three ways:
 #   * The FILTER FILE is DATA (addresses, senders, labels), so it never enters this repo.
 #     It is `config.jsonnet` in $GMAIL_FILTERS_DIR (default $XDG_CONFIG_HOME/nix-config/gmail),
-#     a directory the operator symlinks to a Drive folder, like the nixpi Wi-Fi roster.
+#     a directory the operator symlinks to a Drive folder, like the raspberry Wi-Fi roster.
 #     gmailctl resolves Jsonnet imports from that directory (its FileImporter's JPaths).
 #   * The OAuth CLIENT is the Internal Desktop client, read from the login Keychain (GMAIL_OAUTH_CLIENT_ID / _SECRET) through
 #     `secret exec`. gmailctl only reads a `credentials.json` file, so each run renders one

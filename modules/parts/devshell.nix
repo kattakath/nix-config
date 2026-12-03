@@ -189,7 +189,7 @@ in
             # of a tool it cannot use.
             # Sourced from the deploy-rs INPUT rather than `pkgs.deploy-rs`:
             # `activate.nixos` embeds the overlay-built `activate` binary into
-            # nixpi's closure, and magic rollback is a handshake between THAT
+            # raspberry's closure, and magic rollback is a handshake between THAT
             # binary and this CLI. nixpkgs carries its own independently-revved
             # copy; taking both from one lock entry keeps them in lockstep.
             #
@@ -200,7 +200,7 @@ in
             # (`0-unstable-*`) substitutes fine. So on a machine that has not
             # built it yet, `nix develop` pays a from-source Rust build, and the
             # first real deploy pays a SECOND one for the aarch64-linux `activate`
-            # baked into nixpi's closure (on the Mac's nix.linux-builder, sized in hosts/macos.nix).
+            # baked into raspberry's closure (on the Mac's nix.linux-builder, sized in hosts/macos.nix).
             # Deliberately NOT mitigated by adding it to `checks` to warm Cachix:
             # `checks` is what `nix flake check` / `/eval` / nix-ci.yml build and
             # is kept strictly lint-only (see modules/parts/checks.nix) — paying
@@ -209,7 +209,7 @@ in
             #
             # WRAPPED so every deploy reads the narinfo cache with a negative TTL of
             # 0. Default 3600: a 404 recorded by an earlier query (a dry-run before
-            # warm-nixpi-cache went green) is trusted for an hour, so the deploy
+            # warm-raspberry-cache went green) is trusted for an hour, so the deploy
             # plans a BUILD against a warmed cache (docs/map/hosts.md). Nix manual,
             # `narinfo-cache-negative-ttl`: "Set to 0 to force updating the lookup
             # cache". It applies to this READ only; an earlier query still records

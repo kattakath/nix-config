@@ -1,6 +1,6 @@
-# nixpi SD-Card Flashing Runbook
+# `raspberry` SD-Card Flashing Runbook
 
-This document is the operator walkthrough for flashing the `nixpi` Raspberry Pi 4
+This document is the operator walkthrough for flashing the `raspberry` Raspberry Pi 4
 NixOS SD image and confirming the Pi actually boots. It exists because a
 **silently truncated SD write** cost an entire afternoon (2026-07-06): the Pi
 would flash "successfully", flicker its green ACT LED once, then go dark with no
@@ -9,9 +9,9 @@ one command.
 
 Everything here is grounded in the repo files:
 
-- `modules/parts/hosts.nix` — exports `nixosConfigurations.nixpi` (the `sdImage` build target); `modules/parts/packages.nix` surfaces it as the `nixpi-sd-image` package that CI prebuilds and publishes to the `installer-latest` release
-- `hosts/nixpi.nix` — the LIVE Pi profile, including its stage-1 comment (systemd stage-1 since 2026-11-07, and the rollback path if it hangs)
-- `hosts/nixpi.nix` + the in-tree `modules/features/cloudflared-connector/` capsule — what `nixpi` does once booted (the Cloudflare Tunnel connector carrying static-key SSH + the Caddy landing page)
+- `modules/parts/hosts.nix` — exports `nixosConfigurations.raspberry` (the `sdImage` build target); `modules/parts/packages.nix` surfaces it as the `raspberry-sd-image` package that CI prebuilds and publishes to the `installer-latest` release
+- `hosts/raspberry.nix` — the LIVE Pi profile, including its stage-1 comment (systemd stage-1 since 2026-11-07, and the rollback path if it hangs)
+- `hosts/raspberry.nix` + the in-tree `modules/features/cloudflared-connector/` capsule — what `raspberry` does once booted (the Cloudflare Tunnel connector carrying static-key SSH + the Caddy landing page)
 
 ---
 
@@ -31,10 +31,10 @@ The single habit that prevents this:
   total size and prints `<N> bytes transferred in <secs> secs` at the end; when
   it reads from a pipe an interrupted/short stream can end early with no visible
   total. The pipe form is exactly what produced the truncated-write failures.
-- **Watch the numbers.** A healthy full write of the `nixpi` `sdImage` takes
+- **Watch the numbers.** A healthy full write of the `raspberry` `sdImage` takes
   **several minutes** to a real SD card. It should end with
   `<N> bytes transferred in <secs> secs`, where `<N>` equals `ls -l` of the
-  decompressed image — the same `copied == size` check `nixpi-flash` runs. If `dd` finishes in
+  decompressed image — the same `copied == size` check `raspberry-flash` runs. If `dd` finishes in
   seconds, or never prints a byte count, **assume the write is incomplete and
   re-flash** — do not put the card in the Pi.
 - Press **Ctrl-T** during the write to print an in-progress byte count at any
@@ -46,13 +46,13 @@ If you remember one thing from this doc: **confirm `dd`'s byte count equals the 
 
 ## 2. Get the image — prebuilt (preferred) or build it yourself
 
-The nixpi sdImage bakes **no secrets** (the tunnel token + Wi-Fi are planted on
+The `raspberry` sdImage bakes **no secrets** (the tunnel token + Wi-Fi are planted on
 the FAT `FIRMWARE` partition *after* the flash — see §4b), so it is a pure
 function of the flake. CI (`build-installers`) prebuilds it and publishes it to
 the rolling `installer-latest` GitHub release, and warms the expensive RPi kernel
 into the kattakath Cachix. **You almost never build it by hand.**
 
-The one-command path (`nix run .#nixpi-flash`, §4) handles acquisition for you:
+The one-command path (`nix run .#raspberry-flash`, §4) handles acquisition for you:
 
 - **`--release`** — download the CI-prebuilt image off `installer-latest`. Needs
   `gh` auth but **no Nix build at all**, so it is fast and cheap. This is the
@@ -70,7 +70,7 @@ To build it manually on an aarch64-linux builder:
 
 ```bash
 git add -A                                                            # flakes ignore untracked files
-nix build .#nixosConfigurations.nixpi.config.system.build.sdImage    # → result/sd-image/*.img.zst
+nix build .#nixosConfigurations.raspberry.config.system.build.sdImage    # → result/sd-image/*.img.zst
 ls -lh result/sd-image/                                              # the compressed .img.zst
 ```
 
@@ -115,12 +115,12 @@ This exists because of 2026-10-02. The Pi went dark and the root cause was only
 findable from the card itself: `tune2fs -l` reported **`FS Error count: 82`**,
 **`First error time: epoch+5s`** and **`Last checked: 1980`** — the filesystem came
 off the flash *already corrupt*, which is what identified
-`packages/nixpi-provision.nix` verifying only `dd`'s byte count with no read-back
+`packages/raspberry-provision.nix` verifying only `dd`'s byte count with no read-back
 anywhere. One premature flash would have erased the only proof.
 
 **Two things that are easy to get wrong, both corrected here:**
 
-1. **The journal is NOT RAM-only.** `hosts/nixpi.nix` sets
+1. **The journal is NOT RAM-only.** `hosts/raspberry.nix` sets
    `services.journald.settings.Journal.Storage = "persistent"`, so the failing
    boot's journal is on the card's ext4 root in `/var/log/journal`. Do not skip
    capture believing a power-cycle already lost it.
@@ -137,18 +137,18 @@ diskutil list
 diskutil unmountDisk /dev/diskN
 
 # 2. Image the WHOLE card, raw device for speed.
-sudo /bin/dd if=/dev/rdiskN of="$HOME/nixpi-forensic-$(date +%Y%m%d-%H%M).img" bs=4m
+sudo /bin/dd if=/dev/rdiskN of="$HOME/raspberry-forensic-$(date +%Y%m%d-%H%M).img" bs=4m
 #    Same golden rule as §1, but against the whole CARD, not the image: the byte
 #    count MUST equal the "Disk Size … (N Bytes)" of `diskutil info /dev/diskN`.
 #    Ctrl-T prints progress. Returns in seconds with no count → incomplete, re-run.
 
 # 3. The FIRMWARE partition is FAT, so macOS mounts it natively. The glob picks
 #    up any cmdline.txt.bak a previous recovery's HAND-EDIT left behind.
-mkdir -p ~/nixpi-forensic-firmware
-cp -a /Volumes/FIRMWARE/cmdline.txt* ~/nixpi-forensic-firmware/
+mkdir -p ~/raspberry-forensic-firmware
+cp -a /Volumes/FIRMWARE/cmdline.txt* ~/raspberry-forensic-firmware/
 ```
 
-On that hand-edit: `hosts/nixpi.nix` now sets `boot.kernelParams` declaratively and
+On that hand-edit: `hosts/raspberry.nix` now sets `boot.kernelParams` declaratively and
 notes that it is rendered into the boot config verbatim (into `cmdline.txt` under
 raspberry-pi-nix; into each generation's `extlinux.conf` APPEND line since the move to
 nixos-hardware, which leaves `cmdline.txt` unused), *"so this
@@ -175,7 +175,7 @@ A card whose superblock already shows a non-zero error count at first boot was e
 **written** badly or is **fake-capacity**: first boot's `resize2fs` writes block-group
 metadata across the card's whole *claimed* size, and a fake card loses everything past its
 real edge — the same `ext4_validate_block_bitmap` / `EFSCORRUPTED` signature. Since #794
-`nixpi-flash` reads the card back and `cmp`s it against the image, so a bad *write* now
+`raspberry-flash` reads the card back and `cmp`s it against the image, so a bad *write* now
 aborts loudly instead of reporting success — but the read-back covers only the image's
 bytes, so it can never catch a bad *card*. That is §3c's job.
 
@@ -187,15 +187,15 @@ showed holding only 15.2 GiB on 2026-10-17. Run §3c before blaming the flasher.
 
 ## 3c. Test the CARD before trusting it — a verified write is not a healthy card
 
-**Do this for every card that is new to nixpi.** A verified flash (§1, and `nixpi-flash`'s
+**Do this for every card that is new to `raspberry`.** A verified flash (§1, and `raspberry-flash`'s
 read-back) proves only that the image's bytes landed. It says nothing about the rest of the
-card — and nixpi's first boot grows root to the size the card *claims*
+card — and `raspberry`'s first boot grows root to the size the card *claims*
 (`sdImage.expandOnBoot`, default `true` — nixpkgs' `installer/sd-card/sd-image.nix` since the
 move off raspberry-pi-nix). A fake-capacity card accepts every write past its
 real size and hands back garbage later, so the image verifies clean, first boot works, and
 ext4 corrupts on some later boot once data lands past the real edge.
 
-**Measured 2026-10-17** on nixpi's own "32 GB" card, which the kernel names
+**Measured 2026-10-17** on `raspberry`'s own "32 GB" card, which the kernel names
 `mmcblk0: mmc0:0001 asdfg 31.3 GiB` (a placeholder product name, no brand's model code):
 `f3read` reported `Data OK: 15.20 GB` and `Data LOST: 16.01 GB`, every lost sector
 *Corrupted* and none *Overwritten* (so no wrap-around). The first bad sector is LBA
@@ -240,17 +240,17 @@ diskutil list
 diskutil info /dev/diskN          # double-check: "Removable Media", size, "SD Card Reader"
 
 # 2. Decompress to a plain file FIRST (so dd can report the total byte count).
-zstd -d -k -f ~/Downloads/nixos-sd-image-*.img.zst -o /tmp/nixpi.img
-ls -l /tmp/nixpi.img              # note the byte count step 4 must match — if it is tiny, the .zst is bad, re-copy (§3)
+zstd -d -k -f ~/Downloads/nixos-sd-image-*.img.zst -o /tmp/raspberry.img
+ls -l /tmp/raspberry.img              # note the byte count step 4 must match — if it is tiny, the .zst is bad, re-copy (§3)
 
 # 3. Unmount (not eject) so dd can open the raw device.
 diskutil unmountDisk /dev/diskN
 
 # 4. Write. Use the RAW device (/dev/rdiskN) — much faster than /dev/diskN.
-sudo /bin/dd if=/tmp/nixpi.img of=/dev/rdiskN bs=4m   # /bin/dd: the PATH dd is GNU and rejects bs=4m
+sudo /bin/dd if=/tmp/raspberry.img of=/dev/rdiskN bs=4m   # /bin/dd: the PATH dd is GNU and rejects bs=4m
 #    ^^^ THE CRITICAL STEP. This MUST run for several minutes and end with a line like:
 #        <N> bytes transferred in <secs> secs (<rate> bytes/sec)
-#    where <N> equals step 2's `ls -l` count (nixpi-flash's own `copied == size` check).
+#    where <N> equals step 2's `ls -l` count (raspberry-flash's own `copied == size` check).
 #    Press Ctrl-T at any time to print an in-progress byte count.
 #    If this returns in seconds or prints NO byte count → the write is incomplete.
 #    Do NOT boot the card; re-run this step.
@@ -278,7 +278,7 @@ Notes:
 
 **Do this after every flash, before first boot.** A fresh flash wipes the whole
 card, so the connector token (and Wi-Fi config, if used) must be re-planted onto the
-FAT `FIRMWARE` partition each time. `hosts/nixpi.nix` reads them on boot via
+FAT `FIRMWARE` partition each time. `hosts/raspberry.nix` reads them on boot via
 `local.firmwareProvisioning` (the in-tree `modules/features/firmware-secrets/`
 capsule): each
 planted file is copied into a root-only `/run` file before its consumer starts.
@@ -287,22 +287,22 @@ planted file is copied into a root-only `/run` file before its consumer starts.
 confirm dialog:
 
 ```bash
-nix run .#nixpi-flash -- --disk /dev/diskN            # + --image FILE.img.zst to skip build
+nix run .#raspberry-flash -- --disk /dev/diskN            # + --image FILE.img.zst to skip build
 ```
 
-⚠ **`nixpi-flash` plants only AFTER its `dd`, which runs for several minutes.** If anything
+⚠ **`raspberry-flash` plants only AFTER its `dd`, which runs for several minutes.** If anything
 backgrounds or detaches the command in that window — a wrapper's
 command timeout, `nohup`, a CI step, an agent shell that moves long jobs to the background —
 the plant step loses its controlling terminal.
 **The write still succeeded**, so if the plant did not land, re-plant onto the mounted card
-with the commands below rather than re-flashing. Run `nixpi-flash` in a real foreground TTY.
+with the commands below rather than re-flashing. Run `raspberry-flash` in a real foreground TTY.
 
 ⚠ **`READ-BACK MISMATCH` at `char 8390660` is a known FALSE alarm on macOS** (fix deferred).
 macOS auto-mounts `FIRMWARE` the moment `dd` finishes and writes `.fseventsd` and
 `.Spotlight-V100` into it, so the read-back compares a card macOS has just touched against the
 pristine image; byte 8,390,660 is 2,052 bytes into `FIRMWARE` (which starts at 8,388,608). It
 reproduced on both 2026-10-17 flashes. It aborts **before** the plant, so confirm the write
-yourself and then run `nixpi-provision` (below). A mismatch at any OTHER offset is real —
+yourself and then run `raspberry-provision` (below). A mismatch at any OTHER offset is real —
 believe it. Confirmations that can come back red:
 
 - **Root:** `sudo e2fsck -n -f /dev/diskNs2` (nixpkgs `e2fsprogs.bin`) must exit 0, and
@@ -318,40 +318,40 @@ believe it. Confirmations that can come back red:
 **Or plant onto an already-flashed, mounted card:**
 
 ```bash
-nix run .#nixpi-provision                 # token + Wi-Fi (default --all)
-nix run .#nixpi-provision -- --token      # just re-plant the token (e.g. after a rotation)
-nix run .#nixpi-provision -- --wifi       # just refresh Wi-Fi
+nix run .#raspberry-provision                 # token + Wi-Fi (default --all)
+nix run .#raspberry-provision -- --token      # just re-plant the token (e.g. after a rotation)
+nix run .#raspberry-provision -- --wifi       # just refresh Wi-Fi
 ```
 
 - **Token** — decrypted from the operator-only vault `secrets/cloudflared-token.age`
   and written as `cloudflared-token`. To refresh it — a FULL apply, so `cf-tunnel-plan` first, and stop
   on any `+ create`, `-/+ replace` or `- destroy` of the Access policy, a change to its
-  `include`, or any change to `raspberry_ssh` (`infra/cloudflare/nixpi-tunnel.nix` § ADOPTION IS IMPORT-FIRST) — then
+  `include`, or any change to `raspberry_ssh` (`infra/cloudflare/raspberry-tunnel.nix` § ADOPTION IS IMPORT-FIRST) — then
   `cf-tunnel-apply` prints the tunnel's CURRENT token (a data source; no new token; a real
   rotation means replacing the tunnel resource) → `agenix -e cloudflared-token.age` re-encrypts it into
   the vault ([`secrets-and-keychain.md`](secrets-and-keychain.md) § 1) → re-plant.
-  This deliberately does NOT use agenix: agenix binds the token to nixpi's SSH host
+  This deliberately does NOT use agenix: agenix binds the token to `raspberry`'s SSH host
   key, but a fresh flash mints a new host key, so the ciphertext would stop
   decrypting and the tunnel would die — and the tunnel is the only remote path in,
   so unrecoverably. A file on the macOS-writable FAT partition is immune.
-- **Wi-Fi** — `nix run .#nixpi-provision -- --wifi` writes a `wpa_supplicant.conf` from
-  `nix run .#nixpi-wifi-creds`. With no `--ssid` that is the operator's **Wi-Fi roster**
-  (PSKs read from this Mac's keychain): `$NIXPI_WIFI_ROSTER`, default
-  `~/.config/nix-config/nixpi-wifi-roster.json`, a hand-placed file symlinked into Drive's
+- **Wi-Fi** — `nix run .#raspberry-provision -- --wifi` writes a `wpa_supplicant.conf` from
+  `nix run .#raspberry-wifi-creds`. With no `--ssid` that is the operator's **Wi-Fi roster**
+  (PSKs read from this Mac's keychain): `$RASPBERRY_WIFI_ROSTER`, default
+  `~/.config/nix-config/raspberry-wifi-roster.json`, a hand-placed file symlinked into Drive's
   `Machine Config/nixpi/` — SSIDs are data, so this public repo holds none
-  (`packages/nixpi-provision.nix` § THE ROSTER has the shape). A missing or invalid roster is
-  an ERROR, and the card's existing `wpa_supplicant.conf` is left untouched; `nixpi-flash`
+  (`packages/raspberry-provision.nix` § THE ROSTER has the shape). A missing or invalid roster is
+  an ERROR, and the card's existing `wpa_supplicant.conf` is left untouched; `raspberry-flash`
   generates the conf before its `dd`, so it fails with the card unwritten. An explicit
   `--ssid` REPLACES the roster, so passing one plants a one-AP card; `--current` asks for this
   Mac's network on purpose. It must carry
   `country=` (the Pi 4 radio is rfkill-blocked without a regulatory domain). Wi-Fi is
   OPTIONAL — without it the Pi is LAN-only. With it, a headless Pi reaches
-  `nixpi.kattakath.com` from first boot with no LAN cable, keyboard, or monitor.
+  `raspberry.kattakath.com` from first boot with no LAN cable, keyboard, or monitor.
 - **Plant a FALLBACK AP, not just one.** The roster (above) is where the fallback is
   declared — array order, most-preferred first — and the blocks come out ranked by
   `priority=`. A hand-typed `--ssid` list is a one-off that REPLACES the roster (above). The
   live Pi never reads the roster: `uplink-watchdog` only re-scans and restores the planted
-  conf, so a roster edit reaches nixpi only by re-planting. One AP makes that AP a single point of failure whose recovery is
+  conf, so a roster edit reaches `raspberry` only by re-planting. One AP makes that AP a single point of failure whose recovery is
   this runbook (~40 min): off-site the only route in is the tunnel, and the tunnel
   needs working INTERNET rather than merely a LAN (the LAN sshd path, `local.lanRecovery`,
   helps only when you are on that LAN). Measured 2026-09-22: a two-block config failed
@@ -363,20 +363,20 @@ nix run .#nixpi-provision -- --wifi       # just refresh Wi-Fi
 
 - **Heartbeat ping key** (`heartbeat-ping-key` → `/run/heartbeat-ping-key`) — the THIRD planted
   file, and OPTIONAL: the healthchecks.io project ping key that `local.serviceHeartbeat` pings
-  with (`hosts/nixpi.nix`). Absent ⇒ the Pi boots and serves but sends no heartbeat, so the
-  `raspberry-serving` check alerts until it is planted — by design, not a fault. **`nixpi-provision`
-  and `nixpi-flash` have no flag for it**; plant it by hand from the Keychain item
+  with (`hosts/raspberry.nix`). Absent ⇒ the Pi boots and serves but sends no heartbeat, so the
+  `raspberry-serving` check alerts until it is planted — by design, not a fault. **`raspberry-provision`
+  and `raspberry-flash` have no flag for it**; plant it by hand from the Keychain item
   `hc:healthchecks.io:ping-key`, so the key goes over stdin and never reaches argv:
 
   ```bash
   # onto a mounted card (macOS mounts FIRMWARE at /Volumes/FIRMWARE):
   secret exec K=hc:healthchecks.io:ping-key -- sh -c 'printf %s "$K" > /Volumes/FIRMWARE/heartbeat-ping-key'
   # onto the LIVE Pi — the copy unit runs at boot, so restart it (or reboot) afterwards:
-  secret exec K=hc:healthchecks.io:ping-key -- sh -c 'printf %s "$K" | ssh ismail@nixpi.kattakath.com "sudo tee /boot/firmware/heartbeat-ping-key >/dev/null && sudo systemctl restart firmware-file-heartbeat-ping-key.service"'
+  secret exec K=hc:healthchecks.io:ping-key -- sh -c 'printf %s "$K" | ssh ismail@raspberry.kattakath.com "sudo tee /boot/firmware/heartbeat-ping-key >/dev/null && sudo systemctl restart firmware-file-heartbeat-ping-key.service"'
   ```
 
-If you skip planting, the Pi still boots and is reachable on the LAN (`nixpi.local`),
-but the Cloudflare tunnel stays down — no `ssh nixpi` and no hosted site — until you
+If you skip planting, the Pi still boots and is reachable on the LAN (`raspberry.local`),
+but the Cloudflare tunnel stays down — no `ssh raspberry` and no hosted site — until you
 plant the token and reboot.
 
 ---
@@ -384,10 +384,10 @@ plant the token and reboot.
 ## 4c. Capping a fake card — RETIRED 2026-11-09
 
 The fake card from §3c ran capped (root fenced below its bad region by a `0xda` partition) from
-2026-10-17 until 2026-11-09, when it was binned and nixpi moved to a genuine 256 GB SanDisk
+2026-10-17 until 2026-11-09, when it was binned and `raspberry` moved to a genuine 256 GB SanDisk
 (CID `manfid 0x000003`, `oemid 0x5344`, `SK256`). A current card needs no cap: flash, plant,
 boot. The procedure, should a capped card ever be needed again, is in git history:
-`git log -S'mbr-cap' -- docs/nixpi-sd-flashing-runbook.md`.
+`git log -S'mbr-cap' -- docs/raspberry-sd-flashing-runbook.md`.
 
 ## 5. First-boot expectations (don't mistake a slow-but-healthy boot for failure)
 
@@ -401,18 +401,18 @@ Insert the card and power the Pi with an adequate supply (**5V / 3A** — see §
 - **The green ACT LED should stay active / blink through boot** (disk + kernel
   activity), not flicker once and die. A single flicker → dark is the
   truncated-write signature (§6).
-- Once up, the host publishes `nixpi.local` over mDNS (avahi) — from the WIRED port
-  only, so the name needs the cable in (`hosts/nixpi.nix`). Because a fresh
-  flash **reuses the `nixpi.local` name with a brand-new host key**, clear the
+- Once up, the host publishes `raspberry.local` over mDNS (avahi) — from the WIRED port
+  only, so the name needs the cable in (`hosts/raspberry.nix`). Because a fresh
+  flash **reuses the `raspberry.local` name with a brand-new host key**, clear the
   stale entry before the first SSH or it aborts with a host-identification
   warning:
 
 ```bash
-ssh-keygen -R nixpi.local   # clear any stale host key first
+ssh-keygen -R raspberry.local   # clear any stale host key first
 ```
 
 SSH is the operator's static key (keys-only). On the LAN once mDNS is up:
-`ssh ismail@nixpi.local`. **That LAN line only became TRUE on 2026-10-01** — it had
+`ssh ismail@raspberry.local`. **That LAN line only became TRUE on 2026-10-01** — it had
 been written here for months while `modules/nixos/core.nix` bound sshd to loopback,
 so mDNS resolved and the connection then timed out. `local.lanRecovery`
 (`modules/nixos/lan-recovery.nix`) opens sshd's port on `end0`/`wlan0` and makes it
@@ -428,25 +428,25 @@ work. **Two consequences for a flash:**
   you have hands on the hardware to notice it is missing:
 
 ```bash
-ssh -o ConnectTimeout=5 ismail@nixpi.local true && echo "LAN recovery path LIVE"
+ssh -o ConnectTimeout=5 ismail@raspberry.local true && echo "LAN recovery path LIVE"
 ```
 
 Remotely (e.g. travelling), over the tunnel:
-`ssh ismail@nixpi.kattakath.com` — the `ProxyCommand cloudflared access ssh --hostname
-%h` is **declarative now**, in `modules/home/default.nix`'s `Host nixpi.kattakath.com`
+`ssh ismail@raspberry.kattakath.com` — the `ProxyCommand cloudflared access ssh --hostname
+%h` is **declarative now**, in `modules/home/default.nix`'s `Host raspberry.kattakath.com`
 block (with `StrictHostKeyChecking accept-new` for exactly the fresh-key case below).
 Do **not** hand-edit `~/.ssh/config` to add it — that file is a read-only `/nix/store`
 symlink owned by Home Manager; change the module and re-activate. The physical
 serial/HDMI console is the break-glass path.
 
 Same fresh-key gotcha applies to the tunnelled name, so after a reflash:
-`ssh-keygen -R nixpi.kattakath.com` (`accept-new` still refuses a *changed* key).
+`ssh-keygen -R raspberry.kattakath.com` (`accept-new` still refuses a *changed* key).
 
 **If the tunnel/SSH proxy fails with `cloudflared access ssh: failed to find
 Access application`** while the public sites on the same tunnel are still
 serving fine — that's not a tunnel/DNS/Pi problem, it's a missing Cloudflare
-Zero Trust Access Application for `nixpi.kattakath.com` (declared in
-`infra/cloudflare/nixpi-tunnel.nix` as `raspberry_ssh`; restore it with
+Zero Trust Access Application for `raspberry.kattakath.com` (declared in
+`infra/cloudflare/raspberry-tunnel.nix` as `raspberry_ssh`; restore it with
 `cf-tunnel-plan` → `cf-tunnel-apply`).
 
 (Same stale-host-key gotcha every reprovision hits — the name is stable, the key
@@ -459,7 +459,7 @@ is not.)
 | Symptom | Most likely cause | First action |
 |---|---|---|
 | Green ACT flickers **once** then goes DARK; Ethernet link LED is up but there is **no DHCP lease / no SSH / no mDNS** | **Truncated SD write** (by far the most common). The FAT boot partition read fine (the flicker), but the ext4 root is half-written so the kernel hangs on `rootwait`. | **Re-flash with a verified full write** (§4) — confirm `dd`'s byte count equals the image's size this time. Only if a *verified* full write still hangs, suspect stage-1 (next row). |
-| Green ACT blinks normally for a while, then boot stalls with root never mounting (only visible on serial, or as "up but never reachable" after a *known-good* full write) | **systemd-initrd stage-1 hang** — the `linux-rpi` kernel (6.6.x when measured) wedges mounting `/sysroot` under systemd stage-1. Recovery: the stage-1 comment in `hosts/nixpi.nix`. | Pick the previous extlinux entry at the U-Boot menu (HDMI/serial), per that comment. |
+| Green ACT blinks normally for a while, then boot stalls with root never mounting (only visible on serial, or as "up but never reachable" after a *known-good* full write) | **systemd-initrd stage-1 hang** — the `linux-rpi` kernel (6.6.x when measured) wedges mounting `/sysroot` under systemd stage-1. Recovery: the stage-1 comment in `hosts/raspberry.nix`. | Pick the previous extlinux entry at the U-Boot menu (HDMI/serial), per that comment. |
 | A verified flash boots and serves fine, then root is **corrupt after a later reboot** (e2fsck: block-bitmap checksum mismatch), or first boot logs `EFSCORRUPTED` | **Fake-capacity card.** The image fits below its real edge, so the flash verifies; writes past the edge (first boot's `resize2fs`, store growth, a GC, the persistent journal) vanish | **f3-test the card** (§3c). On a FAIL, use another card |
 | Green ACT **never blinks at all**; only the **red** power LED is on | Firmware can't read the card at all — the Pi never even loads the bootloader off FAT. | Check **power (needs a solid 5V/3A supply — undervoltage is a classic cause), the SD slot, and the card itself** (reseat / try another card). |
 
@@ -469,12 +469,12 @@ is not.)
 
 When there is no serial cable and the Pi hangs before userspace, you can still
 get a shell — put an **SSH server** (OpenSSH, not dropbear, in the pinned nixpkgs'
-`initrd-ssh.nix`) in the initrd (written for the scripted initrd; nixpi boots systemd
+`initrd-ssh.nix`) in the initrd (written for the scripted initrd; `raspberry` boots systemd
 stage-1 since 2026-11-07, so re-verify the network bring-up first) and bring up the
 network *before* root is mounted, then SSH in and inspect why the root mount is
 failing. This is the technique that actually diagnosed the truncated-write hang.
 
-Add to a **debug** build of `hosts/nixpi.nix` (do not ship this to the live
+Add to a **debug** build of `hosts/raspberry.nix` (do not ship this to the live
 host):
 
 ```nix
@@ -493,7 +493,7 @@ wrong thing), boot, and:
 
 ```bash
 ssh root@<pi-dhcp-lease-ip>     # lands in the initrd shell, BEFORE root is mounted
-                                #   (the initrd runs no mDNS, so nixpi.local does not resolve)
+                                #   (the initrd runs no mDNS, so raspberry.local does not resolve)
 dmesg | tail -40                # look for ext4 mount / rootwait errors
 ls -l /dev/disk/by-partuuid/    # is the ROOT partuuid even present? (absent ⇒ truncated write)
 # then attempt the mount by hand to see the exact failure:
@@ -517,14 +517,14 @@ ext4 errors, the card or write is corrupt.
 ## 8. Cross-references
 
 - **Stage-1:** systemd; why, and the rollback path, is the stage-1 comment in
-  `hosts/nixpi.nix` (the only initrd nixpkgs ships since the scripted one was removed).
+  `hosts/raspberry.nix` (the only initrd nixpkgs ships since the scripted one was removed).
   A systemd-initrd hang is invisible to eval / generic-kernel QEMU — only a real Pi
   (or serial) shows it.
-- **What `nixpi` does once booted:** `hosts/nixpi.nix` +
+- **What `raspberry` does once booted:** `hosts/raspberry.nix` +
   the `modules/features/cloudflared-connector/` capsule — the Cloudflare Tunnel connector carrying
   Access-gated SSH (`ssh://localhost:22`) and Caddy serving whatever
   `hostedSites` the composing flake passed. **That list lives in THIS repo** —
   `config.fleet.hostedSites` in `modules/parts/identity.nix`, **one entry today**
   (`snoringirl.com`). `mkNixos`'s parameter still defaults to `[ ]`, so a `templates/`
   consumer that passes nothing gets zero vhosts. Token + Wi-Fi are planted per
-  §4b (nixpi-firmware-provision skill).
+  §4b (raspberry-firmware-provision skill).

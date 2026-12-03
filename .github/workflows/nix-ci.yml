@@ -66,7 +66,7 @@ name: nix-ci
 #     can contain a fork PR's code, with repo secrets. The leg is passed an EMPTY
 #     token there and nix-ci-impl.yml takes its fork path ("built, not pushed").
 #     What that costs: the queued commit's `.#checks` outputs only. The closures
-#     the fleet substitutes are pushed by warm-nixpi-cache.yml, build-installers
+#     the fleet substitutes are pushed by warm-raspberry-cache.yml, build-installers
 #     and build-devcontainer on push:main. Why no environment-scoped token:
 #     docs/auto-merge-and-merge-queue.md § The merge queue.
 #

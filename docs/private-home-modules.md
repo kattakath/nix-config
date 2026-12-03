@@ -1,4 +1,4 @@
-# Composition seams — `extraHomeModules` / `hostedSites`, and the nixpi runbook
+# Composition seams — `extraHomeModules` / `hostedSites`, and the `raspberry` runbook
 
 **History:** this doc used to describe the contract for a separate private
 composition flake (`gitlab.com/[redacted]`) that supplied
@@ -15,8 +15,8 @@ currently unused, since there's no second composition calling into it;
 - **`lib.mkDarwin { extraHomeModules }`** — a list of extra home-manager
   modules merged into the Mac's home-manager config (`modules/parts/compose.nix`).
   Public hosts pass none today.
-- **`lib.mkNixos { hostedSites }`** — the list of sites `hosts/nixpi.nix`'s
-  Caddy serves and `infra/cloudflare/nixpi-tunnel.nix` provisions tunnel
+- **`lib.mkNixos { hostedSites }`** — the list of sites `hosts/raspberry.nix`'s
+  Caddy serves and `infra/cloudflare/raspberry-tunnel.nix` provisions tunnel
   ingress/DNS for. Shape: `{ domain; zoneId ? null; root; www ? true;
   ownTunnel ? false }` (`root` = a path Caddy `file_server`s). This repo's own
   `modules/parts/hosts.nix` now passes the real list directly via
@@ -27,15 +27,15 @@ operator) — nothing here requires exactly one caller. The `identity`/`identity
 override` and `extraModules` seams on `mkDarwin`/`mkNixos` are the same shape,
 for the same reason.
 
-## nixpi's `hostedSites` — the runbook
+## `raspberry`'s `hostedSites` — the runbook
 
 **Removing a site from this list is an OUTWARD, ORDERED change — never a
 tidy-up.** Measured 2026-09-12: `ismail.kattakath.com` was dropped from
 `hostedSites` as collateral in an unrelated commit, and nothing failed — the
-site stayed up, because nixpi's *running generation* and the cf-tunnel
+site stayed up, because `raspberry`'s *running generation* and the cf-tunnel
 OpenTofu state both predated the drop. Config said gone, production said
 serving, and they were one command apart from diverging in two different
-directions: the next nixpi deploy would have dropped the Caddy vhost while
+directions: the next `raspberry` deploy would have dropped the Caddy vhost while
 Cloudflare kept routing (**502**), and the next `cf-tunnel-apply` would have
 deleted the DNS record outright (**NXDOMAIN**). The site-free guard
 (`modules/parts/terranix.nix`) catches neither — it refuses only at ≤2 ingress
@@ -51,40 +51,40 @@ Cloudflare account needs its own `cloudflared` connector, since a
 Such a unit is hand-written (`local.cloudflaredConnector` is a singleton, so a
 second tunnel can't reuse its option surface) and travels via `extraModules`,
 not a generic loop over `hostedSites`. **No site uses it today** —
-`dontsell.ai` was the only one, and it left nixpi on 2026-09-06 when its apex
+`dontsell.ai` was the only one, and it left `raspberry` on 2026-09-06 when its apex
 moved to Vercel; its connector module and terranix zone module were both
 deleted. The marker stays because the engine still honours it.
 
-**Read [`nixpi-nixos-hardware-migration.md`](nixpi-nixos-hardware-migration.md) before any
-in-place switch of `nixpi`** — its verdict decides between an in-place switch and a reflash.
+**Read [`raspberry-nixos-hardware-migration.md`](raspberry-nixos-hardware-migration.md) before any
+in-place switch of `raspberry`** — its verdict decides between an in-place switch and a reflash.
 
-Deploy nixpi (build locally, switch remotely — nixpi has no local build
-capacity; it is reached over the Cloudflare Tunnel's SSH ingress, or as `nixpi.local` on
+Deploy `raspberry` (build locally, switch remotely — `raspberry` has no local build
+capacity; it is reached over the Cloudflare Tunnel's SSH ingress, or as `raspberry.local` on
 the LAN via `local.lanRecovery`):
 
 ```bash
-nix run --inputs-from . nixpkgs#nixos-rebuild-ng -- switch --flake .#nixpi --target-host ismail@nixpi.kattakath.com --sudo
+nix run --inputs-from . nixpkgs#nixos-rebuild-ng -- switch --flake .#raspberry --target-host ismail@raspberry.kattakath.com --sudo
 ```
 
 **Preferred in principle: deploy-rs with magic rollback** (`modules/parts/deploy.nix`
-exports `deploy.nodes.nixpi`, `magicRollback`/`autoRollback` on, `remoteBuild`
+exports `deploy.nodes.raspberry`, `magicRollback`/`autoRollback` on, `remoteBuild`
 off). `nixos-rebuild --target-host` has no undo — a generation that breaks
 sshd, the tunnel connector, or networking leaves the Pi simply *gone*,
 recoverable only by pulling the SD card and reflashing
-(`docs/nixpi-sd-flashing-runbook.md`, ~40 min). Magic rollback's undo covers the
+(`docs/raspberry-sd-flashing-runbook.md`, ~40 min). Magic rollback's undo covers the
 ACTIVATION only — see [`map/hosts.md`](map/hosts.md) § What magic rollback actually buys, and
 the migration doc above.
 
-> **Never `--build-host nixpi`.** It is hard-blocked (Rule 1d): the Pi is on an
+> **Never `--build-host raspberry`.** It is hard-blocked (Rule 1d): the Pi is on an
 > SD card and a power cut mid-build corrupts it. The caddy `Caddyfile-formatted`
 > EPERM on Determinate's native Linux builder (`map/hosts.md`) is
-> routed around, not surrendered to — `.github/workflows/warm-nixpi-cache.yml`
+> routed around, not surrendered to — `.github/workflows/warm-raspberry-cache.yml`
 > builds the closure on a real ARM Linux runner and pushes it to Cachix, so the
 > Mac substitutes and realises nothing.
 
 ```bash
-nix develop -c deploy --targets .#nixpi              # magic rollback armed
-nix develop -c deploy --targets .#nixpi --dry-activate  # rehearse first
+nix develop -c deploy --targets .#raspberry              # magic rollback armed
+nix develop -c deploy --targets .#raspberry --dry-activate  # rehearse first
 ```
 
 **Before running any deploy command here, read [`map/hosts.md`](map/hosts.md) § Two operator lanes the Access
@@ -94,9 +94,9 @@ instead of the tunnel.
 `deploy` with **no** `--targets` fans out over every node — always name the
 target.
 
-Reaching `nixpi.kattakath.com` needs a Cloudflare Access SSH proxy (it's a
+Reaching `raspberry.kattakath.com` needs a Cloudflare Access SSH proxy (it's a
 tunnelled hostname, not directly reachable). `modules/home/default.nix` ships a
-`Host nixpi.kattakath.com` block with
+`Host raspberry.kattakath.com` block with
 `ProxyCommand <store-path>/bin/cloudflared access ssh --hostname %h`, so plain
 `ssh`, `nixos-rebuild --target-host`, and both deploy-rs legs (`ssh` for
 activation, `nix copy` for the closure) all just work — no hand-edit, which
@@ -107,9 +107,9 @@ mangling it for the copy leg. `NIX_SSHOPTS="-F <config>"` remains the one-off
 escape hatch.
 
 **This depends on a Cloudflare Zero Trust *Access Application* existing for
-`nixpi.kattakath.com`** (Zero Trust → Access → Applications) — a real
+`raspberry.kattakath.com`** (Zero Trust → Access → Applications) — a real
 Cloudflare resource, separate from the tunnel's ingress rule that routes the
-hostname to `ssh://localhost:22`. `infra/cloudflare/nixpi-tunnel.nix`
+hostname to `ssh://localhost:22`. `infra/cloudflare/raspberry-tunnel.nix`
 (terranix) declares it as `cloudflare_zero_trust_access_application.raspberry_ssh`
 alongside the tunnel/ingress/DNS. It was once hand-made, and on 2026-08-20 it
 was found **missing entirely** (`cloudflared access ssh` failed with `failed to

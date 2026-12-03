@@ -11,7 +11,7 @@ Codespaces) gets the procedure from the `ci-watch` plugin's skill, `kattakath/sk
 
 `nix-ci.yml` has a `push: branches: [main]` trigger (2026-11-07), so a direct push gets the
 **full linux suite**: `legs`, `build (aarch64-linux)`, `gitleaks` and `cclint`, behind the
-`gate` job. The publish workflows (`warm-nixpi-cache`, `flakehub-publish`, `build-*`)
+`gate` job. The publish workflows (`warm-raspberry-cache`, `flakehub-publish`, `build-*`)
 run on the same push. `ci-watch` waits on all of them.
 
 - **Push runs are keyed on the sha** in `concurrency`. With a ref key, a newer push would
@@ -41,7 +41,7 @@ when a workflow changed.
 - **The main checkout's branch is what `activate` builds.** Push from a worktree, then
   `git -C <main checkout> merge --ff-only origin/main` before `activate`. Otherwise the
   activation builds the old commit and the fix reads as FAILED.
-- **nixpi:** never deploy before `warm-nixpi-cache` is green for the pushed sha, or the Mac
+- **`raspberry`:** never deploy before `warm-raspberry-cache` is green for the pushed sha, or the Mac
   plans a local build (`docs/map/hosts.md`). The Pi itself never builds (Rule 1d).
 - **A worktree-isolated session's Bash guard** refuses some gate commands as unprovable git
   (measured 2026-10-18). Never word around the guard. If the leak gates can't run, don't push.

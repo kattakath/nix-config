@@ -1,12 +1,12 @@
-# nixpi provisioning toolkit — the macOS-side, all-Nix companion to the in-tree
+# raspberry provisioning toolkit — the macOS-side, all-Nix companion to the in-tree
 # firmware-secrets capsule (modules/features/firmware-secrets/, formerly the
 # nix-firmware-secrets flake). Returns three `writeShellApplication`s
 # (shellcheck'd at `nix flake check`), wired as flake apps in modules/parts/packages.nix:
 #
-#   nix run .#nixpi-flash       — acquire image (--release download / --image / build)
+#   nix run .#raspberry-flash       — acquire image (--release download / --image / build)
 #                                 + verified dd + auto-plant (fresh reflash)
-#   nix run .#nixpi-provision   — plant token/wifi onto a mounted card (update either)
-#   nix run .#nixpi-wifi-creds  — emit a wpa_supplicant.conf from the hand-placed Wi-Fi
+#   nix run .#raspberry-provision   — plant token/wifi onto a mounted card (update either)
+#   nix run .#raspberry-wifi-creds  — emit a wpa_supplicant.conf from the hand-placed Wi-Fi
 #                                 roster (§ THE ROSTER below), or from --ssid (repeatable:
 #                                 first = preferred AP, the rest are ranked fallbacks)
 #
@@ -17,7 +17,7 @@
 # executable, not prose. Design notes:
 #   * The SD card's FAT FIRMWARE partition is the one thing macOS can write, so it
 #     carries the secrets a fresh flash needs (host-key-independent — see the module
-#     and hosts/nixpi.nix for why NOT agenix).
+#     and hosts/raspberry.nix for why NOT agenix).
 #   * macOS-only tools are called by absolute path (house style);
 #     age/zstd/grep/etc. are pinned via runtimeInputs.
 #   * The token vault (secrets/cloudflared-token.age) is read from the WORKING TREE
@@ -47,7 +47,7 @@ let
       mp=$(/usr/sbin/diskutil info -plist FIRMWARE 2>/dev/null \
             | /usr/bin/plutil -extract MountPoint raw - 2>/dev/null) || true
       if [ -z "''${mp:-}" ] || [ "$mp" = "(null)" ] || [ ! -d "$mp" ]; then
-        echo "nixpi: FIRMWARE partition not mounted — insert a freshly-flashed nixpi card." >&2
+        echo "raspberry: FIRMWARE partition not mounted — insert a freshly-flashed raspberry card." >&2
         return 1
       fi
       printf '%s\n' "$mp"
@@ -58,7 +58,7 @@ let
   requireRepoRootFn = ''
     require_repo_root() {
       if [ ! -f "${vault}" ]; then
-        echo "nixpi: run this from the nix-config repo root (${vault} not found here)." >&2
+        echo "raspberry: run this from the nix-config repo root (${vault} not found here)." >&2
         return 1
       fi
     }
@@ -81,15 +81,15 @@ let
           local tmpkey="" pass=""
 
           if [ ! -f "$key" ]; then
-            echo "nixpi: operator key not found: $key" >&2
+            echo "raspberry: operator key not found: $key" >&2
             return 1
           fi
           if [ ! -f "$vault_path" ]; then
-            echo "nixpi: vault not found: $vault_path (run from repo root)." >&2
+            echo "raspberry: vault not found: $vault_path (run from repo root)." >&2
             return 1
           fi
 
-          _nixpi_vault_cleanup() {
+          _raspberry_vault_cleanup() {
             if [ -n "''${tmpkey:-}" ] && [ -f "$tmpkey" ]; then
               # Best-effort overwrite then unlink (macOS has no shred by default).
               /bin/dd if=/dev/urandom of="$tmpkey" bs=1024 count=4 conv=notrunc >/dev/null 2>&1 || true
@@ -111,7 +111,7 @@ let
           # controlling terminal (Claude Code's Bash tool, `nohup … &`, launchd),
           # where open(2) then fails with ENXIO "Device not configured". That
           # made age die on the "real TTY" branch and the osascript fallback below
-          # was never reached — measured on a nixpi-flash run that wrote the
+          # was never reached — measured on a raspberry-flash run that wrote the
           # image fine and then planted an EMPTY cloudflared-token. Opening the
           # device is the only test that answers the question being asked.
           if ( : </dev/tty ) 2>/dev/null && ( : >/dev/tty ) 2>/dev/null; then
@@ -119,14 +119,14 @@ let
             if age -d -i "$key" "$vault_path" >"$dest" </dev/tty 2>/dev/tty; then
               return 0
             fi
-            echo "nixpi: vault decrypt failed (wrong passphrase or corrupt vault?)." >&2
+            echo "raspberry: vault decrypt failed (wrong passphrase or corrupt vault?)." >&2
             return 1
           fi
 
           # No TTY (Claude Code Bash, launchd, piped CI, …): macOS GUI prompt.
           if [ ! -x /usr/bin/osascript ]; then
-            echo "nixpi: operator key is passphrase-protected and no TTY is available." >&2
-            echo "nixpi: re-run in Terminal.app, or unlock is not possible headless here." >&2
+            echo "raspberry: operator key is passphrase-protected and no TTY is available." >&2
+            echo "raspberry: re-run in Terminal.app, or unlock is not possible headless here." >&2
             return 1
           fi
 
@@ -137,7 +137,7 @@ let
           # bogus "cancelled". Cancel already surfaces as an empty result here.
           pass=$(/usr/bin/osascript <<'APPLESCRIPT'
     try
-      text returned of (display dialog "Passphrase for ~/.ssh/id_ed25519" & return & "(decrypts the nixpi Cloudflare tunnel token vault)" with title "nixpi-provision" default answer "" with hidden answer buttons {"Cancel", "OK"} default button "OK")
+      text returned of (display dialog "Passphrase for ~/.ssh/id_ed25519" & return & "(decrypts the raspberry Cloudflare tunnel token vault)" with title "raspberry-provision" default answer "" with hidden answer buttons {"Cancel", "OK"} default button "OK")
     on error
       return ""
     end try
@@ -145,36 +145,36 @@ let
     ) || true
 
           if [ -z "''${pass:-}" ]; then
-            echo "nixpi: vault decrypt cancelled (no passphrase)." >&2
+            echo "raspberry: vault decrypt cancelled (no passphrase)." >&2
             return 1
           fi
 
-          # Explicit cleanup only — do NOT install EXIT/RETURN traps here: nixpi-flash
+          # Explicit cleanup only — do NOT install EXIT/RETURN traps here: raspberry-flash
           # already owns EXIT for its image tmpdir, and a nested trap would clobber it.
-          tmpkey=$(mktemp "''${TMPDIR:-/tmp}/nixpi-opkey.XXXXXX")
+          tmpkey=$(mktemp "''${TMPDIR:-/tmp}/raspberry-opkey.XXXXXX")
           /bin/cp "$key" "$tmpkey"
           /bin/chmod 600 "$tmpkey"
           # Unlock a throwaway copy (empty passphrase) so age needs no TTY.
           # -P is briefly visible in ps(1); accepted for this short-lived GUI path.
           if ! /usr/bin/ssh-keygen -p -f "$tmpkey" -P "$pass" -N "" -q; then
-            echo "nixpi: wrong passphrase (or ssh-keygen could not unlock the key)." >&2
-            _nixpi_vault_cleanup
+            echo "raspberry: wrong passphrase (or ssh-keygen could not unlock the key)." >&2
+            _raspberry_vault_cleanup
             return 1
           fi
           unset pass
 
           if ! age -d -i "$tmpkey" "$vault_path" >"$dest"; then
-            echo "nixpi: vault decrypt failed after unlock." >&2
-            _nixpi_vault_cleanup
+            echo "raspberry: vault decrypt failed after unlock." >&2
+            _raspberry_vault_cleanup
             return 1
           fi
-          _nixpi_vault_cleanup
+          _raspberry_vault_cleanup
           return 0
         }
   '';
 
   wifi-creds = writeShellApplication {
-    name = "nixpi-wifi-creds";
+    name = "raspberry-wifi-creds";
     # Pinned PATH only: every command it runs is in runtimeInputs or an absolute system path (audited 2026-11-28).
     inheritPath = false;
     runtimeInputs = [
@@ -185,25 +185,25 @@ let
       gnugrep
     ];
     text = ''
-      # Emit a wpa_supplicant.conf for nixpi. With no arguments it emits the operator's
+      # Emit a wpa_supplicant.conf for raspberry. With no arguments it emits the operator's
       # Wi-Fi ROSTER (below); --current emits the one network this Mac is on.
       #
       # --ssid is REPEATABLE. Each one opens a new network={} block and the --psk
       # that FOLLOWS it belongs to it; blocks are emitted in the order given and
-      # carry a descending `priority=`, so the first --ssid is the one nixpi
+      # carry a descending `priority=`, so the first --ssid is the one raspberry
       # prefers and the rest are fallbacks. One --ssid emits exactly what this
       # tool always emitted, priority line included (there is nothing to rank).
       #
-      # WHY FALLBACKS ARE WORTH THE COMPLEXITY: nixpi is headless, and its only REMOTE
+      # WHY FALLBACKS ARE WORTH THE COMPLEXITY: raspberry is headless, and its only REMOTE
       # route in is the Cloudflare tunnel (local.lanRecovery is LAN-only) — which needs
       # WORKING INTERNET, not merely a LAN. One
       # network={} therefore makes its single AP a single point of failure whose
       # recovery is a physical SD-card pull (~40 min,
-      # docs/nixpi-sd-flashing-runbook.md). A second block is the difference
+      # docs/raspberry-sd-flashing-runbook.md). A second block is the difference
       # between "the router got reset" and that trip to the shelf. Measured
       # 2026-09-22: a two-block config failed over to the backup AP in ~6 s.
       #
-      # Prints to stdout. nixpi-provision takes it as a FILE, not a pipe: see its
+      # Prints to stdout. raspberry-provision takes it as a FILE, not a pipe: see its
       # usage line (`--wifi-conf FILE`).
       ssids=()
       psks=()
@@ -221,8 +221,8 @@ let
             psks[''${#psks[@]}-1]="''${2:?}"; shift 2 ;;
           --country) country="''${2:?}"; shift 2 ;;
           --current) current=1; shift ;;
-          -h | --help) echo "usage: nixpi-wifi-creds [--ssid SSID [--psk PSK]]... [--current] [--country CC]"; exit 0 ;;
-          *) echo "nixpi-wifi-creds: unknown argument: $1" >&2; exit 1 ;;
+          -h | --help) echo "usage: raspberry-wifi-creds [--ssid SSID [--psk PSK]]... [--current] [--country CC]"; exit 0 ;;
+          *) echo "raspberry-wifi-creds: unknown argument: $1" >&2; exit 1 ;;
         esac
       done
       # ---- THE ROSTER ------------------------------------------------------------
@@ -230,7 +230,7 @@ let
       # time from a hand-placed file and never baked into this public flake (the global
       # no-data rule). The same lane as the hand-placed git include: an XDG path the
       # operator symlinks into Drive's Machine Config folder, overridable per run:
-      #   NIXPI_WIFI_ROSTER   (default: $XDG_CONFIG_HOME/nix-config/nixpi-wifi-roster.json)
+      #   RASPBERRY_WIFI_ROSTER   (default: $XDG_CONFIG_HOME/nix-config/raspberry-wifi-roster.json)
       # Shape, ORDERED most-preferred FIRST (array order IS `priority=`; `role` is a
       # label for the human reading the card, never consulted for ranking):
       #   {"networks":[{"ssid":"<house AP>","role":"primary"},
@@ -241,10 +241,10 @@ let
       # is how the two-network ladder was lost on the 2026-10-01 reflash, so an absent
       # roster is an error naming the path, not a silent one-AP card. --current is the
       # explicit way to ask for that card; --ssid replaces the roster for one run.
-      roster="''${NIXPI_WIFI_ROSTER:-''${XDG_CONFIG_HOME:-$HOME/.config}/nix-config/nixpi-wifi-roster.json}"
+      roster="''${RASPBERRY_WIFI_ROSTER:-''${XDG_CONFIG_HOME:-$HOME/.config}/nix-config/raspberry-wifi-roster.json}"
       if [ ''${#ssids[@]} -eq 0 ] && [ -z "$current" ]; then
         if [ ! -r "$roster" ]; then
-          echo "nixpi-wifi-creds: no Wi-Fi roster at $roster" >&2
+          echo "raspberry-wifi-creds: no Wi-Fi roster at $roster" >&2
           echo "  create it (symlinked into Drive), most-preferred network FIRST:" >&2
           echo '    {"networks":[{"ssid":"<house AP>","role":"primary"},{"ssid":"<hotspot>","role":"failover"}]}' >&2
           echo "  or pass --ssid (repeatable) for a one-off, or --current for this Mac's network." >&2
@@ -255,7 +255,7 @@ let
         if ! jq -e '(.networks | type == "array" and length > 0)
                     and all(.networks[]; (.ssid | type == "string" and length > 0))' \
              "$roster" >/dev/null 2>&1; then
-          echo "nixpi-wifi-creds: $roster is not a valid roster: need a non-empty .networks array whose every entry has a non-empty string .ssid." >&2
+          echo "raspberry-wifi-creds: $roster is not a valid roster: need a non-empty .networks array whose every entry has a non-empty string .ssid." >&2
           exit 1
         fi
         # NUL-delimited, so an SSID is taken byte-for-byte whatever it contains.
@@ -289,7 +289,7 @@ let
       for i in "''${!ssids[@]}"; do
         case "''${ssids[i]}" in
           "" | *"not associated"* | *"not currently"*)
-            echo "nixpi-wifi-creds: could not determine the current Wi-Fi SSID; pass --ssid (and --psk)." >&2
+            echo "raspberry-wifi-creds: could not determine the current Wi-Fi SSID; pass --ssid (and --psk)." >&2
             exit 1 ;;
         esac
 
@@ -307,7 +307,7 @@ let
           # spells the characters out instead of showing them.)
           cur="''${ssids[i]}"
           if ! psks[i]=$(/usr/bin/security find-generic-password -wa "$cur" 2>/dev/null) || [ -z "''${psks[i]}" ]; then
-            echo "nixpi-wifi-creds: no saved password for '$cur' in the keychain; pass --psk." >&2
+            echo "raspberry-wifi-creds: no saved password for '$cur' in the keychain; pass --psk." >&2
             exit 1
           fi
         fi
@@ -361,7 +361,7 @@ let
   };
 
   provision = writeShellApplication {
-    name = "nixpi-provision";
+    name = "raspberry-provision";
     # Pinned PATH only: every command it runs is in runtimeInputs or an absolute system path (audited 2026-11-28).
     inheritPath = false;
     runtimeInputs = [
@@ -371,7 +371,7 @@ let
     ];
     text = ''
       # Plant the connector token and/or Wi-Fi config onto the mounted FIRMWARE
-      # partition of a nixpi SD card. Default --all; --token / --wifi for updates.
+      # partition of a raspberry SD card. Default --all; --token / --wifi for updates.
       ${firmwareMountFn}
       ${requireRepoRootFn}
 
@@ -383,8 +383,8 @@ let
           --wifi) what="wifi"; shift ;;
           --all) what="all"; shift ;;
           --wifi-conf) wifi_conf="''${2:?}"; shift 2 ;;
-          -h | --help) echo "usage: nixpi-provision [--all|--token|--wifi] [--wifi-conf FILE]"; exit 0 ;;
-          *) echo "nixpi-provision: unknown argument: $1" >&2; exit 1 ;;
+          -h | --help) echo "usage: raspberry-provision [--all|--token|--wifi] [--wifi-conf FILE]"; exit 0 ;;
+          *) echo "raspberry-provision: unknown argument: $1" >&2; exit 1 ;;
         esac
       done
 
@@ -395,10 +395,10 @@ let
         ${decryptVaultFn}
         decrypt_operator_vault "$mnt/cloudflared-token"
         if ! grep -q '^TUNNEL_TOKEN=' "$mnt/cloudflared-token"; then
-          echo "nixpi-provision: decrypted token is malformed (no TUNNEL_TOKEN= line)." >&2
+          echo "raspberry-provision: decrypted token is malformed (no TUNNEL_TOKEN= line)." >&2
           exit 1
         fi
-        echo "nixpi-provision: planted cloudflared-token."
+        echo "raspberry-provision: planted cloudflared-token."
       fi
 
       if [ "$what" = "wifi" ] || [ "$what" = "all" ]; then
@@ -409,28 +409,28 @@ let
         staged="$mnt/wpa_supplicant.conf.new"
         if [ -n "$wifi_conf" ]; then
           cp "$wifi_conf" "$staged"
-        elif ! ${wifi-creds}/bin/nixpi-wifi-creds > "$staged"; then
+        elif ! ${wifi-creds}/bin/raspberry-wifi-creds > "$staged"; then
           rm -f "$staged"
-          echo "nixpi-provision: Wi-Fi conf NOT generated; the card's existing wpa_supplicant.conf is untouched." >&2
+          echo "raspberry-provision: Wi-Fi conf NOT generated; the card's existing wpa_supplicant.conf is untouched." >&2
           exit 1
         fi
         if ! grep -q '^country=' "$staged"; then
           rm -f "$staged"
-          echo "nixpi-provision: wpa_supplicant.conf missing a country= line (radio stays blocked)." >&2
+          echo "raspberry-provision: wpa_supplicant.conf missing a country= line (radio stays blocked)." >&2
           exit 1
         fi
         mv -f "$staged" "$mnt/wpa_supplicant.conf"
-        echo "nixpi-provision: planted wpa_supplicant.conf."
+        echo "raspberry-provision: planted wpa_supplicant.conf."
       fi
 
       sync
-      /usr/bin/osascript -e 'display notification "FIRMWARE partition provisioned" with title "nixpi"' >/dev/null 2>&1 || true
-      echo "nixpi-provision: done ($mnt). Eject and boot the Pi."
+      /usr/bin/osascript -e 'display notification "FIRMWARE partition provisioned" with title "raspberry"' >/dev/null 2>&1 || true
+      echo "raspberry-provision: done ($mnt). Eject and boot the Pi."
     '';
   };
 
   flash = writeShellApplication {
-    name = "nixpi-flash";
+    name = "raspberry-flash";
     runtimeInputs = [
       zstd
       coreutils
@@ -457,7 +457,7 @@ let
             image=""
             use_release=""
             wifi_conf=""
-            # Collected verbatim and handed to nixpi-wifi-creds in ORDER: --ssid is
+            # Collected verbatim and handed to raspberry-wifi-creds in ORDER: --ssid is
             # repeatable there (first = preferred, rest = fallbacks), and flattening
             # the pairs here would silently drop every AP but one.
             wc_args=()
@@ -472,35 +472,35 @@ let
                 --psk) wc_args+=(--psk "''${2:?}"); shift 2 ;;
                 --current) wc_args+=(--current); shift ;;
                 --country) country="''${2:?}"; shift 2 ;;
-                -h | --help) echo "usage: nixpi-flash --disk /dev/diskN [--image FILE.img.zst | --release] [--wifi-conf FILE | [--ssid SSID [--psk PSK]]... [--current] [--country CC]]"; exit 0 ;;
-                *) echo "nixpi-flash: unknown argument: $1" >&2; exit 1 ;;
+                -h | --help) echo "usage: raspberry-flash --disk /dev/diskN [--image FILE.img.zst | --release] [--wifi-conf FILE | [--ssid SSID [--psk PSK]]... [--current] [--country CC]]"; exit 0 ;;
+                *) echo "raspberry-flash: unknown argument: $1" >&2; exit 1 ;;
               esac
             done
             case "$disk" in
-              "") echo "nixpi-flash: --disk /dev/diskN is required." >&2; exit 1 ;;
-              /dev/disk0 | disk0) echo "nixpi-flash: refusing to write the internal disk0." >&2; exit 1 ;;
+              "") echo "raspberry-flash: --disk /dev/diskN is required." >&2; exit 1 ;;
+              /dev/disk0 | disk0) echo "raspberry-flash: refusing to write the internal disk0." >&2; exit 1 ;;
               /dev/disk*) : ;;
-              *) echo "nixpi-flash: --disk must be /dev/diskN." >&2; exit 1 ;;
+              *) echo "raspberry-flash: --disk must be /dev/diskN." >&2; exit 1 ;;
             esac
 
             tmp=$(mktemp -d)
             trap 'rm -rf "$tmp"' EXIT
 
             # Wi-Fi FIRST, before anything is downloaded or written: the roster is a
-            # hand-placed file that can be missing (nixpi-wifi-creds § THE ROSTER), and
+            # hand-placed file that can be missing (raspberry-wifi-creds § THE ROSTER), and
             # finding that out AFTER the dd would leave a wiped card. With no Wi-Fi args
             # this is the roster; --ssid/--current replace it.
             if [ -z "$wifi_conf" ]; then
               wifi_conf="$tmp/wpa.conf"
               if [ -n "$country" ]; then wc_args+=(--country "$country"); fi
-              ${wifi-creds}/bin/nixpi-wifi-creds "''${wc_args[@]}" > "$wifi_conf"
+              ${wifi-creds}/bin/raspberry-wifi-creds "''${wc_args[@]}" > "$wifi_conf"
             fi
 
             if [ -n "$image" ] && [ -n "$use_release" ]; then
-              echo "nixpi-flash: --image and --release are mutually exclusive." >&2; exit 1
+              echo "raspberry-flash: --image and --release are mutually exclusive." >&2; exit 1
             fi
             if [ -z "$image" ] && [ -n "$use_release" ]; then
-              echo "nixpi-flash: downloading the latest prebuilt nixpi image (installer-latest release)…"
+              echo "raspberry-flash: downloading the latest prebuilt raspberry image (installer-latest release)…"
               # Pick by updatedAt (newest wins), not shell glob order. installer-latest is
               # a rolling slot that can briefly hold multiple nixos-sd-image-*.img.zst
               # names (nixpkgs rev in the basename); alphabetical $1 would flash the
@@ -511,14 +511,14 @@ let
                 --jq '[.assets[] | select(.name | test("^nixos-sd-image-.*\\.img\\.zst$"))]
                       | if length == 0 then empty else sort_by(.updatedAt) | last | .name end')
               if [ -z "''${asset:-}" ]; then
-                echo "nixpi-flash: no nixpi image asset found on installer-latest." >&2
+                echo "raspberry-flash: no raspberry image asset found on installer-latest." >&2
                 exit 1
               fi
-              echo "nixpi-flash: selected asset: $asset"
+              echo "raspberry-flash: selected asset: $asset"
               gh release download installer-latest -R ${orgName}/${repoName} \
                 -p "$asset" -D "$tmp" --clobber
               image="$tmp/$asset"
-              [ -f "$image" ] || { echo "nixpi-flash: download failed: $image" >&2; exit 1; }
+              [ -f "$image" ] || { echo "raspberry-flash: download failed: $image" >&2; exit 1; }
 
               # ---- PROVENANCE GATE: prove the bytes before decompressing them ---------
               # Until 2026-09-30 this path went download -> zstd -d -> dd with NO
@@ -539,7 +539,7 @@ let
               # bash took its bytes as part of the identifier, so the name became
               # `asset…` and the flash died on its first run -- after the download, at
               # the line that was supposed to protect the write.
-              echo "nixpi-flash: verifying build provenance of ''${asset}…"
+              echo "raspberry-flash: verifying build provenance of ''${asset}…"
               # `--format json` so ONE verification serves both purposes: its EXIT STATUS is
               # still the gate (a failure below is fatal exactly as it was before), and its
               # payload is the only place the operator's side can learn WHICH nix-config commit
@@ -551,7 +551,7 @@ let
               if ! gh attestation verify "$image" --repo ${orgName}/${repoName} \
                    --format json > "$tmp/attestation.json"; then
                 echo "" >&2
-                echo "nixpi-flash: PROVENANCE VERIFICATION FAILED for $asset." >&2
+                echo "raspberry-flash: PROVENANCE VERIFICATION FAILED for $asset." >&2
                 echo "  The asset is NOT provably built by ${orgName}/${repoName}'s" >&2
                 echo "  installer workflow. REFUSING to decompress or flash it." >&2
                 echo "" >&2
@@ -595,27 +595,27 @@ let
                 run_id="''${run_id%%/*}"
               fi
               if [ -n "$bound" ]; then
-                echo "nixpi-flash: provenance OK (nix-config ''${bound:0:7}, run ''${run_id:-unknown})"
+                echo "raspberry-flash: provenance OK (nix-config ''${bound:0:7}, run ''${run_id:-unknown})"
               else
                 # NOT an error, and worded so it cannot read as one: the gate above PASSED. Say
                 # the label is missing rather than implying the proof was weaker.
-                echo "nixpi-flash: provenance OK (attestation named no bound commit — cosmetic only)"
+                echo "raspberry-flash: provenance OK (attestation named no bound commit — cosmetic only)"
               fi
             fi
             if [ -z "$image" ]; then
-              echo "nixpi-flash: building the sdImage (needs an aarch64-linux builder — see --release)…"
+              echo "raspberry-flash: building the sdImage (needs an aarch64-linux builder — see --release)…"
               # TTL 0: an earlier query's 404 must not outlive the Cachix warm-up
               # and turn this fetch into a local build (docs/map/hosts.md).
               out=$(nix build --no-link --print-out-paths --narinfo-cache-negative-ttl 0 \
-                ".#nixosConfigurations.nixpi.config.system.build.sdImage")
+                ".#nixosConfigurations.raspberry.config.system.build.sdImage")
               set -- "$out"/sd-image/*.img.zst
               image="$1"
             fi
-            [ -f "$image" ] || { echo "nixpi-flash: image not found: $image" >&2; exit 1; }
+            [ -f "$image" ] || { echo "raspberry-flash: image not found: $image" >&2; exit 1; }
 
-            echo "nixpi-flash: decompressing $image …"
-            zstd -d -q -f "$image" -o "$tmp/nixpi.img"
-            size=$(/usr/bin/stat -f%z "$tmp/nixpi.img")
+            echo "raspberry-flash: decompressing $image …"
+            zstd -d -q -f "$image" -o "$tmp/raspberry.img"
+            size=$(/usr/bin/stat -f%z "$tmp/raspberry.img")
 
             model=$(/usr/sbin/diskutil info "$disk" | sed -n 's/.*Device \/ Media Name: *//p')
             human=$(/usr/sbin/diskutil info "$disk" | sed -n 's/.*Disk Size: *\([^(]*\).*/\1/p')
@@ -631,22 +631,22 @@ let
       display dialog "Flash to " & diskName & " (" & modelName & ", " & humanSize & ")?" & return & "This ERASES the card." buttons {"Cancel", "Flash"} default button "Cancel" with icon caution
       APPLESCRIPT
             then
-              echo "nixpi-flash: cancelled."; exit 1
+              echo "raspberry-flash: cancelled."; exit 1
             fi
 
             /usr/sbin/diskutil unmountDisk "$disk"
             rdisk=$(printf '%s' "$disk" | sed 's|/dev/disk|/dev/rdisk|')
-            echo "nixpi-flash: writing $size bytes to $rdisk (several minutes)…"
+            echo "raspberry-flash: writing $size bytes to $rdisk (several minutes)…"
             sudo -v
-            ddlog=$(sudo /bin/dd "if=$tmp/nixpi.img" "of=$rdisk" bs=4m 2>&1)
+            ddlog=$(sudo /bin/dd "if=$tmp/raspberry.img" "of=$rdisk" bs=4m 2>&1)
             echo "$ddlog"
             copied=$(printf '%s\n' "$ddlog" | sed -n 's/^\([0-9]*\) bytes transferred.*/\1/p')
             if [ "$copied" != "$size" ]; then
-              echo "nixpi-flash: WRITE INCOMPLETE ($copied != $size bytes) — do NOT boot; re-run." >&2
+              echo "raspberry-flash: WRITE INCOMPLETE ($copied != $size bytes) — do NOT boot; re-run." >&2
               exit 1
             fi
             sync
-            echo "nixpi-flash: dd reported $copied bytes. Reading the card back…"
+            echo "raspberry-flash: dd reported $copied bytes. Reading the card back…"
 
             # ---- READ-BACK VERIFICATION -------------------------------------------
             # A BYTE COUNT IS NOT A VERIFICATION, and this cost a server. Until this
@@ -655,7 +655,7 @@ let
             # the card HOLDS them. A card that accepts writes and stores them wrong
             # (failing or counterfeit flash) passes that check cleanly.
             #
-            # MEASURED CONSEQUENCE, 2026-10-02: nixpi booted from a card flashed this
+            # MEASURED CONSEQUENCE, 2026-10-02: raspberry booted from a card flashed this
             # way and its ext4 rootfs was corrupt from the FIRST MOUNT —
             #   First error time:      epoch + 5s
             #   First error function:  ext4_validate_block_bitmap   EFSCORRUPTED
@@ -680,14 +680,14 @@ let
             # an unbounded cmp runs past the image end and reports EOF as a failure.
             if ! sudo /bin/dd "if=$rdisk" bs=4m 2>/dev/null \
                  | head -c "$size" \
-                 | cmp - "$tmp/nixpi.img"; then
-              echo "nixpi-flash: READ-BACK MISMATCH — the card does NOT hold the image." >&2
-              echo "nixpi-flash: the offset above is where it first differs." >&2
-              echo "nixpi-flash: DO NOT BOOT THIS CARD. It accepted the write and stored" >&2
-              echo "nixpi-flash: something else — the signature of failing or counterfeit" >&2
-              echo "nixpi-flash: flash. Booting it produces a filesystem corrupt before" >&2
-              echo "nixpi-flash: Linux ever touches it (measured 2026-10-02)." >&2
-              echo "nixpi-flash: Try a DIFFERENT card before re-running." >&2
+                 | cmp - "$tmp/raspberry.img"; then
+              echo "raspberry-flash: READ-BACK MISMATCH — the card does NOT hold the image." >&2
+              echo "raspberry-flash: the offset above is where it first differs." >&2
+              echo "raspberry-flash: DO NOT BOOT THIS CARD. It accepted the write and stored" >&2
+              echo "raspberry-flash: something else — the signature of failing or counterfeit" >&2
+              echo "raspberry-flash: flash. Booting it produces a filesystem corrupt before" >&2
+              echo "raspberry-flash: Linux ever touches it (measured 2026-10-02)." >&2
+              echo "raspberry-flash: Try a DIFFERENT card before re-running." >&2
               exit 1
             fi
 
@@ -697,16 +697,16 @@ let
             # does NOT prove durability: a card with internal remapping can satisfy
             # one read-back and fail later, and nothing here tests retention. So the
             # claim is bounded to exactly what happened.
-            echo "nixpi-flash: read back $size bytes from $rdisk — identical to the image."
-            echo "nixpi-flash: (a matching read-back does not prove the card will RETAIN"
-            echo "nixpi-flash:  it; it proves the write landed. Durability is untested.)"
+            echo "raspberry-flash: read back $size bytes from $rdisk — identical to the image."
+            echo "raspberry-flash: (a matching read-back does not prove the card will RETAIN"
+            echo "raspberry-flash:  it; it proves the write landed. Durability is untested.)"
 
             /usr/sbin/diskutil mount "''${disk}s1" >/dev/null 2>&1 || true
             # The Wi-Fi conf was generated before the write (top of this script).
             prov_args=(--all --wifi-conf "$wifi_conf")
-            ${provision}/bin/nixpi-provision "''${prov_args[@]}"
+            ${provision}/bin/raspberry-provision "''${prov_args[@]}"
             /usr/sbin/diskutil eject "$disk"
-            echo "nixpi-flash: done. Insert the card and boot the Pi."
+            echo "raspberry-flash: done. Insert the card and boot the Pi."
     '';
   };
 in

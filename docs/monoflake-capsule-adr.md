@@ -202,7 +202,7 @@ commit — or it cries wolf on day one and gets disabled.
    and not housekeeping: delete an origin repo and this item stops being "one hop further away"
    and becomes a real loss.
 
-**Not fixed by this, and it should not pretend otherwise:** `deploy.nodes.nixpi` is preserved as a
+**Not fixed by this, and it should not pretend otherwise:** `deploy.nodes.raspberry` is preserved as a
 seam **nothing consumes**. The path actually used is [redacted]'s `nixos-rebuild --target-host`,
 which has no magic rollback and no undo — and every nixpi change in this migration travels it.
 Adopting deploy-rs for real, or dropping it, is an orthogonal decision the operator should make;
@@ -358,7 +358,7 @@ real option tree. **It was not added as a check.** Three measured reasons:
 | Tree | Visible options | Lack a description | Of those, declared by THIS repo |
 |---|---|---|---|
 | `darwinConfigurations.macos` | 1,278 | **8** | **7** — all in the `tart-vms` capsule |
-| `nixosConfigurations.nixpi` | 25,345 | 7 | **0** |
+| `nixosConfigurations.raspberry` | 25,345 | 7 | **0** |
 | `nixosConfigurations.nixvm` | 25,294 | 0 | **0** |
 
 The seven are `local.tart.githubRunners.<name>.{appId,cpu,image,image.oci,memoryMB,scope}` and

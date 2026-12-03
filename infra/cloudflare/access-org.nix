@@ -3,13 +3,13 @@
 # WHY THIS IS ITS OWN STACK, and not a few lines bolted onto another:
 # a stack is a blast radius, not a category (ADR-005 §4). This object sits ABOVE
 # every other Cloudflare stack — `auth_domain` is the sign-in host for EVERY Access
-# application in the account, so breaking it takes out nixpi's SSH gate in the same
+# application in the account, so breaking it takes out raspberry's SSH gate in the same
 # apply (and took the MCP portal with it, until that stack was deleted 2026-10-02).
 # It shares no failure mode with a tunnel or with a DNS record, and it must not
 # ride in a plan whose other half is either of those.
 #
 # WHAT IT IS FOR, concretely: the login page's branding — since 2026-10-02 the
-# page in front of nixpi's SSH Access login only. While the MCP portal lived, it
+# page in front of raspberry's SSH Access login only. While the MCP portal lived, it
 # was the only surface in the whole connector flow carrying the operator's mark — Claude
 # renders a generic globe for every custom connector, and neither MCP nor
 # Cloudflare gives us a way to change it (see `accessOrg` in

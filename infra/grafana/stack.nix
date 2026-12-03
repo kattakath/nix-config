@@ -79,7 +79,7 @@ let
     "grafana_contact_point.operator_email" = "operator-email";
     "grafana_notification_policy.root" = "policy";
     "grafana_rule_group.free_tier" = "fleet:free-tier";
-    "grafana_rule_group.nixpi" = "fleet:nixpi";
+    "grafana_rule_group.raspberry" = "fleet:raspberry";
     "grafana_rule_group.fleet_health" = "fleet:fleet-health";
     "grafana_rule_group.career" = "fleet:career";
     "grafana_synthetic_monitoring_check.public_site" = "15886";
@@ -110,6 +110,17 @@ in
   };
 
   import = lib.mapAttrsToList (to: id: { inherit to id; }) adopted;
+
+  # The nixpi -> raspberry rename (2026-12): the group's key follows the host, and its
+  # `name` (part of its id) changes with it, so the plan REPLACES the group (accepted by the
+  # operator). The move keeps the drop guard quiet; the import above is a no-op once the
+  # address is in state. Drop this block once state has been applied past it.
+  moved = [
+    {
+      from = "grafana_rule_group.nixpi";
+      to = "grafana_rule_group.raspberry";
+    }
+  ];
 
   data.grafana_cloud_stack.this.slug = stackSlug;
 

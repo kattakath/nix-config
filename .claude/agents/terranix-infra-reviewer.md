@@ -55,10 +55,10 @@ portal, "Kattakath Workspace", holding Google's Workspace MCP servers plus self-
 
 **Cross-stack coupling to hold in your head — and it is now the sharpest lesson this file has.**
 The reusable account policy `mcp_allow_operator` (`b3bd8c38-e231-4203-ba6b-69fe16e498b3`) was
-declared by `mcp-public`, while `nixpi-tunnel` referenced that same object **by literal id**
+declared by `mcp-public`, while `raspberry-tunnel` referenced that same object **by literal id**
 because one tofu stack cannot reference another's resource. **It SURVIVED `mcp-public`'s
 destruction**: Cloudflare refused the delete with
-`409 code 12132 "policy is being used by at least one app"` — that app being nixpi's SSH
+`409 code 12132 "policy is being used by at least one app"` — that app being `raspberry`'s SSH
 application. The API's reference count protected the Pi's only Access-gated ingress, the same
 class of object whose disappearance on 2026-08-20 took `ssh` plus both deploy legs with it.
 
@@ -67,7 +67,7 @@ Three things follow, and apply them to every review:
 1. **Never delete that policy, and never treat its survival as leftover debt to tidy up.** It
    allows by `email_domain` (whole Workspace domain) since 2026-09-22 — a widening, not the
    operator's single mailbox.
-2. **`cf-tunnel` now DECLARES it, as `raspberry_ssh_operator`** (infra/cloudflare/nixpi-tunnel.nix),
+2. **`cf-tunnel` now DECLARES it, as `raspberry_ssh_operator`** (infra/cloudflare/raspberry-tunnel.nix),
    adopting the live object — and **ADOPTION IS IMPORT-FIRST**. Until `nix run .#cf-tunnel-import`
    has run, a bare `cf-tunnel-apply` plans `+ create` on the policy and mints a DUPLICATE. Any
    plan showing `+ create`, `-/+ replace` or `- destroy` on it is a **no-go**; follow that file's

@@ -81,7 +81,7 @@ and no personal data is ever baked into a disk you might publish.
   > step".** Build a raw EFI aarch64 image with stock
   > `nixos/lib/make-disk-image.nix` (`format ? "raw"` at `:174`,
   > `partitionTableType` accepting `"efi"` at `:206-210` — the same primitive
-  > `nixpi`'s `sdImage` already uses), then place it as the VM directory's
+  > `raspberry`'s `sdImage` already uses), then place it as the VM directory's
   > `disk.img`. **Two real frictions:** `tart import` takes **only** a compressed
   > `.tvm` produced by `tart export` (its own `--help` says so), so no raw-image
   > import is documented; and whether a NixOS systemd-boot EFI image boots under

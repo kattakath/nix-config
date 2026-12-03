@@ -20,7 +20,7 @@
 # nothing in here may reach OUTSIDE this directory by path. That is enforced by
 # ast-grep/rules/capsule-must-not-reach-out.yml (`files: modules/features/**`,
 # `kind: path_expression`, severity error) riding the existing
-# `checks.<system>.ast-grep` gate — so a `../../hosts/nixpi.nix` here is a build
+# `checks.<system>.ast-grep` gate — so a `../../hosts/raspberry.nix` here is a build
 # failure, not a review comment. It is also why ./checks/module-evaluates.nix
 # takes `module` as an ARGUMENT instead of importing `../module.nix`: a capsule
 # is reached downward from this file, never upward from a leaf.

@@ -87,7 +87,7 @@ in
             y = 12;
           })
           (fleetSeries {
-            title = "nixpi: SoC temperature";
+            title = "raspberry: SoC temperature";
             expr = ''max(node_thermal_zone_temp{instance=~"nixpi|raspberry"})'';
             legend = "SoC";
             unit = "celsius";
@@ -145,7 +145,7 @@ in
             {
               datasource_uid = "grafanacloud-prom";
               model = builtins.toJSON {
-                expr = "avg(avg_over_time(probe_success{job=\"nixpi-public-site\"}[10m]))";
+                expr = "avg(avg_over_time(probe_success{job=~\"(nixpi|raspberry)-public-site\"}[10m]))";
                 instant = true;
                 refId = "A";
               };
@@ -188,7 +188,7 @@ in
           is_paused = false;
           labels = {
             domain = "infra";
-            host = "nixpi";
+            host = "raspberry";
             severity = "critical";
           };
           missing_series_evals_to_resolve = 0;
@@ -215,7 +215,7 @@ in
             {
               datasource_uid = "grafanacloud-prom";
               model = builtins.toJSON {
-                expr = "min((last_over_time(fleet_credential_expiry_timestamp_seconds[26h]) - time()) / 86400) or min((probe_ssl_earliest_cert_expiry{job=\"nixpi-public-site\"} - time()) / 86400)";
+                expr = "min((last_over_time(fleet_credential_expiry_timestamp_seconds[26h]) - time()) / 86400) or min((probe_ssl_earliest_cert_expiry{job=~\"(nixpi|raspberry)-public-site\"} - time()) / 86400)";
                 instant = true;
                 refId = "A";
               };
@@ -473,16 +473,16 @@ in
         })
         (mkRule {
           uid = "fleet-sd-image-stale";
-          name = "nixpi SD image release older than 30 days";
-          summary = "The installer-latest nixpi SD image is {{ $values.A }} days old";
-          description = "build-installers.yml republishes it when the nixpi closure changes; an old asset means a reflash would boot a stale generation.";
-          expr = "max(last_over_time(nixpi_sd_release_age_seconds[26h])) / 86400";
+          name = "raspberry SD image release older than 30 days";
+          summary = "The installer-latest raspberry SD image is {{ $values.A }} days old";
+          description = "build-installers.yml republishes it when the raspberry closure changes; an old asset means a reflash would boot a stale generation.";
+          expr = "max(last_over_time({__name__=~\"(nixpi|raspberry)_sd_release_age_seconds\"}[26h])) / 86400";
           op = "gt";
           threshold = 30;
           for = "1h0m0s";
           labels = {
             domain = "infra";
-            host = "nixpi";
+            host = "raspberry";
             severity = "info";
           };
           repeat = "1w";
@@ -544,7 +544,7 @@ in
       rule = [
         {
           annotations = {
-            description = "Cut per ADR-011 § 5 (nix-config docs/observability-hub-adr.md): top consumers are nixpi node_exporter (Alloy), Mac hostmetrics and Claude Code metrics (both via claude-otel).";
+            description = "Cut per ADR-011 § 5 (nix-config docs/observability-hub-adr.md): top consumers are raspberry node_exporter (Alloy), Mac hostmetrics and Claude Code metrics (both via claude-otel).";
             summary = "Grafana Cloud active series above 70% of the free 10k";
           };
           condition = "C";

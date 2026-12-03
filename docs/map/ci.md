@@ -4,16 +4,16 @@ Part of the [repo map](../repo-map.md) — the full fleet architecture.
 
 **Some checks exist ONLY on `aarch64-linux`**, so the documented local gate — a bare
 `nix flake check`, which is darwin-native on the Mac — never builds them:
-`cloudflared-connector-module`, `firmware-secrets-module`, `nix-daemon-nixpi`
+`cloudflared-connector-module`, `firmware-secrets-module`, `nix-daemon-raspberry`
 (list them with `nix flake show --json --all-systems`). Every other linux check shares ONE source block with its darwin twin,
-so the bare command does exercise those. (`nix-daemon-nixpi` is not a twin of
-`nix-daemon-macos`: both were `determinate-daemon-*` until 2026-11-27, and the nixpi one was
+so the bare command does exercise those. (`nix-daemon-raspberry` is not a twin of
+`nix-daemon-macos`: both were `determinate-daemon-*` until 2026-11-27, and the `raspberry` one was
 plain `determinate-daemon` until 2026-10-18, which is how it was once miscounted as a twin.)
 
 Build them locally when you touch what they cover (a cache miss builds on the Mac's Linux builder):
 
 ```bash
-nix build --no-link .#checks.aarch64-linux.{cloudflared-connector-module,firmware-secrets-module,nix-daemon-nixpi}
+nix build --no-link .#checks.aarch64-linux.{cloudflared-connector-module,firmware-secrets-module,nix-daemon-raspberry}
 ```
 
 `checks.aarch64-linux.pre-commit` failed on Determinate's builder (`FileNotFoundError` in the
@@ -31,7 +31,7 @@ the aggregate **`gate`** (the ONE required check), built on the shared
 the flake, so a NEW check needs no workflow edit; when it pushes to Cachix: `nix-ci.yml` header —
 `nix-fast-build` was dropped 2026-09-22, its own closure was half the darwin leg) and
 *evaluates* (no build) host toplevels — this workflow builds none (its own header says so).
-nixpi's toplevel is built by `warm-nixpi-cache.yml` instead (below; why:
+`raspberry`'s toplevel is built by `warm-raspberry-cache.yml` instead (below; why:
 [`hosts.md`](hosts.md)), and its flashable sdImage by `build-installers.yml`. Check-run names are `build (<system>) / leg`.
 
 **Who waits on what** (2026-11-02; the shape is the shared README's, the landing record
@@ -110,8 +110,8 @@ machinery above stays for bots, forks and the rare requested PR.
 
 More, each self-documenting in its header:
 
-- `warm-nixpi-cache.yml` — **keeps the Pi from ever building**: builds nixpi's toplevel on a
-  real `ubuntu-24.04-arm` runner and pushes the closure to Cachix on every nixpi-closure change,
+- `warm-raspberry-cache.yml` — **keeps the Pi from ever building**: builds `raspberry`'s toplevel on a
+  real `ubuntu-24.04-arm` runner and pushes the closure to Cachix on every raspberry-closure change,
   so the Mac and the Pi substitute. Why it matters: [`hosts.md`](hosts.md).
 - `update-flake-lock.yml` — the scheduled counterpart to `/update-input`: a thin caller of
   `kattakath/.github`'s reusable `update-flake-lock.yml` (SHA-pinned), which opens the weekly

@@ -44,7 +44,7 @@
 #
 # The interpreter follows beancount.nix: an env named by a session variable, NOT a second
 # `python3` on PATH. Darwin-only, like `pandoc` in default.nix — documents are made on the Mac,
-# and nixpi's closure must not grow for it.
+# and raspberry's closure must not grow for it.
 #
 # The scripts reject a key they do not know, so a typo here fails loudly at run time.
 let

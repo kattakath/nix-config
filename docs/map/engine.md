@@ -24,14 +24,14 @@ nothing — hence one regex, not two calls.
 |---|---|
 | `identity.nix` | `loginName` / `domainName` / `fullName` / `userEmail`, threaded through `specialArgs` — the `identityArgs` that used to be `let` bindings in `flake.nix`. `options.fleet` is a **submodule with a `lazyAttrsOf raw` freeformType**, so the other ~26 fleet attrs still merge across files while `identityArgs` alone is a CLOSED four-field typed submodule: a fifth field now fails here with "option … does not exist" instead of exploding in a template consumer's build, the way `publicMcpPort` did on 2026-09-16. It constrains the DECLARATION only — a consumer's `identity` arrives through `specialArgs`, outside the module type system. Shape copied from flake-parts' own top-level `flake` option. |
 | `systems.nix` | flake-parts' `systems` = the two fleet arches. **`x86_64-linux` is deliberately NOT here** — adding it would silently spawn x86 checks, formatter and apps; the devcontainer reaches it with `withSystem "x86_64-linux"`. |
-| `compose.nix` | `mkDarwin` / `mkNixos` / `mkHomeManagerModule` — **not translated** to flake-parts, kept verbatim as plain Nix functions in the freeform `flake` attr (ADR-001's blast-radius objection, honoured). Also threads each capsule in as a named specialArg. Its two composition seams (`extraHomeModules`, `hostedSites`) and the nixpi deploy runbook are written up in [`private-home-modules.md`](../private-home-modules.md) — the filename is historical (the private `[redacted]` flake it was named for was retired 2026-09-15); the seams and the runbook are current. |
-| `hosts.nix` | `darwinConfigurations.macos`, `nixosConfigurations.{nixpi,nixos}`. macos's operator-only `extraModules` also run the `ircc-whatsapp-bot` input's own `botOnly` module as a launchd agent; its sender allowlist is a Keychain item, never a Nix value. |
+| `compose.nix` | `mkDarwin` / `mkNixos` / `mkHomeManagerModule` — **not translated** to flake-parts, kept verbatim as plain Nix functions in the freeform `flake` attr (ADR-001's blast-radius objection, honoured). Also threads each capsule in as a named specialArg. Its two composition seams (`extraHomeModules`, `hostedSites`) and the `raspberry` deploy runbook are written up in [`private-home-modules.md`](../private-home-modules.md) — the filename is historical (the private `[redacted]` flake it was named for was retired 2026-09-15); the seams and the runbook are current. |
+| `hosts.nix` | `darwinConfigurations.macos`, `nixosConfigurations.{raspberry,nixos}`. macos's operator-only `extraModules` also run the `ircc-whatsapp-bot` input's own `botOnly` module as a launchd agent; its sender allowlist is a Keychain item, never a Nix value. |
 | `packages.nix` | `perSystem.packages` + every `apps.*` not owned by a row below (`terranix.nix`, `doctors.nix`, `dependabot.nix`, and `checks.nix`'s `docs-generate`/`docs-shas-resolve`). |
-| `checks.nix` | The engine's own checks, including `claude-md-budget`, `line-refs-cite-constructs` (no `path:N` citation into this repo's OWN files in living text — name the option, binding or block; a pinned input's citation leads with the input's name; which files count as as-of records, and so are skipped, is listed once, in the check's own header. 75 of 146 such citations had drifted when it landed, 2026-10-17), `bedrock-gate-after-loader`, `launchd-log-rotation` (every declared launchd log reaches exactly one rotator, and never both — re-walks the composed agents itself rather than reading `logging.nix`'s own answer back), `mcp-launcher-parity` (its legs: the check's own `subject`/assertions), the two Nix-daemon host contracts (`nix-daemon-macos` / `-nixpi` — the host is in the NAME: a check name present on two systems must come from ONE source block) and `nixpi-security-posture` ([`modules-nixos.md`](modules-nixos.md) § `modules/nixos/` — its legs, read in BOTH directions since 2026-10-01: a WIDENING of the firewall fails it, and so does REMOVING the declared LAN recovery ingress). The SECURITY suite (2026-11-14): `zizmor` (workflows; reviewed exceptions in the root `zizmor.yml`), `trivy-terranix` (every rendered stack; root `.trivyignore.yaml` — trivy reads NO nested block from tf.json, so it is not the portal's gate), and `mcp-portal-posture` (the cf-mcp-portals RENDER: every server attached tools-off with per-user grants, no outward tool enabled, a policy on every Access app, DCR callbacks on literal hosts, Google scopes, googleapis.com or run.app endpoints, plus the guardrails' outward-verb ask rules). Its one shared helper, `mkHostContract`, reports EVERY broken leg rather than the first — that behaviour, not code reuse, is the bar for reaching for it. |
+| `checks.nix` | The engine's own checks, including `claude-md-budget`, `line-refs-cite-constructs` (no `path:N` citation into this repo's OWN files in living text — name the option, binding or block; a pinned input's citation leads with the input's name; which files count as as-of records, and so are skipped, is listed once, in the check's own header. 75 of 146 such citations had drifted when it landed, 2026-10-17), `bedrock-gate-after-loader`, `launchd-log-rotation` (every declared launchd log reaches exactly one rotator, and never both — re-walks the composed agents itself rather than reading `logging.nix`'s own answer back), `mcp-launcher-parity` (its legs: the check's own `subject`/assertions), the two Nix-daemon host contracts (`nix-daemon-macos` / `-raspberry` — the host is in the NAME: a check name present on two systems must come from ONE source block) and `raspberry-security-posture` ([`modules-nixos.md`](modules-nixos.md) § `modules/nixos/` — its legs, read in BOTH directions since 2026-10-01: a WIDENING of the firewall fails it, and so does REMOVING the declared LAN recovery ingress). The SECURITY suite (2026-11-14): `zizmor` (workflows; reviewed exceptions in the root `zizmor.yml`), `trivy-terranix` (every rendered stack; root `.trivyignore.yaml` — trivy reads NO nested block from tf.json, so it is not the portal's gate), and `mcp-portal-posture` (the cf-mcp-portals RENDER: every server attached tools-off with per-user grants, no outward tool enabled, a policy on every Access app, DCR callbacks on literal hosts, Google scopes, googleapis.com or run.app endpoints, plus the guardrails' outward-verb ask rules). Its one shared helper, `mkHostContract`, reports EVERY broken leg rather than the first — that behaviour, not code reuse, is the bar for reaching for it. |
 | `capsules.nix` | The capsule registry and its internal seam `capsuleModules`, plus `checks.<system>.capsule-registry`. |
 | `terranix.nix` | The tofu builders (every terranix `*-plan` / `*-apply` app — the stack list is [`entry-points.md`](entry-points.md)'s app table), and `flake.lib.terranixStackRenders`, every stack's render keyed by its `terranix-stacks.nix` name (the security checks read it). The `mcp-public-*` builders and the `mcp-worker-probe` package were deleted 2026-10-02 with that stack. |
 | `devshell.nix` | `devShells` + the `git-hooks.nix` wiring: two hooks (treefmt, gitleaks), run by `checks.<system>.pre-commit` and never installed as git hooks. |
-| `deploy.nix` | `deploy.nodes.nixpi` (deploy-rs has **no** flakeModule — grepped; this stays hand-written in the freeform `flake` attr) + `checks.<system>.deploy-schema`. |
+| `deploy.nix` | `deploy.nodes.raspberry` (deploy-rs has **no** flakeModule — grepped; this stays hand-written in the freeform `flake` attr) + `checks.<system>.deploy-schema`. |
 | `doctors.nix` | ADR-013's output contract in one place: `packages`/`apps.doctor-report` (`packages/doctor-report.nix`, fed `.claude/skills/doctors/rules.json`) and `checks.<system>.doctor-report-contract` — the real catalogue, then the good and broken runs in `packages/doctor-report-fixtures/` (the broken ones are LISTED in the check, so an emptied directory fails), each broken one required to exit exactly 1 — plus `doctor-report weekly` (report-only, run by hand; ADR-013 § 6 retired) against fresh, missing, stale and invalid runs. |
 | `dependabot.nix` | Renders `.github/dependabot.yml` through repo-kit's `lib.dependabot`. Edit the call, then `nix run .#dependabot-generate`; `checks.<system>.dependabot-drift` fails while the file differs (plus `-schema`, `-directories`). |
 | `templates.nix` | `templates.default`. |
@@ -92,7 +92,7 @@ A capsule may also export flake **packages** from its `flake-module.nix`; each c
 
 `flake.modules` is deliberately **not** re-exported as a public flake output (`touchup.nix`) —
 the satellites published `nixosModules.*` to strangers; in-tree the only consumer is
-`hosts/nixpi.nix`.
+`hosts/raspberry.nix`.
 
 **Two things every capsule dropped on the way in:** its own `treefmt` block and `checks.treefmt`
 (this tree has exactly one `nix fmt`), and its own `formatter` / `nixConfig`.
@@ -111,16 +111,16 @@ to build the boundary machinery around it.
   support (it only drives locally-managed tunnels, wanting a credentials JSON and in-repo
   ingress). The token is read from an `EnvironmentFile`, so it never reaches argv or the
   world-readable store.
-- **Seam:** `flake.modules.nixos.cloudflared-connector`. Consumed by `hosts/nixpi.nix`.
+- **Seam:** `flake.modules.nixos.cloudflared-connector`. Consumed by `hosts/raspberry.nix`.
 - **Checks:** `checks.aarch64-linux.cloudflared-connector-module` (carried over verbatim).
-- **The wave-specific guard it forced:** `checks.aarch64-linux.nixpi-firmware-names` — a rename
+- **The wave-specific guard it forced:** `checks.aarch64-linux.raspberry-firmware-names` — a rename
   inside this capsule is invisible to `nix flake check` AND to `--dry-activate` on an
   already-provisioned card, and only bites on the **next flash (~40 min)**. It pins the four
-  names against the LIVE nixpi config (`firmware-file-cloudflared-token.service`,
+  names against the LIVE `raspberry` config (`firmware-file-cloudflared-token.service`,
   `firmware-file-wifi.service`, `/run/cloudflared-token`, `/run/wpa_supplicant-firmware.conf`),
   plus the two ordering edges and the `EnvironmentFile`. 9 assertions; verified it fails readably
   when the connector unit is renamed.
-- `infra/cloudflare/nixpi-tunnel.nix` is the terranix half and is **untouched** by the
+- `infra/cloudflare/raspberry-tunnel.nix` is the terranix half and is **untouched** by the
   absorption: the connector is the client, the tunnel is the account-side object.
 
 ### `firmware-secrets` (wave 4)
@@ -141,8 +141,8 @@ Capsule README (the why; `ls` the directory for its files): [`modules/features/f
   `module` as an **argument** — the capsule is entered downward from `flake-module.nix`, never
   upward from a leaf, which is the shape the ast-grep rule enforces.
 - **Did NOT come along:** the satellite's `apps/firmware-plant.nix`, a 61-line macOS "cp onto the
-  mounted FAT volume" helper duplicating `packages/nixpi-provision.nix` — the `nixpi-provision`
-  app [`nixpi-sd-flashing-runbook.md`](../nixpi-sd-flashing-runbook.md) actually tells the operator
+  mounted FAT volume" helper duplicating `packages/raspberry-provision.nix` — the `raspberry-provision`
+  app [`raspberry-sd-flashing-runbook.md`](../raspberry-sd-flashing-runbook.md) actually tells the operator
   to run. Two copies of one procedure is two chances for the planted BASENAMES to diverge.
 
 ### `keychain-secrets` (wave 4)
@@ -268,7 +268,7 @@ Capsule README (the why; `ls` the directory for its files): [`modules/features/m
   queue"* with *"we did not"*.
 - **Checks:** six, including `media-cli-queue-state-machine` and `media-cli-inert` (an unset
   `local.mediaCli.enable` must define no agent, no session variable, no activation step and no
-  package — the state `nixpi`/`nixos` are in, since `modules/home/default.nix` imports the capsule
+  package — the state `raspberry`/`nixos` are in, since `modules/home/default.nix` imports the capsule
   unconditionally).
 - **NOT re-published, on purpose** (ADR-002 §7.3): the satellite's 11 packages and 9 apps.
   Every CLI reaches the Mac through `home.packages`; a second perSystem-pkgs copy would add one
@@ -363,12 +363,12 @@ The layer exists for its files' shape rather than their count:
   one site hands to `secret exec`, one spelling each: the terranix stacks' credentials
   (`modules/parts/terranix.nix`) and the fleet-gauges / OTLP readers. `grep -rl keychain-items.nix`
   lists the importers; the file's header states the layer rule.
-- **`modules/_lib/log-redactions.nix`** — the ordered redaction patterns (MAC, IPv6, IPv4) nixpi's
+- **`modules/_lib/log-redactions.nix`** — the ordered redaction patterns (MAC, IPv6, IPv4) `raspberry`'s
   Alloy applies to the journal before it leaves the host (`modules/nixos/alloy-shipper.nix`).
   `checks.<system>.log-redaction` runs sample lines through them, so a pattern that leaks or
   over-redacts fails the build.
 - **`modules/_lib/redaction-canary.nix`** — the ACTIVE redaction canary (ADR-013): the addresses
-  nixpi logs daily that must arrive redacted. Read by `modules/nixos/alloy-shipper.nix` (the timer
+  `raspberry` logs daily that must arrive redacted. Read by `modules/nixos/alloy-shipper.nix` (the timer
   that logs it) and the `grafana` stack's two canary rules (`infra/grafana/`).
 
 - **`modules/_lib/store-retention.nix`** — the fleet's ONE store-retention policy (keep 3
@@ -378,11 +378,11 @@ The layer exists for its files' shape rather than their count:
   ONE list: every wrapper's `state_dir` in `terranix.nix` (an unlisted stack throws at eval) and
   the tofu state-dir `permissions.ask` rules in `modules/home/claude-guardrails.nix`. Also the
   drift agent's state dir, which `packages/terranix-drift.nix` and `packages/fleet-gauges.nix` share.
-- **`modules/_lib/nixpi-units.nix`** — nixpi's systemd units worth a panel or an alert, ONE list
-  for two consumers: `hosts/nixpi.nix` ships all of them to Grafana, and the `grafana` stack's
+- **`modules/_lib/raspberry-units.nix`** — `raspberry`'s systemd units worth a panel or an alert, ONE list
+  for two consumers: `hosts/raspberry.nix` ships all of them to Grafana, and the `grafana` stack's
   "service not active" rule alerts on `longRunning` only (a timer oneshot is idle between runs).
 - **`modules/_lib/derived-names.nix`** — the names derived from the identity once
-  (`googleAccount`, `nixpiSshHostname`), read by `identity.nix`, `deploy.nix`, the nixpi tunnel
+  (`googleAccount`, `nixpiSshHostname`), read by `identity.nix`, `deploy.nix`, the `raspberry` tunnel
   and home-manager instead of each re-deriving them.
 - **`modules/_lib/is-macos-host.nix`** — `osConfig -> bool`, the ONE `isMacosHost` predicate
   (#856) for the home modules that gate macos-only behaviour (`grep is-macos-host` lists them).
@@ -442,7 +442,7 @@ set from it came back as no such attribute. Only mechanism 1 explains that. 2026
 So it is imported by hand, by the two consumers above. `treefmt` still formats it (its walk starts
 at `flake.nix` and `modules/_lib/` is in no `global.excludes` entry) and `ast-grep scan` still
 lints it (`sgconfig.yml` scopes RULES, not scanned paths). CI watches it: `modules/_lib/**` is a
-path filter in `build-devcontainer.yml`, `warm-nixpi-cache.yml` and `build-installers.yml` — none
+path filter in `build-devcontainer.yml`, `warm-raspberry-cache.yml` and `build-installers.yml` — none
 of those three has a bare `modules/**` filter (every entry names a specific subdirectory), so the
 glob is load-bearing in all three rather than redundant anywhere. `build-devcontainer.yml` never
 matched this file at all while it lived under `modules/shared/`, so widening the list did **not**

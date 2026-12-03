@@ -10,7 +10,7 @@
 # Widen HERE and both follow — this is the one place that grows if a future
 # foreign binary needs a new library, instead of a per-soname shim in any consumer.
 # Widening it also FIRES CI: `modules/_lib/**` is a path filter in
-# build-devcontainer.yml, warm-nixpi-cache.yml and build-installers.yml. It was
+# build-devcontainer.yml, warm-raspberry-cache.yml and build-installers.yml. It was
 # missing from the first of those all along (ADR-009 §9b, fixed 2026-10-02).
 #
 # WHY `modules/_lib/` — A PINNED-INPUT CONVENTION, not a judgement call. It is

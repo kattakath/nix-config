@@ -9,7 +9,7 @@ enumeration, apply the rule:
    flake output — e.g. `apps`, `checks`, `packages`, `nixosConfigurations`,
    `darwinConfigurations`, `formatter`, `devShells`. This is a **semantic** map
    from source path to output (`modules/darwin/*` → `darwinConfigurations`,
-   `hosts/nixpi*` → `nixosConfigurations`, `packages/*` → `packages`, and so on),
+   `hosts/raspberry*` → `nixosConfigurations`, `packages/*` → `packages`, and so on),
    so it needs judgment and a maintained path→output mapping.
 2. **A top-level directory named by stripping its leading dot** — `.claude` →
    `claude`, `.github` → `github`, `.vscode` → `vscode`, `.devcontainer` →

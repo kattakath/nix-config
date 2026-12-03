@@ -1,7 +1,7 @@
 # ---- LAN recovery path: a SECOND ingress, so the tunnel is not the only one --
 #
 # THE FAILURE THIS EXISTS FOR, measured 2026-10-01. The Cloudflare connector on
-# nixpi died; Access stayed healthy (the gate still issued a login URL) and the
+# raspberry died; Access stayed healthy (the gate still issued a login URL) and the
 # zone was fine, but `snoringirl.com` answered HTTP 530 / Cloudflare 1033 and the
 # SSH session timed out "during banner exchange". With sshd bound to loopback
 # only and no port but Caddy's 80 open, a dead connector means the host is
@@ -12,7 +12,7 @@
 # internet, so a dead uplink means no LAN path either" — reworded 2026-10-17 once
 # this module existed); this module closes it.
 #
-# WHY THE SCOPE IS AN INTERFACE AND NOT A SUBNET. nixpi is dual-homed onto one
+# WHY THE SCOPE IS AN INTERFACE AND NOT A SUBNET. raspberry is dual-homed onto one
 # router (end0 wired, wlan0 on its SSID) and fails over to a PHONE HOTSPOT when
 # that router loses its uplink — a different subnet, assigned by DHCP, unknown
 # until it happens. A rule written against 10.0.0.0/24 is therefore dead in the
@@ -22,10 +22,10 @@
 # `networking.firewall.interfaces.<iface>.allowedTCPPorts`, which
 # firewall-iptables.nix:160-165 renders as `-i <iface>` while the `default`
 # pseudo-interface renders with no `-i` at all. Nothing here names an address.
-# The entry point is mDNS (`ssh ismail@nixpi.local`), already published by
+# The entry point is mDNS (`ssh ismail@raspberry.local`), already published by
 # avahi, which opens UDP 5353 itself (core.nix) — so the recovery path needs no
 # address written down anywhere, on either side. The NAME is published from the
-# wired interface only (hosts/nixpi.nix, since 2026-10-17 — two interfaces on one
+# wired interface only (hosts/raspberry.nix, since 2026-10-17 — two interfaces on one
 # LAN made avahi rename itself to nixpi-3), so with the cable out the port still
 # opens on wlan0 but is reached by its DHCP address, not by name.
 #
@@ -39,9 +39,9 @@
 # bigger change to the host's SSH lifecycle than the thing it protects, and the
 # per-interface firewall option is upstream-supported for exactly this.
 # `extraInputRules` (an RFC1918 source match) was also rejected: it exists only
-# in firewall-nftables.nix and nixpi is on the iptables backend, so the only
+# in firewall-nftables.nix and raspberry is on the iptables backend, so the only
 # iptables route to a source match is `extraCommands` — raw shell, invisible to
-# every leg of `nixpi-security-posture`. Both candidate segments are private
+# every leg of `raspberry-security-posture`. Both candidate segments are private
 # already, so the interface IS the RFC1918 scope.
 #
 # WHAT THE EXPOSURE BECOMES. TCP 22 answers on the two LAN interfaces, keys-only
@@ -84,9 +84,9 @@ in
       description = ''
         Interfaces on which sshd's port is opened. Empty by default (opens nothing):
         interface names are hardware- and host-specific, and a wrong guess here
-        fails open (the port simply never opens) rather than loudly. On nixpi the
+        fails open (the port simply never opens) rather than loudly. On raspberry the
         list is cross-checked against the interfaces the uplink watchdog and the
-        wpa_supplicant instances actually name — see `nixpi-security-posture` in
+        wpa_supplicant instances actually name — see `raspberry-security-posture` in
         modules/parts/checks.nix, which fails the build if they drift apart.
       '';
     };

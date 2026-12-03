@@ -49,13 +49,13 @@ Core package set:
   user is pinned to uid/gid 1000 (`updateRemoteUserUID: false` in its `devcontainer.metadata` label, because fakeNss's
   `/etc/passwd` is read-only), so on a Linux host every file it writes into a mounted workspace
   is owned by uid 1000 — not the Mac account (`ismail` 501).
-- **`nixpi-provision.nix`** — macOS-only: the
-  `nixpi-flash`/`nixpi-provision`/`nixpi-wifi-creds`
+- **`raspberry-provision.nix`** — macOS-only: the
+  `raspberry-flash`/`raspberry-provision`/`raspberry-wifi-creds`
   `writeShellApplication` flake apps that flash the SD card and plant the token+Wi-Fi onto its
   FIRMWARE partition — the executable companion to the `modules/features/firmware-secrets/`
-  capsule's `local.firmwareProvisioning`. The Wi-Fi SSIDs are NOT in the repo: `nixpi-wifi-creds`
-  reads a hand-placed, Drive-backed roster (`$NIXPI_WIFI_ROSTER`, § THE ROSTER in the file) and
-  refuses without one; `checks.aarch64-darwin.nixpi-wifi-roster` pins both halves.
+  capsule's `local.firmwareProvisioning`. The Wi-Fi SSIDs are NOT in the repo: `raspberry-wifi-creds`
+  reads a hand-placed, Drive-backed roster (`$RASPBERRY_WIFI_ROSTER`, § THE ROSTER in the file) and
+  refuses without one; `checks.aarch64-darwin.raspberry-wifi-roster` pins both halves.
 - `key-recovery.nix` — **removed 2026-09-15**, with its `key-backup`/`key-recover` apps and
   the iCloud kit. Early-days scaffolding: key custody is the operator's choice, and this
   fleet's posture is that a lost machine's keypair stays lost, because every agenix secret is

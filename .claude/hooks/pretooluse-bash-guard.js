@@ -33,9 +33,9 @@
  * ported; every number since is an addition made here. The code implements EIGHT
  * rules today: Rule 1 (Cloudflare API — terranix apply/destroy, wrangler,
  * api.cloudflare.com), Rule 1c (printing a secret VALUE), Rule 1d (building ON
- * nixpi), Rule 1e (dumping the environment, which holds the ambient Keychain
+ * raspberry), Rule 1e (dumping the environment, which holds the ambient Keychain
  * secrets), Rule 1f (a decrypted-secret PATH in any command's words), Rule 1g
- * (a nudge: deploying nixpi over the tunnel without `--hostname`), Rule 2
+ * (a nudge: deploying raspberry over the tunnel without `--hostname`), Rule 2
  * (Cloudflare docs fetches) and Rule 4 (no objection — NO decision, plus any
  * accumulated nudges as a bare `systemMessage`). Rule 3 was REMOVED 2026-10-07 (see below); its number
  * is left unused so the removal stays legible. Rule 1b was added after
@@ -92,7 +92,7 @@
  * exactly these operations and explicitly asked to unblock raw calls after
  * being shown this tradeoff. The terranix apply/destroy check
  * (TERRANIX_MUTATING_APP) stayed gated (the bare `wrangler` check asks since 2026-11-02 — see DENY vs ASK) — those
- * mutate broader fleet infra (the nixpi tunnel) sight-unseen, a materially
+ * mutate broader fleet infra (the raspberry tunnel) sight-unseen, a materially
  * bigger blast radius than one ad-hoc scoped API call. Flip
  * RULE1_API_HOST_BLOCKING to `true` to make it ASK again (an ask, not a block,
  * per the DENY vs ASK note above: a raw API call is recoverable).
@@ -113,7 +113,7 @@
  *
  * `-destroy` keeps the hard block because none of that applies to it: teardown
  * has no plan worth reading (everything goes), the drop-delta guard is inverted
- * by design, and what the one surviving destroy app tears down is nixpi's ONLY
+ * by design, and what the one surviving destroy app tears down is raspberry's ONLY
  * remote ingress — the tunnel, its ingress rules and the Access app in front of
  * sshd. That app vanished once on its own (2026-08-20) and took `ssh` plus both
  * deploy legs with it, leaving the LAN path as the sole way back in. Flip
@@ -129,18 +129,18 @@
  * RULE 1b IS RETIRED (2026-09-15). It hard-blocked the two live-fleet activations
  * this repo could launch — `deploy` and `darwin-rebuild switch --flake .#macos` —
  * because both reported SUCCESS while dropping the private [redacted] layer or
- * deploying a site-free nixpi. That layer was retired and folded into this repo,
+ * deploying a site-free raspberry. That layer was retired and folded into this repo,
  * so this tree now carries the real data and BOTH commands are the sanctioned
  * ones. The rule, its constants and its `permissions.deny` twin are all gone.
  *
  * RULE 1d REPLACED IT (2026-09-15), inverting what is dangerous: the risk is no
- * longer "which flake activates" but "which machine BUILDS". nixpi is a Pi 4 on
+ * longer "which flake activates" but "which machine BUILDS". raspberry is a Pi 4 on
  * an SD card; a power cut mid-build corrupts the card and the fix needs hands on
  * the hardware. So 1d blocks the shapes that build ON the Pi (`--build-host <pi>`,
  * `deploy --remote-build`, `ssh <pi> nix build`, `--builders ssh://<pi>`) and
  * deliberately ALLOWS `--target-host` and `deploy --targets`, which build here and
  * only activate there. CI keeps that possible by warming the closure into Cachix
- * (.github/workflows/warm-nixpi-cache.yml).
+ * (.github/workflows/warm-raspberry-cache.yml).
  *
  * THIS HOOK IS NOT THE ONLY LAYER, AND MUST NOT BE (2026-09-06 audit). It runs
  * wrapped by superhook.js, whose FIRST job is crash safety: if this script
@@ -236,7 +236,7 @@ const TERRANIX_MUTATING_APP =
 
 /** @type {Record<string, string>} */
 const TERRANIX_APPLY_WORST_CASE = {
-  "cf-tunnel": "a site-free render blanks nixpi's ingress",
+  "cf-tunnel": "a site-free render blanks raspberry's ingress",
   "cf-zones": "a render under the record floor DELETES mail records",
   "cf-access-org": "un-imported state, or reverting a dashboard auth_domain",
   "gcp-foundation": "a render declaring NO state bucket",
@@ -666,12 +666,12 @@ const DARWIN_SWITCH_VERB = /\bswitch\b/;
 // repo now carries its own real data, so activating it is no longer a trap).
 const ACTIVATION_ARGV0 = new Set(["darwin-rebuild", "home-manager"]);
 
-// ---- Rule 1d: never BUILD on nixpi (2026-09-15) -----------------------------
-// nixpi is a Pi 4 on an SD card. A build there is slow, and a power cut mid-build
+// ---- Rule 1d: never BUILD on raspberry (2026-09-15) -----------------------------
+// raspberry is a Pi 4 on an SD card. A build there is slow, and a power cut mid-build
 // corrupts the card — recoverable only by physically reflashing it
-// (docs/nixpi-sd-flashing-runbook.md, ~40 min), which defeats the entire
+// (docs/raspberry-sd-flashing-runbook.md, ~40 min), which defeats the entire
 // remotely-managed design. The Pi must only ever SUBSTITUTE a closure CI already
-// built and pushed to Cachix (.github/workflows/warm-nixpi-cache.yml).
+// built and pushed to Cachix (.github/workflows/warm-raspberry-cache.yml).
 //
 // This blocks the SHAPES that make the Pi build, and deliberately NOT the ones
 // that build elsewhere and only activate there:
@@ -679,7 +679,7 @@ const ACTIVATION_ARGV0 = new Set(["darwin-rebuild", "home-manager"]);
 //   BLOCKED   deploy … --remote-build               (deploy-rs, same effect)
 //   BLOCKED   ssh <pi> … nix build / nixos-rebuild  (a build in a remote shell)
 //   ALLOWED   nixos-rebuild … --target-host <pi>    (builds HERE, activates there)
-//   ALLOWED   deploy --targets .#nixpi              (remoteBuild = false)
+//   ALLOWED   deploy --targets .#raspberry          (remoteBuild = false)
 // The distinction is the whole point: --target-host is the sanctioned path.
 // Both names during the nixpi → raspberry rename (2026-12). `(?:-\d+)?` keeps an
 // avahi-renamed `nixpi-3.local` / `raspberry-2.local` blocked; `(?![\w-])` stops
@@ -694,19 +694,19 @@ const DEPLOY_REMOTE_BUILD = /--remote-build\b/;
 // `[\s\S]*`, NOT `[^\n|;&]*`. That character class existed to stop a match
 // spanning two commands back when the splitter was quote-blind — but it also
 // stopped the match at a separator INSIDE the remote payload, so
-// `ssh nixpi 'true && nix build …'` sailed straight through. Segments are
+// `ssh raspberry 'true && nix build …'` sailed straight through. Segments are
 // quote-bounded now (splitTopLevel), so the segment IS the boundary and the
 // class only re-opened the hole it was meant to close.
 const SSH_BUILD_ON_PI = new RegExp(
   String.raw`\bssh\b[\s\S]*\b` + PI_HOSTS + String.raw`\b[\s\S]*\b(?:nix(?:os-rebuild|-build)?\s+build|nixos-rebuild|nix-build)\b`,
   "i",
 );
-// A remote BUILDER pointed at the Pi (`--builders ssh://…nixpi`, `--store ssh://…`).
+// A remote BUILDER pointed at the Pi (`--builders ssh://…raspberry`, `--store ssh://…`).
 const BUILDERS_PI = new RegExp(String.raw`--(?:builders|store)[=\s]+["']?ssh(?:-ng)?://` + PI_HOSTS, "i");
 
-// ---- Rule 1g: deploying nixpi over the tunnel it may restart (2026-11-03) ----
-// `deploy.nodes.nixpi.hostname` is the TUNNELLED name (modules/parts/deploy.nix),
-// so a plain `deploy --targets .#nixpi` rides the cloudflared connector. When
+// ---- Rule 1g: deploying raspberry over the tunnel it may restart (2026-11-03) ----
+// `deploy.nodes.raspberry.hostname` is the TUNNELLED name (modules/parts/deploy.nix),
+// so a plain `deploy --targets .#raspberry` rides the cloudflared connector. When
 // the new generation's activation stops cloudflared, it cuts the deploy's own
 // SSH; magic rollback then restores the old GENERATION but not the running
 // units, and cloudflared + caddy stay STOPPED. Measured 2026-10-21: a 13-minute
@@ -721,21 +721,21 @@ const BUILDERS_PI = new RegExp(String.raw`--(?:builders|store)[=\s]+["']?ssh(?:-
 //
 // Matched per-segment on a `deploy` argv0 (unwrap() peels `nix develop -c`), so
 // a commit message or an echo that names the command stays silent. Fires on a
-// flake ref whose fragment is `nixpi` (`.#nixpi`, `.#nixpi.system`, a
+// flake ref whose fragment is `raspberry` or the old `nixpi` (`.#raspberry`, `.#raspberry.system`, a
 // `github:` ref), positional or after `--targets`. NOT on a bare `deploy` with
 // no ref, which fans out over every node: CLAUDE.md already forbids that shape,
 // and telling a flag VALUE from a ref needs deploy's whole flag table.
 // deploy-rs spells the override only `--hostname` (pinned deploy-rs
 // src/cli.rs: `#[arg(long)] hostname`, no short form).
 const RULE1G_DEPLOY_TUNNEL_ASKING = false;
-const DEPLOY_NIXPI_REF = /(?:^|\s)["']?[^\s"'#]*#(?:nixpi|raspberry)(?:\.[^\s"']*)?["']?(?=\s|$)/;
+const DEPLOY_PI_REF = /(?:^|\s)["']?[^\s"'#]*#(?:nixpi|raspberry)(?:\.[^\s"']*)?["']?(?=\s|$)/;
 const DEPLOY_HOSTNAME = /(?:^|\s)--hostname(?:=|\s|$)/;
 /** @param {string} tail */
 function deploysPiOverTunnel(tail) {
   // `tail` starts at `deploy`; only deploy's OWN argv counts, so everything
   // after a bare `--` (extra `nix build` args) is dropped first.
   const args = tail.replace(/^\S+/, "").split(/\s--(?=\s|$)/)[0];
-  return DEPLOY_NIXPI_REF.test(args) && !DEPLOY_HOSTNAME.test(args);
+  return DEPLOY_PI_REF.test(args) && !DEPLOY_HOSTNAME.test(args);
 }
 
 // ---- the Bedrock trap (2026-08-30) -----------------------------------------
@@ -910,11 +910,11 @@ function segments(cmd, depth = 0) {
 
 // Transparent wrappers: each execs the REST of the segment, so the command that
 // actually runs is a LATER token, not this one. `env`/`doas`/`nohup`/`setsid`
-// were missing, which hid `env nixos-rebuild … --build-host nixpi` from every
+// were missing, which hid `env nixos-rebuild … --build-host raspberry` from every
 // per-argv0 rule for the same reason `bash -c` did.
 //
 // `timeout`/`xargs`/`builtin`/`eval`/`noglob` were missing for exactly as long,
-// and measured 2026-10-02 they hid `--build-host nixpi`, a bare `wrangler` and
+// and measured 2026-10-02 they hid `--build-host raspberry`, a bare `wrangler` and
 // a `secret reveal` from every rule that reasons per-argv0. The first three of
 // those are also in the fixed wrapper set Claude Code's OWN permission matcher
 // strips before testing a deny rule, so their absence here made this hook
@@ -1117,14 +1117,14 @@ function main() {
   // That layer is gone: this repo carries its own real data, so both commands
   // are now the correct, sanctioned ones. Its constants were deleted with it.)
 
-  // ---- Rule 1d: never BUILD on nixpi ----------------------------------------
+  // ---- Rule 1d: never BUILD on raspberry ----------------------------------------
   // See the constants above for the full why. Ranked with the blocks because the
   // damage is physical: a power cut during an SD-card build corrupts the card and
   // the fix needs hands on the hardware.
   //
   // Matched PER-SEGMENT and gated on that segment's argv0, never as a substring
   // of the whole command — the same discipline the retired Rule 1b used, and for
-  // the same reason: a `git commit -m "…--build-host nixpi…"` or an `echo` that
+  // the same reason: a `git commit -m "…--build-host raspberry…"` or an `echo` that
   // merely MENTIONS the shape must not be blocked. (Measured the day this rule
   // landed: a substring match blocked the very commit that introduced it.)
   {
@@ -1146,16 +1146,16 @@ function main() {
     if (buildsOnPi) {
       emit(
         "block",
-        "This builds ON nixpi (a Pi 4 on an SD card). A build there is slow, and a power cut mid-build corrupts the card — which then needs a physical reflash (~40 min, docs/nixpi-sd-flashing-runbook.md) and defeats the remotely-managed design.",
-        "The Pi should only SUBSTITUTE. CI warms the whole nixpi closure into Cachix on every closure change (.github/workflows/warm-nixpi-cache.yml), so after that lands use `nix run --inputs-from . nixpkgs#nixos-rebuild-ng -- switch --flake .#nixpi --target-host ismail@nixpi.kattakath.com --sudo` (builds HERE, activates there) or `nix develop -c deploy --targets .#nixpi` — over the LAN (`--hostname <pi-lan-ip>`) when it restarts cloudflared, per docs/map/hosts.md. If the Mac still wants to BUILD instead of fetch, the cache is merely not warm yet — or Nix negatively cached an earlier 404 for up to an hour; retry with `--narinfo-cache-negative-ttl 0` rather than moving the build onto the Pi.",
+        "This builds ON raspberry (a Pi 4 on an SD card). A build there is slow, and a power cut mid-build corrupts the card — which then needs a physical reflash (~40 min, docs/raspberry-sd-flashing-runbook.md) and defeats the remotely-managed design.",
+        "The Pi should only SUBSTITUTE. CI warms the whole raspberry closure into Cachix on every closure change (.github/workflows/warm-raspberry-cache.yml), so after that lands use `nix run --inputs-from . nixpkgs#nixos-rebuild-ng -- switch --flake .#raspberry --target-host ismail@raspberry.kattakath.com --sudo` (builds HERE, activates there) or `nix develop -c deploy --targets .#raspberry` — over the LAN (`--hostname <pi-lan-ip>`) when it restarts cloudflared, per docs/map/hosts.md. If the Mac still wants to BUILD instead of fetch, the cache is merely not warm yet — or Nix negatively cached an earlier 404 for up to an hour; retry with `--narinfo-cache-negative-ttl 0` rather than moving the build onto the Pi.",
       );
     }
   }
-  // ---- Rule 1g: deploying nixpi over the tunnel (no --hostname) --------------
+  // ---- Rule 1g: deploying raspberry over the tunnel (no --hostname) --------------
   // After Rule 1d on purpose: a `--remote-build` deploy has already blocked.
   if (tails.some((t, i) => segs[i] === "deploy" && deploysPiOverTunnel(t))) {
     const why =
-      "deploys nixpi over the Cloudflare tunnel (no `--hostname`). If this generation restarts cloudflared (any nixpkgs bump can), activation cuts the deploy's own SSH and magic rollback leaves cloudflared + caddy STOPPED — a 13-min outage on 2026-10-21.";
+      "deploys raspberry over the Cloudflare tunnel (no `--hostname`). If this generation restarts cloudflared (any nixpkgs bump can), activation cuts the deploy's own SSH and magic rollback leaves cloudflared + caddy STOPPED — a 13-min outage on 2026-10-21.";
     if (RULE1G_DEPLOY_TUNNEL_ASKING) emitAsk(`This ${why} Allow anyway?`);
     nudges.push(
       `This ${why} Pass \`--hostname <pi-lan-ip>\` (the LAN path, docs/map/hosts.md), or accept the self-cut risk when cloudflared is not restarting.`,

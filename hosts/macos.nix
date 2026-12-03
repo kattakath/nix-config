@@ -9,8 +9,8 @@
 # default); the template passes "generic-darwin", so a consumer following it never imports it.
 #
 # First activation (after upstream Nix is installed by bootstrap.sh, before
-# darwin-rebuild is on PATH) — a single line straight from the flake (the darwin analog of nixpi's
-# `nixos-rebuild switch --flake .#nixpi`; see modules/parts/packages.nix's apps.<system>.macos):
+# darwin-rebuild is on PATH) — a single line straight from the flake (the darwin analog of raspberry's
+# `nixos-rebuild switch --flake .#raspberry`; see modules/parts/packages.nix's apps.<system>.macos):
 #   nix run github:kattakath/nix-config#macos
 # Thereafter: sudo darwin-rebuild switch --flake .#macos
 {
@@ -71,7 +71,7 @@ in
   # nixpkgs' darwin.linux-builder-vz (the builder since ADR-018): `/` and /tmp
   # are one tmpfs of 1.5 GiB on the default 2.9 GiB VM, too small for a disk
   # image: the retired UTM `nixos` guest's seed image hit "No space left on
-  # device" even on Determinate's 8 GiB VM, and nixpi's sdImage stages a whole
+  # device" even on Determinate's 8 GiB VM, and raspberry's sdImage stages a whole
   # closure the same way. 16 GiB is the size that worked (tmpfs gets half). upstream option nix-darwin `nix.linux-builder.config` →
   # nixpkgs `virtualisation.darwin-builder.memorySize` exists (pinned
   # nixos/modules/profiles/nix-builder.nix, default 3 GiB) → using it. Apple

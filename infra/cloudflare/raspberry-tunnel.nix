@@ -1,10 +1,11 @@
-# infra/cloudflare/nixpi-tunnel.nix — terranix (Nix -> OpenTofu/Terraform JSON)
-# module provisioning nixpi's REMOTELY-MANAGED Cloudflare Tunnel itself.
+# infra/cloudflare/raspberry-tunnel.nix — terranix (Nix -> OpenTofu/Terraform JSON)
+# module provisioning raspberry's REMOTELY-MANAGED Cloudflare Tunnel itself.
 #
 # It provisions declaratively (no imperative `curl`):
-#   (a) a remotely-managed tunnel named "nixpi"
+#   (a) a remotely-managed tunnel named "raspberry"
 #       (cloudflare_zero_trust_tunnel_cloudflared, config_src = "cloudflare");
-#   (b) the tunnel ingress: the SSH route (nixpi.<domain> -> local sshd), ONE
+#   (b) the tunnel ingress: the SSH route (raspberry.<domain>, plus the nixpi.<domain> alias until
+#       rename step 10 -> local sshd), ONE
 #       web route per hosted site (<domain> -> local Caddy on :80), and the
 #       mandatory catch-all 404;
 #   (c) per hosted site: a proxied apex CNAME -> <tunnel-id>.cfargotunnel.com
@@ -29,7 +30,7 @@
 # zone lives in a DIFFERENT Cloudflare account from this tunnel MUST also set
 # `ownTunnel = true`: a `cfargotunnel.com` CNAME only resolves within the tunnel's
 # own account, so it needs its own separate tunnel + connector rather than an ingress
-# rule here (none is running today — see hosts/nixpi.nix's single-connector note). hosts/nixpi.nix generates the
+# rule here (none is running today — see hosts/raspberry.nix's single-connector note). hosts/raspberry.nix generates the
 # matching Caddy vhost from the same list for EVERY site, needing only domain/root.
 # accountId / zoneId (the SSH host's zone) / domainName also come from modules/parts/identity.nix's
 # single sources (via _module.args in cfTunnelConfig).
@@ -38,7 +39,7 @@
 # capsule, formerly the `nix-cloudflared-connector` flake) is UNTOUCHED: it
 # reads the token at /run/cloudflared-token, which local.firmwareProvisioning
 # copies off the FAT FIRMWARE partition at boot (host-key-independent, so a fresh
-# SD flash does not lock out the tunnel — see hosts/nixpi.nix).
+# SD flash does not lock out the tunnel — see hosts/raspberry.nix).
 #
 # Schemas verified against the current Cloudflare Terraform provider v5 docs
 # (cloudflare/terraform-provider-cloudflare, docs/resources + docs/data-sources).
@@ -61,9 +62,9 @@
   ...
 }:
 let
-  # nixpi is the only tunnelled host: macos is a client only, nixos has no
+  # raspberry is the only tunnelled host: macos is a client only, nixos has no
   # public ingress.
-  tunnelName = "nixpi";
+  tunnelName = "raspberry";
   # The SSH ingress host — one spelling shared with deploy-rs and ~/.ssh/config.
   publicHostname = (import ../../modules/_lib/derived-names.nix).nixpiSshHostname domainName;
   # The rename's new name. Access covers it BEFORE any ingress or DNS routes it
@@ -81,7 +82,7 @@ let
   # SAME Cloudflare account as the tunnel (confirmed via Cloudflare's own docs), so
   # a site whose zone lives in a DIFFERENT account (e.g. dontsell.ai, in the
   # separate DontSell account) cannot be routed by this (Personal-account) tunnel
-  # at all — it needs its own connector (hosts/nixpi.nix runs exactly one today; see its
+  # at all — it needs its own connector (hosts/raspberry.nix runs exactly one today; see its
   # note on the retired dontsell.ai connector).
   siteIngress = map (s: {
     hostname = s.domain;
@@ -376,7 +377,7 @@ in
   #
   # Enforcement is at the EDGE only: cloudflared proxies raw TCP to localhost:22,
   # so the origin never sees a JWT. That is why modules/nixos/core.nix binds sshd
-  # to loopback by default. nixpi's LAN path (modules/nixos/lan-recovery.nix) is the
+  # to loopback by default. raspberry's LAN path (modules/nixos/lan-recovery.nix) is the
   # deliberate exception: it reaches sshd WITHOUT this gate.
   #
   # ---- (e2) The ONE policy that gates it, declared HERE as of 2026-10-02 -------
@@ -527,7 +528,7 @@ in
 
   # ---- (f) Tunnel health notification ----------------------------------------
   # CLOUDFLARE OBSERVES THE TUNNEL, NOT THE PI. That is the entire point. The
-  # 2026-09-23 -> 10-01 outage ran EIGHT DAYS while `checks.*.nixpi-security-posture`
+  # 2026-09-23 -> 10-01 outage ran EIGHT DAYS while `checks.*.raspberry-security-posture`
   # was green 18/18, because every in-tree check evaluates Nix and none of them can
   # see reachability — the check now says so itself: "THIS CHECK CANNOT TELL YOU THE
   # PI IS UP". This alert fires from the edge, so it survives a dead userspace, a
@@ -575,7 +576,7 @@ in
     name = "${tunnelName} tunnel health";
     alert_type = "tunnel_health_event";
     enabled = true;
-    description = "nixpi's tunnel is its ONLY remote path in. Observed from Cloudflare's side, so it fires when the Pi cannot.";
+    description = "raspberry's tunnel is its ONLY remote path in. Observed from Cloudflare's side, so it fires when the Pi cannot.";
     # `id` IS the address for an email mechanism — the provider's own schema wording.
     mechanisms.email = [ { id = operatorAccount; } ];
     # A `${}` REFERENCE, not a literal id. Only this stack can produce the tunnel id,
@@ -595,44 +596,4 @@ in
     value = "\${data.cloudflare_zero_trust_tunnel_cloudflared_token.raspberry.token}";
     sensitive = true;
   };
-
-  # ---- Key renames (nixpi → raspberry, 2026-12) ------------------------------
-  # State-only moves: each object keeps its Cloudflare id, so the plan must show
-  # "has moved to" and nothing else. NOT the SSH DNS record: the new hostname is a
-  # second record beside the old one (add-then-remove), so `cloudflare_dns_record.nixpi`
-  # keeps its key until the old name is retired. Drop these blocks once every state
-  # that held the old addresses has been applied past them.
-  moved =
-    map
-      (k: {
-        from = "${k.type}.${k.from}";
-        to = "${k.type}.${k.to}";
-      })
-      [
-        {
-          type = "cloudflare_zero_trust_tunnel_cloudflared";
-          from = "nixpi";
-          to = "raspberry";
-        }
-        {
-          type = "cloudflare_zero_trust_tunnel_cloudflared_config";
-          from = "nixpi";
-          to = "raspberry";
-        }
-        {
-          type = "cloudflare_zero_trust_access_policy";
-          from = "nixpi_ssh_operator";
-          to = "raspberry_ssh_operator";
-        }
-        {
-          type = "cloudflare_zero_trust_access_application";
-          from = "nixpi_ssh";
-          to = "raspberry_ssh";
-        }
-        {
-          type = "cloudflare_notification_policy";
-          from = "nixpi_tunnel_health";
-          to = "raspberry_tunnel_health";
-        }
-      ];
 }

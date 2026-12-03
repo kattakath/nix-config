@@ -174,7 +174,7 @@ in
     overwrite = null;
   };
 
-  # ---- Reachability: Grafana Synthetic Monitoring, the same lane as nixpi's public site --
+  # ---- Reachability: Grafana Synthetic Monitoring, the same lane as raspberry's public site --
   # GET each server's health target (`healthOf`) from the stack's probes, HOURLY: a
   # scaled-to-zero service is woken at most once an hour, and one check per service x 3
   # probes x 720 runs stays far inside Synthetic Monitoring's free executions.

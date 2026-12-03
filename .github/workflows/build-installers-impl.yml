@@ -1,7 +1,7 @@
 name: build-installers-impl
 
 # REUSABLE workflow: builds + publishes the ONE prebuilt artifact to the rolling
-# installer-latest GitHub release — the LIVE nixpi SD image. Called ONLY by
+# installer-latest GitHub release — the LIVE raspberry SD image. Called ONLY by
 # build-installers.yml, and ONLY when its `gate` job decides the image changed.
 # Nothing triggers this file directly — `on: workflow_call` means it never appears
 # as its own run in the Actions list.
@@ -19,7 +19,7 @@ name: build-installers-impl
 # workflow installs them (install-nix-action + cachix-action, same pins as build-installers.yml / gitleaks.yml).
 #
 # CACHIX — WARM the toplevel, EXCLUDE the image. cachix-action pushes the paths
-# realised during the build, so a real `nixos-rebuild switch --flake .#nixpi` on the
+# realised during the build, so a real `nixos-rebuild switch --flake .#raspberry` on the
 # Pi 4 SUBSTITUTES the custom RPi kernel + unfree bits instead of building them. But
 # the finished multi-GB IMAGE ships via the Release (a `dd`-able artifact belongs
 # there, not in the 5 GB Cachix tier), so `pushFilter` keeps it OUT of the push.
@@ -50,7 +50,7 @@ permissions:
 
 jobs:
   build:
-    name: build (nixpi-sd-img)
+    name: build (raspberry-sd-img)
     # The ONLY job that writes GitHub state (the installer-latest Release upload).
     # attestations + id-token are for actions/attest-build-provenance below, and are
     # the MINIMUM it needs: id-token mints the OIDC token proving the build came from
@@ -76,7 +76,7 @@ jobs:
 
       # Push the build's realised closure to kattakath, EXCEPT the finished image
       # (it ships via the Release). pushFilter drops the sd-image .img* — so the
-      # nixpi toplevel/kernel is warmed but the dd-able artifact stays out of the tier.
+      # raspberry toplevel/kernel is warmed but the dd-able artifact stays out of the tier.
       - uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
         with:
           name: kattakath
@@ -86,11 +86,11 @@ jobs:
       - name: Stage tree (git purity)
         run: git add -A
 
-      - name: Build the nixpi SD image (for the Release)
+      - name: Build the raspberry SD image (for the Release)
         # -L / --print-build-logs surfaces builder stderr directly in the CI log, so a
         # failing derivation (e.g. the RPi kernel modules-shrunk) is diagnosable without
         # a separate `nix log` on the runner.
-        run: nix build .#packages.aarch64-linux.nixpi-sd-image --out-link result --print-build-logs
+        run: nix build .#packages.aarch64-linux.raspberry-sd-image --out-link result --print-build-logs
 
       # Prove the image's LAYOUT, which a green `nix build` does not: partition table
       # (p1 FAT, p2 bootable), labels, FIRMWARE contents (u-boot.bin and a config.txt
@@ -106,14 +106,14 @@ jobs:
           [ "${#imgs[@]}" -eq 1 ] || { echo "Expected one image, found ${#imgs[@]}" >&2; exit 1; }
           echo "image: $(basename "${imgs[0]}") ($(stat -L -c %s "${imgs[0]}") bytes compressed)"
           sudo mkdir -p /mnt/inspect && sudo chown "$(id -u)" /mnt/inspect
-          img=/mnt/inspect/nixpi.img
+          img=/mnt/inspect/raspberry.img
           case "${imgs[0]}" in
             *.zst) zstd -d -q -f "${imgs[0]}" -o "$img" ;;
             *) cp "${imgs[0]}" "$img" ;;
           esac
           echo "decompressed: $(stat -c %s "$img") bytes"
           sfdisk -d "$img" | tee /mnt/inspect/table.txt
-          grep -Eq 'nixpi\.img2 : .*bootable' /mnt/inspect/table.txt || { echo "::error::p2 is not bootable"; exit 1; }
+          grep -Eq 'raspberry\.img2 : .*bootable' /mnt/inspect/table.txt || { echo "::error::p2 is not bootable"; exit 1; }
           loop=$(sudo losetup -P -r -f --show "$img")
           trap 'sudo umount /mnt/inspect/fw /mnt/inspect/root 2>/dev/null || true; sudo losetup -d "$loop"; rm -f "$img"' EXIT
           sudo blkid "${loop}p1" "${loop}p2"
@@ -134,9 +134,9 @@ jobs:
 
       # ---- NAME THE ASSET AFTER THE nix-config COMMIT THAT BUILT IT ---------------
       # NOTHING in the image's own filename comes from this repo. nixpkgs'
-      # `image.fileName` is `"${image.baseName}.img.zst"`, and hosts/nixpi.nix sets
+      # `image.fileName` is `"${image.baseName}.img.zst"`, and hosts/raspberry.nix sets
       # `image.baseName = "nixos-sd-image-${system.nixos.label}-${system}"` (keeping
-      # the prefix raspberry-pi-nix used, which the asset regexes below and nixpi-flash
+      # the prefix raspberry-pi-nix used, which the asset regexes below and raspberry-flash
       # match), and that label is nixpkgs' own `.version` plus the PINNED
       # NIXPKGS commit date and short rev. Measured on revisions ec834e4 and a37c7e05:
       # same flake.lock, DIFFERENT drvPaths, IDENTICAL imageName. Since installer-latest
@@ -146,9 +146,9 @@ jobs:
       # WHY THE REVISION IS APPLIED HERE AND NOT DECLARED IN NIX. Both upstream options
       # were measured and both cost more than the filename buys:
       #   * `system.nixos.tags = [ "cfg-<rev>" ]` feeds `system.nixos.label`, which is
-      #     in the SYSTEM CLOSURE. The nixpi toplevel drvPath moved on every tag change
+      #     in the SYSTEM CLOSURE. The raspberry toplevel drvPath moved on every tag change
       #     (5rh1m306… -> sg54g5n6… -> 0cljs1q1…), so EVERY commit — including ones
-      #     touching nothing the Pi runs — would change the nixpi system and present as
+      #     touching nothing the Pi runs — would change the raspberry system and present as
       #     a pending deploy.
       #   * `sdImage.imageBaseName` leaves the toplevel alone (verified: 5rh1m306…
       #     unchanged across two different base names) but moves the IMAGE drvPath
@@ -165,9 +165,9 @@ jobs:
       #
       # THE PREFIX AND EXTENSION ARE PRESERVED, deliberately: both consumers select on
       # them and neither changes. The retire step below matches
-      # `^nixos-sd-image-.*\.img(\.zst)?$`, and nixpi-flash matches
+      # `^nixos-sd-image-.*\.img(\.zst)?$`, and raspberry-flash matches
       # `^nixos-sd-image-.*\.img\.zst$` then takes `sort_by(.updatedAt) | last`
-      # (packages/nixpi-provision.nix). Verified against the new shape, including the
+      # (packages/raspberry-provision.nix). Verified against the new shape, including the
       # counterfactual: ordering those names LEXICALLY picks the wrong one, which is the
       # #248 lockout — never reintroduce a lexical pick.
       - name: Stage the image under its nix-config revision
@@ -197,7 +197,7 @@ jobs:
           # 2147483648"). nixpkgs' sd-image compresses at zstd's default level, and
           # #1048 (Alloy, 2026-11-03) took that to 2,238,449,370 bytes. So re-encode
           # at -19 with a 128 MiB window: --long=27 is the largest window `zstd -d`
-          # accepts WITHOUT a --memory flag, so nixpi-flash's plain `zstd -d` and the
+          # accepts WITHOUT a --memory flag, so raspberry-flash's plain `zstd -d` and the
           # inspect step above still decompress it unchanged.
           if [ "$ext" = .img.zst ]; then
             zstd -d -q -c "$src" | zstd -19 --long=27 -T0 -q -o "upload/$name"
@@ -211,7 +211,7 @@ jobs:
           # Fail BEFORE the publish job touches the release, so an oversize image can
           # never cost the slot its current asset.
           if [ "$after" -ge 2147483648 ]; then
-            echo "::error::$name is $after bytes; GitHub's release-asset limit is 2147483648. Slim the nixpi closure."
+            echo "::error::$name is $after bytes; GitHub's release-asset limit is 2147483648. Slim the raspberry closure."
             exit 1
           fi
           echo "name=$name" >> "$GITHUB_OUTPUT"
@@ -223,7 +223,7 @@ jobs:
       #
       # This signs the image with a GitHub-issued OIDC identity so `gh attestation verify`
       # on the operator's Mac can prove the bytes came from THIS workflow in THIS repo.
-      # nixpi-flash now refuses to decompress without that proof.
+      # raspberry-flash now refuses to decompress without that proof.
       #
       # Chosen over a SHA256SUMS file beside the asset: sums uploaded to the same release
       # are self-attesting — anyone who can replace the image can replace the sums. An
@@ -243,13 +243,13 @@ jobs:
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           tag_name: installer-latest
-          name: "nixpi SD image (latest)"
+          name: "raspberry SD image (latest)"
           body: |
             Rolling prebuilt fleet artifact, last built from `${{ github.sha }}`.
 
             | Asset | Architecture | Use |
             |---|---|---|
-            | `nixos-sd-image-*-cfg-<rev>.img.zst` | aarch64-linux (RPi 4) | LIVE nixpi system (not an installer). The `cfg-<rev>` suffix is the nix-config commit that built it (the rest of the name is nixpkgs'). `nix run github:kattakath/nix-config#nixpi-flash -- --disk /dev/diskN --release` flashes THIS + plants the token/Wi-Fi. Secret-free: token + Wi-Fi land on the FIRMWARE partition post-flash. |
+            | `nixos-sd-image-*-cfg-<rev>.img.zst` | aarch64-linux (RPi 4) | LIVE raspberry system (not an installer). The `cfg-<rev>` suffix is the nix-config commit that built it (the rest of the name is nixpkgs'). `nix run github:kattakath/nix-config#raspberry-flash -- --disk /dev/diskN --release` flashes THIS + plants the token/Wi-Fi. Secret-free: token + Wi-Fi land on the FIRMWARE partition post-flash. |
           prerelease: true
           make_latest: false
           files: upload/*.img*
@@ -258,9 +258,9 @@ jobs:
       # softprops/action-gh-release UPLOADS by filename but does not remove older
       # assets when the nixos-sd-image-*.img.zst basename changes (nixpkgs rev in
       # the name). installer-latest is a single rolling slot — leave only the new
-      # image so `nixpi-flash --release` cannot pick a stale pubkey-bearing image
+      # image so `raspberry-flash --release` cannot pick a stale pubkey-bearing image
       # via glob order. Non-sd-image assets (if any) are left alone.
-      - name: Retire stale nixpi SD image assets
+      - name: Retire stale raspberry SD image assets
         if: ${{ inputs.publish }}
         env:
           GH_TOKEN: ${{ github.token }}

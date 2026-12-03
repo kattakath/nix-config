@@ -42,7 +42,7 @@
 #
 #   github:kattakath/nix-cloudflared-connector published
 #   `nixosModules.cloudflared-connector` to strangers. Absorbed, its only
-#   consumer is hosts/nixpi.nix, reached through `config.flake.modules` INSIDE
+#   consumer is hosts/raspberry.nix, reached through `config.flake.modules` INSIDE
 #   this flake — which touchup does not touch. Re-exporting it would add a public
 #   output with no consumer, and ADR-002 §7 is explicit that carrying a seam
 #   nothing consumes is itself a cost. Across all seven satellites there were 2

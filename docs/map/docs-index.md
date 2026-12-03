@@ -43,8 +43,8 @@ the ten docs CLAUDE.md alone used to name. Add a new `docs/*.md` row HERE.
 - [`docs/private-home-modules.md`](../private-home-modules.md) — the two composition seams,
   `lib.mkDarwin { extraHomeModules }` and `lib.mkNixos { hostedSites }`, both still real.
   `extraHomeModules` has been unused since the private [redacted] flake was retired
-  2026-09-15; `hostedSites` is live, carrying nixpi's sites (`config.fleet.hostedSites`,
-  `modules/parts/identity.nix`). Also nixpi's `hostedSites` runbook.
+  2026-09-15; `hostedSites` is live, carrying `raspberry`'s sites (`config.fleet.hostedSites`,
+  `modules/parts/identity.nix`). Also `raspberry`'s `hostedSites` runbook.
 - [`docs/rdkb-gateway-contract.md`](../rdkb-gateway-contract.md) — the **HTTP contract**
   of the household's Rogers CGM4981 gateway (RDK-B firmware): auth, the server-side
   lockout counter, session lifetime, CSRF, the JSON log endpoint and why entity depth
@@ -137,7 +137,7 @@ the ten docs CLAUDE.md alone used to name. Add a new `docs/*.md` row HERE.
   records the costs — skipped runs when asleep (one catch-up within 7 days), and schedules that
   are **not declarative**.)
   [`ADR-011`](../observability-hub-adr.md) (**DECIDED 2026-11-02**; what has shipped: its § 6 table. Grafana
-  Cloud stack `kattakath` as the fleet's observability hub. OTLP push in. Alloy on nixpi, with its WAL
+  Cloud stack `kattakath` as the fleet's observability hub. OTLP push in. Alloy on `raspberry`, with its WAL
   in `/run`; the existing `otelcol-contrib` on the Mac. Claude Code metrics only. Finance ships ratios
   computed at source. Long history is a daily GitHub
   Actions + WIF rollup into a Drive Sheet, not Grafana retention. § 3 is the decision table with the
@@ -176,10 +176,10 @@ the ten docs CLAUDE.md alone used to name. Add a new `docs/*.md` row HERE.
 - [`docs/agent-resource-externalization.md`](../agent-resource-externalization.md) — why the
   operator's plugins, skills and userscripts left while the seven satellites came back, and the
   rule it turned on: **a gate must move with the content it gates.**
-- [`docs/nixpi-sd-flashing-runbook.md`](../nixpi-sd-flashing-runbook.md) — flashing the `nixpi`
+- [`docs/raspberry-sd-flashing-runbook.md`](../raspberry-sd-flashing-runbook.md) — flashing the `raspberry`
   SD card (full verified `dd` write), f3-testing a new card first (a verified write cannot catch
   a fake-capacity card); its §4c fake-card cap is retired (2026-11-09).
-- [`docs/nixpi-nixos-hardware-migration.md`](../nixpi-nixos-hardware-migration.md) — the
+- [`docs/raspberry-nixos-hardware-migration.md`](../raspberry-nixos-hardware-migration.md) — the
   (completed) raspberry-pi-nix → nixos-hardware migration: the pre-migration boot-chain diff and
   the in-place-vs-reflash costing.
 - [`docs/new-mac-runbook.md`](../new-mac-runbook.md) — standing up `macos` from a wiped

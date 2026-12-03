@@ -23,7 +23,7 @@ NixOS config. This is a small, hardened `systemd` unit for exactly that.
 The capsule registers itself as `flake.modules.nixos.cloudflared-connector`
 (flake-parts' own module registry). `modules/parts/compose.nix` threads it into
 `mkNixos`'s `specialArgs` as `cloudflaredConnectorModule`, and
-[`hosts/nixpi.nix`](../../../hosts/nixpi.nix) imports it from there — nothing
+[`hosts/raspberry.nix`](../../../hosts/raspberry.nix) imports it from there — nothing
 outside this directory imports its files by path, which is what makes it a capsule.
 
 ```nix
@@ -36,11 +36,11 @@ local.cloudflaredConnector = {
 
 Place `tokenFile` out-of-band with a single line `TUNNEL_TOKEN=<token>`. **Never
 commit the token.** The unit retries on failure, so placing the file after first
-boot self-heals without a rebuild. On `nixpi` that placement is
+boot self-heals without a rebuild. On `raspberry` that placement is
 `local.firmwareProvisioning` (the sibling `firmware-secrets` capsule) copying it off the
 SD card's FAT `FIRMWARE` partition — deliberately NOT agenix, because a reflash
 rotates the host key and would strand the only remote path in. See
-[`docs/nixpi-sd-flashing-runbook.md`](../../../docs/nixpi-sd-flashing-runbook.md).
+[`docs/raspberry-sd-flashing-runbook.md`](../../../docs/raspberry-sd-flashing-runbook.md).
 
 ### Options (`local.cloudflaredConnector`)
 
@@ -76,8 +76,8 @@ enabled and asserts the unit reads its token from an `EnvironmentFile`, keeps
 `NoNewPrivileges` + `MemoryDenyWriteExecute`, and honours `extraArgs`.
 
 A **rename inside this capsule is the dangerous edit**, not a behaviour change:
-`hosts/nixpi.nix` orders the firmware-planted token file `before` /
+`hosts/raspberry.nix` orders the firmware-planted token file `before` /
 `requiredBy` `cloudflared-connector.service` by NAME. That ordering is invisible to
 `nix flake check` and to `--dry-activate` on an already-provisioned card, and only
-bites on the next flash (a ~40-minute physical trip). `checks.aarch64-linux.nixpi-firmware-names`
-(`modules/parts/checks.nix`) pins the four names against the live `nixpi` config.
+bites on the next flash (a ~40-minute physical trip). `checks.aarch64-linux.raspberry-firmware-names`
+(`modules/parts/checks.nix`) pins the four names against the live `raspberry` config.

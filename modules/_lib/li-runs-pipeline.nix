@@ -176,7 +176,7 @@ rec {
         }
       ];
     };
-    # One stream, like nixpi's journal (modules/nixos/alloy-shipper.nix): every field above
+    # One stream, like raspberry's journal (modules/nixos/alloy-shipper.nix): every field above
     # is per-line structured metadata, queried as {service_name="li-runs"} | event="stop".
     "resource/li_runs".attributes = [
       {

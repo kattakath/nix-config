@@ -84,7 +84,7 @@ most reusable part of this document:
 
 # 0. Pin the provider — prerequisite, own PR
 
-**Why:** `infra/cloudflare/mcp-public.nix` has **no `terraform.required_providers` block**. Verified: the block exists only in `access-org.nix:103`, `nixpi-tunnel.nix:235`, `zones.nix:59`. The stack owning **every published server** is the one stack with no pin.
+**Why:** `infra/cloudflare/mcp-public.nix` has **no `terraform.required_providers` block**. Verified: the block exists only in `access-org.nix:103`, `raspberry-tunnel.nix:235`, `zones.nix:59`. The stack owning **every published server** is the one stack with no pin.
 
 **LOUD — do NOT add `source = "cloudflare/cloudflare"`.** That stack's lockfile records the legacy address `registry.opentofu.org/hashicorp/cloudflare`. Changing `source` moves the **provider address in state**, which needs `tofu state replace-provider` — **state surgery on an encrypted GCS backend, with no flake app lane for it** (`modules/parts/terranix.nix:1143` is `tofu ${action} "$@"`, action fixed to plan|apply|destroy).
 
@@ -234,7 +234,7 @@ most reusable part of this document:
         );
 ```
 
-**House idiom matched exactly:** `echo "  ${x}" >&2` (two spaces, no prefix) and `> $out` unquoted — that is `checks.nix:249-259`. No backticks in any advice line (`nixpi-security-posture`'s rule).
+**House idiom matched exactly:** `echo "  ${x}" >&2` (two spaces, no prefix) and `> $out` unquoted — that is `checks.nix:249-259`. No backticks in any advice line (`raspberry-security-posture`'s rule).
 
 **Same PR, fix the comment this falsifies:** `modules/parts/checks.nix:8-13` says "**all four files** merge into one per-system attrset". Make it **five**, naming `modules/parts/terranix.nix` and why — four of the six renderers are never exported through `flake.lib`.
 
@@ -289,7 +289,7 @@ most reusable part of this document:
 
 **LOUD — the silent lockout.** `portalApp` (`mcp-public.nix:278-296`) hands `policies = [{ id = operatorPolicyId; precedence = 1; }]` to **every** published server. Repointing that id is an **in-place attribute update at an unchanged resource address**. The drop guard compares **addresses** (`terranix.nix:1128`, `comm -23`); the floor guard counts only `..._mcp_server`. **Neither fires.** A mis-scoped tier policy locks you out of **EVERY portal app in one irreversible apply, with zero refusals.**
 
-**LOUD — never mutate `mcp_allow_operator`.** `infra/cloudflare/nixpi-tunnel.nix:377` pins it by literal id `b3bd8c38-e231-4203-ba6b-69fe16e498b3` from a **different tofu stack**. Narrowing it narrows **who can SSH the Pi**, in the same apply, with no plan line naming the Pi. Tiering **ADDS** policies.
+**LOUD — never mutate `mcp_allow_operator`.** `infra/cloudflare/raspberry-tunnel.nix:377` pins it by literal id `b3bd8c38-e231-4203-ba6b-69fe16e498b3` from a **different tofu stack**. Narrowing it narrows **who can SSH the Pi**, in the same apply, with no plan line naming the Pi. Tiering **ADDS** policies.
 
 **What tiering actually buys** (and what it does not):
 
@@ -443,7 +443,7 @@ Keep it a single policy, not a list + `genList` — every tier yields exactly on
 ## 2f. The three NEW policies — beside `mcp-public.nix:363`, never an edit
 
 ```nix
-  # DO NOT DELETE, and do not narrow: infra/cloudflare/nixpi-tunnel.nix:377 pins
+  # DO NOT DELETE, and do not narrow: infra/cloudflare/raspberry-tunnel.nix:377 pins
   # this object by LITERAL ID from a DIFFERENT tofu stack for the Pi's SSH gate.
   # Since the tier split it has only ONE referent in this file (`portal`), which
   # makes it LOOK unused here. It is not.
@@ -484,7 +484,7 @@ Keep it a single policy, not a list + `genList` — every tier yields exactly on
 
 ## 2g. Also fix, same PR
 
-- `infra/cloudflare/nixpi-tunnel.nix:337` still reads `; not yet applied` — **stale**; `mcp-public.nix:359` says `LIVE since 2026-09-22`. Delete the clause.
+- `infra/cloudflare/raspberry-tunnel.nix:337` still reads `; not yet applied` — **stale**; `mcp-public.nix:359` says `LIVE since 2026-09-22`. Delete the clause.
 - `infra/cloudflare/mcp-public.nix:219-221` still says *"there is NO plan app; `tofu plan -out=policy.tfplan` by hand"* — **stale** since #592. `mcp-public-plan` exists at `terranix.nix:1318-1323`.
 
 ## 2h. What an apply does
@@ -706,7 +706,7 @@ nix run .#mcp-public-plan                     # operator only; read it
 |---|---|
 | `mcp-public-plan`, `mcp-public-sync`, `nix flake check`, `gh pr create` | any `*-destroy` app, `tofu destroy`, `tofu state rm`, `wrangler`, a `developers.cloudflare.com` fetch from Bash, `secret reveal`, `agenix -d`, `gh pr merge`, `git push --force`, reading `~/.local/state/nix-config-mcp-public/**` |
 
-**`mcp-public-apply` is the operator's call alone.** `tofu apply` has **no rollback** — unlike `deploy --targets .#nixpi`, there is no magicRollback here.
+**`mcp-public-apply` is the operator's call alone.** `tofu apply` has **no rollback** — unlike `deploy --targets .#raspberry`, there is no magicRollback here.
 
 ## PR titles — per `.claude/rules/pr-title.md`
 
@@ -723,7 +723,7 @@ nix run .#mcp-public-plan                     # operator only; read it
 
 # Loud lines, collected
 
-- **NEVER edit or rename `cloudflare_zero_trust_access_policy.mcp_allow_operator`.** `nixpi-tunnel.nix:377` pins it by literal id from another stack — you would move the Pi's SSH gate.
+- **NEVER edit or rename `cloudflare_zero_trust_access_policy.mcp_allow_operator`.** `raspberry-tunnel.nix:377` pins it by literal id from another stack — you would move the Pi's SSH gate.
 - **Swapping `operatorPolicyId` wholesale in `portalApp` locks you out of EVERY portal app in one apply, and NO wrapper guard fires.**
 - **A `-/+ replace` on any `portal_*` app** = that server vanishes from every portal until the create lands. No rollback.
 - **`MCP_PUBLIC_ALLOW_DROPS=1` to silence a rename DELETES the live object.**

@@ -22,7 +22,7 @@
 # content.
 #
 # THIS STACK OWNS NO TUNNEL, NO ACCESS OBJECT AND NO ZONE SETTING. Zone settings
-# for kattakath.com are already declared by nixpi-tunnel.nix, and declaring them
+# for kattakath.com are already declared by raspberry-tunnel.nix, and declaring them
 # twice is how two stacks fight over one object on alternate applies.
 {
   lib,

@@ -39,7 +39,7 @@ in
       # connector, which terminates on-host and dials localhost:22. A host that
       # sets `local.lanRecovery` (modules/nixos/lan-recovery.nix) OPTS OUT of that
       # default — it replaces the bind with the wildcard and opens the port on the
-      # named LAN interfaces alone, because on nixpi a dead connector was otherwise
+      # named LAN interfaces alone, because on raspberry a dead connector was otherwise
       # a 40-minute physical reflash. nixos keeps loopback-only. Key-only, no
       # password either way. Physical console (getty) is an independent
       # break-glass path.
@@ -53,7 +53,7 @@ in
       openssh.authorizedKeys.keys = lib.optional (operatorSshKey != null) operatorSshKey;
     };
 
-    # Pinned for nixpi by `nixpi-security-posture` (modules/parts/checks.nix):
+    # Pinned for raspberry by `raspberry-security-posture` (modules/parts/checks.nix):
     # relaxing any line in this block fails `nix flake check`.
     services.openssh = {
       enable = true;
@@ -69,12 +69,12 @@ in
       # LOOPBACK ONLY — the DEFAULT for every host here, so sshd is reachable
       # exclusively through the Cloudflare Tunnel, which terminates ON this host
       # and dials localhost:22. Binding the wildcard leaves port 22 answering on
-      # the LAN, where the Access application in front of nixpi.<domain> is NOT
+      # the LAN, where the Access application in front of raspberry.<domain> is NOT
       # consulted and no Access log is produced: an edge-only identity layer that
       # anything on the same network segment can walk around. That cost is now
       # PAID ON PURPOSE wherever a host sets `local.lanRecovery` (grep hosts/) — it
       # mkForces the wildcard pair and scopes the open port to the named
-      # interfaces — because the alternative measured on nixpi on 2026-10-01 was a
+      # interfaces — because the alternative measured on raspberry on 2026-10-01 was a
       # dead connector with no way in at all. Do not relax it HERE: this default
       # is what keeps nixos, and every `lib.mkNixos` consumer that does not set
       # it, loopback-only. Both loopback families are bound because `localhost` may
@@ -97,8 +97,8 @@ in
 
       settings = {
         # Keys-only: the SSH endpoint is fronted by a Cloudflare Access
-        # application (self-hosted app on nixpi.<domain>; who it admits is
-        # `raspberry_ssh_operator` in infra/cloudflare/nixpi-tunnel.nix),
+        # application (self-hosted app on raspberry.<domain>; who it admits is
+        # `raspberry_ssh_operator` in infra/cloudflare/raspberry-tunnel.nix),
         # but Access enforces at the EDGE — cloudflared proxies raw TCP to
         # localhost:22, so the origin can verify no JWT. The operator key stays
         # the origin-side boundary and must never accept a password or
@@ -109,14 +109,14 @@ in
       };
     };
 
-    # Also pinned by `nixpi-security-posture`, which gates the port-RANGE,
+    # Also pinned by `raspberry-security-posture`, which gates the port-RANGE,
     # per-interface and trusted-interface paths into the same accept rule.
     networking.firewall = {
       enable = true;
       # Port 22 is deliberately NOT opened HERE, and this list is the GLOBAL one:
       # firewall-iptables.nix:160-165 renders the `default` pseudo-interface with
       # no `-i`, so a port added here answers on every interface the host has.
-      # nixpi's LAN recovery path therefore goes through
+      # raspberry's LAN recovery path therefore goes through
       # `networking.firewall.interfaces.<iface>` instead (lan-recovery.nix), never
       # through this list. UDP 5353 (mDNS) lands on it from avahi below:
       # `services.avahi.openFirewall` defaults to true in the pinned nixpkgs
@@ -158,12 +158,12 @@ in
     # run by nixpkgs' own
     # `programs.nh.clean` (`nh clean all`: prunes system + per-user profiles AND
     # stale gcroots, then `nix store gc`). It replaced `nix.gc` weekly
-    # `--delete-older-than 30d` on 2026-11-27: after nixpi's 2026-11-09 reflash
+    # `--delete-older-than 30d` on 2026-11-27: after raspberry's 2026-11-09 reflash
     # every generation was younger than 30 days, so three runs freed 0 KiB while
     # 8.0 GiB piled up (a manual `nix-collect-garbage -d` freed it). nh's module
     # warns when `nix.gc.automatic` is also on, so `nix.gc` is gone, not merely
     # retuned. `programs.nh.enable` stays OFF on purpose: it would put `nh os
-    # switch` on nixpi's PATH, a one-word way to build ON the Pi (Rule 1d); the
+    # switch` on raspberry's PATH, a one-word way to build ON the Pi (Rule 1d); the
     # NixOS clean service needs only `cfg.package` (pinned nixpkgs
     # nixos/modules/programs/nh.nix, no `clean -> enable` assertion there).
     programs.nh.clean = {
@@ -180,7 +180,7 @@ in
     # Re-enabled 2026-11-27 for fleet parity with macos (modules/parts/compose.nix
     # sets the same in its `nix.settings`). It was retired
     # 2026-11-09 as unneeded for space, which is still true (the 2026-11-27
-    # manual optimise on nixpi freed only 88.9 MiB); the reason now is one
+    # manual optimise on raspberry freed only 88.9 MiB); the reason now is one
     # policy across the fleet, at the cost of a hash+link per store write.
     nix.settings.auto-optimise-store = true;
     # Upstream Nix defaults this to false and then BUILDS every
