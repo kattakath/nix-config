@@ -62,6 +62,20 @@ ck block "ssh $PI 'true $AND nix build .#foo'"
 ck block "echo hi
 $SH $DC '$NR switch $BH nixpi'"
 
+echo "== must BLOCK under the new name too (nixpi → raspberry rename, 2026-12) =="
+ck block "$NR switch $BH raspberry"
+ck block "$NR switch $BH=raspberry.local"
+ck block "$NR switch $BH ismail@raspberry.kattakath.com"
+ck block "$NR switch $BH raspberry-2.local"
+ck block "$NR switch $BH nixpi-3.local"
+ck block "ssh raspberry nix build .#foo"
+ck block "nix build .#foo --builders ssh://ismail@raspberry"
+
+echo "== must APPROVE: names that only CONTAIN the new one =="
+ck none "$NR switch $BH raspberry-pi-imager"
+ck none "$NR switch $BH raspberrypi.local"
+ck none "ssh raspberrypi.local nix build .#foo"
+
 echo "== must APPROVE (builds HERE, or does not build at all) =="
 ck none "$NR switch --flake .#nixpi $TH ismail@$PI"
 ck none "nix run --inputs-from . nixpkgs#${NR}-ng -- switch --flake .#nixpi $TH ismail@$PI --sudo"

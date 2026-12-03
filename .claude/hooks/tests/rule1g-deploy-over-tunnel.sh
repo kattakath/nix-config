@@ -58,6 +58,8 @@ ckq "$DEP --targets .#nixpi --hostname=192.168.0.42"
 ckq "$ND $DEP .#nixpi --hostname nixpi.local"
 
 echo "== a non-nixpi target: SILENT =="
+ckn "$DEP --targets .#raspberry"
+ckq "$DEP --targets .#raspberry --hostname 192.168.0.42"
 ckq "$DEP --targets .#nixos"
 ckq "$DEP --targets .#nixpi-staging"
 ckq "$DEP --targets .#othernode.system"
