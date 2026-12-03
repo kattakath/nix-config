@@ -725,7 +725,7 @@
       "statusOnFinding": "warn",
       "checkKey": "macos:wireguard-drift",
       "detect": "the quoted names of scutil --nc list's com.wireguard.macos services compared with the *.conf basenames in WIREGUARD_CONF_DIR (else the Drive sync root's Machine Config/WireGuard), both directions; confs named by a ~/.config/*/wireproxy*.conf WGConfig line count as accounted for; plus find ! -perm 600; names, modes and WGConfig paths only, never conf contents",
-      "evidence": ["the app-only names", "the Drive-only names (path-read confs excluded)", "the wireproxy-referenced names missing from Drive", "the confs not at 0600"],
+      "evidence": ["the app-only names", "the Drive-only names (path-read confs excluded)", "the wireproxy-referenced names missing from Drive", "the names both imported in the app and read by a wireproxy (SHARED-KEY)", "the confs not at 0600"],
       "vacuousWhen": "scutil lists no WireGuard service and the folder holds no conf; skipped when scutil or the folder is absent"
     },
     {
