@@ -71,8 +71,13 @@ in
           }
         ];
         # The script needs claude, nix, curl, osascript and secret. launchd hands an agent
-        # a bare PATH, so name the profile and system bins explicitly.
+        # a bare PATH, so name the profile and system bins explicitly. It also needs `node`:
+        # the headless claude session's plugin hooks run as a bare `node <script>`, and an
+        # `onFailure: block` one with no node refuses EVERY Bash call (the 2026-11-30 run
+        # exited 2 that way). Interactive shells get node from fnm or Homebrew, which this
+        # PATH cannot see; a store path pins it instead of borrowing whatever they hold.
         EnvironmentVariables.PATH = lib.concatStringsSep ":" [
+          "${pkgs.nodejs}/bin"
           "${config.home.profileDirectory}/bin"
           "/run/current-system/sw/bin"
           "/nix/var/nix/profiles/default/bin"
