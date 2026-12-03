@@ -88,7 +88,7 @@ in
           })
           (fleetSeries {
             title = "nixpi: SoC temperature";
-            expr = ''max(node_thermal_zone_temp{instance="nixpi"})'';
+            expr = ''max(node_thermal_zone_temp{instance=~"nixpi|raspberry"})'';
             legend = "SoC";
             unit = "celsius";
             x = 12;
