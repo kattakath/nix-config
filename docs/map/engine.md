@@ -176,7 +176,7 @@ Capsule README (the why; `ls` the directory for its files): [`modules/features/k
     it **by reference** — the only thing covering a bash spawned by a GUI app or a launchd job.
     The eval check pins that default as a **LITERAL** rather than reading the option back, so the
     assertion is not tautological.
-  - `checks.aarch64-darwin.bedrock-gate-after-loader` — the **first-ever** test of the
+  - `checks.<system>.bedrock-gate-after-loader` — the **first-ever** test of the
     `mkAfter 1500` / `mkOrder 1600` ordering dependency. `modules/home/claude-bedrock-gate.nix`
     writes the same three shell-init options at 1600 and must run **after** this loader's
     `mkAfter` (= 1500), because it READS a variable the loader exports; reversed, it sees an unset

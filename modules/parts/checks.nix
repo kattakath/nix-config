@@ -186,6 +186,16 @@ in
     { pkgs, self', ... }:
     {
       checks =
+        # DARWIN-ONLY, and only where a darwin DERIVATION must be built or run, never
+        # because a check merely evaluates darwinConfigurations.macos (that evaluates on
+        # linux, and push CI builds only checks.aarch64-linux). Three checks qualify:
+        #   claude-settings-merger   EXECUTES macos's activation text, which calls
+        #                            aarch64-darwin store paths (jq, coreutils).
+        #   claude-managed-settings  takes system.build.claudeManagedSettings, a
+        #                            darwin-built derivation, as a build input.
+        #   raspberry-wifi-roster    runs packages.raspberry-wifi-creds, which exists
+        #                            on aarch64-darwin only (a Keychain tool).
+        # Anything else goes in an all-systems block, or the push lane never runs it.
         lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
           # ---- the claude-code settings merger, exercised on its REAL activation text ----
           #
@@ -303,7 +313,15 @@ in
 
                 touch "$out"
               '';
-
+        }
+        # ALL SYSTEMS from here to `nix-daemon-macos`. These seven only READ text and
+        # EVALUATE values (darwinConfigurations included: evaluating a darwin config
+        # needs no darwin builder), so no aarch64-darwin derivation enters their build
+        # closure. They sat in the darwin block until 2026-12-02, which meant push CI
+        # (linux only; the darwin leg is PR-only and advisory) never built them:
+        # rule1d-guard-knows-the-pi went RED on main after a hook-regex change while
+        # push CI stayed green.
+        // {
           # ---- bootstrap.sh is the highest-stakes unwrapped script, not the ONLY one -
           #
           # Two tracked `.sh` files are `builtins.readFile`d into a
@@ -421,7 +439,8 @@ in
           # It reads the REAL macos config, not a fixture, for the same reason
           # raspberry-firmware-names reads the real raspberry: a fixture would pin the
           # numbers this check already knows and prove nothing about the host.
-          # Darwin-only because both halves are darwin-gated.
+          # Both halves are darwin-gated, but reading them is eval-only, so it runs
+          # on every system.
           #
           # The loader's marker is DERIVED from `loaderRelPath` rather than
           # restated, so this cannot go stale if the default ever legitimately
@@ -1026,6 +1045,10 @@ in
                 "loses the cache, the trusted grant, flakes or its Linux builds."
               ];
             };
+        }
+        # The second darwin-only stretch; the block comment above `claude-settings-merger`
+        # says why each check here cannot run on linux.
+        // lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
 
           # ---- The managed floor is not silently empty -------------------------
           #
