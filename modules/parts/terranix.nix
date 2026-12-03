@@ -1973,9 +1973,11 @@ let
                   exit 1
                 ''
               else
-                "tofu output -raw li_logs_token | ${setSecret}/bin/set-secret --no-export ${grafanaLiLogsTokenItem}"
+                ''
+                  tofu output -raw li_logs_token | ${setSecret}/bin/set-secret --no-export ${grafanaLiLogsTokenItem}
+                  echo "stored the li-logs token in Keychain item ${grafanaLiLogsTokenItem} (value not shown)" >&2
+                ''
             }
-            echo "stored the li-logs token in Keychain item ${grafanaLiLogsTokenItem} (value not shown)" >&2
           fi
         '';
       # The Sheet id comes from the ROLLUP_SHEET_ID repository variable (no data in the repo).
