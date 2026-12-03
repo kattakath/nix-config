@@ -589,11 +589,17 @@ in
     # Started and stopped with the supplicant: bindsTo stops it when the supplicant
     # stops, and wantedBy brings it back after every supplicant (re)start, including
     # heal_wifi's and the ladder's. Restart covers wpa_cli itself exiting.
+    # multi-user.target too: switch-to-configuration starts a new unit only when an
+    # active target wants it, and a deploy does not restart the supplicant, so with the
+    # supplicant alone the unit sat inactive after its first deploy (measured 2026-12-03).
     systemd.services.wifi-reject-bounce = lib.mkIf cfg.wifiRejectBounce.enable {
       description = "Bounce wpa_supplicant (disconnect + reconnect) on a status-16 association reject";
       bindsTo = [ cfg.supplicantUnit ];
       after = [ cfg.supplicantUnit ];
-      wantedBy = [ cfg.supplicantUnit ];
+      wantedBy = [
+        cfg.supplicantUnit
+        "multi-user.target"
+      ];
       serviceConfig = {
         ExecStart = rejectBounceExec;
         Restart = "always";
