@@ -11,4 +11,7 @@
   # nixpi's SSH ingress hostname — the Cloudflare tunnel's public hostname, the deploy-rs
   # target and the ~/.ssh/config block must all name the same host.
   nixpiSshHostname = domainName: "nixpi.${domainName}";
+  # The same host's name after the nixpi → raspberry rename (2026-12). Both exist while
+  # the old one is an alias; this becomes the primary at rename step 8.
+  raspberrySshHostname = domainName: "raspberry.${domainName}";
 }

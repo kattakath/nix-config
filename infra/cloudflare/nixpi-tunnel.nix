@@ -66,6 +66,9 @@ let
   tunnelName = "nixpi";
   # The SSH ingress host — one spelling shared with deploy-rs and ~/.ssh/config.
   publicHostname = (import ../../modules/_lib/derived-names.nix).nixpiSshHostname domainName;
+  # The rename's new name. Access covers it BEFORE any ingress or DNS routes it
+  # (rename step 3a), so the edge never serves it ungated.
+  renamedHostname = (import ../../modules/_lib/derived-names.nix).raspberrySshHostname domainName;
 
   tunnelId = "\${cloudflare_zero_trust_tunnel_cloudflared.raspberry.id}";
 
@@ -462,6 +465,10 @@ in
       {
         type = "public";
         uri = publicHostname;
+      }
+      {
+        type = "public";
+        uri = renamedHostname;
       }
     ];
     # Google Workspace only. Leaving this empty accepts EVERY configured IdP,
