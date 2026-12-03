@@ -32,7 +32,6 @@
   config,
   lib,
   pkgs,
-  loginName,
   hostedSites,
   cloudflaredConnectorModule,
   firmwareSecretsModule,
@@ -181,7 +180,7 @@
   #
   # fmask/dmask=0077: vfat has no on-disk permissions, so without a mask every
   # planted secret (connector token, Wi-Fi PSK, heartbeat ping key) is world-readable
-  # to every local uid — caddy, audiobookshelf, cloudflared. uid/gid default to root,
+  # to every local uid — caddy, cloudflared. uid/gid default to root,
   # and every reader is root: the firmware-file-* units, uplink-watchdog's
   # wpaSourceConf restore, and the firmware activation script (cp + mv, no chmod).
   fileSystems."/boot/firmware".options = lib.mkForce [
@@ -348,9 +347,7 @@
 
   # ADR-011 step 4-5: metrics + WARN+ journal to Grafana Cloud. The unit list
   # (modules/_lib/nixpi-units.nix, shared with the Grafana "service not active" alert) is
-  # the services whose state is worth a panel or an alert — including audiobookshelf,
-  # which is NOT in serviceHeartbeat.requireUnits on purpose (it is LAN-only, so its
-  # death does not mean "not serving").
+  # the services whose state is worth a panel or an alert.
   local.alloyShipper = {
     enable = true;
     environmentFile = config.local.firmwareProvisioning.files.grafana-alloy.target;
@@ -486,29 +483,10 @@
   ];
   fileSystems."/".options = [ "errors=remount-ro" ];
 
-  # ── Audiobookshelf (LAN only) ───────────────────────────────────────────────
-  # Upstream module at its defaults: it binds 127.0.0.1:8000 and keeps its database
-  # AND metadata (covers, logs, cache, backups) in /var/lib/audiobookshelf, on the
-  # SD card's root. Until 2026-11-09 the books, metadata and backups lived on a
-  # two-stick USB btrfs volume (/mnt/storage, no redundancy), with an ExecStart
-  # mkForce for `--metadata` plus BACKUP_PATH; that existed because the counterfeit
-  # card's root was capped at 14 GiB. The genuine 256 GB card made it pointless, so
-  # it was retired, mount and all (git history has the override and its whys).
-  #
-  # No new firewall port: Caddy's `http://nixpi.local` vhost below proxies to the
-  # loopback listener over :80, which is already open. Phones away from home would
-  # need a tunnel route behind Access (infra/), a separate change.
-  services.audiobookshelf.enable = true;
-
-  # The books folder (add it as the library folder in the web UI). setgid +
-  # group-writable, so the login user (below) can copy books in over SSH and new
-  # files stay in the service's group. On root, so tmpfiles cannot race a mount.
-  systemd.tmpfiles.rules = [
-    "d /var/lib/audiobookshelf/audiobooks 2775 audiobookshelf audiobookshelf - -"
-  ];
-  # Group membership so books can be copied in over SSH (`scp … nixpi.local:/var/lib/audiobookshelf/audiobooks/<Author>/<Title>/`;
-  # the Mac's /usr/bin/rsync is openrsync, which rejects `--mkpath`).
-  users.users.${loginName}.extraGroups = [ "audiobookshelf" ];
+  # Audiobookshelf was REMOVED on 2026-12-02 (operator decision): its LAN vhost log had
+  # been 0 bytes since 2026-11-09 and the library held one entry. Its data was left on
+  # the card in /var/lib/audiobookshelf (owned by the now-unallocated uid); git history
+  # has the module, the books tmpfiles rule and the `http://nixpi.local` vhost.
 
   # Static landing page, served by upstream Caddy sitting BEHIND the Cloudflare
   # tunnel (tunnel → Caddy on :80). Future services add more `virtualHosts` here
@@ -522,33 +500,25 @@
     # terminates at Cloudflare's edge, and an http→https redirect would loop back
     # through the tunnel forever. www is a 301 edge redirect (infra/cloudflare/nixpi-tunnel.nix),
     # not a vhost. Adding a site = one entry in modules/parts/identity.nix's hostedSites.
-    virtualHosts =
-      lib.listToAttrs (
-        map (site: {
-          name = "http://${site.domain}";
-          value.extraConfig = ''
-            root * ${site.root}
-            file_server
+    virtualHosts = lib.listToAttrs (
+      map (site: {
+        name = "http://${site.domain}";
+        value.extraConfig = ''
+          root * ${site.root}
+          file_server
 
-            # Cache policy. Caddy set no Cache-Control, so Cloudflare applied its default
-            # 4h Browser Cache TTL to css/js — which let a stale stylesheet orphan freshly
-            # deployed markup (the mobile-nav regression). Cloudflare honours these origin
-            # headers instead: by default everything revalidates (cheap ETag 304s) so a
-            # deploy is picked up immediately; content-stable media caches for a day.
-            # (Content-hash fingerprinting for long-immutable css/js caching is a later step.)
-            @static path *.woff2 *.svg *.png *.ico *.webmanifest *.jpg *.webp
-            @mutable not path *.woff2 *.svg *.png *.ico *.webmanifest *.jpg *.webp
-            header @mutable Cache-Control "no-cache"
-            header @static Cache-Control "public, max-age=86400"
-          '';
-        }) hostedSites
-      )
-      // {
-        # LAN-only: the tunnel's ingress never forwards a `nixpi.local` Host header.
-        # Caddy's reverse_proxy upgrades Audiobookshelf's websocket on its own.
-        "http://nixpi.local".extraConfig = ''
-          reverse_proxy ${config.services.audiobookshelf.host}:${toString config.services.audiobookshelf.port}
+          # Cache policy. Caddy set no Cache-Control, so Cloudflare applied its default
+          # 4h Browser Cache TTL to css/js — which let a stale stylesheet orphan freshly
+          # deployed markup (the mobile-nav regression). Cloudflare honours these origin
+          # headers instead: by default everything revalidates (cheap ETag 304s) so a
+          # deploy is picked up immediately; content-stable media caches for a day.
+          # (Content-hash fingerprinting for long-immutable css/js caching is a later step.)
+          @static path *.woff2 *.svg *.png *.ico *.webmanifest *.jpg *.webp
+          @mutable not path *.woff2 *.svg *.png *.ico *.webmanifest *.jpg *.webp
+          header @mutable Cache-Control "no-cache"
+          header @static Cache-Control "public, max-age=86400"
         '';
-      };
+      }) hostedSites
+    );
   };
 }

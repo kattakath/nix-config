@@ -144,11 +144,8 @@ they bite any future second account:
 - **`nixpi.nix`** — Pi 4, LIVE: nixos-hardware + U-Boot ([no in-place undo](../nixpi-nixos-hardware-migration.md)) + cloudflared + `services.caddy`. Its
   `sdImage` is prebuilt in CI and published to the `installer-latest` release, since it bakes
   no secrets.
-  - **Audiobookshelf, LAN-only** (2026-10-18): loopback `:8000`, served as `http://nixpi.local`
-    by a Caddy vhost on the already-open `:80` (no new port). Upstream defaults: database,
-    metadata and backups in `/var/lib/audiobookshelf`, books in its `audiobooks/` (on the SD
-    card). The `/mnt/storage` USB volume and its `--metadata` override were retired
-    2026-11-09 with the counterfeit card.
+  - **Audiobookshelf: removed 2026-12-02** (unused since 2026-11-09). Its data stays on the
+    card in `/var/lib/audiobookshelf`; git history has the module and its LAN vhost.
   - **No IPv6 temporary addresses** (`networking.tempAddresses = "disabled"`, since 2026-10-17).
     dhcpcd hands SLAAC to the kernel with `mngtmpaddr`, so link churn kept minting temporaries
     (on re-add and on pre-expiry regeneration), and each one outlived its base for its full
@@ -275,8 +272,7 @@ A **full-tunnel VPN** (MTU 1420) blackholes its TLS 1.3 source fetches: disconne
 - **Deploy over the LAN when the Access login is in the way.** `deploy.nodes.nixpi.hostname`
   is the tunnel name, whose ssh needs a browser Cloudflare Access login. From the same LAN,
   `nix develop -c deploy --targets .#nixpi --hostname nixpi.local` keeps magic rollback and
-  needs no login (the `local.lanRecovery` ingress). Used for the 2026-10-18 Audiobookshelf
-  deploy. If `nixpi.local` does not resolve, pass the Pi's LAN IP (`arp -an`, OUI `e4:5f:01`).
+  needs no login (the `local.lanRecovery` ingress). If `nixpi.local` does not resolve, pass the Pi's LAN IP (`arp -an`, OUI `e4:5f:01`).
 - **Deploy over the LAN whenever it restarts `cloudflared`** (any nixpkgs bump). 2026-10-21,
   over the tunnel: activation STOPPED `cloudflared-connector` + `caddy`, cutting its own ssh
   (`exit status 255`); magic rollback restored the old generation but left both units stopped —
