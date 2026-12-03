@@ -125,8 +125,17 @@ let
     }
     mode_for() { m="$(manifest_get "$1" 3)"; printf '%s' "''${m:-cached}"; }
     secret_id() { printf '%s' "''${1##*/}"; }
-    remote_sha() { # ID -> sha of latest version, or empty when absent
-      gcloud --quiet secrets versions access latest --secret="$1" --project="$(project)" 2>/dev/null | tr -d '\n' | sha || true
+    # Both *_sha helpers FETCH first and hash second. Piped straight into `sha`, a failed
+    # read (NOT_FOUND, a missing Keychain item) hashed EMPTY input — sha256("") — which is
+    # never empty, so `remote-missing` / `local-missing` / rehydrate's "no accessible
+    # version" were dead code and every never-pushed secret read DRIFT (2026-12-03). The value
+    # lives only in a function-local variable; printf is a builtin, so it never reaches an
+    # argv or a file. `$(…)` drops trailing LFs and `tr` the rest: the same bytes as before.
+    # checks/backend-status.nix runs both against stubs.
+    remote_sha() { # ID -> sha of latest version, or EMPTY when absent/unreadable
+      local v
+      v="$(gcloud --quiet secrets versions access latest --secret="$1" --project="$(project)" 2>/dev/null)" || return 0
+      printf '%s' "$v" | tr -d '\n' | sha
     }
     # List this store's secret names, or die with gcloud's own first error line (API
     # disabled, no permission, wrong project). `--quiet` so gcloud can never PROMPT
@@ -141,8 +150,10 @@ let
       fi
       rm -f "$errf"
     }
-    local_sha() { # SERVICE -> sha of the Keychain value, or empty when absent
-      "$security" find-generic-password -a "$account" -s "$1" -w "''${kc[@]}" 2>/dev/null | tr -d '\n' | sha || true
+    local_sha() { # SERVICE -> sha of the Keychain value, or EMPTY when absent/unreadable
+      local v
+      v="$("$security" find-generic-password -a "$account" -s "$1" -w "''${kc[@]}" 2>/dev/null)" || return 0
+      printf '%s' "$v" | tr -d '\n' | sha
     }
   '';
 
@@ -281,7 +292,8 @@ in
       printf '%s\n' \
         "usage: secrets-push <SERVICE> [<ACCOUNT>] [--mode cached|reference] [--ref REF] [--force]" \
         "  Push ONE Keychain item to Secret Manager (create the secret if needed, add a version" \
-        "  only when the value changed, then DESTROY the older versions so only the latest bills)." \
+        "  only when the value changed, then DESTROY every older version so only the latest bills)." \
+        "  There is NO rollback: the previous value is gone once a changed value is pushed." \
         "  Refuses when the push would take the project past \$SECRETS_BACKEND_MAX_VERSIONS" \
         "  billable versions (default 6, the free tier); --force overrides. Records SERVICE / ENV binding / ACCOUNT / MODE as" \
         "  annotations so rehydrate can map it back, and caches the ref in the local manifest." \
