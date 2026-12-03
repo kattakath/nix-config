@@ -467,6 +467,7 @@ in
   local.wireproxyAgents = lib.mkIf isMacosHost {
     scrape-egress = { };
     scrape-egress-tor = { };
+    scrape-egress-van = { };
   };
   local.fleetGauges = {
     enable = isMacosHost;
