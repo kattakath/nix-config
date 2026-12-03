@@ -1349,6 +1349,27 @@ in
                 cat "$out"
               '';
 
+          # ---- raspberry's uplink state-change lines, run for real ---------------------
+          #
+          # The DEPLOYED announcer (local.uplinkWatchdog.announcePackage) with a temp state
+          # dir: one WARNING line per primary<->fallback change and none per tick, the exact
+          # shape the Loki rule matches, and every line (plus the heal and bounce action
+          # lines) unchanged by the shipper's own redaction list. Linux-only: it is the
+          # raspberry derivation, and it sits beside wifi-reject-bounce.
+          uplink-watchdog-announce =
+            let
+              pi = config.flake.nixosConfigurations.raspberry;
+              redactions = pkgs.writeText "log-redactions.json" (
+                builtins.toJSON (import ../_lib/log-redactions.nix)
+              );
+            in
+            pkgs.runCommand "uplink-watchdog-announce" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+              python3 -I ${../nixos/uplink-watchdog-announce-test.py} \
+                ${pi.config.local.uplinkWatchdog.announcePackage}/bin/uplink-watchdog-announce \
+                ${redactions} > "$out" || { cat "$out"; exit 1; }
+              cat "$out"
+            '';
+
           # ---- raspberry's Nix must SUBSTITUTE, never build ------------------------
           #
           # Since 2026-11-27 (ADR-018) raspberry runs nixpkgs' Nix; until then it was

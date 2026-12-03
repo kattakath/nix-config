@@ -96,6 +96,48 @@ let
     '';
   };
 
+  # ---- STATE-CHANGE LINES, at WARNING, for Loki --------------------------------
+  #
+  # Alloy ships only PRIORITY 0-4 (modules/nixos/alloy-shipper.nix), and every line here
+  # used to be a plain echo, i.e. info: the Pi's failover was invisible off the host (0
+  # lines in 7 days, observability study 2026-12-03). So the TRANSITIONS, and only they,
+  # are raised: a `<4>` prefix on stdout, which journald reads as the priority
+  # (SyslogLevelPrefix=, on by default) while keeping this unit's identifier and
+  # _SYSTEMD_UNIT. A short-lived `logger`/`systemd-cat` child was rejected: journald can
+  # lose the unit attribution of a process that exits before it is looked up.
+  #
+  # The exact, stable shape (a LogQL rule matches it; never add an SSID or an address):
+  #   uplink-watchdog: state=fallback iface=<wifiInterface>   the ladder engaged (uplink down)
+  #   uplink-watchdog: state=primary iface=<wiredInterface>   the uplink is healthy again
+  #   uplink-watchdog: action=wifi-heal iface=<wifiInterface> the carrier self-heal fired
+  # (and wifi-reject-bounce's own `action=reject-bounce` line, below).
+  #
+  # ONE line per change, not per tick: the last announced state lives in /run (absent =
+  # primary, so a boot is silent). A step-3 "nothing helped" restore does NOT announce
+  # primary: the uplink is still down, and the ladder re-engages within minutes, so
+  # announcing it would print a fallback/primary pair every ~5 min of an outage. primary
+  # is announced only when a probe passes on NORMAL routing (see the healthy branch). Both
+  # calls end in `|| true`: under `set -e` a failed announce must never stop the ladder.
+  # UPLINK_WATCHDOG_STATE_DIR is for the test only.
+  announce = pkgs.writeShellApplication {
+    name = "uplink-watchdog-announce";
+    runtimeInputs = [ pkgs.coreutils ];
+    text = ''
+      LOGGED=''${UPLINK_WATCHDOG_STATE_DIR:-/run}/uplink-watchdog.announced
+      case "''${1:-}" in
+        primary) iface=${cfg.wiredInterface} ;;
+        fallback) iface=${cfg.wifiInterface} ;;
+        *)
+          echo "usage: uplink-watchdog-announce primary|fallback" >&2
+          exit 64
+          ;;
+      esac
+      [ "$(cat "$LOGGED" 2>/dev/null || echo primary)" = "$1" ] && exit 0
+      echo "<4>uplink-watchdog: state=$1 iface=$iface"
+      printf '%s' "$1" > "$LOGGED"
+    '';
+  };
+
   watchdog = pkgs.writeShellApplication {
     name = "uplink-watchdog";
     runtimeInputs = with pkgs; [
@@ -208,6 +250,7 @@ let
         since=$(cat "$NOCARRIER")
         last=$(cat "$LASTHEAL" 2>/dev/null || echo 0)
         if [ $(( now - since )) -ge ${toString cfg.wifiHealAfter} ] && [ $(( now - last )) -ge ${toString cfg.wifiHealBackoff} ]; then
+          echo "<4>uplink-watchdog: action=wifi-heal iface=${cfg.wifiInterface}"
           echo "uplink-watchdog: ${cfg.wifiInterface} without carrier for $(( now - since )) s — restarting ${cfg.supplicantUnit}"
           systemctl restart ${cfg.supplicantUnit} || true
           printf '%s' "$now" > "$LASTHEAL"
@@ -222,6 +265,13 @@ let
         if [ "$(state)" != "normal" ]; then
           echo "uplink-watchdog: uplink healthy while degraded — restoring normal routing/Wi-Fi"
           restore
+        else
+          # Only a probe passing on the NORMAL routing proves recovery. A pass while
+          # degraded may have travelled over the fallback (wlan0 on the hotspot), and the
+          # restore above can put it back on a dead end0, so announcing there would print a
+          # primary/fallback pair every few minutes of hotspot life. Recovery is announced
+          # one tick later, once the restored routing passes too.
+          ${announce}/bin/uplink-watchdog-announce primary || true
         fi
         exit 0
       fi
@@ -254,6 +304,7 @@ let
           # house AP keeps beaconing but its uplink is dead — the common case here —
           # nothing moves until something forces re-association. This is that force.
           echo "uplink-watchdog: uplink down — re-scanning for a higher-priority network"
+          ${announce}/bin/uplink-watchdog-announce fallback || true
           systemctl restart ${cfg.supplicantUnit}
           set_state wifi-rescanned
           ;;
@@ -405,7 +456,9 @@ let
         "''${cli[@]}" reconnect > /dev/null || true
         printf '%s' "$t" > "$LAST"
         printf '%s' "$gap" > "$GAP"
-        echo "wifi-reject-bounce: $IFACE association rejected (status 16), sent disconnect + reconnect; next bounce no sooner than ''${gap}s"
+        # WARNING (`<4>`), so Alloy ships it; the shape is stable (uplink-watchdog's
+        # STATE-CHANGE LINES): no SSID, no BSSID.
+        echo "<4>wifi-reject-bounce: action=reject-bounce iface=$IFACE next_gap_s=$gap"
       }
 
       handle() {
@@ -560,6 +613,14 @@ in
         default = rejectBounce;
         description = "The bounce script, exposed so checks test the deployed derivation.";
       };
+    };
+
+    announcePackage = lib.mkOption {
+      type = lib.types.package;
+      readOnly = true;
+      internal = true;
+      default = announce;
+      description = "The state-change announcer, exposed so checks test the deployed derivation.";
     };
 
     probeTimeout = lib.mkOption {
