@@ -86,6 +86,7 @@ let
     "grafana_rule_group.fleet_health" = "fleet:fleet-health";
     "grafana_rule_group.career" = "fleet:career";
     "grafana_synthetic_monitoring_check.public_site" = "15886";
+    "grafana_synthetic_monitoring_check.raspberry_ssh_access" = "16241";
     "grafana_data_source.gcp_monitoring" = "gcp-monitoring";
     "grafana_dashboard.maps_platform" = "maps-platform";
     "grafana_rule_group.maps_platform" = "fleet:maps-platform";
