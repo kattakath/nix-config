@@ -42,6 +42,22 @@ let
   guardedCount = sel: "(count(${sel}) or vector(0)) and on() ${canary}";
   noSignal = "NO SIGNAL: the alert feed is silent (canary missing)";
 
+  # ---- Fit: the block fills the Plash screen, the Details row starts below the fold ----
+  # The screen is the built-in display, 3024x1964 px at @2x = 1512x982 CSS px (= pt).
+  # A Grafana grid row is 30 px plus an 8 px gap, so a block of N rows is 38N - 8 px.
+  # Measured 2026-12-03 with the stack's renderer at 1512x945, kiosk + hideTimePicker: the
+  # grid starts at y = 18 and the 15-row block ended at 580 (18 + 38*15 - 8); the page frame
+  # ends at ~910 and a "Powered by Grafana" strip takes the last ~35 px. Usable: 945 - 18
+  # - 35 - 8 (bottom gap) = 884 px -> N = floor((884 + 8) / 38) = 23 rows (866 px).
+  # 945 is the height with Plash kept clear of the 37 pt menu bar; with
+  # extendPlashBelowMenuBar (982 px, top 37 under the bar) the same 23 rows still fit, so
+  # N survives either setting. Split 4 (verdict) + 15 (NEW table | 3 rows of 5-row
+  # tiles) + 4 (data age) = 23. No pinned font size: stat values auto-size to the panel,
+  # so the taller panels are the larger text, and a pinned size would clip the long
+  # mapped texts (NO SIGNAL, the Exposure note).
+  verdictH = 4;
+  ageH = 4;
+
   target = expr: {
     datasource = fleetProm;
     inherit expr;
@@ -132,7 +148,7 @@ let
       title = "NEW: needs a look";
       description = "Alert instances firing now that were NOT firing for 20 of the last 24 h. Career and the canary are left out. NO SIGNAL means the alert feed itself is silent.";
       expr = guardedCount newAlerts;
-      gridPos = grid 0 0 16 3;
+      gridPos = grid 0 0 16 verdictH;
       unit = "suffix: NEW !";
       steps = loud;
       mappings = [ (zeroText "all quiet: 0 new") ];
@@ -141,7 +157,7 @@ let
       title = "KNOWN (firing 20 h+ of the last 24 h)";
       description = "Long-standing alert instances: still firing, still e-mailing on their own repeat interval, shown dim here. Silence one in Grafana to stop its e-mail.";
       expr = guardedCount knownAlerts;
-      gridPos = grid 16 0 8 3;
+      gridPos = grid 16 0 8 verdictH;
       unit = "suffix: known";
       mappings = [ (zeroText "0 known") ];
     })
@@ -152,14 +168,14 @@ let
     datasource = fleetProm;
     title = "NEW alerts";
     description = "One row per NEW instance. Empty also when the feed is silent: the verdict above says which.";
-    gridPos = grid 0 3 12 9;
+    gridPos = grid 0 verdictH 12 (tileRows * tileH);
     fieldConfig = {
       defaults.noValue = "nothing new";
       overrides = [ ];
     };
     options = {
       showHeader = true;
-      cellHeight = "sm";
+      cellHeight = "lg";
     };
     targets = [
       (
@@ -197,11 +213,11 @@ let
 
   # ---- C: one tile per on-board area, three per row ----
   tileW = 4;
-  tileH = 3;
+  tileH = 5;
   tile =
     i: a:
     let
-      pos = grid (12 + tileW * (i - 3 * (i / 3))) (3 + tileH * (i / 3)) tileW tileH;
+      pos = grid (12 + tileW * (i - 3 * (i / 3))) (verdictH + tileH * (i / 3)) tileW tileH;
     in
     if builtins.elem a.name ruleAreas then
       stat {
@@ -230,7 +246,7 @@ let
   tileRows = (builtins.length onBoard + 2) / 3;
 
   # ---- D: data age. Freshness of the producers the rules read; no rule copies it ----
-  ageY = 3 + tileRows * tileH;
+  ageY = verdictH + tileRows * tileH;
   age =
     {
       title,
@@ -241,7 +257,7 @@ let
     }:
     stat {
       inherit title expr description;
-      gridPos = grid x ageY 6 3;
+      gridPos = grid x ageY 6 ageH;
       unit = "s";
       noValue = "NO SIGNAL: no sample";
       steps = [
@@ -301,5 +317,5 @@ let
 in
 {
   panels = verdict ++ [ newList ] ++ tiles ++ ages;
-  height = ageY + 3;
+  height = ageY + ageH;
 }
