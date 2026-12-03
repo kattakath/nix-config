@@ -535,8 +535,15 @@ dir=${WIREGUARD_CONF_DIR:-$(find "$HOME"/Library/CloudStorage/GoogleDrive-*/"My 
 [ -n "$dir" ] && [ -d "$dir" ] || { echo "skipped: no Drive WireGuard folder"; exit 0; }
 app=$(scutil --nc list | grep -F '(com.wireguard.macos)' | sed -E 's/.*\(com\.wireguard\.macos\) "([^"]*)".*/\1/' | sort -u)
 drive=$(find "$dir" -maxdepth 1 -type f -name '*.conf' -exec basename {} .conf \; | sort -u)
+# A conf a userspace client reads BY PATH is accounted for without being in the app (mail-cloak's
+# wireproxy). Derived at run time from each wireproxy config's WGConfig line (a path, no key).
+readers=$(cat "$HOME"/.config/*/wireproxy*.conf 2>/dev/null \
+  | sed -n -E 's#^[[:space:]]*WGConfig[[:space:]]*=[[:space:]]*.*/([^/]+)\.conf[[:space:]]*$#\1#p' | sort -u)
+comm -12 <(printf '%s\n' "$readers") <(printf '%s\n' "$drive") | sed -n 's/^./PATH-READER (accounted for): &/p'
 comm -23 <(printf '%s\n' "$app") <(printf '%s\n' "$drive") | sed -n 's/^./APP-ONLY: &/p'
-comm -13 <(printf '%s\n' "$app") <(printf '%s\n' "$drive") | sed -n 's/^./DRIVE-ONLY: &/p'
+comm -13 <(printf '%s\n' "$app") <(printf '%s\n' "$drive") \
+  | comm -23 - <(printf '%s\n' "$readers") | sed -n 's/^./DRIVE-ONLY: &/p'
+comm -23 <(printf '%s\n' "$readers") <(printf '%s\n' "$drive") | sed -n 's/^./READER-MISSING-CONF: &/p'
 find "$dir" -maxdepth 1 -type f -name '*.conf' ! -perm 600 -exec /usr/bin/stat -f 'MODE %Lp: %N' {} \;   # BSD stat: Nix's GNU one shadows it on PATH
 ```
 
@@ -544,7 +551,9 @@ Both lists empty is VACUOUS, not clean (scutil listed no WireGuard service and t
 no conf). The remedy is the operator's, by the runbook routine: an APP-ONLY tunnel gets its
 conf filed into Drive with `install -m 600` (or is removed if retired); a DRIVE-ONLY conf is
 imported or moved to the Trash, after checking that nothing reads it by path
-(`~/.config/mail-cloak`); a `MODE` line gets `chmod 600`.
+(`~/.config/mail-cloak`); a `MODE` line gets `chmod 600`. A `PATH-READER` line is informational:
+that conf is in use without being imported. A `READER-MISSING-CONF` line is a real finding, the
+worst one here: a wireproxy config points at a conf Drive no longer has, so that proxy cannot start.
 
 ### F. Host re-activation — `FD-F-*`
 
