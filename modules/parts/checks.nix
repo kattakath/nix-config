@@ -514,7 +514,9 @@ in
                   # ONE joined needle: the host and its domain as they sit side by side
                   # in the regex. Two separate substrings pass on the ~20 comment
                   # mentions of the host even when the PI_HOSTS literal is broken.
-                  lib.optional (!(lib.hasInfix "${piName}(?:\\.${escapedDomain}" guard))
+                  # The rename (2026-12) spells the host as an alternation with an
+                  # avahi-suffix group before the domain: `(?:nixpi|raspberry)(?:-\d+)?(?:\.<domain>`.
+                  lib.optional (!(lib.hasInfix "${piName}|raspberry)(?:-\\d+)?(?:\\.${escapedDomain}" guard))
                     "the guard's PI_HOSTS does not name ${piName}.${domainName} — it now matches NOTHING, and the hook fails open"
                 ++
                   lib.optional (!(lib.hasInfix "${piName}.${domainName}" suite))
