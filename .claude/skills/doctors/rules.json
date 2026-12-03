@@ -729,6 +729,17 @@
       "vacuousWhen": "scutil lists no WireGuard service and the folder holds no conf; skipped when scutil or the folder is absent"
     },
     {
+      "id": "FD-E14-transcript-key",
+      "doctor": "fleet-doctor",
+      "section": "fleet-doctor § E14",
+      "shortDescription": "A WireGuard-key-shaped value (32-byte base64: 43 chars then '=') follows a PrivateKey/PresharedKey label in a Claude Code transcript, history, paste cache, upload or file snapshot; false positives: any other 32-byte base64 value so labelled",
+      "statusOnFinding": "warn",
+      "checkKey": "macos:transcript-keys",
+      "detect": "rg -uu -c -H over ~/.claude/{projects,history.jsonl,paste-cache,file-history,uploads} and the Desktop app's local-agent-mode-sessions and claude-code-sessions (CLAUDE_TRANSCRIPT_DIRS overrides) for the key shape after a PrivateKey/PresharedKey label; paths and line counts only, never the match text; the unlabelled shape is a total, not a finding",
+      "evidence": ["the file paths with their matching-line counts", "the number of files scanned", "the unlabelled-shape file total (context only)"],
+      "vacuousWhen": "no transcript file was scanned (scanned: 0); skipped when no transcript location exists"
+    },
+    {
       "id": "FD-F-main-behind",
       "doctor": "fleet-doctor",
       "section": "fleet-doctor § F",
