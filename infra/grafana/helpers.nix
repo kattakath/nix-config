@@ -16,8 +16,30 @@ rec {
   canaryRuleUid = "fleet-wallpaper-canary";
   # A doctor report older than this is stale: twice the weekly cadence ADR-013 § 6 ran the
   # doctors at (docs/doctors-coverage-adr.md), the study's M4. One binding for the
-  # wallpaper's data-age tile and the doctors rule (fleet.nix), so they cannot disagree.
+  # Fleet overview's Doctors tile and the doctors rule (fleet.nix), so they cannot disagree.
   doctorStaleDays = 14;
+  # fleet-gauges is late past this many hours: the "fleet-gauges stopped reporting" rule's
+  # line and the board's Mac-inputs stamp, one binding so they cannot disagree (study D2).
+  fleetGaugesStaleHours = 26;
+  # The Fleet overview's pinned panel ids. Alert mails link to `firingNow` (mkRule
+  # __panelId__); the area tiles' ids live in areas.nix. Unique across the board, rows and
+  # their children included (asserted in fleet.nix).
+  fleetOverviewIds = {
+    new = 1;
+    known = 2;
+    firingNow = 3;
+    macInputs = 20;
+    drift = 21;
+    raspberry = 22;
+    backlogRow = 30;
+    doctorFindings = 31;
+    securityAlerts = 32;
+    chartsRow = 40;
+    macDisk = 41;
+    raspberrySoc = 42;
+    # addon.nix's panels take 43 on, in their order.
+    addonFirst = 43;
+  };
   # How long a Mac-side rule holds its last sample through a sleep: the same 26 h the other
   # fleet-gauges rules read (`last_over_time(...[26h])`). Shorter, a sleep ends the series,
   # the rule resolves through NoData (mkRule no_data_state = OK) and fires again on wake,
@@ -323,62 +345,6 @@ rec {
         ''system_filesystem_usage_bytes{service_name="macos-host",mountpoint="/System/Volumes/Data",state${state}}'';
     in
     "100 * sum(last_over_time(${sel ''="free"''}[${window}])) / sum(last_over_time(${sel ''=~"free|used"''}[${window}]))";
-  # A count that should be 0: green at 0, red from 1.
-  fleetStat =
-    {
-      title,
-      expr,
-      x,
-      y,
-      description ? null,
-    }:
-    {
-      datasource = fleetProm;
-      inherit title;
-      fieldConfig = {
-        defaults = {
-          color.mode = "thresholds";
-          thresholds = {
-            mode = "absolute";
-            steps = [
-              {
-                color = "green";
-                value = null;
-              }
-              {
-                color = "red";
-                value = 1;
-              }
-            ];
-          };
-        };
-        overrides = [ ];
-      };
-      gridPos = {
-        h = 4;
-        w = 4;
-        inherit x y;
-      };
-      options = {
-        colorMode = "background";
-        graphMode = "none";
-        reduceOptions = {
-          calcs = [ "lastNotNull" ];
-          fields = "";
-          values = false;
-        };
-      };
-      targets = [
-        {
-          datasource = fleetProm;
-          inherit expr;
-          instant = true;
-          refId = "A";
-        }
-      ];
-      type = "stat";
-    }
-    // (if description == null then { } else { inherit description; });
   # A backlog number: shown, never judged. No thresholds and a fixed text colour, so a
   # count that only a doctor run or a triage pass can lower never paints the board red
   # (the 2026-12-03 observability study's M1: red that never clears teaches blindness).
