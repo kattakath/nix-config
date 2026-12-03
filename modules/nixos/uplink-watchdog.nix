@@ -194,7 +194,8 @@ let
       # for wifiHealAfter seconds while the conf exists → restart the supplicant, then wait
       # wifiHealBackoff before the next, so an absent AP cannot recreate the 10-15/16
       # restart storm. Extending this unit, not a new one: it already owns every supplicant
-      # restart and runs every interval.
+      # restart and runs every interval. Since 2026-12-03 wifi-reject-bounce (below) acts on
+      # the reject EVENT within seconds; this timer is the backstop when that misses.
       NOCARRIER=/run/uplink-watchdog.wifi-nocarrier-since
       LASTHEAL=/run/uplink-watchdog.wifi-last-heal
       heal_wifi() {
@@ -316,6 +317,136 @@ let
       esac
     '';
   };
+
+  # ---- Event-driven reject bounce: the FAST path, heal_wifi stays the backstop ----
+  #
+  # MEASURED 2026-12-03: every re-association FROM an established link ends in
+  # `CTRL-EVENT-ASSOC-REJECT ... status_code=16` and the supplicant never retries, while
+  # every association from DISCONNECTED succeeds (fresh restart, `wpa_cli reconnect`).
+  # So on that event: `disconnect`, then `reconnect`, at once, rather than waiting out
+  # heal_wifi's wifiHealAfter of no carrier.
+  #
+  # UPSTREAM FIRST (pinned nixpkgs, 2026-12-03): services/networking/supplicant.nix has
+  # no event-hook option (configFile, extraConf, extraCmdArgs, driver, bridge,
+  # userControlled only), so the hook is wpa_supplicant's OWN event stream. wpa_cli's
+  # action mode (`-a script`) CANNOT carry it: wpa_cli.c's wpa_cli_action_process
+  # (wpa_supplicant 2.12) forwards CONNECTED, DISCONNECTED and a list of P2P/WPS/DPP/mesh
+  # events, and has no WPA_EVENT_ASSOC_REJECT branch. So wpa_cli runs in INTERACTIVE
+  # mode, which prints every unsolicited event to stdout (wpa_cli_recv_pending), and
+  # this loop reads those lines. Three traps from the same source: EOF on stdin ends
+  # interactive mode (edit_eof_cb), so stdin is held open with `sleep infinity`; stdout
+  # is a pipe, so stdbuf forces line buffering; and each line carries `\r`, a `<3>`
+  # level and readline prompt noise, so events are matched as substrings, never anchored.
+  #
+  # REJECTED: tailing `journalctl -fu supplicant-wlan0`. It races the journal, depends on
+  # the log's wording, and makes the journal a second event bus.
+  #
+  # Rate limit: the first reject bounces, then the next bounce waits wifiRejectBounce.minGap
+  # seconds, doubling after each bounce up to wifiHealBackoff, so an absent AP cannot
+  # storm. A CONNECTED that holds wifiRejectBounce.holdAfter seconds resets the ladder; the
+  # hold is judged at the next DISCONNECTED or reject, the first moment it is knowable.
+  # A suppressed reject is dropped, not deferred: if the supplicant then goes quiet,
+  # heal_wifi's carrier timer is what recovers it.
+  #
+  # The wpa_cli command arrives as argv, so the unit's ExecStart names the interface
+  # and socket directories in plain sight, and the logic test can swap in a stub.
+  # WIFI_BOUNCE_NOW and WIFI_BOUNCE_STATE_DIR exist for that test only; the unit sets
+  # neither.
+  rejectBounce = pkgs.writeShellApplication {
+    name = "wifi-reject-bounce";
+    runtimeInputs = [ pkgs.coreutils ];
+    text = ''
+      STATE_DIR=''${WIFI_BOUNCE_STATE_DIR:-/run}
+      LAST=$STATE_DIR/uplink-watchdog.wifi-bounce-last
+      GAP=$STATE_DIR/uplink-watchdog.wifi-bounce-gap
+      UPSINCE=$STATE_DIR/uplink-watchdog.wifi-connected-since
+      MIN=${toString cfg.wifiRejectBounce.minGap}
+      MAX=${toString cfg.wifiHealBackoff}
+      HOLD=${toString cfg.wifiRejectBounce.holdAfter}
+      IFACE=${cfg.wifiInterface}
+
+      event=
+      if [ "''${1:-}" = --event ]; then
+        event=$2
+        shift 2
+      fi
+      [ "''${1:-}" = -- ] && shift
+      if [ $# -eq 0 ]; then
+        echo "usage: wifi-reject-bounce [--event LINE] -- WPA_CLI [ARGS...]" >&2
+        exit 64
+      fi
+      cli=("$@")
+
+      now() { echo "''${WIFI_BOUNCE_NOW:-$(date +%s)}"; }
+
+      # A connection that lasted HOLD seconds proves the link recovered, so the backoff
+      # starts over. One that did not is part of the same failure and keeps it.
+      settle_hold() {
+        [ -e "$UPSINCE" ] || return 0
+        if [ $(( $1 - $(cat "$UPSINCE") )) -ge "$HOLD" ]; then
+          rm -f "$LAST" "$GAP"
+        fi
+        rm -f "$UPSINCE"
+      }
+
+      bounce() {
+        local t=$1 gap
+        if [ -e "$LAST" ]; then
+          gap=$(cat "$GAP" 2>/dev/null || echo "$MIN")
+          [ $(( t - $(cat "$LAST") )) -ge "$gap" ] || return 0
+          gap=$(( gap * 2 ))
+          [ "$gap" -le "$MAX" ] || gap=$MAX
+        else
+          gap=$MIN
+        fi
+        # Recorded even if wpa_cli fails: the limit must hold whether or not the
+        # bounce worked, or a dead control socket becomes a tight loop.
+        "''${cli[@]}" disconnect > /dev/null || true
+        "''${cli[@]}" reconnect > /dev/null || true
+        printf '%s' "$t" > "$LAST"
+        printf '%s' "$gap" > "$GAP"
+        echo "wifi-reject-bounce: $IFACE association rejected (status 16), sent disconnect + reconnect; next bounce no sooner than ''${gap}s"
+      }
+
+      handle() {
+        local line=''${1//$'\r'/} t
+        t=$(now)
+        case "$line" in
+          *CTRL-EVENT-CONNECTED*) printf '%s' "$t" > "$UPSINCE" ;;
+          *CTRL-EVENT-DISCONNECTED*) settle_hold "$t" ;;
+          *CTRL-EVENT-ASSOC-REJECT*)
+            settle_hold "$t"
+            # Padded so status_code=16 never matches 160.
+            case " $line " in
+              *" status_code=16 "*) bounce "$t" ;;
+            esac
+            ;;
+        esac
+      }
+
+      if [ -n "$event" ]; then
+        handle "$event"
+        exit 0
+      fi
+
+      while IFS= read -r line; do
+        handle "$line"
+      done < <(TERM=dumb stdbuf -oL "''${cli[@]}" < <(exec sleep infinity))
+      echo "wifi-reject-bounce: wpa_cli event stream ended" >&2
+      exit 1
+    '';
+  };
+  rejectBounceExec = lib.escapeShellArgs [
+    "${rejectBounce}/bin/wifi-reject-bounce"
+    "--"
+    "${pkgs.wpa_supplicant}/bin/wpa_cli"
+    "-p"
+    cfg.wifiRejectBounce.ctrlDir
+    "-s"
+    "${cfg.wifiRejectBounce.ctrlDir}/client"
+    "-i"
+    cfg.wifiInterface
+  ];
 in
 {
   options.local.uplinkWatchdog = {
@@ -386,7 +517,49 @@ in
     wifiHealBackoff = lib.mkOption {
       type = lib.types.int;
       default = 1800;
-      description = "Minimum seconds between two self-heal restarts.";
+      description = "Minimum seconds between two self-heal restarts; also the reject bounce's backoff cap.";
+    };
+
+    wifiRejectBounce = {
+      enable = lib.mkOption {
+        type = lib.types.bool;
+        default = cfg.enable;
+        defaultText = lib.literalExpression "config.local.uplinkWatchdog.enable";
+        description = ''
+          On `CTRL-EVENT-ASSOC-REJECT ... status_code=16` on wifiInterface, send the
+          supplicant `disconnect` then `reconnect` at once, rate-limited with exponential
+          backoff. The carrier-loss self-heal stays as the backstop.
+        '';
+      };
+
+      minGap = lib.mkOption {
+        type = lib.types.ints.positive;
+        default = 60;
+        description = "Seconds after the first bounce before another; doubles per bounce up to wifiHealBackoff.";
+      };
+
+      holdAfter = lib.mkOption {
+        type = lib.types.ints.positive;
+        default = 300;
+        description = "Seconds a CONNECTED must last before the bounce backoff resets.";
+      };
+
+      ctrlDir = lib.mkOption {
+        type = lib.types.str;
+        default = "/run/wpa_supplicant";
+        description = ''
+          The supplicant's control socket directory. wpa_cli binds its client socket in
+          `<ctrlDir>/client`, which must exist (hosts/raspberry.nix creates it).
+        '';
+      };
+
+      package = lib.mkOption {
+        type = lib.types.package;
+        readOnly = true;
+        internal = true;
+        default = rejectBounce;
+        description = "The bounce script, exposed so checks test the deployed derivation.";
+      };
     };
 
     probeTimeout = lib.mkOption {
@@ -413,17 +586,31 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    # Started and stopped with the supplicant: bindsTo stops it when the supplicant
+    # stops, and wantedBy brings it back after every supplicant (re)start, including
+    # heal_wifi's and the ladder's. Restart covers wpa_cli itself exiting.
+    systemd.services.wifi-reject-bounce = lib.mkIf cfg.wifiRejectBounce.enable {
+      description = "Bounce wpa_supplicant (disconnect + reconnect) on a status-16 association reject";
+      bindsTo = [ cfg.supplicantUnit ];
+      after = [ cfg.supplicantUnit ];
+      wantedBy = [ cfg.supplicantUnit ];
+      serviceConfig = {
+        ExecStart = rejectBounceExec;
+        Restart = "always";
+        RestartSec = "5s";
+      };
+    };
+
     # THE DIAGNOSTIC TOOL THIS LADDER CANNOT BE DEBUGGED WITHOUT.
     #
     # Measured 2026-10-01, three times in one session: nothing on this host could
     # answer "what networks can you see?" or "what are you associated to?".
-    # `wpa_cli` IS already on PATH (the supplicant package ships it) and is UNUSABLE
-    # — it fails to create its client socket even as root:
+    # `wpa_cli` was UNUSABLE then — it failed to create its client socket even as root:
     #   /run/wpa_supplicant/client: No such file or directory
     #   Failed to connect to non-global ctrl_ifname: wlan0  error: Invalid argument
-    # while the server socket /run/wpa_supplicant/wlan0 plainly exists and root can
-    # write that directory. Not chased further; `iw` talks to nl80211 directly and
-    # needs no control socket, so it sidesteps the problem rather than fighting it.
+    # hosts/raspberry.nix now creates that directory (tmpfiles), and wifi-reject-bounce
+    # depends on it. `iw` stays because it talks to nl80211 directly and answers
+    # "what can you see?" with no control socket at all.
     #
     # WHAT IT COST TO NOT HAVE THIS: an association failure could not be told apart
     # from "the AP was not broadcasting" (the hotspot had idle-timed-off and nothing
