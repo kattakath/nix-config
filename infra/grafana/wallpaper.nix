@@ -22,8 +22,8 @@
 # Tiles come from areas.nix in its order. An area no rule carries (`ruleIndex`, read off
 # the merged rule groups by resources.nix) renders as a TEXT panel with no query, so it
 # can never read "ok": a count over an empty set is 0, which would look green.
-# Panel ids are pinned (helpers.nix fleetOverviewIds, areas.nix `panelId`): alert mails link
-# to "Firing now" by id, and Grafana's positional default would re-point them on a reorder.
+# No panel sets an id: the provider strips them and Grafana numbers panels by place. Alert
+# mails link to "Firing now" by title (helpers.nix boardLink), resolved in resources.nix.
 {
   h,
   ruleIndex,
@@ -35,9 +35,7 @@ let
     canaryRuleUid
     doctorStaleDays
     fleetGaugesStaleHours
-    fleetOverviewIds
     ;
-  ids = fleetOverviewIds;
   ruleAreas = map (r: r.area) ruleIndex;
   onBoard = builtins.filter (a: a.onBoard or true) areas;
   offBoardNames = map (a: a.name) (builtins.filter (a: !(a.onBoard or true)) areas);
@@ -176,7 +174,6 @@ let
   };
   stat =
     {
-      id,
       title,
       expr,
       gridPos,
@@ -191,12 +188,7 @@ let
     }:
     {
       datasource = fleetProm;
-      inherit
-        id
-        title
-        description
-        gridPos
-        ;
+      inherit title description gridPos;
       fieldConfig = {
         defaults = {
           inherit
@@ -242,7 +234,6 @@ let
   # ---- A: the verdict band ----
   verdict = [
     (stat {
-      id = ids.new;
       title = "NEW: needs a look";
       description = "Alert instances firing now that were NOT firing for 20 of the last 24 h. Career and the canary are left out. NO SIGNAL means the alert feed itself is silent.";
       expr = guardedCount newAlerts;
@@ -252,7 +243,6 @@ let
       mappings = [ (zeroText "all quiet: 0 new") ];
     })
     (stat {
-      id = ids.known;
       title = "KNOWN (firing 20 h+ of the last 24 h)";
       description = "Long-standing alert instances: still firing, still e-mailing on their own repeat interval, shown dim here. Silence one in Grafana to stop its e-mail.";
       expr = guardedCount knownAlerts;
@@ -279,7 +269,6 @@ let
   };
   firingNow = {
     datasource = fleetProm;
-    id = ids.firingNow;
     title = "Firing now";
     description = "One row per alert instance firing now, NEW first. Empty also when the feed is silent: the verdict above says which. Click a row for its rule.";
     gridPos = grid 0 verdictH 12 (tileRows * tileH);
@@ -392,7 +381,6 @@ let
     if builtins.elem a.name ruleAreas then
       stat (
         {
-          id = a.panelId;
           inherit (a) title;
           description =
             "Alert instances firing now with area=${a.name}, KNOWN and NEW together. Click for the firing rules."
@@ -413,7 +401,6 @@ let
       )
     else
       {
-        id = a.panelId;
         inherit (a) title;
         description = "No alert rule carries area=${a.name}, so nothing here can turn red. This is a coverage gap, not an all-clear.";
         gridPos = pos;
@@ -433,7 +420,6 @@ let
   driftStaleAfter = 48 * 3600;
   strip = [
     (stat {
-      id = ids.macInputs;
       title = "Mac inputs (fleet-gauges)";
       description = "When fleet-gauges last pushed: the hourly Mac-side source of the Jobs, CI, Egress, Secrets and Exposure tiles. They hold their last value through a sleep; STALE at ${toString fleetGaugesStaleHours} h, where its rule fires.";
       expr = "max(last_over_time(fleet_gauges_last_run_timestamp_seconds[3d])) * 1000";
@@ -462,7 +448,6 @@ let
     # Count AND age in one panel: `or vector(0)` would read 0 over a dead drift job, so the
     # count is shown only while the last run is under 48 h old, and reads STALE otherwise.
     (stat {
-      id = ids.drift;
       title = "Stacks drifted";
       description = "terranix stacks that drifted (1) or could not plan (2), from the daily drift check via fleet-gauges (so up to an hour behind the run). Empty past 48 h without a run.";
       expr = "(count(max by (stack) (last_over_time(terranix_drift_status[26h])) > 0) or vector(0)) and on() ((time() - max(last_over_time(terranix_drift_last_run_timestamp_seconds[3d]))) < ${toString driftStaleAfter})";
@@ -490,7 +475,6 @@ let
       ];
     })
     (stat {
-      id = ids.raspberry;
       title = "raspberry: last metric";
       description = "Age of the Pi's newest node_uname_info sample (Alloy). STALE past 15 min; NO SIGNAL once it is over 5 min old and drops out of the instant query.";
       expr = ''time() - max(timestamp(node_uname_info{instance="raspberry"}))'';
