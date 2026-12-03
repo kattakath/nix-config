@@ -1428,7 +1428,9 @@ in
           #
           # The script is otherwise only exercised live, hourly, on the Mac. This imports it
           # by path and feeds the parsers fixtures: the per-unit launchd series (runner
-          # instances merged so no runner name becomes a label value, one point per label).
+          # instances merged so no runner name becomes a label value, one point per label),
+          # and the orphan count (the 2026-12-03 unlabelled wireproxy is found; job PIDs in
+          # either launchd domain, and children of other parents, are not).
           # All systems, for the push lane.
           fleet-gauges-parsers =
             pkgs.runCommand "fleet-gauges-parsers" { nativeBuildInputs = [ pkgs.python3 ]; }
