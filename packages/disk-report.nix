@@ -11,7 +11,7 @@
 # (measured 2026-12-03 on a 64 MiB `cp -c` pair: 128 MiB plain, 64 MiB deduplicated). It
 # walked the whole home dir (480 GB) in ~10 s. Ours is only the glue: the generic
 # category/risk rules, the FDA probe, the cloud-placeholder scan (lstat flags, never an
-# open), and the volume/snapshot/Nix/Docker probes.
+# open), and the volume/snapshot/Nix/Docker/simulator probes.
 #
 # no community tool owns this (searched: dust, gdu, dua-cli, diskus, ncdu, nix-du,
 # nix-tree, Mole, mac-cleanup-py, Pearcleaner): the walkers MEASURE and say nothing about
@@ -31,14 +31,35 @@
 # - ncdu (Homebrew, hosts/macos.nix): interactive, no clone handling, and like every
 #   walker it silently drops what TCC denies; kept for browsing, not used here.
 # - nix-du: sizes LIVE roots, not dead paths; nix-tree: an interactive closure viewer.
+#
+# Category, risk and the per-item `cleaner` live in ONE data file, disk-report-rules.toml,
+# not in the script: the read-only check scans the script and this file as CODE, and the
+# rules file holds the command strings the report prints for approval. The Nix store
+# cleaner's retention comes from ../modules/_lib/store-retention.nix, the same values the
+# nightly launchd daemon runs with, so neither file restates them.
 {
   lib,
   writers,
+  writeText,
   dua,
 }:
-writers.writePython3Bin "disk-report" {
-  flakeIgnore = [
-    "E501"
-    "W503"
-  ];
-} (lib.replaceStrings [ "@dua@" ] [ (lib.getExe dua) ] (builtins.readFile ./disk-report.py))
+let
+  retention = import ../modules/_lib/store-retention.nix;
+  rules = writeText "disk-report-rules.toml" (
+    lib.replaceStrings [ "@keep@" "@keepSince@" ] [ (toString retention.keep) retention.keepSince ] (
+      builtins.readFile ./disk-report-rules.toml
+    )
+  );
+in
+writers.writePython3Bin "disk-report"
+  {
+    flakeIgnore = [
+      "E501"
+      "W503"
+    ];
+  }
+  (
+    lib.replaceStrings [ "@dua@" "@rules@" ] [ (lib.getExe dua) "${rules}" ] (
+      builtins.readFile ./disk-report.py
+    )
+  )
