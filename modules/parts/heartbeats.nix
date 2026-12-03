@@ -240,12 +240,17 @@ in
 
       # WIRED: .github/workflows/bump-watch.yml's "Heartbeat ping" step (scheduled runs
       # only); same parity check. It watches the weekly bump PR, so its own silence would
-      # hide a stuck bump again. grace 6 h: the hourly run can start up to 6 h late
-      # (update-flake-lock's entry above), and a stuck bump costs hours, not minutes.
+      # hide a stuck bump again. grace 48 h, not the hourly cron's face value: GitHub fired
+      # only 9 of ~108 hourly slots between 2026-11-28 and 12-03, and the gaps between
+      # scheduled runs GREW to 21.7 h (12-02 00:18 -> 22:00 UTC). The old 6 h grace paged
+      # on that throttling with every run green. 48 h is ~2.2x the worst gap measured over
+      # only 5 days (the weakest assumption: re-measure if this check pages while
+      # `gh run list --workflow bump-watch.yml` shows the cron alive). A dead scheduler
+      # still pages within 2 days, inside the 38 h to 6 day spans stuck bumps sat before.
       nix-config-bump-watch = {
         schedule = "41 * * * *";
         timezone = "UTC";
-        grace = 21600;
+        grace = 172800;
         tags = [
           "nix-config"
           "ci"
