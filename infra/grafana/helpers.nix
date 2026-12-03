@@ -10,6 +10,8 @@ rec {
   # The `area` label's allowed values, in board order (areas.nix has the why).
   areas = import ./areas.nix;
   areaNames = map (a: a.name) areas;
+  # The always-firing rule (fleet.nix) the board's counts are guarded by (wallpaper.nix).
+  canaryRuleUid = "fleet-wallpaper-canary";
 
   # The public site's host, from the same hostedSites entry the probe targets.
   publicSiteHost = builtins.head (builtins.match "https://([^/]+)/" publicSiteUrl);
@@ -478,6 +480,10 @@ rec {
       # math that combines them. thresholdOn names the node C tests.
       extraData ? [ ],
       thresholdOn ? if reduce then "B" else "A",
+      # Mute timing names (grafana_mute_timing) applied to this rule's notifications. The
+      # rule still evaluates and still fires (and so still reaches GRAFANA_ALERTS); only the
+      # e-mail is held. The wallpaper canary uses core.nix's always-on timing.
+      muteTimings ? [ ],
     }:
     # The default model with no expr would render `"expr": null` and evaluate nothing.
     assert (model.expr or "") != null;
@@ -560,7 +566,7 @@ rec {
           active_timings = [ ];
           contact_point = "operator-email";
           group_by = [ ];
-          mute_timings = [ ];
+          mute_timings = muteTimings;
           repeat_interval = repeat;
         }
       ];
