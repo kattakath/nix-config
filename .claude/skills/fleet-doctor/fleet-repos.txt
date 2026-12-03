@@ -33,3 +33,5 @@ github.com/kattakath/.github
 github.com/ismailkattakath/repo-kit
 # operator's choice 2026-11-28: run under fleet rules (direct push, leak gates, canon review); NOT orbit, nothing here pins or loads it
 github.com/ismailkattakath/agentic-jobseek
+# operator's choice 2026-12-03 (Apify assessment, decision D6): run under fleet rules (direct push, leak gates, canon review); NOT orbit, nothing here pins or loads it
+github.com/ismailkattakath/scrape-harness
