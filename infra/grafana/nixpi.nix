@@ -23,7 +23,7 @@ in
       rule = [
         {
           annotations = {
-            description = "From Alloy's node_systemd_unit_state (ADR-011 step 4). Its journal: {service_name=\"nixpi-journal\"} | unit=\"{{ $labels.name }}\" in grafanacloud-logs.";
+            description = "From Alloy's node_systemd_unit_state (ADR-011 step 4). Its journal: {service_name=~\"(nixpi|raspberry)-journal\"} | unit=\"{{ $labels.name }}\" in grafanacloud-logs.";
             summary = "nixpi unit {{ $labels.name }} is not active";
           };
           condition = "C";
@@ -31,7 +31,7 @@ in
             {
               datasource_uid = "grafanacloud-prom";
               model = builtins.toJSON {
-                expr = "max by (name) (node_systemd_unit_state{instance=\"nixpi\", state=\"active\", name=~\"${nixpiUnitRegex}\"})";
+                expr = "max by (name) (node_systemd_unit_state{instance=~\"nixpi|raspberry\", state=\"active\", name=~\"${nixpiUnitRegex}\"})";
                 instant = true;
                 refId = "A";
               };
@@ -101,7 +101,7 @@ in
             {
               datasource_uid = "grafanacloud-prom";
               model = builtins.toJSON {
-                expr = "max(node_filesystem_readonly{instance=\"nixpi\", mountpoint=\"/\"})";
+                expr = "max(node_filesystem_readonly{instance=~\"nixpi|raspberry\", mountpoint=\"/\"})";
                 instant = true;
                 refId = "A";
               };
@@ -171,7 +171,7 @@ in
             {
               datasource_uid = "grafanacloud-prom";
               model = builtins.toJSON {
-                expr = "(max(node_thermal_zone_temp{instance=\"nixpi\"}) > 75) or (absent_over_time(node_uname_info{instance=\"nixpi\"}[15m]) * 100)";
+                expr = "(max(node_thermal_zone_temp{instance=~\"nixpi|raspberry\"}) > 75) or (absent_over_time(node_uname_info{instance=~\"nixpi|raspberry\"}[15m]) * 100)";
                 instant = true;
                 refId = "A";
               };
@@ -237,7 +237,7 @@ in
           summary = "The daily redaction canary reached Loki with a planted address intact: the redact stage is not running";
           description = "modules/_lib/redaction-canary.nix plants reserved addresses in one WARNING line a day; this matches any of them verbatim.";
           datasource = "grafanacloud-logs";
-          expr = "sum(count_over_time({service_name=\"nixpi-journal\"} |= `${canary.marker}` |~ `${builtins.concatStringsSep "|" canary.values}` [26h]))";
+          expr = "sum(count_over_time({service_name=~\"(nixpi|raspberry)-journal\"} |= `${canary.marker}` |~ `${builtins.concatStringsSep "|" canary.values}` [26h]))";
           rangeSeconds = 93600;
           op = "gt";
           threshold = 0;
@@ -254,7 +254,7 @@ in
           summary = "No redaction canary line from nixpi in 26 h: journal shipping (or its timer) is broken";
           description = "The redaction-canary timer logs one line a day; `or vector(0)` makes its absence a 0 rather than no data.";
           datasource = "grafanacloud-logs";
-          expr = "sum(count_over_time({service_name=\"nixpi-journal\"} |= `${canary.marker}` [26h])) or vector(0)";
+          expr = "sum(count_over_time({service_name=~\"(nixpi|raspberry)-journal\"} |= `${canary.marker}` [26h])) or vector(0)";
           rangeSeconds = 93600;
           op = "lt";
           threshold = 1;
@@ -269,9 +269,9 @@ in
           uid = "nixpi-redaction-canary";
           name = "nixpi: journal redaction gap";
           summary = "{{ $values.A }} nixpi journal line(s) in the last hour still carry a MAC or IPv6 address";
-          description = "Same shapes as Alloy's redact stage (modules/_lib/log-redactions.nix), so this means the stage was not applied, not that a shape is missing. Find them: {service_name=\"nixpi-journal\"} |~ the rule's regex, in grafanacloud-logs.";
+          description = "Same shapes as Alloy's redact stage (modules/_lib/log-redactions.nix), so this means the stage was not applied, not that a shape is missing. Find them: {service_name=~\"(nixpi|raspberry)-journal\"} |~ the rule's regex, in grafanacloud-logs.";
           datasource = "grafanacloud-logs";
-          expr = "sum(count_over_time({service_name=\"nixpi-journal\"} |~ `(?i)(?:${leakShapes})` [1h]))";
+          expr = "sum(count_over_time({service_name=~\"(nixpi|raspberry)-journal\"} |~ `(?i)(?:${leakShapes})` [1h]))";
           rangeSeconds = 3600;
           op = "gt";
           threshold = 0;
