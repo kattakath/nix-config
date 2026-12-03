@@ -236,14 +236,17 @@ in
       };
 
       # WIRED: .github/workflows/grafana-rollup.yml's "Heartbeat ping" step (scheduled
-      # runs only); same parity check. grace 12 h, not the weekly checks' 1 day: GitHub
-      # has started schedules up to 6 h late (update-flake-lock's entry above), so 12 h
-      # absorbs that, while a DROPPED daily run still pages the same day it is missed
-      # (a missed day is backfilled with the workflow's `date` input).
+      # runs only); same parity check. grace 24 h, like the weekly checks: the old 12 h
+      # paged on GitHub's queueing, not on a dead job. Scheduled starts ran 9-20 h late
+      # (observability study, 2026-12-03), past the 6 h update-flake-lock measured. A
+      # DROPPED daily run now pages a day later rather than the same day; that costs
+      # nothing, because a missed day is backfilled with the workflow's `date` input.
+      # Weakest assumption: lateness stays under 24 h (re-measure with
+      # `gh run list --workflow grafana-rollup.yml` if this pages with the cron alive).
       nix-config-grafana-rollup = {
         schedule = "17 6 * * *";
         timezone = "UTC";
-        grace = 43200;
+        grace = 86400;
         tags = [
           "nix-config"
           "ci"
