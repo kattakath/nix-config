@@ -389,6 +389,47 @@ The fake card from §3c ran capped (root fenced below its bad region by a `0xda`
 boot. The procedure, should a capped card ever be needed again, is in git history:
 `git log -S'mbr-cap' -- docs/raspberry-sd-flashing-runbook.md`.
 
+## 4d. Lost or stolen card — rotate everything it carried
+
+**Treat every credential on the card as public.** The FAT `FIRMWARE` partition holds the §4b
+files in plaintext by design (no LUKS: a headless Pi has no unlock path). Anyone holding the
+card can read all four:
+
+| File | What it grants | Blast radius |
+|---|---|---|
+| `cloudflared-token` | Run a connector on the tunnel | A share of site traffic and of SSH sessions |
+| `wpa_supplicant.conf` | The roster's Wi-Fi PSKs | The networks themselves |
+| `heartbeat-ping-key` | Ping any check in the healthchecks.io project | Fake "up" pings silence every check, the Mac's too |
+| `grafana-alloy.env` | Write metrics and logs to Grafana Cloud | Fake telemetry, alerts fed false data |
+
+The root partition is plain ext4 and adds the token cache (`/var/lib/firmware-secrets`) and
+`/etc/ssh/ssh_host_*`. With the host key, a rogue connector can pass `accept-new` and sit in
+the middle of an SSH session. Rotate in this order, most dangerous first:
+
+1. **Tunnel token.** Follow Cloudflare's "rotate a compromised token": refresh the token
+   (dashboard **Networks → Tunnels → the tunnel → Refresh token**, or a `PATCH` of
+   `cfd_tunnel/<id>` with a new `tunnel_secret`), then `DELETE` the tunnel's connections so
+   any rogue connector is dropped. Source:
+   [remote tunnel permissions](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/remote-tunnel-permissions/).
+   Then fetch and vault the new token the §4b **Token** way: `cf-tunnel-plan`, `cf-tunnel-apply`
+   (it prints the CURRENT token), `agenix -e cloudflared-token.age`
+   ([`secrets-and-keychain.md`](secrets-and-keychain.md) § 1). The old ciphertext in the vault is
+   now dead, which is the point.
+2. **Heartbeat ping key.** Revoke and regenerate the project's ping key in healthchecks.io
+   (project **Settings → Ping key**). Store the new value with `secret set
+   hc:healthchecks.io:ping-key`, then `secrets-push`. Every host that pings uses this key,
+   so re-plant the Pi and check the Mac's heartbeats still arrive.
+3. **Grafana token.** Delete the Pi's access-policy token in Grafana Cloud (**Administration →
+   Cloud access policies**), mint a new `metrics:write` + `logs:write` token, and write a new
+   `grafana-alloy.env`.
+4. **Wi-Fi.** The PSKs are shared with the household and are not ours to rotate. Tell the
+   people who own those networks, and let them decide.
+5. **Flash and plant a new card** (§4, §4b, plus the ping key and `grafana-alloy.env`). The
+   reflash mints a new host key.
+6. **Forget the old host key:** `ssh-keygen -R raspberry.kattakath.com`. The `raspberry.local`
+   block and the LAN-IP include pin under that name through `HostKeyAlias`
+   (`modules/home/default.nix`), so this one command clears all three routes.
+
 ## 5. First-boot expectations (don't mistake a slow-but-healthy boot for failure)
 
 Insert the card and power the Pi with an adequate supply (**5V / 3A** — see §6).
