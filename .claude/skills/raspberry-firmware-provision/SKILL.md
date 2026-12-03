@@ -63,7 +63,7 @@ decrypts it on-device.
 
 ## The tools (all macOS flake apps)
 
-- `nix run .#raspberry-flash -- --disk /dev/diskN [--release | --image FILE.img.zst] [--ssid NAME | --current | --wifi-conf FILE]`
+- `nix run .#raspberry-flash -- --disk /dev/diskN [--release | --image FILE.img.zst] [--pick [--save] | --from-current | --ssid NAME | --wifi-conf FILE]`
   — fresh reflash: acquire the image → verified `dd` (byte-count checked) → auto-plant
   token + Wi-Fi. Image source, in precedence: `--image` (local file); `--release`
   (download the latest CI-built image off the `installer-latest` GitHub release — needs
@@ -71,21 +71,27 @@ decrypts it on-device.
   default = `nix build` the sdImage (Cachix-warms the kernel, but the final assembly still
   needs an aarch64-linux builder). Wi-Fi defaults to the operator's **Wi-Fi roster** (below),
   generated BEFORE the `dd`, so a missing roster stops the flash with the card untouched;
-  `--ssid`/`--current`/`--wifi-conf` REPLACE it — see gotchas.
-- `nix run .#raspberry-provision [--all|--token|--wifi]` — plant onto an already-mounted card.
-- `nix run .#raspberry-wifi-creds [--ssid S [--psk P]]... [--current] [--country CC]` — emit a
-  `wpa_supplicant.conf` from the **Wi-Fi roster**: `$RASPBERRY_WIFI_ROSTER`, default
+  `--ssid`/`--wifi-conf` REPLACE it — see gotchas.
+- `nix run .#raspberry-provision [--all|--token|--wifi] [--pick [--save] | --from-current]` — plant
+  onto an already-mounted card; passes `raspberry-wifi-creds`' exit code on.
+- `nix run .#raspberry-wifi-creds -- --out FILE [--pick [--save] | --from-current | (--ssid S [--psk P] [--security S] [--band B])...] [--country CC]`
+  — write a `wpa_supplicant.conf` from the **Wi-Fi roster**: `$RASPBERRY_WIFI_ROSTER`, default
   `~/.config/nix-config/raspberry-wifi-roster.json`, a hand-placed file symlinked into Drive's
   `Machine Config/raspberry/` (the SSIDs are the operator's data, so the public repo holds none).
-  Shape, most-preferred FIRST: `{"networks":[{"ssid":"…","role":"primary"},{"ssid":"…","role":"failover"}]}`.
-  **No roster → it refuses** (exit 1, path named) rather than fall back to one network;
-  `--current` is the explicit "this Mac's Wi-Fi" one-AP card.
+  Shape, most-preferred FIRST: `{"country":"CA","networks":[{"ssid":"…","role":"primary"},{"ssid":"…","role":"failover","security":"wpa3","band":"2.4"}]}`
+  (`country`, `security` = wpa2|wpa3|transition, `band` = any|2.4|5 are optional).
+  It **refuses to print to a terminal** (the conf holds PSKs): `--out FILE` or a pipe.
+  `--pick` shows this Mac's SAVED networks (not redacted) and checks the choice is in the
+  roster; `--save` appends a missing one (asks its role; never stores a PSK). `--from-current`
+  exits 3 on today's macOS, which redacts the current SSID. The card is always the whole
+  roster, in roster order. PSKs come only from `AirPort` Keychain items, System keychain first.
+  Exit codes: 1 usage/TTY, 2 roster, 3 current SSID hidden, 4 no Keychain item or prompt
+  denied, 5 not in roster, 6 conf invalid (network + field named).
   **`--ssid` is repeatable**: each one opens a `network={}` block, the `--psk` after it
   belongs to it, and the blocks are ranked by a descending `priority=` — first is the
-  AP `raspberry` prefers, the rest are fallbacks it drops to when that one is gone. A
-  non-ASCII SSID (an emoji one is real) is emitted as a **hex** `ssid=` plus a decoded
-  comment, because a quoted UTF-8 literal has to survive the pipe, FAT and
-  wpa_supplicant's parser intact.
+  AP `raspberry` prefers, the rest are fallbacks it drops to when that one is gone.
+  Encoding (hex SSIDs, PBKDF2 PSKs, SAE blocks) is `packages/raspberry-wifi-conf.py`'s,
+  checked against the real wpa_supplicant by `checks.aarch64-linux.raspberry-wifi-conf`.
 - A new token goes into the vault with `pbpaste | AGENIX_RULES=secrets/secrets.nix agenix -e cloudflared-token.age`
   inside `nix develop` (the `TUNNEL_TOKEN=` line; docs/secrets-and-keychain.md § 1).
 

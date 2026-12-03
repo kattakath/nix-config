@@ -205,6 +205,10 @@ refused("33-byte ssid", [rec("s" * 33, PW)], 1, "ssid")
 refused("unknown security", [rec(A, PW, "wep")], 1, "security")
 refused("unknown band", [rec(A, PW, band="6")], 1, "band")
 refused("newline in role", [rec(A, PW, role="x\nnetwork={")], 1, "role")
+p = render([rec(A, PW)], country="C1")
+if p.returncode != 6 or p.stdout:
+    die("bad country: expected exit 6 and no conf, got %d" % p.returncode)
+results.append("ok  refused(6)    bad country")
 refused("one bad block refuses the whole file",
         [rec("fixture-good", PW), rec("fixture-bad", "short")], 2,
         "passphrase")

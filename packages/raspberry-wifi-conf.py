@@ -11,7 +11,8 @@ parse (config_file.c wpa_config_read: `if (errors) ... config = NULL`), and
 the Pi then loses every network, not just the bad one.
 
 Exit 0 = conf printed; 1 = usage; 6 = an input failed validation (the
-message names the network's 1-based index and the field, never a secret).
+message names the network's 1-based index and the field, never a secret;
+a bad country is 6 too).
 
 Every encoding rule below is the pinned wpa_supplicant 2.12 parser's, read in
 its source (cited per rule) and exercised against the real binary by
@@ -177,8 +178,12 @@ def main(argv):
         return 1
     country = argv[2].upper()
     if not re.fullmatch(r"[A-Z]{2}", country):
-        sys.stderr.write("raspberry-wifi-conf: --country must be 2 letters\n")
-        return 1
+        # 6, not 1: usually the roster's `country`, i.e. bad conf input.
+        sys.stderr.write(
+            "raspberry-wifi-conf: country must be 2 letters; "
+            "nothing written.\n"
+        )
+        return 6
     data = sys.stdin.buffer.read()
     fields = data.split(b"\0")
     if fields[-1] != b"" or (len(fields) - 1) % 5 or len(fields) == 1:

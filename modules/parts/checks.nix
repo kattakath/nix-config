@@ -1234,11 +1234,13 @@ in
               else
                 ''
                   fail() { echo "raspberry-wifi-roster: $*" >&2; exit 1; }
-                  # case NAME EXPECTED-STDERR CMD... — must exit non-zero, print NOTHING on
-                  # stdout (no half conf), and say EXPECTED on stderr.
+                  # case NAME RC EXPECTED-STDERR CMD... — must exit with RC (the tool's
+                  # documented code: 2 roster, 4 Keychain), print NOTHING on stdout (no half
+                  # conf), and say EXPECTED on stderr.
                   case_() {
-                    name=$1 want=$2; shift 2
-                    if "$@" > out.txt 2> err.txt; then fail "$name: exited 0"; fi
+                    name=$1 rc_want=$2 want=$3; shift 3
+                    rc=0; "$@" > out.txt 2> err.txt || rc=$?
+                    [ "$rc" = "$rc_want" ] || { cat err.txt >&2; fail "$name: exit $rc, want $rc_want"; }
                     [ ! -s out.txt ] || fail "$name: printed a conf on stdout"
                     grep -qF -- "$want" err.txt || { cat err.txt >&2; fail "$name: stderr lacks: $want"; }
                     echo "ok  $name" >> "$out"
@@ -1247,18 +1249,19 @@ in
                   mkdir -p "$HOME" xdg/nix-config
                   dflt="$PWD/xdg/nix-config/raspberry-wifi-roster.json"
 
-                  case_ "absent, default XDG path" "no Wi-Fi roster at $dflt" env -u RASPBERRY_WIFI_ROSTER ${bin}
-                  case_ "absent, RASPBERRY_WIFI_ROSTER" "no Wi-Fi roster at $PWD/nope.json" env RASPBERRY_WIFI_ROSTER="$PWD/nope.json" ${bin}
+                  case_ "absent, default XDG path" 2 "no Wi-Fi roster at $dflt" env -u RASPBERRY_WIFI_ROSTER ${bin}
+                  case_ "absent, RASPBERRY_WIFI_ROSTER" 2 "no Wi-Fi roster at $PWD/nope.json" env RASPBERRY_WIFI_ROSTER="$PWD/nope.json" ${bin}
                   printf '{' > bad.json
-                  case_ "unparsable" "is not a valid roster" env RASPBERRY_WIFI_ROSTER="$PWD/bad.json" ${bin}
+                  case_ "unparsable" 2 "is not a valid roster" env RASPBERRY_WIFI_ROSTER="$PWD/bad.json" ${bin}
                   printf '{"networks":[]}' > empty.json
-                  case_ "empty networks" "is not a valid roster" env RASPBERRY_WIFI_ROSTER="$PWD/empty.json" ${bin}
+                  case_ "empty networks" 2 "is not a valid roster" env RASPBERRY_WIFI_ROSTER="$PWD/empty.json" ${bin}
                   printf '{"networks":[{"ssid":"fixture-primary"},{"ssid":""}]}' > blank.json
-                  case_ "blank ssid" "is not a valid roster" env RASPBERRY_WIFI_ROSTER="$PWD/blank.json" ${bin}
+                  case_ "blank ssid" 2 "is not a valid roster" env RASPBERRY_WIFI_ROSTER="$PWD/blank.json" ${bin}
 
                   printf '%s' '{"networks":[{"ssid":"fixture-primary","role":"primary"},{"ssid":"fixture-failover","role":"failover"}]}' > "$dflt"
-                  case_ "valid roster read in order" "no saved password for 'fixture-primary'" env -u RASPBERRY_WIFI_ROSTER ${bin}
-                  case_ "--ssid replaces the roster" "no saved password for 'fixture-oneoff'" env -u RASPBERRY_WIFI_ROSTER ${bin} --ssid fixture-oneoff
+                  # RASPBERRY_WIFI_KEYCHAINS points at nothing, so no real keychain is read.
+                  case_ "valid roster read in order" 4 "no saved password for 'fixture-primary'" env -u RASPBERRY_WIFI_ROSTER RASPBERRY_WIFI_KEYCHAINS="$PWD/none.keychain" ${bin}
+                  case_ "--ssid replaces the roster" 4 "no saved password for 'fixture-oneoff'" env -u RASPBERRY_WIFI_ROSTER RASPBERRY_WIFI_KEYCHAINS="$PWD/none.keychain" ${bin} --ssid fixture-oneoff
                 ''
             );
         }
