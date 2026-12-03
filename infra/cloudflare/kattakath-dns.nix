@@ -12,6 +12,7 @@
 # NOT DECLARED HERE, because another stack already owns it — importing one twice
 # is how a plan grows a destroy:
 #   nixpi.kattakath.com     -> cf-tunnel  (infra/cloudflare/nixpi-tunnel.nix)
+#   raspberry.kattakath.com -> cf-tunnel  (the same host's new name, 2026-12)
 #
 # THE OTHER TWO EXCLUSIONS ARE NOW HISTORY, and one left a live orphan. Both
 # belonged to the mcp-public stack, deleted 2026-10-02. Measured against the API
