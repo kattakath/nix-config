@@ -338,7 +338,7 @@ nix run .#raspberry-provision -- --wifi       # just refresh Wi-Fi
   `nix run .#raspberry-wifi-creds`. With no `--ssid` that is the operator's **Wi-Fi roster**
   (PSKs read from this Mac's keychain): `$RASPBERRY_WIFI_ROSTER`, default
   `~/.config/nix-config/raspberry-wifi-roster.json`, a hand-placed file symlinked into Drive's
-  `Machine Config/nixpi/` — SSIDs are data, so this public repo holds none
+  `Machine Config/raspberry/` — SSIDs are data, so this public repo holds none
   (`packages/raspberry-provision.nix` § THE ROSTER has the shape). A missing or invalid roster is
   an ERROR, and the card's existing `wpa_supplicant.conf` is left untouched; `raspberry-flash`
   generates the conf before its `dd`, so it fails with the card unwritten. An explicit

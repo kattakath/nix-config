@@ -145,7 +145,7 @@ they bite any future second account:
   `sdImage` is prebuilt in CI and published to the `installer-latest` release, since it bakes
   no secrets.
   - **Formerly `nixpi`** (renamed 2026-12). Older docs, dated notes and git history use the old
-    name. `nixpi.<domain>` stays a DNS/Access alias until rename step 10.
+    name. Every `nixpi` alias (DNS, ingress, Access, mDNS, the Mac's ssh block) retired 2026-12-03.
   - **Audiobookshelf: removed 2026-12-02** (unused since 2026-11-09). Its data stays on the
     card in `/var/lib/audiobookshelf`; git history has the module and its LAN vhost.
   - **No IPv6 temporary addresses** (`networking.tempAddresses = "disabled"`, since 2026-10-17).

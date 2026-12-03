@@ -76,7 +76,7 @@ decrypts it on-device.
 - `nix run .#raspberry-wifi-creds [--ssid S [--psk P]]... [--current] [--country CC]` — emit a
   `wpa_supplicant.conf` from the **Wi-Fi roster**: `$RASPBERRY_WIFI_ROSTER`, default
   `~/.config/nix-config/raspberry-wifi-roster.json`, a hand-placed file symlinked into Drive's
-  `Machine Config/nixpi/` (the SSIDs are the operator's data, so the public repo holds none).
+  `Machine Config/raspberry/` (the SSIDs are the operator's data, so the public repo holds none).
   Shape, most-preferred FIRST: `{"networks":[{"ssid":"…","role":"primary"},{"ssid":"…","role":"failover"}]}`.
   **No roster → it refuses** (exit 1, path named) rather than fall back to one network;
   `--current` is the explicit "this Mac's Wi-Fi" one-AP card.

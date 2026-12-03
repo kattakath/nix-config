@@ -404,7 +404,7 @@ in
   #
   #   1-2. nix develop -c secret exec CLOUDFLARE_API_TOKEN=cf:cloudflare.com:api -- \
   #          nix run .#cf-tunnel-import
-  #      The broad `:api` handle, as cf-tunnel-import's own error says: `:nixpi-tunnel`
+  #      The broad `:api` handle, as cf-tunnel-import's own error says: `:raspberry-tunnel`
   #      was MEASURED 403ing on this policy (2026-10-02) until it gains the Access scope.
   #      One app, not a hand-run `tofu import`: it cd's into the pinned state dir
   #      (`nix-config-cf-tunnel` — do NOT run tofu elsewhere, state has been lost
