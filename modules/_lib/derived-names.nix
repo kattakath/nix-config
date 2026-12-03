@@ -8,10 +8,10 @@
   # The Workspace account: how Google mints it from the POSIX login and the domain.
   googleAccount = { loginName, domainName }: "${loginName}@${domainName}";
 
-  # raspberry's SSH ingress hostname — the Cloudflare tunnel's public hostname, the deploy-rs
-  # target and the ~/.ssh/config block must all name the same host.
+  # The Pi's OLD SSH ingress hostname, an alias (tunnel ingress, DNS record, Access
+  # destination, the Mac's ssh block) until rename step 10 retires it.
   nixpiSshHostname = domainName: "nixpi.${domainName}";
-  # The same host's name after the nixpi → raspberry rename (2026-12). Both exist while
-  # the old one is an alias; this becomes the primary at rename step 8.
+  # The host's name after the nixpi → raspberry rename (2026-12), primary since step 8:
+  # the tunnel's public hostname, the deploy-rs target and the ~/.ssh/config block.
   raspberrySshHostname = domainName: "raspberry.${domainName}";
 }
