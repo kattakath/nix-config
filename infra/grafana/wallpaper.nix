@@ -23,7 +23,12 @@
   ruleAreas,
 }:
 let
-  inherit (h) fleetProm areas canaryRuleUid;
+  inherit (h)
+    fleetProm
+    areas
+    canaryRuleUid
+    doctorStaleDays
+    ;
   onBoard = builtins.filter (a: a.onBoard or true) areas;
   offBoardRe = builtins.concatStringsSep "|" (
     map (a: a.name) (builtins.filter (a: !(a.onBoard or true)) areas)
@@ -280,9 +285,9 @@ let
     })
     (age {
       title = "Doctor reports: oldest";
-      description = "The oldest of the latest /hygiene and /fleet-doctor reports. STALE past 14 d.";
+      description = "The oldest of the latest /hygiene and /fleet-doctor reports. STALE past ${toString doctorStaleDays} d, the line the doctors rule fires on.";
       expr = "time() - min(last_over_time(doctor_report_timestamp_seconds[30d]))";
-      staleAfter = 14 * 86400;
+      staleAfter = doctorStaleDays * 86400;
       x = 12;
     })
     (age {
