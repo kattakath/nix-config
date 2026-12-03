@@ -195,7 +195,7 @@ belongs where:
 
 | Stack | Owns | Why separate |
 |---|---|---|
-| `cf-tunnel` | nixpi's tunnel, ingress, hosted-site DNS + zone settings | Breaking it takes the Pi offline |
+| `cf-tunnel` | raspberry's tunnel, ingress, hosted-site DNS + zone settings | Breaking it takes the Pi offline |
 | ~~`mcp-public`~~ | ~~the published MCP gateway, portal, Access, service token~~ | **DELETED 2026-10-02** — destroyed, not merely unmanaged. Do not re-add a stack to publish MCP |
 | `cf-zones` **(new)** | `kattakath.com` DNS records not owned above (the `mta-sts` Worker it once planned to own was deleted 2026-11-07) | Breaking it takes **mail** down |
 | `cf-access-org` **(added 2026-09-22)** | the Zero Trust organisation: `auth_domain` + the login page's branding | Breaking it locks **every** Access application at once |
@@ -207,8 +207,8 @@ should not ride in a plan whose other half is a Pi.
 **`cf-access-org` is the rule applied to its own limit case: one resource, its own blast
 radius.** `cloudflare_zero_trust_organization` owns `auth_domain`, the sign-in host for every
 Access application in the account — so it sits *above* the other Cloudflare stacks rather
-than beside them, and a bad apply takes out nixpi's SSH gate along with anything else gated there.
-(At decision time the "anything else" was the MCP portal; since 2026-10-02 nixpi's SSH app is the
+than beside them, and a bad apply takes out the Pi's SSH gate along with anything else gated there.
+(At decision time the "anything else" was the MCP portal; since 2026-10-02 the Pi's SSH app is the
 **only** thing behind this `auth_domain`, which makes a bad apply *harder to notice*, not less
 consequential — there is no second victim.) That
 it contains a single resource is not an argument for folding it into a neighbour; the rule keys

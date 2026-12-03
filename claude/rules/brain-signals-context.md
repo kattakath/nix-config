@@ -7,7 +7,7 @@
 - He scans by keyword. Never bury alarm-adjacent words (down, failed, unreachable,
   uncacheable) mid-sentence, and disambiguate name lookalikes explicitly (e.g. `raspberry`
   the host vs linux-rpi the kernel package) — verdict first, then the detail.
-  (Origin: 2026-08-22, "linux-rpi … uncacheable" in a long sentence read as "nixpi down".)
+  (Origin: 2026-08-22, "linux-rpi … uncacheable" in a long sentence read as "the Pi is down".)
 - Default answer shape lives in the "Brain Signals" output style — follow it in the
   main conversation, and approximate it in subagent/forked contexts where the output
   style does not apply.

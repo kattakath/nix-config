@@ -8,7 +8,7 @@
 | nixvm | **upstream** | 2026-11-27 |
 | nixos | **upstream** | 2026-11-27 |
 | macos | **upstream** | 2026-11-27, through `scripts/nix-impl-switch.sh`; the boot unlock is proven only after the first reboot |
-| nixpi | **upstream** | 2026-11-27, over the LAN with magic rollback |
+| raspberry | **upstream** | 2026-11-27, over the LAN with magic rollback |
 
 **Complete:** the Determinate code was retired 2026-11-27 in `aa929669`. ADR-017 is history except its retention policy.
 
@@ -47,13 +47,13 @@ Found by `git grep -l determinate` on 2026-11-27:
 
 ## 3. Order: least live first
 
-1. **nixvm** (headless, disposable) → **nixos** (the UTM VM) → **macos** → **nixpi** last.
+1. **nixvm** (headless, disposable) → **nixos** (the UTM VM) → **macos** → **raspberry** last.
 2. Each NixOS host drops `determinate.nixosModules.default` and the `/etc/determinate` file. Its
    `nix.settings` already carry every setting (`core.nix`).
 3. **macos:** `nix.enable = true`, `nix.linux-builder = { enable; package =
    pkgs.darwin.linux-builder-vz; systems = [ "aarch64-linux" "x86_64-linux" ]; }`, and
    `programs.nh.clean` in place of `store-clean.nix`.
-4. **nixpi:** over the LAN (`deploy --hostname`), because the swap restarts the Nix daemon. Magic
+4. **raspberry:** over the LAN (`deploy --hostname`), because the swap restarts the Nix daemon. Magic
    rollback covers a daemon that does not come back.
 
 ## 4. Gates — each must pass before the next step
@@ -61,7 +61,7 @@ Found by `git grep -l determinate` on 2026-11-27:
 | Gate | Evidence that passes it |
 |---|---|
 | **G1: a Mac can leave Determinate in place** | **PASSED 2026-11-27**: by hand on a minimal flake (§ 4a), then scripted on the real engine (§ 4b) |
-| G2: the builder holds up | **PASSED 2026-11-27** at n=5 on three workloads (§ 4c). The nixpi toplevel, `nixvm` and the devcontainer image are not measured |
+| G2: the builder holds up | **PASSED 2026-11-27** at n=5 on three workloads (§ 4c). The raspberry toplevel, `nixvm` and the devcontainer image are not measured |
 | G3: FlakeHub inputs resolve | **PASSED 2026-11-27** with an upstream 2.35.6 client (§ 4c) |
 | G4: CI matches | **PASSED 2026-11-27**: green on upstream Nix, with the host evaluation step 50% slower (§ 4c) |
 
@@ -180,7 +180,7 @@ engine copied from the branch, through its published template path: `lib.mkDarwi
 
 ## 5. Rollback
 
-- **NixOS:** re-add the module and redeploy. On nixpi, magic rollback reverts a failed activation
+- **NixOS:** re-add the module and redeploy. On the Pi, magic rollback reverts a failed activation
   on its own.
 - **macos:** `sudo scripts/nix-impl-switch.sh to-determinate --flake <ref#host> --yes-really`, with
   the host's flag set back to `"determinate"`. Rehearsed in § 4b. A bare `darwin-rebuild --rollback`

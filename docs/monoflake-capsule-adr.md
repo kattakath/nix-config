@@ -112,7 +112,7 @@ blocking. These are corrections to the plan, already folded into §5.
 
 | # | Finding | Fix |
 |---|---|---|
-| **S1** | Wave 3 deploys the tunnel **over** the tunnel → unrecoverable `nixpi` | re-order; never ship a connector change through the connector |
+| **S1** | Wave 3 deploys the tunnel **over** the tunnel → unrecoverable Pi | re-order; never ship a connector change through the connector |
 | **S2** | Moving `packages/templates/` **404s stored GPU templates** — a rented, billed instance boots and provisioning dies, with `nix flake check` green | keep the raw-HTTP path contract; templates do not move |
 | **S3** | **`import-tree` does not do what the design says.** Pinned `default.nix:48` — the default filter is *every* `.nix` file not under `/_`, so home-manager modules and `callPackage` functions get fed to the flake-parts module system | use the documented `(import-tree.match ".*/flake-module\\.nix$").addPath`, **plus** a new `checks.capsule-registry` asserting `readDir ./modules/features` equals the registered capsule set — otherwise a misnamed entry file silently drops a whole capsule with green CI |
 
@@ -139,7 +139,7 @@ commit — or it cries wolf on day one and gets disabled.
 | **0** | Baselines + gates, **zero structural change**. Snapshot drvs. Add `typos`/`sizelint`/`mdsh`. Add the 3 ast-grep rules with zero capsules. **Land the ircc → local-rag unpin first** — it is the only hard cross-repo blocker and must come off the critical path. Re-size `nix-ci.yml` *before* ~25 absorbed checks arrive. | rule fixtures pass; drv paths unchanged |
 | **1** | `nix fmt` sweep **inside each satellite**, as its own commit — neither big one has ever seen statix or deadnix | each satellite's own CI green; never mixed into the collapse diff |
 | **2** | flake-parts conversion, **zero content moves** | **`nix flake show --json` diff must be EMPTY**; drvs byte-identical; `/eval` wall-clock benchmarked, with a measurable regression a legitimate abort |
-| **3** | Capsule scaffold + `cloudflared-connector` (241 lines, cleanest) | snapshot the four nixpi firmware names as literal assertions first — a rename is invisible until the next flash (~40 min trip) |
+| **3** | Capsule scaffold + `cloudflared-connector` (241 lines, cleanest) | snapshot the four Pi firmware names as literal assertions first — a rename is invisible until the next flash (~40 min trip) |
 | **4** | `firmware-secrets`, `keychain-secrets`, `vast-provision` | per-capsule standalone-eval + ast-grep green |
 | **5** | `tart-vms`, `media-cli` — 70% of the lines, but nix-config consumes 4 attributes and [redacted] **zero** | the 7 module checks + the kill-switch gate |
 | **6** | `local-rag` — a coordinated 3-repo change | `local.rag.pgvector.databaseUri` still resolves; that seam carries the whole career RAG. (**The criterion as WRITTEN is unreachable, because the path in it is deleted twice over** — it named `modules/shared/mcp.nix`, and that file was purged 2026-10-02 with the gateway (#734) while the directory itself was renamed to `modules/home/` (#775). **The SEAM is live, with two consumers, both in this repo:** `modules/home/plugin-mcp.nix`'s `plainEnv.DATABASE_URI` for the plugin-lane `postgres` launcher, and the capsule's own `RAGDB_URI` session variable (#796). Both ends are still gated — `checks.local-rag-module` pins the URI as a literal, and `checks.mcp-launcher-parity` joins the plugin naming `nix-mcp-postgres` against the launcher built here — so this is testable again, just not by the sentence above.) |
@@ -204,7 +204,7 @@ commit — or it cries wolf on day one and gets disabled.
 
 **Not fixed by this, and it should not pretend otherwise:** `deploy.nodes.raspberry` is preserved as a
 seam **nothing consumes**. The path actually used is [redacted]'s `nixos-rebuild --target-host`,
-which has no magic rollback and no undo — and every nixpi change in this migration travels it.
+which has no magic rollback and no undo — and every Pi change in this migration travels it.
 Adopting deploy-rs for real, or dropping it, is an orthogonal decision the operator should make;
 carrying an unused input plus an uncached Rust build in the devShell is itself a motto violation.
 

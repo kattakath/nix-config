@@ -537,4 +537,4 @@ in a fresh session.
 - [`mcp-gateway-succession-adr.md`](mcp-gateway-succession-adr.md) (ADR-006) — **MOOT.** It asked
   what should succeed the portal layer; there is no portal to succeed.
 - [`private-home-modules.md`](private-home-modules.md) — the `extraHomeModules`/`hostedSites`
-  composition seams, and the nixpi deploy runbook.
+  composition seams, and the raspberry deploy runbook.

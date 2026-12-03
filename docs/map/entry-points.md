@@ -37,7 +37,7 @@ The export list is `nix flake show` — a hand-kept one here had already dropped
   tiny consumer fleet flake (identity override + host deltas over `lib.mkDarwin`), the
   no-fork alternative to README.md § Fork this for your own fleet.
 
-There is **no `nixpi-installer`** — the LIVE `raspberry` sdImage is secret-free, so it *is* the
+There is **no separate installer image** — the LIVE `raspberry` sdImage is secret-free, so it *is* the
 flashable artifact, prebuilt in CI as the `raspberry-sd-image` package and published to the
 `installer-latest` release; token + Wi-Fi are planted post-flash on the FIRMWARE partition.
 

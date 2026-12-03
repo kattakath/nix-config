@@ -43,11 +43,11 @@ Standards were each checked at the source the same day (§ 8 gives URLs and vers
 | # | Incident | Caught by today | Move |
 |---|---|---|---|
 | 1 | Tunnel dead 8 days (09-23 → 10-01), a FAT mount | Grafana public-site-down + hc raspberry-serving | — |
-| 2 | nixpi off the LAN (09-16) | covered | — |
+| 2 | the Pi off the LAN (09-16) | covered | — |
 | 3 | A deploy cut its own tunnel (10-21) | symptom only | 6 |
 | 4 | Home uplink dies | covered (uplink-watchdog) | — |
 | 5 | Counterfeit SD card, rootfs | read-only alert, symptom only | a `raspberry-flash` capacity guard |
-| 6 | **Inert nixpi heartbeat (11-02)** | **NONE** | **1** |
+| 6 | **Inert Pi heartbeat (11-02)** | **NONE** | **1** |
 | 7 | Rollup cron with no heartbeat | parity check (#1069) | — |
 | 8 | Guard missed the new applies | check (#1068) | — |
 | 9 | Alloy redaction leak (#1075) | log-redaction check | 5, for new shapes |
@@ -110,7 +110,7 @@ in the terranix Grafana stack (ADR-012 § 5 step 2).
 | 2 | Alert on fleet-gauges' own source errors | 15, and every silent source | a source that errors is today a missing series, not a red one | **landed** #1080 (rule `fleet-gauges-source-errors`, `infra/grafana/`) |
 | 3 | `launchd-doctor --json` (#1062) as a gauge | 24 | | **landed** #1080 |
 | 4 | Workflow conclusions + SD-release asset age | 10, 22 | `startup_failure` counts as red | **landed** #1080 |
-| 5 | Loki redaction canary | 9, new shapes | plant a known-fake address and MAC, alert if it arrives unredacted | **landed** #1080 (rules); #1083 made it ACTIVE: nixpi logs the canary daily (`modules/_lib/redaction-canary.nix`) |
+| 5 | Loki redaction canary | 9, new shapes | plant a known-fake address and MAC, alert if it arrives unredacted | **landed** #1080 (rules); #1083 made it ACTIVE: raspberry logs the canary daily (`modules/_lib/redaction-canary.nix`) |
 | 6 | Deploy guard | 3, 16 | see below | **landed** #1081, the TTL half narrower than planned (below) |
 | 7 | Doctor findings as a gauge (`doctor_findings{doctor}`), with an alert | the gap between weekly runs: `doctor-report weekly` pings success on findings, so nothing emailed them | counts only, from each doctor's `latest`; the count moves only when that doctor runs | **landed** 2026-11-18 (rule `fleet-doctor-findings`) |
 | 8 | Pull requests left unarmed (`github_unarmed_prs{owner}`), with an alert | `FD-B-unarmed` between runs | non-draft, over 8 h old, in repos that carry `auto-merge.yml` | **landed** 2026-11-18 (rule `fleet-unarmed-prs`) |
@@ -130,7 +130,7 @@ dashboard and the Mac disk rule (`fleet-mac-disk-free`), both over series that a
   hour. That is a few extra HTTPS round-trips, accepted to remove incident 16's whole class.
 
 **What #1081 shipped for the second part:** not a Mac-wide `determinateNix.customSettings` default,
-but `narinfo-cache-negative-ttl 0` on the sanctioned nixpi paths only (the devShell's `deploy`
+but `narinfo-cache-negative-ttl 0` on the sanctioned raspberry paths only (the devShell's `deploy`
 wrapper and `packages/raspberry-provision.nix`). The cost above therefore applies to those commands,
 not to every build on the Mac.
 
