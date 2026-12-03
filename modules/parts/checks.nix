@@ -821,6 +821,40 @@ in
               };
               boxUsers = box.config.users.users;
 
+              # ---- C9: a stranger NAMING the operator's Pi ----------------------
+              # mkNixos defaults `hostModule` to hosts/<hostname>.nix, so a consumer
+              # passing `hostname = "raspberry"` with their OWN identity loads the
+              # operator's whole Pi host. Two things must hold for that call:
+              #   (a) it does not evaluate. The fail-closed slug assertion in
+              #       modules/nixos/service-heartbeat.nix fires: hosts/raspberry.nix
+              #       pings `raspberry-serving`, and a consumer's fleetHeartbeats is {}.
+              #   (b) even past (a) — a consumer who ALSO passes the fleet's slug
+              #       registry — it grants no operator key and no operator account.
+              # The control is (b)'s own call: it MUST evaluate, so (a) failing proves
+              # the assertion fired, not that this leg was misspelt into a vacuous red.
+              # `tryEval` is shallow, so each forces the toplevel's drvPath inside it.
+              strangerPi =
+                extra:
+                config.flake.lib.mkNixos (
+                  {
+                    system = "aarch64-linux";
+                    hostname = "raspberry";
+                    identity = templateIdentity;
+                  }
+                  // extra
+                );
+              evaluates =
+                c: (builtins.tryEval (builtins.seq c.config.system.build.toplevel.drvPath true)).success;
+              strangerPiBare = strangerPi { };
+              strangerPiSlugged = strangerPi { fleetHeartbeats = config.fleet.heartbeats; };
+              strangerPiKeys = lib.concatMap (u: u.openssh.authorizedKeys.keys or [ ]) (
+                lib.attrValues strangerPiSlugged.config.users.users
+              );
+              operatorKeys = [
+                (import ../../secrets/operator-key.nix)
+                (import ../../secrets/operator-yubikey-ssh.nix)
+              ];
+
               fieldList = f: lib.concatStringsSep ", " f;
 
               # `alwaysOnIds` in modules/home/claude-plugins.nix (sorted, so `==`
@@ -899,12 +933,22 @@ in
                     boxUsers.${templateLogin}.openssh.authorizedKeys.keys != [ ]
                   ) "mkNixos granted SSH keys a consumer never asked for"
                   ++ lib.optional (lib.elem loginName box.config.nix.settings.trusted-users) "mkNixos put the operator in a consumer's nix trusted-users"
+                  ++ lib.optional (evaluates strangerPiBare) "mkNixos { hostname = \"raspberry\"; } with a FOREIGN identity evaluated — the heartbeat-slug assertion no longer stops a stranger loading the operator's Pi host (C9)"
+                  ++
+                    lib.optional (!(evaluates strangerPiSlugged))
+                      "control: mkNixos { hostname = \"raspberry\"; fleetHeartbeats = <fleet's>; } with a foreign identity did NOT evaluate, so the C9 leg above proves nothing — fix the leg"
+                  ++
+                    lib.optional (lib.any (k: lib.elem k operatorKeys) strangerPiKeys)
+                      "mkNixos { hostname = \"raspberry\"; } with a FOREIGN identity granted the OPERATOR's SSH key (C9)"
+                  ++
+                    lib.optional (strangerPiSlugged.config.users.users ? ${loginName})
+                      "mkNixos { hostname = \"raspberry\"; } with a FOREIGN identity created the OPERATOR's account (${loginName}) (C9)"
                 );
             in
             pkgs.runCommand "template-consumer" { } (
               if problems == [ ] then
                 ''
-                  echo "templates/default/flake.nix's own arguments build mkDarwin (+ mkNixos on the same identity): ${fieldList templateFields}, host ${captured.hostname}, no operator state" > "$out"
+                  echo "templates/default/flake.nix's own arguments build mkDarwin (+ mkNixos on the same identity): ${fieldList templateFields}, host ${captured.hostname}, no operator state; mkNixos { hostname = raspberry; } refuses that identity" > "$out"
                 ''
               else
                 ''
