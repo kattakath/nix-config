@@ -27,7 +27,8 @@ in
           annotations = {
             description = "From Alloy's node_systemd_unit_state (ADR-011 step 4). Its journal: {service_name=\"raspberry-journal\"} | unit=\"{{ $labels.name }}\" in grafanacloud-logs.";
             summary = "raspberry unit {{ $labels.name }} is not active";
-          };
+          }
+          // h.boardLink h.fleetOverviewBoard;
           condition = "C";
           data = [
             {
@@ -98,7 +99,8 @@ in
           annotations = {
             description = "The 2026-10-01 failure shape: the SD card corrupted, the tunnel stayed up. See docs/raspberry-sd-flashing-runbook.md.";
             summary = "raspberry rootfs remounted read-only (errors=remount-ro)";
-          };
+          }
+          // h.boardLink h.fleetOverviewBoard;
           condition = "C";
           data = [
             {
@@ -169,7 +171,8 @@ in
           annotations = {
             description = "Value 100 means silence: Alloy is down or the token was lost. The healthchecks.io raspberry-serving check covers 'site down'.";
             summary = "raspberry SoC above 75 C (throttles at 80), or no node metrics for 15 min";
-          };
+          }
+          // h.boardLink h.fleetOverviewBoard;
           condition = "C";
           data = [
             {

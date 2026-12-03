@@ -25,6 +25,19 @@ let
     ruleNode
     mkRule
     ;
+  # Pinned panel ids, at the ids Grafana had given them by position (read 2026-12-03), so
+  # the maps rules' mail links (boardLink) keep pointing at the same panels after a reorder.
+  board.uid = "maps-platform";
+  ids = {
+    about = 1;
+    geocodeQuota = 2;
+    requests24h = 3;
+    geocode30d = 4;
+    geocodeCost = 5;
+    requestRate = 6;
+    errorRatio = 7;
+    latency = 8;
+  };
 in
 {
   grafana_dashboard = {
@@ -46,10 +59,12 @@ in
               mode = "markdown";
             };
             title = "About";
+            id = ids.about;
             type = "text";
           }
           (mapsPanel {
             title = "Geocoding: last 24 h vs daily quota";
+            id = ids.geocodeQuota;
             type = "gauge";
             description = "Rolling 24 h geocoding requests as a share of the BillableDefaultPerDayPerProject quota limit, read live from Cloud Monitoring.";
             gridPos = {
@@ -94,6 +109,7 @@ in
           })
           (mapsPanel {
             title = "Maps requests, last 24 h";
+            id = ids.requests24h;
             type = "stat";
             description = "All Maps Platform APIs, rolling 24 h.";
             gridPos = {
@@ -112,6 +128,7 @@ in
           })
           (mapsPanel {
             title = "Geocoding, last 30 days vs free tier";
+            id = ids.geocode30d;
             type = "gauge";
             description = "Rolling 30 days approximates the billing month. ${toString geocodeFreePerMonth} Essentials calls a month are free.";
             gridPos = {
@@ -146,6 +163,7 @@ in
           })
           (mapsPanel {
             title = "Geocoding: estimated cost, last 30 days";
+            id = ids.geocodeCost;
             type = "stat";
             description = "max(0, calls - ${toString geocodeFreePerMonth}) x ${toString geocodeUsdPerCall} USD. An estimate from request counts, not the bill; the 5 CAD budget (infra/gcp/budget.nix) is the billing-side alert.";
             gridPos = {
@@ -180,6 +198,7 @@ in
           })
           (mapsPanel {
             title = "Requests per minute by API, method and response class";
+            id = ids.requestRate;
             type = "timeseries";
             description = "ALIGN_RATE over 10 m, x 60.";
             gridPos = {
@@ -206,6 +225,7 @@ in
           })
           (mapsPanel {
             title = "Error ratio (non-2xx) by API";
+            id = ids.errorRatio;
             type = "timeseries";
             description = "Share of calls that did not return 2xx, per 1 h bucket. A 429 here usually means the daily quota cap was hit. No data means no non-2xx call in the range.";
             gridPos = {
@@ -234,6 +254,7 @@ in
           })
           (mapsPanel {
             title = "Latency p50 / p95 by API";
+            id = ids.latency;
             type = "timeseries";
             description = "serviceruntime request_latencies, as seen by Google's front end.";
             gridPos = {
@@ -282,7 +303,7 @@ in
         };
         timezone = "browser";
         title = "Google Maps Platform usage";
-        uid = "maps-platform";
+        inherit (board) uid;
       };
       folder = "fleet";
       message = null;
@@ -300,6 +321,9 @@ in
       rule = [
         (mkRule {
           uid = "maps-geocode-quota";
+          board = board // {
+            panel = ids.geocodeQuota;
+          };
           name = "Maps: geocoding near its daily quota";
           summary = "Geocoding used {{ humanizePercentage $values.B.Value }} of its daily quota in the last 24 h";
           description = "Rolling 24 h of geocoding-backend requests over the BillableDefaultPerDayPerProject limit (infra/gcp/foundation.nix). At 100% Google answers 429 until midnight Pacific; it cannot bill. Dashboard: maps-platform.";
@@ -342,6 +366,9 @@ in
         })
         (mkRule {
           uid = "maps-error-ratio";
+          board = board // {
+            panel = ids.errorRatio;
+          };
           name = "Maps: error ratio above 10%";
           summary = "{{ humanizePercentage $values.B.Value }} of Maps Platform calls in the last hour were not 2xx";
           description = "Non-2xx over all Maps Platform calls, 1 h window, only when there were at least 10 calls. 429 = quota cap hit, 403 = key restriction or API disabled. Dashboard: maps-platform.";
