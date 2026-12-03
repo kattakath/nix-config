@@ -926,10 +926,17 @@ in
       # (or on activation) ever starts a tunnel.
       WireGuard = 1451685025;
       # Display My IP — public IP + country in the menu bar, with a notification
-      # when it changes. The companion to masApps.WireGuard above: with no `wg`
-      # CLI here, no shell can show a handshake or the real exit (`scutil --nc
-      # status` reports only the app's own state) — this makes the answer
-      # permanently visible. Free, and App Store–only like WireGuard itself.
+      # when it changes. The companion to masApps.WireGuard above: it keeps the
+      # real exit permanently visible. It is not the only signal. `scutil --nc
+      # status` reports only the app's own state, but the app's log is a file a
+      # shell can read: ~/Library/Group Containers/<team>.group.com.wireguard.macos/
+      # tunnel-log.bin (wireguard-apple Sources/Shared/FileManager+Extension.swift
+      # `logFileURL`; a ring log, format in Sources/Shared/Logging/ringlogger.c),
+      # which carries the handshake lines that the app's View Log and the tunnel's
+      # "Latest handshake" show (measured 2026-12-03 from an agent's shell: `strings`
+      # finds them; whether another terminal needs a TCC grant is unmeasured). A
+      # trace `curl` through the tunnel shows the exit. Free, and App Store–only
+      # like WireGuard itself.
       # https://apps.apple.com/ca/app/display-my-ip/id1493408723
       "Display My IP" = 1493408723;
       # Full Xcode IDE from the Mac App Store (not the CLI tools alone).
