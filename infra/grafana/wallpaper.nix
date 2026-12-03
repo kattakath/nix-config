@@ -371,7 +371,22 @@ let
     extraTargets = [
       (target "B" "time() - min(last_over_time(doctor_report_timestamp_seconds[30d]))")
     ];
-    overrides = [ (ageOverride "last run" (doctorStaleDays * 86400)) ];
+    # Name A too: in value_and_name mode a label-less series would otherwise show its query.
+    overrides = [
+      (ageOverride "last run" (doctorStaleDays * 86400))
+      {
+        matcher = {
+          id = "byFrameRefID";
+          options = "A";
+        };
+        properties = [
+          {
+            id = "displayName";
+            value = "firing";
+          }
+        ];
+      }
+    ];
   };
   tile =
     i: a:
