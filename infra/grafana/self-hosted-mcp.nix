@@ -74,15 +74,9 @@ let
       y,
       unit ? "short",
       target,
-      id,
     }:
     mapsPanel {
-      inherit
-        title
-        description
-        unit
-        id
-        ;
+      inherit title description unit;
       type = "timeseries";
       gridPos = {
         h = 8;
@@ -91,16 +85,8 @@ let
       };
       targets = [ (mapsTarget "A" target) ];
     };
-  # Pinned panel ids, at the ids Grafana had given them by position (read 2026-12-03), so
-  # the MCP rules' mail links (boardLink) keep pointing at the same panels after a reorder.
+  # The MCP rules' mail links land here (helpers.nix boardLink), on a panel named by title.
   board.uid = "self-hosted-mcp";
-  ids = {
-    about = 1;
-    requests = 2;
-    errors5xx = 3;
-    latency = 4;
-    instances = 5;
-  };
 in
 {
   grafana_dashboard.self_hosted_mcp = {
@@ -121,12 +107,10 @@ in
             mode = "markdown";
           };
           title = "About";
-          id = ids.about;
           type = "text";
         }
         (series {
           title = "Requests by service";
-          id = ids.requests;
           description = "run.googleapis.com/request_count, per 5 minutes.";
           x = 0;
           y = 3;
@@ -137,7 +121,6 @@ in
         })
         (series {
           title = "5xx by service";
-          id = ids.errors5xx;
           description = "Server errors only. A 401 is a call without a valid Google token and is not counted here.";
           x = 12;
           y = 3;
@@ -149,7 +132,6 @@ in
         })
         (series {
           title = "p95 latency by service";
-          id = ids.latency;
           description = "run.googleapis.com/request_latencies, 95th percentile per 5 minutes. Cold starts show as spikes.";
           x = 0;
           y = 11;
@@ -164,7 +146,6 @@ in
         })
         (series {
           title = "Instances by service";
-          id = ids.instances;
           description = "run.googleapis.com/container/instance_count (max 1 each; 0 = scaled to zero).";
           x = 12;
           y = 11;
@@ -246,7 +227,7 @@ in
       (mkRule {
         uid = "self-hosted-mcp-5xx";
         board = board // {
-          panel = ids.errors5xx;
+          panel = "5xx by service";
         };
         name = "Self-hosted MCP: 5xx ratio above 10%";
         summary = "{{ humanizePercentage $values.B.Value }} of self-hosted MCP calls in the last hour were 5xx";
@@ -297,7 +278,7 @@ in
       (mkRule {
         uid = "self-hosted-mcp-spike";
         board = board // {
-          panel = ids.requests;
+          panel = "Requests by service";
         };
         name = "Self-hosted MCP: request spike";
         summary = "{{ $values.B.Value }} self-hosted MCP requests in the last hour";
@@ -324,7 +305,7 @@ in
       (mkRule {
         uid = "self-hosted-mcp-down";
         board = board // {
-          panel = ids.requests;
+          panel = "Requests by service";
         };
         name = "Self-hosted MCP: /health failing";
         summary = "A self-hosted MCP server failed its /health check from most probes";

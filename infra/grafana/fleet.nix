@@ -15,23 +15,20 @@ let
     backlogStat
     fleetSeries
     mkRule
-    fleetOverviewIds
     ;
-  ids = fleetOverviewIds;
   # The top block (wallpaper.nix), then two collapsed rows, so the answer is the first
   # screen and the rest is one click away. A collapsed row holds its children in its own
   # `panels`; they are laid out from y = 0 here and shifted below their row.
   wallpaper = import ./wallpaper.nix { inherit h ruleIndex; };
   row =
     {
-      id,
       title,
       y,
       children,
     }:
     {
       type = "row";
-      inherit id title;
+      inherit title;
       collapsed = true;
       gridPos = {
         h = 1;
@@ -53,100 +50,65 @@ let
   # never cleared), shown neutral. A count a rule already fires on is NOT repeated here:
   # its area tile counts it and links to it (study § 7, R4).
   backlog = row {
-    id = ids.backlogRow;
     title = "Backlog (no rule fires)";
     y = wallpaper.height;
     children = [
-      (
-        backlogStat {
-          title = "Doctor findings (backlog)";
-          description = "From the latest published /hygiene and /fleet-doctor runs; it changes only when a doctor runs. A backlog, not an alert: no rule fires on it.";
-          expr = "sum(max by (doctor) (last_over_time(doctor_findings[26h]))) or vector(0)";
-          x = 0;
-          y = 0;
-          w = 6;
-          h = 8;
-        }
-        // {
-          id = ids.doctorFindings;
-        }
-      )
-      (
-        fleetSeries {
-          title = "Open security alerts (backlog)";
-          description = "Open code-scanning, Dependabot and secret-scanning alerts across public non-fork repos (fleet-gauges, hourly). A backlog, not an alert: no rule fires on it. Triage at github.com/<owner>/<repo>/security.";
-          expr = "sum by (owner, kind) (last_over_time(github_security_open_alerts[26h]))";
-          legend = "{{owner}} {{kind}}";
-          x = 6;
-          y = 0;
-          w = 18;
-        }
-        // {
-          id = ids.securityAlerts;
-        }
-      )
+      (backlogStat {
+        title = "Doctor findings (backlog)";
+        description = "From the latest published /hygiene and /fleet-doctor runs; it changes only when a doctor runs. A backlog, not an alert: no rule fires on it.";
+        expr = "sum(max by (doctor) (last_over_time(doctor_findings[26h]))) or vector(0)";
+        x = 0;
+        y = 0;
+        w = 6;
+        h = 8;
+      })
+      (fleetSeries {
+        title = "Open security alerts (backlog)";
+        description = "Open code-scanning, Dependabot and secret-scanning alerts across public non-fork repos (fleet-gauges, hourly). A backlog, not an alert: no rule fires on it. Triage at github.com/<owner>/<repo>/security.";
+        expr = "sum by (owner, kind) (last_over_time(github_security_open_alerts[26h]))";
+        legend = "{{owner}} {{kind}}";
+        x = 6;
+        y = 0;
+        w = 18;
+      })
     ];
   };
   charts = row {
-    id = ids.chartsRow;
     title = "Charts";
     y = wallpaper.height + 1;
     children = [
-      (
-        fleetSeries {
-          title = "Mac: free space on the Data volume";
-          description = "The alert line is 10%. A gap is the Mac asleep.";
-          expr = macDiskFreePct "1h";
-          legend = "free";
-          unit = "percent";
-          x = 0;
-          y = 0;
-        }
-        // {
-          id = ids.macDisk;
-        }
-      )
-      (
-        fleetSeries {
-          title = "raspberry: SoC temperature";
-          expr = ''max(node_thermal_zone_temp{instance="raspberry"})'';
-          legend = "SoC";
-          unit = "celsius";
-          x = 12;
-          y = 0;
-        }
-        // {
-          id = ids.raspberrySoc;
-        }
-      )
+      (fleetSeries {
+        title = "Mac: free space on the Data volume";
+        description = "The alert line is 10%. A gap is the Mac asleep.";
+        expr = macDiskFreePct "1h";
+        legend = "free";
+        unit = "percent";
+        x = 0;
+        y = 0;
+      })
+      (fleetSeries {
+        title = "raspberry: SoC temperature";
+        expr = ''max(node_thermal_zone_temp{instance="raspberry"})'';
+        legend = "SoC";
+        unit = "celsius";
+        x = 12;
+        y = 0;
+      })
     ]
-    ++ builtins.genList (
-      i:
-      let
-        p = builtins.elemAt addon.panels i;
-      in
+    ++ map (
+      p:
       p
       // {
-        id = ids.addonFirst + i;
         gridPos = p.gridPos // {
           y = 8;
         };
       }
-    ) (builtins.length addon.panels);
+    ) addon.panels;
   };
   panels = wallpaper.panels ++ [
     backlog
     charts
   ];
-  # Every id once, the rows' children included: a mail links to a panel by id.
-  allIds = builtins.concatMap (p: [ p.id ] ++ map (c: c.id) (p.panels or [ ])) panels;
-  uniqueIds = builtins.foldl' (
-    acc: i:
-    assert
-      !(builtins.elem i acc)
-      || throw "infra/grafana: Fleet overview panel id ${toString i} is used twice";
-    acc ++ [ i ]
-  ) [ ] allIds;
 in
 {
   grafana_dashboard = {
@@ -158,7 +120,7 @@ in
         editable = true;
         graphTooltip = 1;
         links = [ ];
-        panels = builtins.seq uniqueIds panels;
+        inherit panels;
         # A page he opens, not a wall display: its inputs are hourly or server-side and the
         # push channel is e-mail, so 5m loses nothing a 1m refresh would show (study X4).
         refresh = "5m";
