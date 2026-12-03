@@ -681,6 +681,16 @@ let
               exit 1
             fi
             sync
+            # macOS auto-mounts FIRMWARE the moment dd closes the device and writes
+            # .fseventsd/.Spotlight-V100 into it, which made every read-back below fail at
+            # byte 8,390,660, 2,052 bytes into FIRMWARE (study R12; runbook §4b). Unmount
+            # at the earliest point so macOS stops writing before cmp reads. It cannot undo
+            # a write macOS already made in the gap, so a mismatch inside FIRMWARE still
+            # needs the runbook's manual confirmation. A failed unmount only warns: the
+            # read-back still runs, and its verdict is the one that counts.
+            if ! /usr/sbin/diskutil unmountDisk "$disk"; then
+              echo "raspberry-flash: could not unmount $disk before the read-back; a FIRMWARE mismatch may be macOS, not the card." >&2
+            fi
             echo "raspberry-flash: dd reported $copied bytes. Reading the card back…"
 
             # ---- READ-BACK VERIFICATION -------------------------------------------

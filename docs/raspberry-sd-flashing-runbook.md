@@ -297,7 +297,8 @@ the plant step loses its controlling terminal.
 **The write still succeeded**, so if the plant did not land, re-plant onto the mounted card
 with the commands below rather than re-flashing. Run `raspberry-flash` in a real foreground TTY.
 
-⚠ **`READ-BACK MISMATCH` at `char 8390660` is a known FALSE alarm on macOS** (fix deferred).
+⚠ **`READ-BACK MISMATCH` at `char 8390660` is a known FALSE alarm on macOS** (mitigated, not fixed: `raspberry-flash` now unmounts the
+card before reading it back, but a write macOS made in the gap can still trip it).
 macOS auto-mounts `FIRMWARE` the moment `dd` finishes and writes `.fseventsd` and
 `.Spotlight-V100` into it, so the read-back compares a card macOS has just touched against the
 pristine image; byte 8,390,660 is 2,052 bytes into `FIRMWARE` (which starts at 8,388,608). It
