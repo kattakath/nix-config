@@ -1,0 +1,415 @@
+# disk-report's generic rules: the ONE home of each item's category, risk AND cleaner.
+#
+# DATA, never executed. disk-report reads this file and EMITS the `cleaner` strings in its
+# report; it never runs one (checks.<system>.disk-report-read-only scans the tool's code,
+# and checks.<system>.disk-report-cleaners proves no cleaner reaches a subprocess). The
+# operator's own ~/.config/disk-report/rules.toml uses the same [[rule]] schema, and its
+# rules go first.
+#
+# Fields:
+#   glob      `~` = $HOME, `*` = one path segment, `**` = any number. First match wins,
+#             so a narrow rule must sit above the broad one it carves out of.
+#   category  one of the CATEGORIES in disk-report.py
+#   risk      safe | ask | keep. `keep` never carries a cleaner (the test enforces it).
+#   note      why the item is where it is
+#   cleaner   the NATIVE command that frees this item, run only after the operator
+#             approves it. `{path}` = the item's absolute path, shell-quoted; `{id}` = a
+#             probe-supplied id (simulator runtimes). `trash` is macOS's /usr/bin/trash
+#             (macOS 15+): a move to the Trash, never an unlink, so it frees nothing until
+#             the Trash is emptied.
+#   cleaner_null  the reason there is no safe cleaner. Every non-keep rule has exactly one
+#                 of `cleaner` and `cleaner_null` (the test enforces it).
+#   engine    only for Docker rules: the cleaner applies only when `docker info` reports
+#             this engine name; otherwise the report emits null with the reason.
+#   probe     "simruntime": the cleaner needs `{id}` from `xcrun simctl runtime list -j`.
+#
+# `@keep@` / `@keepSince@` are filled at build time from modules/_lib/store-retention.nix,
+# the fleet's one retention policy, so the Nix store cleaner is the same command the
+# nh-clean launchd daemon runs nightly (modules/darwin/nix.nix).
+
+# ---- Nix store (not walked; sized from its APFS volume) --------------------------------
+[[rule]]
+glob = "/nix/store"
+category = "Nix store"
+risk = "safe"
+note = "dead paths, generations past the fleet retention, stale gcroots"
+cleaner = "nh clean all --keep @keep@ --keep-since @keepSince@"
+
+# ---- cloud placeholders: the bytes are mostly in the cloud, never a cleanup target -----
+[[rule]]
+glob = "~/Library/CloudStorage/*"
+category = "cloud placeholder"
+risk = "keep"
+note = "File Provider sync root"
+
+[[rule]]
+glob = "~/Library/Mobile Documents"
+category = "cloud placeholder"
+risk = "keep"
+note = "iCloud Drive"
+
+[[rule]]
+glob = "~/Library/Application Support/Google/DriveFS"
+category = "cloud placeholder"
+risk = "keep"
+note = "Drive for desktop cache + offline files"
+
+# ---- coding-agent state: transcripts and history are kept by policy --------------------
+[[rule]]
+glob = "~/.claude*/projects"
+category = "user data"
+risk = "keep"
+note = "agent transcripts"
+
+[[rule]]
+glob = "~/.claude*/file-history"
+category = "user data"
+risk = "keep"
+note = "agent file history"
+
+[[rule]]
+glob = "~/.claude*/jobs"
+category = "user data"
+risk = "ask"
+note = "agent job dirs"
+cleaner = "trash {path}"
+
+[[rule]]
+glob = "**/.claude/worktrees"
+category = "build output"
+risk = "ask"
+note = "agent worktrees: check git status first"
+cleaner_null = "worktrees can hold unpushed commits: bundle each, then `git worktree remove` it from its repo"
+
+# ---- VM disks -----------------------------------------------------------------------------
+[[rule]]
+glob = "~/.tart/vms/*"
+category = "VM disk"
+risk = "keep"
+note = "Tart VM (a CI base is live)"
+
+[[rule]]
+glob = "~/.tart/cache"
+category = "VM disk"
+risk = "ask"
+note = "Tart OCI cache, re-pullable"
+cleaner = "trash {path}"
+
+[[rule]]
+glob = "~/.android/avd"
+category = "VM disk"
+risk = "ask"
+note = "Android emulator: stateful device"
+cleaner_null = "a device holds state: remove one by name with avdmanager after choosing it"
+
+[[rule]]
+glob = "~/.colima"
+category = "container images"
+risk = "ask"
+note = "Colima VM disks; see Docker"
+engine = "colima"
+# -f: without it the prune waits on a y/N prompt that a non-TTY shell answers N. No -a
+# (keeps tagged images), no --volumes (keeps data). fstrim hands the freed blocks back to
+# the host's sparse disk image; without it the VM disk keeps its size.
+cleaner = "docker system prune -f && colima ssh -- sudo fstrim -av"
+
+[[rule]]
+glob = "~/Library/Containers/com.docker.docker"
+category = "container images"
+risk = "ask"
+note = "Docker Desktop disk"
+engine = "docker-desktop"
+cleaner = "docker system prune -f"
+
+[[rule]]
+glob = "/private/var/lib/linux-builder"
+category = "VM disk"
+risk = "ask"
+note = "nix-darwin linux-builder disk"
+cleaner_null = "the builder's own store: nix-darwin owns it, stop the builder before touching it"
+
+[[rule]]
+glob = "~/.local/state/nixos"
+category = "VM disk"
+risk = "keep"
+note = "build-vm root disk (persists by design)"
+
+[[rule]]
+glob = "~/Library/Developer/CoreSimulator/Devices"
+category = "VM disk"
+risk = "ask"
+note = "simulator devices"
+# Only devices whose runtime is no longer installed.
+cleaner = "/usr/bin/xcrun simctl delete unavailable"
+
+# One row per simulator runtime. /usr/bin/xcrun, not PATH's: the Nix xcbuild xcrun that
+# shadows it fails `simctl` with "unable to find sdk: 'macosx'" (measured 2026-12-03).
+[[rule]]
+glob = "/System/Volumes/Data/System/Library/AssetsV2/com_apple_MobileAsset_*SimulatorRuntime/*"
+category = "system"
+risk = "ask"
+note = "simulator runtime"
+probe = "simruntime"
+cleaner = "/usr/bin/xcrun simctl runtime delete {id}"
+
+[[rule]]
+glob = "/System/Volumes/Data/System/Library/AssetsV2/*"
+category = "system"
+risk = "ask"
+note = "OS assets"
+cleaner_null = "OS-managed assets: macOS's own updater owns them"
+
+# ---- models ----------------------------------------------------------------------------------
+[[rule]]
+glob = "~/.ollama"
+category = "app"
+risk = "ask"
+note = "Ollama models: re-pull 3-20 GB each, a local build cannot be"
+cleaner_null = "choose models one by one: `ollama rm <name>`"
+
+[[rule]]
+glob = "/private/var/lib/ollama"
+category = "app"
+risk = "ask"
+note = "Ollama models: re-pull 3-20 GB each, a local build cannot be"
+cleaner_null = "choose models one by one: `ollama rm <name>`"
+
+# ---- caches: regenerable -----------------------------------------------------------------------
+# uv first: `~/.cache/*` below would otherwise claim it.
+[[rule]]
+glob = "~/.cache/uv"
+category = "cache"
+risk = "safe"
+note = "uv cache"
+cleaner = "uv cache prune"
+
+[[rule]]
+glob = "~/Library/Caches/*"
+category = "cache"
+risk = "safe"
+note = "app cache"
+cleaner = "trash {path}"
+
+[[rule]]
+glob = "~/.cache/*"
+category = "cache"
+risk = "safe"
+note = "XDG cache"
+cleaner = "trash {path}"
+
+[[rule]]
+glob = "~/.npm/*"
+category = "cache"
+risk = "safe"
+note = "npm / npx cache"
+# Per child (`_cacache`, `_npx`, `_logs`): `npm cache clean` empties only `_cacache`, so it
+# would not free an `_npx` item. Everything under ~/.npm/ is re-downloadable.
+cleaner = "trash {path}"
+
+[[rule]]
+glob = "~/Library/Developer/Xcode/DerivedData"
+category = "build output"
+risk = "safe"
+note = "Xcode build cache"
+cleaner = "trash {path}"
+
+[[rule]]
+glob = "~/Library/Developer/CoreSimulator/Caches"
+category = "cache"
+risk = "safe"
+note = "simulator caches"
+cleaner = "trash {path}"
+
+[[rule]]
+glob = "/Library/Developer/CoreSimulator/Caches"
+category = "cache"
+risk = "safe"
+note = "simulator dyld caches"
+cleaner_null = "root-owned: the user's trash cannot move it; CoreSimulator rebuilds it"
+
+[[rule]]
+glob = "~/go/pkg/mod"
+category = "cache"
+risk = "safe"
+note = "Go module cache"
+# Go writes the module cache read-only, so a move to the Trash fails on it.
+cleaner = "go clean -modcache"
+
+[[rule]]
+glob = "~/.cargo/registry"
+category = "cache"
+risk = "safe"
+note = "Cargo registry"
+cleaner = "trash {path}"
+
+[[rule]]
+glob = "~/.gradle/caches"
+category = "cache"
+risk = "safe"
+note = "Gradle cache"
+cleaner = "trash {path}"
+
+[[rule]]
+glob = "~/.m2/repository"
+category = "cache"
+risk = "safe"
+note = "Maven cache"
+cleaner = "trash {path}"
+
+[[rule]]
+glob = "~/.bun/install/cache"
+category = "cache"
+risk = "safe"
+note = "Bun cache"
+cleaner = "bun pm cache rm"
+
+[[rule]]
+glob = "~/Library/pnpm/store"
+category = "cache"
+risk = "safe"
+note = "pnpm store"
+# Frees only packages no project references (pnpm's own GC), so less than RECLAIM; a
+# referenced package moved away would be re-fetched on the next install anyway.
+cleaner = "pnpm store prune"
+
+[[rule]]
+glob = "~/.Trash"
+category = "cache"
+risk = "safe"
+note = "Trash"
+cleaner_null = "emptying the Trash is the one irreversible step: the operator does it in Finder"
+
+[[rule]]
+glob = "/private/var/folders"
+category = "cache"
+risk = "ask"
+note = "per-user temp + caches (mostly unreadable)"
+cleaner_null = "OS-managed temp: a restart clears it"
+
+[[rule]]
+glob = "**/node_modules"
+category = "build output"
+risk = "safe"
+note = "reinstallable"
+cleaner = "trash {path}"
+
+[[rule]]
+glob = "**/.venv"
+category = "build output"
+risk = "safe"
+note = "reinstallable (often APFS clones of a uv cache)"
+cleaner = "trash {path}"
+
+[[rule]]
+glob = "**/.direnv"
+category = "build output"
+risk = "safe"
+note = "direnv cache"
+cleaner = "trash {path}"
+
+[[rule]]
+glob = "**/target"
+category = "build output"
+risk = "ask"
+note = "build tree (Rust/Maven)"
+cleaner = "trash {path}"
+
+# ---- backups and personal data ---------------------------------------------------------------
+[[rule]]
+glob = "**/*Backup*"
+category = "user data"
+risk = "ask"
+note = "backups: confirm another copy exists"
+cleaner = "trash {path}"
+
+[[rule]]
+glob = "**/*backup*"
+category = "user data"
+risk = "ask"
+note = "backups: confirm another copy exists"
+cleaner = "trash {path}"
+
+[[rule]]
+glob = "~/Library/Metadata"
+category = "system"
+risk = "keep"
+note = "Spotlight index"
+
+[[rule]]
+glob = "~/Downloads"
+category = "user data"
+risk = "ask"
+note = "review by hand"
+cleaner = "trash {path}"
+
+[[rule]]
+glob = "~/Documents"
+category = "user data"
+risk = "keep"
+note = "personal files"
+
+[[rule]]
+glob = "~/Desktop"
+category = "user data"
+risk = "keep"
+note = "personal files"
+
+[[rule]]
+glob = "~/Pictures"
+category = "user data"
+risk = "keep"
+note = "photo library"
+
+[[rule]]
+glob = "~/Movies"
+category = "user data"
+risk = "keep"
+note = "media"
+
+[[rule]]
+glob = "~/Music"
+category = "user data"
+risk = "keep"
+note = "media"
+
+[[rule]]
+glob = "~/Library/Group Containers/*"
+category = "app"
+risk = "ask"
+note = "app data (clear caches in the app)"
+cleaner_null = "app data, not a cache: clear it from inside the app"
+
+[[rule]]
+glob = "~/Library/Containers/*"
+category = "app"
+risk = "ask"
+note = "sandboxed app data"
+cleaner_null = "app data, not a cache: clear it from inside the app"
+
+[[rule]]
+glob = "~/Library/Application Support/*"
+category = "app"
+risk = "ask"
+note = "app data, not a cache"
+cleaner_null = "app data, not a cache: clear it from inside the app"
+
+[[rule]]
+glob = "/Applications/*"
+category = "app"
+risk = "ask"
+note = "installed app"
+cleaner_null = "uninstall through what installed it (Homebrew cask, App Store, nix-darwin)"
+
+[[rule]]
+glob = "/Library/*"
+category = "system"
+risk = "ask"
+note = "system-wide data"
+cleaner_null = "root-owned system data: no generic cleaner"
+
+[[rule]]
+glob = "/opt/*"
+category = "app"
+risk = "ask"
+note = "Homebrew / third-party prefix"
+cleaner_null = "a package prefix: remove through its package manager"

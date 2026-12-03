@@ -209,7 +209,11 @@ Smaller, single-purpose CLIs:
   from generic rules, plus volumes, free/purgeable, snapshots, Nix dead paths, Docker and
   cloud placeholders. dua does the walk (APFS clones counted once); client folders come from
   `$DISK_REPORT_KEEP_PATHS` or `~/.config/disk-report/rules.toml`, never the repo.
-  `checks.<system>.disk-report-read-only` fails on any delete/GC call in its source.
+  Category, risk and each item's `cleaner` (the native command, or null + reason) live in ONE
+  data file, `disk-report-rules.toml`; the report prints cleaners, never runs them.
+  `checks.<system>.disk-report-read-only` fails on any delete/GC call in its code;
+  `disk-report-cleaners` proves every non-keep rule has a cleaner or a reason, and no cleaner
+  reaches a subprocess. The `disk-cleanup` skill (kattakath/skills) runs approved ones.
 - **`resend-cli.nix`** — the official Resend CLI, not yet in nixpkgs so `npx`-wrapped and
   version-pinned like `mcp-wordpress@<version>` in `modules/home/plugin-mcp.nix`; injects `RESEND_API_KEY` from the
   login Keychain at run time — wired only via `home.packages`, no matching flake app. The

@@ -9,6 +9,12 @@ and sparse VM images (logical vs on disk).
 It measures; it never frees. No code path here writes, moves or frees a file,
 and checks.<system>.disk-report-read-only fails the build if one appears.
 
+Each item also carries a `cleaner`: the native command that would free it, or
+null with `cleaner_null` saying why none is safe. They are DATA, read from
+disk-report-rules.toml and printed for an operator (or the disk-cleanup skill)
+to approve; this program never runs one, and checks.<system>.disk-report-cleaners
+proves no cleaner reaches a subprocess.
+
 The walk is dua's (DUA below), run twice over the same roots: once plain (the
 du-style size every other tool reports) and once with --deduplicate-apfs-clones,
 which counts a fully shared clone ONCE across the whole run. The difference is
@@ -24,6 +30,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import stat
 import subprocess
 import sys
@@ -40,69 +47,14 @@ CATEGORIES = [
     "user data", "client data", "cloud placeholder", "app", "system",
 ]
 RISKS = ["safe", "ask", "keep"]
+# The fields a rule may carry besides glob/category/risk/note (see the rules file).
+SPEC_KEYS = ("cleaner", "cleaner_null", "engine", "probe")
 
-# Generic rules, first match wins. A glob is matched segment by segment
-# (`*` = one segment, `**` = any number), `~` = $HOME. Nothing here names a
-# person, a client or a host; the operator's own additions go in rules.toml.
-RULES = [
-    # cloud placeholders: the bytes are mostly in the cloud, never a cleanup target
-    ("~/Library/CloudStorage/*", "cloud placeholder", "keep", "File Provider sync root"),
-    ("~/Library/Mobile Documents", "cloud placeholder", "keep", "iCloud Drive"),
-    ("~/Library/Application Support/Google/DriveFS", "cloud placeholder", "keep", "Drive for desktop cache + offline files"),
-    # coding-agent state: transcripts and history are kept by policy
-    ("~/.claude*/projects", "user data", "keep", "agent transcripts"),
-    ("~/.claude*/file-history", "user data", "keep", "agent file history"),
-    ("~/.claude*/jobs", "user data", "ask", "agent job dirs"),
-    ("**/.claude/worktrees", "build output", "ask", "agent worktrees: check git status first"),
-    # VM disks
-    ("~/.tart/vms/*", "VM disk", "keep", "Tart VM (a CI base is live)"),
-    ("~/.tart/cache", "VM disk", "ask", "Tart OCI cache, re-pullable"),
-    ("~/.android/avd", "VM disk", "ask", "Android emulator: stateful device"),
-    ("~/.colima", "container images", "ask", "Colima VM disks; see Docker"),
-    ("~/Library/Containers/com.docker.docker", "container images", "ask", "Docker Desktop disk"),
-    ("/private/var/lib/linux-builder", "VM disk", "ask", "nix-darwin linux-builder disk"),
-    ("~/.local/state/nixos", "VM disk", "keep", "build-vm root disk (persists by design)"),
-    ("~/Library/Developer/CoreSimulator/Devices", "VM disk", "ask", "simulator devices"),
-    ("/System/Volumes/Data/System/Library/AssetsV2/*", "system", "ask", "OS assets incl. simulator runtimes"),
-    # models
-    ("~/.ollama", "app", "ask", "Ollama models: re-pull 3-20 GB each, a local build cannot be"),
-    ("/private/var/lib/ollama", "app", "ask", "Ollama models: re-pull 3-20 GB each, a local build cannot be"),
-    # caches: regenerable
-    ("~/Library/Caches/*", "cache", "safe", "app cache"),
-    ("~/.cache/*", "cache", "safe", "XDG cache"),
-    ("~/.npm/*", "cache", "safe", "npm / npx cache"),
-    ("~/Library/Developer/Xcode/DerivedData", "build output", "safe", "Xcode build cache"),
-    ("~/Library/Developer/CoreSimulator/Caches", "cache", "safe", "simulator caches"),
-    ("/Library/Developer/CoreSimulator/Caches", "cache", "safe", "simulator dyld caches"),
-    ("~/go/pkg/mod", "cache", "safe", "Go module cache"),
-    ("~/.cargo/registry", "cache", "safe", "Cargo registry"),
-    ("~/.gradle/caches", "cache", "safe", "Gradle cache"),
-    ("~/.m2/repository", "cache", "safe", "Maven cache"),
-    ("~/.bun/install/cache", "cache", "safe", "Bun cache"),
-    ("~/Library/pnpm/store", "cache", "safe", "pnpm store"),
-    ("~/.Trash", "cache", "safe", "Trash"),
-    ("/private/var/folders", "cache", "ask", "per-user temp + caches (mostly unreadable)"),
-    ("**/node_modules", "build output", "safe", "reinstallable"),
-    ("**/.venv", "build output", "safe", "reinstallable (often APFS clones of a uv cache)"),
-    ("**/.direnv", "build output", "safe", "direnv cache"),
-    ("**/target", "build output", "ask", "build tree (Rust/Maven)"),
-    # backups and personal data
-    ("**/*Backup*", "user data", "ask", "backups: confirm another copy exists"),
-    ("**/*backup*", "user data", "ask", "backups: confirm another copy exists"),
-    ("~/Library/Metadata", "system", "keep", "Spotlight index"),
-    ("~/Downloads", "user data", "ask", "review by hand"),
-    ("~/Documents", "user data", "keep", "personal files"),
-    ("~/Desktop", "user data", "keep", "personal files"),
-    ("~/Pictures", "user data", "keep", "photo library"),
-    ("~/Movies", "user data", "keep", "media"),
-    ("~/Music", "user data", "keep", "media"),
-    ("~/Library/Group Containers/*", "app", "ask", "app data (clear caches in the app)"),
-    ("~/Library/Containers/*", "app", "ask", "sandboxed app data"),
-    ("~/Library/Application Support/*", "app", "ask", "app data, not a cache"),
-    ("/Applications/*", "app", "ask", "installed app"),
-    ("/Library/*", "system", "ask", "system-wide data"),
-    ("/opt/*", "app", "ask", "Homebrew / third-party prefix"),
-]
+# Generic rules: category, risk AND cleaner per glob, first match wins. They live in
+# disk-report-rules.toml (the one home, filled at build time); this file holds no list
+# of its own. Nothing there names a person, a client or a host; the operator's own
+# additions go in rules.toml.
+RULES_FILE = "@rules@"
 # Personal names stay out of the output when --redact is given.
 REDACT_UNDER = ["~/Documents", "~/Desktop", "~/Library/CloudStorage", "~/Library/Mobile Documents"]
 FDA_PROBES = ["~/Library/Mail", "~/Library/Safari", "~/Library/Messages",
@@ -157,6 +109,20 @@ def plist(verb, target=None, timeout=30):
 
 # ---- rules --------------------------------------------------------------------------
 
+def rule(r, note):
+    """A rules-file table as a rule dict; None when it lacks a valid glob/category/risk."""
+    if not (r.get("glob") and r.get("category") in CATEGORIES and r.get("risk") in RISKS):
+        return None
+    out = {"glob": r["glob"], "category": r["category"], "risk": r["risk"], "note": r.get("note", note)}
+    out.update({k: r[k] for k in SPEC_KEYS if isinstance(r.get(k), str)})
+    return out
+
+
+def shipped_rules():
+    data = tomllib.loads(Path(RULES_FILE).read_bytes().decode())
+    return [x for r in data.get("rule", []) if (x := rule(r, "rule"))]
+
+
 def load_rules():
     keep = [p for chunk in os.environ.get("DISK_REPORT_KEEP_PATHS", "").replace("\n", ":").split(":")
             if (p := chunk.strip())]
@@ -167,20 +133,23 @@ def load_rules():
             data = tomllib.loads(cfg.read_bytes().decode())
             keep += data.get("keep", [])
             for r in data.get("rule", []):
-                if r.get("category") in CATEGORIES and r.get("risk") in RISKS and r.get("glob"):
-                    extra.append((r["glob"], r["category"], r["risk"], r.get("note", "operator rule")))
+                if x := rule(r, "operator rule"):
+                    x.setdefault("cleaner_null", "operator rule without a cleaner")
+                    extra.append(x)
         except (tomllib.TOMLDecodeError, UnicodeDecodeError) as e:
             warn = f"{tilde(str(cfg))}: {e}"
-    client = [(tilde(os.path.abspath(expand(k))), "client data", "keep", "client data (operator list)")
-              for k in keep]
-    return client + extra + RULES, [c[0] for c in client], {r[0] for r in client + extra}, warn
+    client = [{"glob": tilde(os.path.abspath(expand(k))), "category": "client data", "risk": "keep",
+               "note": "client data (operator list)"} for k in keep]
+    rules = client + extra + shipped_rules()
+    return rules, [c["glob"] for c in client], {r["glob"] for r in client + extra}, warn
 
 
 def classify(path, rules):
     tp = tilde(path)
-    for glob, cat, risk, note in rules:
-        if glob_match(glob, tp):
-            return {"category": cat, "risk": risk, "note": note, "rule": glob}
+    for r in rules:
+        if glob_match(r["glob"], tp):
+            return {"category": r["category"], "risk": r["risk"], "note": r["note"], "rule": r["glob"],
+                    "spec": {k: r[k] for k in SPEC_KEYS if k in r}}
     return None
 
 
@@ -232,8 +201,8 @@ def deeper_rule(path, rules):
     hide `/Library/Developer/CoreSimulator/Caches`). `**` rules do not count: they would
     make every directory drill to the depth limit."""
     seg = [s for s in tilde(path).split("/") if s]
-    for glob, *_ in rules:
-        pat = [s for s in glob.split("/") if s]
+    for r in rules:
+        pat = [s for s in r["glob"].split("/") if s]
         if "**" in pat or len(pat) <= len(seg):
             continue
         if all(fnseg(pat[i], seg[i]) for i in range(len(seg))):
@@ -372,6 +341,80 @@ def docker_df():
     return {"rows": rows, "reclaimable": total}
 
 
+def docker_engine():
+    """The running engine's name (`colima`, `docker-desktop`), which decides whose disk a
+    Docker cleaner would act on: DOCKER_HOST can point at Colima while Docker Desktop's
+    disk still exists (both true on 2026-12-03)."""
+    out, err = run(["docker", "info", "--format", "{{.Name}}"], 30)
+    return None if err else (out.strip() or None)
+
+
+def version_key(v):
+    return tuple(int(x) for x in re.findall(r"\d+", v or ""))
+
+
+def sim_runtimes():
+    """{asset dir name: runtime} from simctl (read-only). /usr/bin/xcrun on purpose: the
+    Nix xcbuild xcrun earlier on PATH cannot find the SDK (measured 2026-12-03). Each
+    runtime is marked `newest` when no runtime of its platform has a higher version, so
+    a tie keeps both."""
+    out, err = run(["/usr/bin/xcrun", "simctl", "runtime", "list", "-j"], 60)
+    try:
+        data = json.loads(out) if out else None
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        return {"error": err or "simctl: no JSON"}
+    rows = {}
+    for key, r in data.items():
+        if not isinstance(r, dict) or not r.get("path"):
+            continue
+        asset = os.path.basename(os.path.dirname(r["path"].rstrip("/")))
+        rows[asset] = {"id": r.get("identifier", key), "platform": r.get("platformIdentifier"),
+                       "version": r.get("version"), "deletable": r.get("deletable", False)}
+    top = {}
+    for r in rows.values():
+        top[r["platform"]] = max(top.get(r["platform"], ()), version_key(r["version"]))
+    for r in rows.values():
+        r["newest"] = version_key(r["version"]) >= top[r["platform"]]
+    return {"runtimes": rows}
+
+
+def attach_cleaner(it, ctx):
+    """Sets `cleaner` (a command string, or None), `cleaner_null` (why None) and
+    `needs_individual_approval` from the item's rule. The string is only ever stored."""
+    spec = it.pop("spec", None)
+    it["needs_individual_approval"] = it["risk"] == "ask"
+    cmd, why = None, None
+    if it["risk"] == "keep":
+        why = "keep: never offered"
+    elif it.get("residual"):
+        why = "residual: files spread across the folder, no single target"
+    elif spec is None:
+        why = "unclassified: review by hand"
+    elif not spec.get("cleaner"):
+        why = spec.get("cleaner_null") or "the rule names no cleaner"
+    elif spec.get("engine") and ctx.get("engine") != spec["engine"]:
+        why = f"the running Docker engine is {ctx.get('engine') or 'unknown'}, not {spec['engine']}"
+    elif spec.get("probe") == "simruntime":
+        sims = ctx.get("sims", {})
+        rt = sims.get("runtimes", {}).get(os.path.basename(it["path"]))
+        if "error" in sims:
+            why = f"runtime list unavailable: {sims['error']}"
+        elif rt is None:
+            why = "not in simctl's runtime list"
+        elif rt["newest"]:
+            why = f"newest runtime for its platform ({rt['version']})"
+        elif not rt["deletable"]:
+            why = "simctl marks it not deletable"
+        else:
+            it["runtime_version"] = rt["version"]
+            cmd = spec["cleaner"].replace("{id}", shlex.quote(rt["id"]))
+    else:
+        cmd = spec["cleaner"].replace("{path}", shlex.quote(it["path"]))
+    it["cleaner"], it["cleaner_null"] = cmd, why
+
+
 def parse_human(s):
     m = re.fullmatch(r"([\d.]+)\s*([kKMGT]?)B", s.strip())
     if not m:
@@ -468,18 +511,22 @@ def build(args):
     data_used = next((v["used"] for v in vol.get("volumes", []) if "Data" in v["roles"]), None)
     nix_vol = next((v["used"] for v in vol.get("volumes", []) if v["name"] == "Nix Store"), None)
     nix = nix_dead()
-    nix_item = {"path": "/nix/store", "size": nix_vol or 0, "category": "Nix store", "risk": "safe",
-                "note": "dead paths only, via the configured GC", "rule": None,
-                "reclaim": nix.get("bytes", 0)}
+    nix_rule = classify("/nix/store", rules) or {"category": "Nix store", "risk": "ask",
+                                                 "note": "no rule", "rule": None}
     if nix_vol:
-        items.append(nix_item)
+        items.append(dict(path="/nix/store", size=nix_vol, reclaim=nix.get("bytes", 0), **nix_rule))
     docker = docker_df()
+    docker["engine"] = docker_engine()
+    ctx = {"engine": docker["engine"], "sims": sim_runtimes()}
     for it in items:
-        if it["category"] == "container images" and "reclaimable" in docker:
-            # Docker's own figure; it frees host space only once the VM disk is trimmed
+        engine = (it.get("spec") or {}).get("engine")
+        if it["category"] == "container images" and "reclaimable" in docker and engine == docker["engine"]:
+            # Docker's own figure, for the running engine's disk only; it frees host
+            # space only once the VM disk is trimmed
             it["reclaim"] = docker["reclaimable"]
             it["note"] += "; RECLAIM is Docker's figure, inside the VM disk"
         it.setdefault("reclaim", 0 if it["risk"] == "keep" else it["size"])
+        attach_cleaner(it, ctx)
     items.sort(key=lambda i: -i["size"])
     walked_dedup = sum(dedup.get(r, 0) for r in roots)
     walked = walked_dedup + sum(row["on_disk"] for row in cloud_rows)
@@ -502,7 +549,7 @@ def build(args):
         "walk_seconds": round(walk_s, 1), "dua_io_errors": io_errors, "dua_error": dua_err,
         "full_disk_access": fda_probe(), "volumes": vol,
         "purgeable": purgeable(vol.get("free")), "snapshots": snapshots(data_dev),
-        "nix": nix, "docker": docker, "cloud": cloud_rows, "items": items, "summary": summary,
+        "nix": nix, "docker": docker, "simulator_runtimes": ctx["sims"], "cloud": cloud_rows, "items": items, "summary": summary,
         "rules_warning": rules_warn,
     }
     if args.redact:
@@ -521,7 +568,10 @@ def redact(report, client_roots, operator_globs):
             it["rule"], it["note"] = "(operator rule)", "operator rule"
         for h in hidden:
             if it["path"] == h or it["path"].startswith(h + "/"):
-                it["path"] = f"<{it['category']} #{i + 1}>"
+                hidden_as = f"<{it['category']} #{i + 1}>"
+                if it.get("cleaner"):
+                    it["cleaner"] = it["cleaner"].replace(shlex.quote(it["path"]), hidden_as)
+                it["path"] = hidden_as
                 break
     for i, row in enumerate(report["cloud"]):
         row["path"] = f"<cloud root #{i + 1}>"
@@ -559,7 +609,8 @@ def text(r):
     for vol in v.get("volumes", []):
         out.append(f"  {vol['device']:<8} {vol['name'][:18]:<18} {g(vol['used'])}")
     out.append(f"\nITEMS >= {r['min_gib']} GiB ({r['mode']}, depth {r['depth']}, walk {r['walk_seconds']} s)")
-    out.append(f"  {'SIZE':>7} {'RECLAIM':>7} {'RISK':<4}  {'CATEGORY':<17} WHERE  [note]")
+    out.append(f"  {'SIZE':>7} {'RECLAIM':>7} {'RISK':<4}  {'CL':<3} {'CATEGORY':<17} WHERE  [note]")
+    cmds = []
     for it in r["items"]:
         extra = []
         if it.get("clones_elsewhere", 0) >= GIB // 10:
@@ -569,7 +620,15 @@ def text(r):
         if it.get("residual"):
             extra.append("files not in a listed child")
         note = "; ".join([it["note"]] + extra)
-        out.append(f"  {g(it['size'])} {g(it['reclaim'])} {it['risk']:<4}  {it['category']:<17} {it['path']}  [{note}]")
+        ref = "-"
+        if it.get("cleaner"):
+            cmds.append(it["cleaner"])
+            ref = f"#{len(cmds)}"
+        out.append(f"  {g(it['size'])} {g(it['reclaim'])} {it['risk']:<4}  {ref:<3} {it['category']:<17} {it['path']}  [{note}]")
+    if cmds:
+        out.append("\n  CL = the native command that frees the item (`--json`: `cleaner`, or `cleaner_null`")
+        out.append("  with the reason). Printed for approval only: this report runs none of them.")
+        out += [f"  #{n:<3} {c}" for n, c in enumerate(cmds, 1)]
     n = r["nix"]
     out.append(f"\nNix dead paths: {n.get('paths', '-')} paths, {g(n.get('bytes'))} GiB"
                + (f"  [{n['error']}]" if "error" in n else "  (dua sum: over-counts files hardlinked to live paths)"))
