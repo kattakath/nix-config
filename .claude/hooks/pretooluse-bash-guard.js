@@ -681,7 +681,11 @@ const ACTIVATION_ARGV0 = new Set(["darwin-rebuild", "home-manager"]);
 //   ALLOWED   nixos-rebuild … --target-host <pi>    (builds HERE, activates there)
 //   ALLOWED   deploy --targets .#nixpi              (remoteBuild = false)
 // The distinction is the whole point: --target-host is the sanctioned path.
-const PI_HOSTS = String.raw`(?:\S+@)?nixpi(?:\.kattakath\.com|\.local)?`;
+// Both names during the nixpi → raspberry rename (2026-12). `(?:-\d+)?` keeps an
+// avahi-renamed `nixpi-3.local` / `raspberry-2.local` blocked; `(?![\w-])` stops
+// `raspberry` matching `raspberry-pi-imager` or `raspberrypi.local`, which the plain
+// `\b` the call sites add would allow (a hyphen is a word boundary).
+const PI_HOSTS = String.raw`(?:\S+@)?(?:nixpi|raspberry)(?:-\d+)?(?:\.kattakath\.com|\.local)?(?![\w-])`;
 // --build-host pointing at the Pi, in any spelling (=, space, quoted).
 const BUILD_HOST_PI = new RegExp(String.raw`--build-host[=\s]+["']?` + PI_HOSTS + String.raw`\b`, "i");
 // deploy-rs' own flag for the same thing.
@@ -724,7 +728,7 @@ const BUILDERS_PI = new RegExp(String.raw`--(?:builders|store)[=\s]+["']?ssh(?:-
 // deploy-rs spells the override only `--hostname` (pinned deploy-rs
 // src/cli.rs: `#[arg(long)] hostname`, no short form).
 const RULE1G_DEPLOY_TUNNEL_ASKING = false;
-const DEPLOY_NIXPI_REF = /(?:^|\s)["']?[^\s"'#]*#nixpi(?:\.[^\s"']*)?["']?(?=\s|$)/;
+const DEPLOY_NIXPI_REF = /(?:^|\s)["']?[^\s"'#]*#(?:nixpi|raspberry)(?:\.[^\s"']*)?["']?(?=\s|$)/;
 const DEPLOY_HOSTNAME = /(?:^|\s)--hostname(?:=|\s|$)/;
 /** @param {string} tail */
 function deploysPiOverTunnel(tail) {
