@@ -230,17 +230,23 @@ is for writing one from scratch.
 WireGuard.app is the only system tunnel (`masApps.WireGuard`, `hosts/macos.nix`). Drive holds
 the one durable copy of each conf: a provider that does not keep client private keys shows the
 key only in the file downloaded when the slot is generated, so a lost file means a regenerated
-slot. One conf is one account key slot; a server change edits only its `Endpoint` line.
+slot. One conf is one account key slot. Whether a server change edits only the `Endpoint` line
+depends on the provider: it does when every server shares one server key (compare the peer
+`PublicKey` across two confs), but where each server has its own key the peer `PublicKey`
+changes too, and an Endpoint-only edit gives a handshake that silently never completes.
 
 **Add** — Drive first, then the app:
 
 1. `install -m 600 <download> "<Drive>/Machine Config/WireGuard/<NAME>.conf"` — `install -m 600`,
-   not `cp`: a browser download lands **0644**. The provider names every download
-   `wireguard.conf`, so the install step is also where the file gets its slot's `<NAME>`.
+   not `cp`: a browser download lands **0644**. Some providers name every download the same
+   (`wireguard.conf`), so the install step is also where the file gets its slot's `<NAME>`.
 2. Verify the copy by key HASH, never by printing the key: run
    `grep -i '^PrivateKey' <file> | shasum -a 256 | cut -c1-12` on both files; the two must match.
 3. Import the Drive file into WireGuard.app, connect once, and check the exit in Display My IP.
-4. Delete the `~/Downloads` copy only once Drive shows the file uploaded. Never keep one there.
+4. Delete the `~/Downloads` copy only once Drive has the file: a local, checkable signal is
+   a Drive item-id extended attribute on the Drive copy
+   (`xattr <file> | grep -q '^com\.google\.drivefs\.item-id'` succeeds; the attribute's full
+   name carries a `#S` suffix, so `xattr -p` with the bare name fails). Never keep a copy there.
 
 **Retire** — first check that nothing reads the conf by path (`~/.config/mail-cloak`'s
 wireproxy config does), and repoint it the same day. Then remove the tunnel in WireGuard.app and
