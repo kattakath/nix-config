@@ -188,6 +188,7 @@ Capsule README (the why; `ls` the directory for its files): [`modules/features/k
   Keychain) — which is exactly why nothing else would have carried it. A check does LINT it:
   `checks.aarch64-darwin.keychain-secrets-grammar-lint`. The CLIs' one parser,
   `index-grammar.nix`, IS run, on a fixture: `checks.<system>.keychain-secrets-grammar-parse`.
+  `-backend-status` runs `secrets-status`/`-rehydrate` on stub `gcloud`/`security`.
 - **`SECURITY.md` did not come as a file.** Half of it was a "report a vulnerability" pointer for
   strangers; the real half — the store is **AMBIENT**, so any process in the tree including an AI
   agent can read every exported value with `env` — is merged into
