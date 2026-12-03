@@ -184,13 +184,18 @@
   # conf needs, so it is kept on by itself.
   hardware.enableRedistributableFirmware = false;
   hardware.wirelessRegulatoryDatabase = true;
-  # The Wi-Fi failover leg: the BCM43455's FullMAC firmware roams on its own, and its
-  # re-associations against the house AP (WPA2/WPA3 transition, PSK+SAE) were rejected
-  # with status 16 (auth timeout), measured 2026-12-03 across 13 connects. roamoff=1 hands
-  # roaming to the host's wpa_supplicant. The module exposes only roamoff on this kernel (no
-  # feature_disable). If reassociation still fails with this, the next step is iwd, not more
-  # module parameters (operator decision).
-  boot.extraModprobeConfig = "options brcmfmac roamoff=1";
+  # The Wi-Fi failover leg. The BCM43455's re-associations against the house AP (WPA2/WPA3
+  # transition, PSK+SAE) are rejected with status 16, which brcmfmac reports for ANY failed
+  # connect (brcmf_bss_connect_done), measured 2026-12-03. Two module parameters:
+  #   * roamoff=1: the firmware no longer roams or picks the BSS itself; wpa_supplicant does.
+  #     All 10 multi-hour stalls in the journal predate it.
+  #   * feature_disable=0x2000000: turns off SAE_EXT (the bit map in brcmfmac feature.h), close
+  #     to what Raspberry Pi OS ships. A cheap A/B: unproven for the plain WPA-PSK reject.
+  # Correction: feature_disable IS available on this kernel. modinfo lists it, but it is
+  # declared with sysfs permission 0, so /sys/module hides it. An earlier note here said
+  # otherwise. iwd was evaluated (2026-12-03) and set aside for now: it sends the same
+  # nl80211 connect to the same firmware, so it cannot change this reject.
+  boot.extraModprobeConfig = "options brcmfmac roamoff=1 feature_disable=0x2000000";
   # wpa_cli's client socket directory. nixpkgs patches wpa_cli to bind
   # /run/wpa_supplicant/client, which only the networking.wireless module creates (its
   # ExecStartPre); this host uses networking.supplicant, so `wpa_cli` could not reach the
