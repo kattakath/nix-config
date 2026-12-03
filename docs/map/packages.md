@@ -204,6 +204,12 @@ Smaller, single-purpose CLIs:
   raw.githubusercontent.com; `--lag` prints just those, exit 3 = vacuous). DRY RUN by
   default, never prunes transcripts; a CLI rather than a check or activation step because all
   of it is a property of the running machine.
+- **`disk-report.nix`** (+ `disk-report.py`) — READ-ONLY report of where the Mac's disk went:
+  per item ≥ 1 GiB its path, category, a reclaimable UPPER BOUND and a risk (safe/ask/keep)
+  from generic rules, plus volumes, free/purgeable, snapshots, Nix dead paths, Docker and
+  cloud placeholders. dua does the walk (APFS clones counted once); client folders come from
+  `$DISK_REPORT_KEEP_PATHS` or `~/.config/disk-report/rules.toml`, never the repo.
+  `checks.<system>.disk-report-read-only` fails on any delete/GC call in its source.
 - **`resend-cli.nix`** — the official Resend CLI, not yet in nixpkgs so `npx`-wrapped and
   version-pinned like `mcp-wordpress@<version>` in `modules/home/plugin-mcp.nix`; injects `RESEND_API_KEY` from the
   login Keychain at run time — wired only via `home.packages`, no matching flake app. The
