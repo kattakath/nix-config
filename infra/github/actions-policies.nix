@@ -30,4 +30,11 @@
   kattakath.".github" = ".github/workflows/status-labels-caller.yml";
   ismailkattakath."agentic-jobseek" = ".github/workflows/status-labels.yml";
   ismailkattakath.userscripts = ".github/workflows/status-labels.yml";
+  ismailkattakath."agentic-ledger" = ".github/workflows/status-labels.yml";
+  ismailkattakath."agentic-nomad" = ".github/workflows/status-labels.yml";
+  ismailkattakath."free-rag" = ".github/workflows/status-labels.yml";
+  ismailkattakath."jsonresume-connect" = ".github/workflows/status-labels.yml";
+  kattakath."ircc-whatsapp-bot" = ".github/workflows/status-labels.yml";
+  kattakath."ismail-landing" = ".github/workflows/status-labels.yml";
+  kattakath."kattakath.github.io" = ".github/workflows/status-labels.yml";
 }
