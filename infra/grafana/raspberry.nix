@@ -358,6 +358,36 @@ in
             severity = "warning";
           };
         })
+        # Wi-Fi failover (study S3). modules/nixos/uplink-watchdog.nix logs one WARNING line
+        # per state change, `uplink-watchdog: state=<primary|fallback> iface=<name>` (its
+        # internal `normal` is primary, `degraded` is fallback), which
+        # Alloy ships (it keeps PRIORITY 0-4). The value is the state of the NEWEST such line
+        # across every stream (`last_over_time ... by ()`; 1 = fallback, 0 = primary), so a
+        # failover that was later restored resolves. Measured on existing journal lines
+        # 2026-12-03, with one line kind mapped to 1 and the rest to 0: one series, and the
+        # value flipped 1 -> 0 between two evaluation times 5 s apart that straddled the
+        # next line, so the newest line wins, not any line. 7 d window (the journal stream is
+        # ~66 kB a week): with no state line in it the rule is no data, which is OK, so the
+        # watchdog re-logs its state at start and daily while on fallback. 15 min `for`: a
+        # brief flip and back never e-mails.
+        (mkRule {
+          uid = "raspberry-uplink-fallback";
+          name = "raspberry: on the fallback uplink";
+          summary = "raspberry is running on its fallback uplink (the primary uplink is down)";
+          description = "From the uplink watchdog's state lines (modules/nixos/uplink-watchdog.nix). Find them: {service_name=\"raspberry-journal\"} |= `uplink-watchdog: state=` in grafanacloud-logs. Check the router's WAN first; the watchdog's own state is `degraded` while this fires.";
+          datasource = "grafanacloud-logs";
+          expr = "last_over_time({service_name=\"raspberry-journal\"} |= `uplink-watchdog: state=` | regexp `uplink-watchdog: state=(?P<uplink_state>primary|fallback)` | label_format uplink_fallback=`{{ if eq .uplink_state \"fallback\" }}1{{ else }}0{{ end }}` | unwrap uplink_fallback | __error__=\"\" [7d]) by ()";
+          rangeSeconds = 604800;
+          op = "gt";
+          threshold = 0;
+          for = "15m";
+          labels = {
+            area = "fleet-hosts";
+            domain = "infra";
+            host = "raspberry";
+            severity = "warning";
+          };
+        })
         # The Access gate probe (`raspberry_ssh_access` below). Two consecutive failures
         # (15-min frequency) before alerting, so one dropped probe never pages.
         (mkRule {
