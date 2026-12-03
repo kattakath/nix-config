@@ -221,7 +221,7 @@ is for writing one from scratch.
 | the login Keychain's secrets | never in Nix | `macos` runs `local.keychainSecrets.backend.type = "gcp"` (since 2026-10-17): `gcloud auth login` → `secrets-rehydrate`, both under `CLOUDSDK_CONFIG=~/.config/gcloud-nix-config`. Or `secret set …` by hand |
 | the PGP secret key (GnuPG keyring) | a private key; it travels as a Keychain entry instead | AFTER `secrets-rehydrate`: `secret exec V=<pgp-key-entry> -- sh -c 'printf %s "$V" \| base64 -d \| gpg --import'` (find the entry with `secret ls`; swap `--import` for `--show-keys` to check the entry without importing — that is the form tested 2026-10-17; the `pgp-ops` plugin's skill carries the full procedure). `~/.gnupg/gpg-agent.conf` is DECLARED (`hosts/macos.nix`) and comes back by itself |
 | `~/.config/nix-config/raspberry-wifi-roster.json` | the household SSIDs and which one is the failover are the operator's alone | **Drive** (`Machine Config/raspberry/wifi-roster.json`). `{"networks":[{"ssid":"…","role":"primary"},{"ssid":"…","role":"failover"}]}`, most-preferred FIRST; SSIDs only, PSKs stay in the Keychain. Without it `raspberry-wifi-creds`/`raspberry-provision --wifi`/`raspberry-flash` REFUSE (by design) — `packages/raspberry-provision.nix` § THE ROSTER |
-| WireGuard tunnel confs | each holds a private key | **Drive** (`Machine Config/WireGuard/<NAME>.conf`, mode **0600**), with NO local symlink: import each into WireGuard.app straight from that folder. The `nixos` guest has no WireGuard (`hosts/nixos.nix`). Adding or retiring one: § WireGuard confs below |
+| WireGuard tunnel confs | each holds a private key | **Drive** (`Machine Config/WireGuard/<NAME>.conf`, mode **0600**), with NO local symlink: import each into WireGuard.app straight from that folder, except a conf a proxy reads (one key, one consumer). The `nixos` guest has no WireGuard (`hosts/nixos.nix`). Adding or retiring one: § WireGuard confs below |
 | `~/.config/mail-cloak` (a symlink into Drive's `Machine Config`) | the SMTP-egress config: mailboxes and which tunnel carries them | **Drive.** Its `wireproxy` config holds no key: it reads ONE WireGuard conf from `Machine Config/WireGuard/` **by path**. Without the symlink (or with that conf renamed or retired) the SMTP proxy is silently absent |
 | `~/.config/<name>` (each `local.wireproxyAgents` instance; a symlink into Drive's `Machine Config`, like mail-cloak) | which tunnel and which loopback port | **Drive.** Mode 0600; `WGConfig =` names ONE conf in `Machine Config/WireGuard/` by path, never one that WireGuard.app also runs. Without it the agent retries every 30 s and logs why |
 | `~/.gnupg/gpg.conf` | names the key id, and the public repo must not | **Drive.** `encrypt-to <your fingerprint>` + `default-key <your fingerprint>` — `encrypt-to` makes every message also readable by you later |
@@ -246,15 +246,23 @@ changes too, and an Endpoint-only edit gives a handshake that silently never com
 3. Import the Drive file into WireGuard.app, connect once, and check the exit in Display My IP.
    A freshly generated key can take ~20 s to its first handshake: wait ~30 s (or retry once)
    before calling the exit dead. "Connected" alone proves nothing, so a dead key shows it too.
-
-**A key read by a proxy** (mail-cloak's wireproxy) may also be imported in WireGuard.app as a
-standby, but that tunnel must **never be started**: one key on two live peers knocks the proxy's
-egress off. `/fleet-doctor` § E13 keeps flagging it as `SHARED-KEY`, and that standing line is the
-reminder, not a fault to clear.
+   A conf a proxy reads (below) skips this import: check its exit through the proxy instead.
 4. Delete the `~/Downloads` copy only once Drive has the file: a local, checkable signal is
    a Drive item-id extended attribute on the Drive copy
    (`xattr <file> | grep -q '^com\.google\.drivefs\.item-id'` succeeds; the attribute's full
    name carries a `#S` suffix, so `xattr -p` with the bare name fails). Never keep a copy there.
+
+**One key, one consumer.** A key read by a proxy (mail-cloak's wireproxy) is **never imported**
+into WireGuard.app, not even as a standby that is never started: WireGuard roams each key to its
+last authenticated endpoint, so two live peers on one key knock each other's egress off, and an
+imported tunnel is one click from being live. A proxy that needs a slot gets its own. `/fleet-doctor`
+§ E13 must report nothing for these confs: a `SHARED-KEY` line is a fault to fix (remove the app
+import, or give the proxy its own slot), never a standing reminder.
+
+**Verify a provider-panel change by reload AND slot count.** After deleting or generating a slot
+in the provider's web panel, reload the page fresh and count the slots against what you expect:
+the page can lag the server (measured 2026-12-03: one reload still showed a deleted slot and
+lacked a newly created one). Do not file or retire a conf on a single page view.
 
 **Retire** — first check that nothing reads the conf by path (`~/.config/mail-cloak`'s
 and every `local.wireproxyAgents` instance's wireproxy config do), and repoint it the same day. Then remove the tunnel in WireGuard.app and
