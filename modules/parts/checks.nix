@@ -195,6 +195,8 @@ in
         #                            darwin-built derivation, as a build input.
         #   raspberry-wifi-roster    runs packages.raspberry-wifi-creds, which exists
         #                            on aarch64-darwin only (a Keychain tool).
+        #   raspberry-wifi-push-generate  runs packages.raspberry-wifi-push, whose
+        #                            no---conf path is that same Keychain tool.
         # Anything else goes in an all-systems block, or the push lane never runs it.
         lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
           # ---- the claude-code settings merger, exercised on its REAL activation text ----
@@ -1264,6 +1266,35 @@ in
                   case_ "--ssid replaces the roster" 4 "no saved password for 'fixture-oneoff'" env -u RASPBERRY_WIFI_ROSTER RASPBERRY_WIFI_KEYCHAINS="$PWD/none.keychain" ${bin} --ssid fixture-oneoff
                 ''
             );
+
+          # ---- raspberry-wifi-push's in-process generation path (no --conf) ----------
+          #
+          # The darwin package runs raspberry-wifi-creds itself and sends what it wrote.
+          # Against the same fake Pi as checks.<system>.raspberry-wifi-push, fed by a
+          # throwaway keychain the build creates: the card must hold the renderer's exact
+          # bytes, no secret may reach argv/stdout/stderr, the staged conf is 0600 and gone
+          # afterwards, and a network missing from the keychain is exit 2 with nothing sent.
+          # Cases: packages/raspberry-wifi-push-test.bash § generation path.
+          # Weakest assumption: /usr/bin/security (and --pick's networksetup probe) are
+          # reachable because darwin builds run UNSANDBOXED here (`sandbox = false`).
+          raspberry-wifi-push-generate =
+            pkgs.runCommand "raspberry-wifi-push-generate"
+              {
+                nativeBuildInputs = [
+                  pkgs.bash
+                  pkgs.coreutils
+                  pkgs.findutils
+                  pkgs.gnugrep
+                  pkgs.gnused
+                  pkgs.gawk
+                  pkgs.python3
+                ];
+              }
+              ''
+                bash ${../../packages/raspberry-wifi-push-test.bash} \
+                  ${lib.getExe self'.packages.raspberry-wifi-push} "$out" \
+                  ${pkgs.callPackage ../../packages/raspberry-wifi-conf.nix { }}/bin/raspberry-wifi-conf
+              '';
         }
         // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
           # ---- raspberry's wpa_supplicant.conf, judged by wpa_supplicant itself -------

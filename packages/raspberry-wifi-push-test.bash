@@ -1,7 +1,10 @@
 # shellcheck shell=bash
 # checks.<system>.raspberry-wifi-push: the BUILT tool against a FAKE Pi.
 #
-# usage: raspberry-wifi-push-test.bash TOOL OUT
+# usage: raspberry-wifi-push-test.bash TOOL OUT [RENDERER]
+#
+# With RENDERER (raspberry-wifi-conf), only the GENERATION cases run (§ generation path):
+# TOOL must be the darwin build that carries raspberry-wifi-creds.
 #
 # A stub `ssh` runs each remote command locally, in a temp root that stands in for the Pi's
 # / (RASPBERRY_WIFI_PUSH_ROOT), with stub sudo/ip/mountpoint/systemctl/systemd-run/wpa_cli/
@@ -10,7 +13,7 @@
 # Every SSID and passphrase here is synthetic. The instrument can fail: each case asserts
 # the bytes on the fake card, not merely that a command was logged.
 set -euo pipefail
-tool=$1 out=$2
+tool=$1 out=$2 renderer=${3:-}
 work=$(mktemp -d)
 stubs="$work/stubs"
 mkdir -p "$stubs"
@@ -32,6 +35,12 @@ stub() { # name body
   chmod +x "$stubs/$1"
 }
 stub ssh '
+# Generation cases: sample the modes of what the tool stages locally, WHILE it is live.
+if [ -n "${WATCH_STAGE:-}" ]; then
+  for f in "$WATCH_STAGE"/* "$WATCH_STAGE"/*/*; do
+    [ -e "$f" ] && stat -c "%a %n" "$f" >>"$FAKE/stage-modes"
+  done
+fi
 # Options are skipped; "-O exit" (closing the control master) is a no-op.
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -134,14 +143,18 @@ EOF
 }
 card_sum() { (cd "$FAKE/root/boot/firmware" && find . -type f | sort | xargs sha256sum); }
 card() { cat "$FAKE/root/boot/firmware/wpa_supplicant.conf"; }
+# run_wrap: a command the tool runs under (the generation cases' pty); leak_re: what must
+# never be printed (by default any SSID or PSK).
+run_wrap=()
+leak_re='fixture-\|passphrase'
 run() { # want-rc args...
   local want=$1 rc=0
   shift
   RASPBERRY_WIFI_PUSH_SSH="$stubs/ssh" RASPBERRY_WIFI_PUSH_POLL=1 \
-    "$tool" --host fake-pi "$@" >"$work/stdout" 2>"$work/stderr" || rc=$?
+    "${run_wrap[@]}" "$tool" --host fake-pi "$@" >"$work/stdout" 2>"$work/stderr" || rc=$?
   [ "$rc" = "$want" ] || fail "${case_name}: exit $rc, want $want"
   # Nothing secret, and no SSID, ever reaches the operator's terminal.
-  if grep -q 'fixture-\|passphrase' "$work/stdout" "$work/stderr"; then
+  if grep -q "$leak_re" "$work/stdout" "$work/stderr"; then
     fail "${case_name}: an SSID or PSK was printed"
   fi
 }
@@ -149,6 +162,130 @@ no_write() {
   [ "$(card_sum)" = "$before" ] || fail "$case_name: the card changed"
   ! grep -q '^systemd-run\|^systemctl restart' "$FAKE/calls" || fail "$case_name: a unit was armed or restarted"
 }
+
+# ---- generation path (RENDERER given; darwin) ----------------------------------------
+# With no --conf the tool runs raspberry-wifi-creds itself. Its inputs come through the
+# seams it already has: a THROWAWAY keychain made here (RASPBERRY_WIFI_KEYCHAINS; it calls
+# /usr/bin/security by absolute path, so a PATH stub cannot stand in), RASPBERRY_WIFI_ROSTER,
+# and RASPBERRY_WIFI_PREFERRED for --pick, whose menu needs a terminal: a pty. The expected
+# conf is the renderer's own output for the same records.
+generate_cases() {
+  local kc="$work/fixture.keychain" stage="$work/stage" exp="$work/expected.wpa"
+  local sec=/usr/bin/security i s v networks
+  # ssid / passphrase / security / band. A `"` in an SSID (the conf takes hex), and a
+  # non-ASCII passphrase (`security -g` answers in hex; the conf carries its PMK).
+  local -a ss=(fixture-good 'fixture-"quoted"' fixture-utf8)
+  local -a pw=(fixture-passphrase-one fixture-passphrase-two 'fixture-pässwörd-✓')
+  local -a se=("" transition "")
+  local -a bd=("" "" 2.4)
+  "$sec" create-keychain -p fixture "$kc" || fail "create-keychain"
+  "$sec" set-keychain-settings "$kc" || fail "set-keychain-settings" # no auto-lock
+  for i in 0 1 2; do
+    "$sec" add-generic-password -s AirPort -D "AirPort network password" \
+      -a "${ss[i]}" -w "${pw[i]}" "$kc" || fail "add-generic-password ${ss[i]}"
+  done
+  networks='{"ssid":"fixture-good"},{"ssid":"fixture-\"quoted\"","security":"transition"},{"ssid":"fixture-utf8","band":"2.4"}'
+  printf '{"networks":[%s]}' "$networks" >"$work/roster.json"
+  printf '{"country":"DE","networks":[%s]}' "$networks" >"$work/roster-de.json"
+  printf '{"networks":[%s,{"ssid":"fixture-nokey"}]}' "$networks" >"$work/roster-nokey.json"
+  for i in 0 1 2; do printf '%s\0' "${ss[i]}" "${pw[i]}" "${se[i]}" "${bd[i]}" ""; done |
+    "$renderer" --country DE >"$exp"
+  # Every secret the conf can carry: the passphrases, and the hex keys derived from them.
+  local -a secrets=("${pw[@]}")
+  while IFS= read -r v; do secrets+=("$v"); done \
+    < <(sed -n 's/^[[:space:]]*\(psk\|sae_password\)=\([0-9a-f]\{16,\}\)$/\2/p' "$exp")
+  [ "${#secrets[@]}" -gt "${#pw[@]}" ] || fail "the expected conf carries no derived key"
+  no_secret() {
+    for f; do
+      for s in "${secrets[@]}"; do
+        ! grep -qF -- "$s" "$f" || fail "$case_name: a secret reached $(basename "$f")"
+      done
+    done
+  }
+  # The tool's private temp dir lives here; the stub ssh samples it while the tool runs.
+  mkdir "$stage"
+  export RASPBERRY_WIFI_KEYCHAINS="$kc" TMPDIR="$stage" WATCH_STAGE="$stage"
+  staged_ok() {
+    grep -q '/wpa\.conf$' "$FAKE/stage-modes" || fail "$case_name: no staged conf was sampled"
+    ! grep '/wpa\.conf$' "$FAKE/stage-modes" | grep -qv '^600 ' || fail "$case_name: the staged conf was not 0600"
+    [ -z "$(awk -v d="$stage/" 'index($2, d) == 1 && substr($2, length(d) + 1) !~ /\// && $1 != "700"' "$FAKE/stage-modes")" ] ||
+      fail "$case_name: the tool's temp dir was not 0700"
+    [ -z "$(ls -A "$stage")" ] || fail "$case_name: the staged conf was left behind"
+  }
+  # pty.py ANSWER TRANSCRIPT CMD...: CMD on a new pty (its controlling terminal), stdout and
+  # stderr kept on ours. Answers the menu once, records the terminal, exits with CMD's code.
+  cat >"$work/pty.py" <<'PY'
+import os, pty, signal, sys
+answer, transcript, argv = sys.argv[1], sys.argv[2], sys.argv[3:]
+out, err = os.dup(1), os.dup(2)
+pid, fd = pty.fork()
+if pid == 0:
+    os.dup2(out, 1)
+    os.dup2(err, 2)
+    os.execv(argv[0], argv)
+signal.alarm(60)  # a hang fails the build instead of stalling it
+buf, answered = b"", False
+while True:
+    try:
+        d = os.read(fd, 1024)
+    except OSError:
+        break
+    if not d:
+        break
+    buf += d
+    if not answered and b"network number: " in buf:
+        os.write(fd, answer.encode() + b"\n")
+        answered = True
+with open(transcript, "wb") as f:
+    f.write(buf)
+sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
+PY
+
+  case_name="no --conf: the roster is rendered in-process and lands byte-exact"
+  reset end0
+  export RASPBERRY_WIFI_ROSTER="$work/roster.json"
+  run 0 --country DE --timeout 60 --wait 20
+  cmp -s <(card) "$exp" || fail "$case_name: the card does not hold the renderer's bytes"
+  no_secret "$work/stdout" "$work/stderr" "$FAKE/calls"
+  staged_ok
+  ok "$case_name (--country passed through)"
+
+  case_name="--pick on a terminal: the card is still the whole roster"
+  reset end0
+  printf '%s\n' fixture-elsewhere 'fixture-"quoted"' >"$work/preferred"
+  export RASPBERRY_WIFI_ROSTER="$work/roster-de.json" RASPBERRY_WIFI_PREFERRED="$work/preferred"
+  run_wrap=(python3 -I "$work/pty.py" 2 "$work/tty")
+  run 0 --pick --timeout 60 --wait 20
+  run_wrap=()
+  grep -q 'network number' "$work/tty" || fail "$case_name: no menu on the terminal"
+  cmp -s <(card) "$exp" || fail "$case_name: the card does not hold the renderer's bytes"
+  no_secret "$work/stdout" "$work/stderr" "$FAKE/calls" "$work/tty"
+  staged_ok
+  ok "$case_name (roster country)"
+
+  case_name="a roster network with no keychain item: exit 2, nothing sent"
+  reset end0
+  export RASPBERRY_WIFI_ROSTER="$work/roster-nokey.json"
+  before=$(card_sum)
+  # raspberry-wifi-creds names the SSID it lacks; only secrets are held to here.
+  leak_re='passphrase\|pässwörd'
+  run 2 --country DE
+  leak_re='fixture-\|passphrase'
+  grep -qF 'raspberry-wifi-creds failed (exit 4)' "$work/stderr" || fail "$case_name: creds' exit 4 not reported"
+  ! grep -q '^ssh' "$FAKE/calls" || fail "$case_name: it reached the Pi"
+  no_write
+  no_secret "$work/stdout" "$work/stderr"
+  [ -z "$(ls -A "$stage")" ] || fail "$case_name: the staged dir was left behind"
+  ok "$case_name"
+}
+
+if [ -n "$renderer" ]; then
+  generate_cases
+  n=$(grep -c '^ok' "$out")
+  [ "$n" = 3 ] || fail "generation mode ran $n cases, want 3"
+  echo "raspberry-wifi-push: $n generation-path cases against a fake Pi" | tee -a "$out"
+  exit 0
+fi
 
 # ---- cases ---------------------------------------------------------------------------
 case_name="happy path"

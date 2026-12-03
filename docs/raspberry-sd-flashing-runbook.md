@@ -372,6 +372,8 @@ nix run .#raspberry-provision -- --wifi       # just refresh Wi-Fi
   `firmware-file-wifi` + `supplicant-wlan0`. Only a `wpa_state=COMPLETED` on `wlan0` confirms
   it; otherwise the old conf comes back. `--dry-run` checks only; `--rollback` restores the
   newest backup. Exit codes: the tool's header (`packages/raspberry-wifi-push.nix`).
+  A reboot inside the rollback window drops the timer (it lives in `/run`), so the new conf
+  stays: the same known limit as deploy-rs `magicRollback`.
 
 - **Heartbeat ping key** (`heartbeat-ping-key` → `/run/heartbeat-ping-key`) — the THIRD planted
   file, and OPTIONAL: the healthchecks.io project ping key that `local.serviceHeartbeat` pings
