@@ -223,7 +223,12 @@ over either path; the physical console is the last resort below them. `nixos`'s 
   which fails if the watchdog and `local.firmwareProvisioning.files.wifi` stop naming the
   same runtime file, planted filename, or ordered-before unit. (The join of the watchdog's
   interface names to `local.lanRecovery.interfaces` is a leg of `raspberry-security-posture`, not of
-  this check.) **It cannot conjure an
+  this check.) **Wi-Fi recovery has two layers, both here:** `wifi-reject-bounce`
+  (`wifiRejectBounce`, a service bound to the supplicant) reads interactive `wpa_cli`'s
+  event stream and answers a status-16 `ASSOC-REJECT` with `disconnect` + `reconnect`
+  (backoff 60 s doubling to `wifiHealBackoff`; action mode `-a` never sees that event);
+  `heal_wifi`'s carrier timer is the backstop. Gated by `wifi-reject-bounce-unit` (wiring)
+  and the Linux-only `wifi-reject-bounce` (rate limit + real `wpa_cli` on a fake socket). **It cannot conjure an
   uplink** — the fallback AP only helps while it is actually broadcasting, and a phone
   hotspot that sleeps with no client attached is not an unattended backup. **Nor is it a
   connector watchdog:** it only ever hands the tunnel a working uplink, so it did nothing for the

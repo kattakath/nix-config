@@ -1295,6 +1295,29 @@ in
                 cat "$out"
               '';
 
+          # ---- raspberry's wifi-reject-bounce, run for real ----------------------------
+          #
+          # The DEPLOYED script (local.uplinkWatchdog.wifiRejectBounce.package) is driven
+          # twice: with a fake clock and a stub wpa_cli through the rate limit (first
+          # reject bounces, +30 s suppressed, +61 s bounces and doubles, the cap, a held
+          # CONNECTED resets), then with the pinned wpa_cli in interactive mode against a
+          # fake control socket, proving a pushed ASSOC-REJECT event reaches the handler
+          # and DISCONNECT + RECONNECT reach the socket. Linux-only: wpa_supplicant is.
+          wifi-reject-bounce =
+            let
+              pi = config.flake.nixosConfigurations.raspberry;
+            in
+            pkgs.runCommand "wifi-reject-bounce"
+              {
+                nativeBuildInputs = [ pkgs.python3 ];
+              }
+              ''
+                python3 -I ${../nixos/wifi-reject-bounce-test.py} \
+                  ${pi.config.local.uplinkWatchdog.wifiRejectBounce.package}/bin/wifi-reject-bounce \
+                  ${pi.pkgs.wpa_supplicant}/bin/wpa_cli > "$out" || { cat "$out"; exit 1; }
+                cat "$out"
+              '';
+
           # ---- raspberry's Nix must SUBSTITUTE, never build ------------------------
           #
           # Since 2026-11-27 (ADR-018) raspberry runs nixpkgs' Nix; until then it was
@@ -2760,6 +2783,61 @@ in
                   exit 1
                 ''
             );
+
+          # ---- raspberry's reject bounce is wired to the right supplicant ------------
+          #
+          # Eval-only and ungated, for the reason above. The bounce is only useful while
+          # it listens on the interface the supplicant serves and lives and dies with that
+          # unit; a renamed interface or unit leaves it running against nothing. Its logic
+          # is tested by the Linux-only `wifi-reject-bounce` check.
+          wifi-reject-bounce-unit =
+            let
+              pi = config.flake.nixosConfigurations.raspberry.config;
+              w = pi.local.uplinkWatchdog;
+              unit = pi.systemd.services.wifi-reject-bounce or { };
+              execStart = toString (unit.serviceConfig.ExecStart or "");
+              has = l: x: builtins.elem x (unit.${l} or [ ]);
+            in
+            mkHostContract {
+              inherit pkgs;
+              name = "wifi-reject-bounce-unit";
+              subject = "raspberry: wifi-reject-bounce watches ${w.wifiInterface} through wpa_cli";
+              expect = [
+                {
+                  name = "local.uplinkWatchdog.wifiRejectBounce.enable is true";
+                  ok = w.wifiRejectBounce.enable or false;
+                }
+                {
+                  name = "systemd.services.wifi-reject-bounce exists";
+                  ok = unit != { };
+                }
+                {
+                  name = "ExecStart runs wpa_cli";
+                  ok = lib.hasInfix "/bin/wpa_cli" execStart;
+                }
+                {
+                  name = "ExecStart passes -i ${w.wifiInterface}";
+                  ok = lib.hasInfix "-i ${w.wifiInterface}" execStart;
+                }
+                {
+                  name = "${w.wifiInterface} is a networking.supplicant interface";
+                  ok = builtins.hasAttr w.wifiInterface pi.networking.supplicant;
+                }
+                {
+                  name = "bindsTo, after and wantedBy ${w.supplicantUnit}";
+                  ok =
+                    has "bindsTo" w.supplicantUnit && has "after" w.supplicantUnit && has "wantedBy" w.supplicantUnit;
+                }
+                {
+                  name = "Restart=always";
+                  ok = (unit.serviceConfig.Restart or "") == "always";
+                }
+              ];
+              advice = [
+                "Fix modules/nixos/uplink-watchdog.nix (wifiRejectBounce) or hosts/raspberry.nix"
+                "so the bounce listens on the interface the supplicant serves."
+              ];
+            };
 
           # ---- The four names a reflash depends on, pinned ---------------------
           #
