@@ -59,6 +59,12 @@ source that errors is skipped and counted in fleet_gauges_source_errors, never f
       replaced. kind = the process's accounting name (ps ucomm), never argv, which can
       carry paths. Zeros included for every kind. PPID 1 alone proves nothing: every
       launchd job has it, hence the PID cross-check.
+  orphan_processes_streak{kind}, egress_proxy_down_streak{instance}
+      How many runs IN A ROW found an orphan of that kind / found the proxy down; 0 on a
+      good run. Kept in STREAKS (a state file) across runs, so "two consecutive samples"
+      is a value, not a time window: a window loses the second sample while the Mac
+      sleeps (measured 2026-12-03: a 150 min count of this script's samples fell below 2
+      on most nights), and a rule over it would resolve every night and re-fire on wake.
   mac_backup_destinations, mac_backup_last_success_timestamp_seconds
       Time Machine. With no destination only the first is emitted (0). Informational:
       no rule alerts on it (the operator accepts no backup, 2026-11-04).
@@ -368,6 +374,36 @@ def doctors():
 
 HC_SEEN = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")),
                        "fleet-gauges", "hc-first-seen.json")
+STREAKS = os.path.join(os.path.dirname(HC_SEEN), "streaks.json")
+streaks = None  # key -> consecutive bad runs; loaded on first use, saved by main()
+
+
+def next_streak(prev, bad):
+    """Runs in a row that were bad: one more on a bad run, back to 0 on a good one."""
+    return (prev or 0) + 1 if bad else 0
+
+
+def streak(key, bad):
+    global streaks
+    if streaks is None:
+        try:
+            with open(STREAKS) as f:
+                streaks = json.load(f)
+        except (OSError, ValueError):
+            streaks = {}  # a lost file restarts every streak at 1: one run late, never early
+    streaks[key] = next_streak(streaks.get(key), bad)
+    return streaks[key]
+
+
+def save_streaks():
+    if streaks is None:
+        return
+    try:
+        os.makedirs(os.path.dirname(STREAKS), exist_ok=True)
+        with open(STREAKS, "w") as f:
+            json.dump(streaks, f)
+    except OSError as e:
+        fail("egress:streaks", e)
 
 
 def cron_field(spec, lo, hi):
@@ -529,6 +565,7 @@ def orphans():
         ps = subprocess.run(["/bin/ps", "-axo", "pid=,ppid=,ucomm="], capture_output=True, text=True, timeout=60)
         for kind, n in orphan_counts(parse_ps(ps.stdout), managed).items():
             gauge("orphan_processes", n, kind=kind)
+            gauge("orphan_processes_streak", streak(f"orphan:{kind}", n > 0), kind=kind)
     except Exception as e:  # noqa: BLE001
         fail("orphans", e)
 
@@ -624,6 +661,7 @@ def egress():
             fail(f"egress:{name}:probe", e)
             continue
         gauge("egress_proxy_up", up, instance=name)
+        gauge("egress_proxy_down_streak", streak(f"egress:{name}", not up), instance=name)
         if seconds is not None:
             gauge("egress_proxy_probe_seconds", seconds, instance=name)
 
@@ -721,6 +759,7 @@ def main():
     launchd_doctor()
     orphans()
     egress()
+    save_streaks()
     doctors()
     by_family = errors_by_family(errors)
     for family in sorted(set(SOURCES) | set(by_family)):

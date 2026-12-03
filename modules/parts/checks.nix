@@ -1451,7 +1451,9 @@ in
           # by path and feeds the parsers fixtures: the per-unit launchd series (runner
           # instances merged so no runner name becomes a label value, one point per label),
           # and the orphan count (the 2026-12-03 unlabelled wireproxy is found; job PIDs in
-          # either launchd domain, and children of other parents, are not).
+          # either launchd domain, and children of other parents, are not), and the egress
+          # probe's parsers (the wireproxy/mail-cloak listener, the 204 verdict, a missing
+          # config as an error, the run streak).
           # All systems, for the push lane.
           fleet-gauges-parsers =
             pkgs.runCommand "fleet-gauges-parsers" { nativeBuildInputs = [ pkgs.python3 ]; }
