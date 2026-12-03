@@ -61,8 +61,8 @@ def gap():
 out = event(1000, REJECT16)
 check("first reject bounces: disconnect then reconnect",
       bounces() == ["-i wlan0 disconnect", "-i wlan0 reconnect"])
-check("one journal line per bounce, no SSID/BSSID",
-      out.count("\n") == 1 and "02:00" not in out and "status 16" in out)
+check("one WARNING journal line per bounce, stable shape, no SSID/BSSID",
+      out == "<4>wifi-reject-bounce: action=reject-bounce iface=wlan0 next_gap_s=60\n" and "02:00" not in out)
 event(1030, REJECT16)
 check("reject at +30 s is suppressed", len(bounces()) == 2)
 event(1061, REJECT16)
@@ -153,7 +153,7 @@ check("real event stream: DISCONNECT then RECONNECT reach the socket",
 check("monitor still running after the bounce", proc.poll() is None)
 os.killpg(proc.pid, signal.SIGTERM)
 log = proc.communicate(timeout=10)[0]
-check("monitor logged the bounce", "wifi-reject-bounce: wlan0 association rejected" in log)
+check("monitor logged the bounce", "<4>wifi-reject-bounce: action=reject-bounce iface=wlan0" in log)
 srv.close()
 
 if failures:
