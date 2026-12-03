@@ -1164,7 +1164,8 @@ function main() {
   // ---- Rule 1c: printing a secret into the transcript ------------------------
   // Ranked with the blocks, not the nudges, for the reason the others are: it
   // succeeds and does its damage silently. A printed secret is not an error —
-  // it is a value in a .jsonl that persists for 30 days (cleanupPeriodDays),
+  // it is a value in a .jsonl that persists for cleanupPeriodDays (90 here: the
+  // `settings` block in modules/home/default.nix; Claude Code's default is 30),
   // with no built-in redaction, and `/feedback` uploads that file.
   //
   // This is layer 4 of five, and the weakest of them by construction: superhook
@@ -1192,7 +1193,7 @@ function main() {
     const via = leaksVia(SECRET_REVEAL) ? "`secret reveal`" : "`security find-generic-password -w/-g`";
     emit(
       "block",
-      `${via} prints a secret VALUE to stdout, which lands verbatim in this session's transcript (~/.claude/projects/**.jsonl, kept 30 days, no redaction).`,
+      `${via} prints a secret VALUE to stdout, which lands verbatim in this session's transcript (~/.claude/projects/**.jsonl, kept cleanupPeriodDays: 90 days here, no redaction).`,
       "Use the verb that fits: `secret copy KEY` hands it to the human via a concealed pasteboard; `secret exec KEY -- CMD` puts it only in the child's env; `secret fp KEY` proves which value it is (digest + length + mdat) without disclosing it. If you genuinely need it printed, run it yourself.",
     );
   }
