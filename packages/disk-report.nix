@@ -14,7 +14,15 @@
 # open), and the volume/snapshot/Nix/Docker probes.
 #
 # no community tool owns this (searched: dust, gdu, dua-cli, diskus, ncdu, nix-du,
-# nix-tree, mac-cleanup tools): each one MEASURES, none says what is safe to reclaim.
+# nix-tree, Mole, mac-cleanup-py, Pearcleaner): the walkers MEASURE and say nothing about
+# risk; the cleaners ship a code path that frees files, which this tool must not have.
+# - Mole (tw93/Mole, `mo analyze` + a dry-run of its cleaner): not in nixpkgs (nixpkgs
+#   `mole` is an SSH tunnel tool), and its cleaner/purge subcommands free files;
+#   mac-cleanup-py frees files by design; Pearcleaner is an app uninstaller.
+#   DaisyDisk / GrandPerspective are GUI-only.
+# - Purgeable is Foundation's NSURLVolumeAvailableCapacityForImportantUsageKey minus the
+#   container's free space (via osascript's ObjC bridge); no CLI exposes the Storage
+#   settings' own category split.
 # - gdu 5.39.0 (pinned): `--exclusive-size` (APFS private size, the true "deleting this
 #   frees N") is "Linux only"; dundee/gdu#729 adds macOS but merged 2026-11-12, after
 #   that release. RETIRE the upper-bound RECLAIM when a gdu with it reaches nixpkgs:
