@@ -66,7 +66,9 @@ writeShellApplication {
     #   5 wlan0 did not associate in --wait seconds; the previous conf was restored
     #   6 associated, but the confirm failed: the timer WILL restore the previous conf
     #
-    # Never printed: the conf, an SSID, a PSK. Printed: block count, priorities, country.
+    # Never printed: the conf or a PSK. Printed: block count, priorities, country. An SSID
+    # appears only when raspberry-wifi-creds names a network it has no key for (its stderr is
+    # passed through): an SSID is not a secret, and that error needs it to be actionable.
     usage="usage: raspberry-wifi-push [--host HOST] [--conf FILE | [--pick [--save] | --from-current] [--country CC]]
                           [--timeout SECONDS] [--wait SECONDS] [--dry-run]
            raspberry-wifi-push [--host HOST] --rollback"
@@ -172,7 +174,9 @@ writeShellApplication {
     # ---- 2. preflight + validate on the Pi (writes nothing) --------------------------
     # The script's trailing blank lines are cut (`$(…)` strips them): bash stops reading
     # at the newline of its last line, so a blank line there would become the conf's first.
-    { printf '%s\n' "$(cat ${remote}/bin/raspberry-wifi-push-remote)"; cat "$conf"; } > "$tmp/payload"
+    # umask 077 in a subshell: the payload carries the conf, so it is 0600 like the conf
+    # itself, not 0644 behind the 0700 temp dir alone.
+    (umask 077 && { printf '%s\n' "$(cat ${remote}/bin/raspberry-wifi-push-remote)"; cat "$conf"; } > "$tmp/payload")
     remote check < "$tmp/payload"
     [ "$remote_rc" = 0 ] || map_rc
     if [ -n "$dry_run" ]; then
