@@ -1,12 +1,16 @@
-# The Fleet overview board's top block: the "wallpaper" read at a glance (observability
-# study 2026-12-03, M3 and § 6). It returns a panel LIST that fleet.nix puts above the
-# existing charts, plus `height`, the grid rows it takes.
+# The Fleet overview board's top block: the page he opens from an alert mail (the
+# fleet-overview interactive study, 2026-12-03, Q1 option 1 "lean interactive"). It returns
+# a panel LIST that fleet.nix puts above its two collapsed rows, plus `height`, the grid
+# rows it takes. Layout (24 columns):
+#   y 0  | NEW verdict (16)                 | KNOWN (8)          | h4
+#   y 4  | Firing now table (12)            | 9 area tiles, 3x3  | h9
+#   y 13 | Mac inputs (8) | Stacks drifted (8) | raspberry (8)   | h3
 #
 # Every count reads GRAFANA_ALERTS, the series Grafana Cloud writes for each alert instance
 # with its rule's labels, so no panel copies a rule's threshold: the rules decide red, the
 # board only counts. Three rules of construction:
 #   - Off-board areas (areas.nix `onBoard = false`: career, canary) are excluded from every
-#     query, so a screen share never shows them. The career rule still e-mails.
+#     query, so a screen share never shows them. The career rules still e-mail.
 #   - Every count is canary-guarded: `(count(X) or vector(0)) and on() <canary firing>`.
 #     Canary present: 0 means quiet. Canary absent: empty, and the panel reads NO SIGNAL.
 #   - NEW vs KNOWN is firing time, not a list anyone curates: KNOWN = firing now AND firing
@@ -18,6 +22,8 @@
 # Tiles come from areas.nix in its order. An area no rule carries (`ruleIndex`, read off
 # the merged rule groups by resources.nix) renders as a TEXT panel with no query, so it
 # can never read "ok": a count over an empty set is 0, which would look green.
+# Panel ids are pinned (helpers.nix fleetOverviewIds, areas.nix `panelId`): alert mails link
+# to "Firing now" by id, and Grafana's positional default would re-point them on a reorder.
 {
   h,
   ruleIndex,
@@ -28,7 +34,10 @@ let
     areas
     canaryRuleUid
     doctorStaleDays
+    fleetGaugesStaleHours
+    fleetOverviewIds
     ;
+  ids = fleetOverviewIds;
   ruleAreas = map (r: r.area) ruleIndex;
   onBoard = builtins.filter (a: a.onBoard or true) areas;
   offBoardNames = map (a: a.name) (builtins.filter (a: !(a.onBoard or true)) areas);
@@ -50,29 +59,35 @@ let
   canary = ''GRAFANA_ALERTS{alertstate="firing", grafana_rule_uid="${canaryRuleUid}"}'';
   guardedCount = sel: "(count(${sel}) or vector(0)) and on() ${canary}";
   noSignal = "NO SIGNAL: the alert feed is silent (canary missing)";
+  # The labels that tell one instance of a rule from another: every `by (...)` the rendered
+  # rules group on, plus the labels the live feed carried over 14 d (measured 2026-12-03).
+  # Joined into one `subject` column, so the row says WHICH check, repo or unit is red.
+  # Not `instance` itself as the target: the egress rule groups by it.
+  identityLabels = [
+    "slug"
+    "source"
+    "section"
+    "repo"
+    "workflow"
+    "owner"
+    "instance"
+    "name"
+    "release"
+    "kind"
+    "doctor"
+  ];
 
-  # ---- Fit: the block fills the Mac's screen in kiosk; the Details row is its last strip ----
-  # The screen is the built-in display, 3024x1964 px at @2x = 1512x982 CSS px (= pt).
-  # A Grafana grid row is 30 px plus an 8 px gap, so a block of N rows is 38N - 8 px.
-  # Measured 2026-12-03 with the stack's renderer at 1512x945, kiosk + hideTimePicker: the
-  # grid starts at y = 18 and the 15-row block ended at 580 (18 + 38*15 - 8); the page frame
-  # ends at ~910 and a "Powered by Grafana" strip takes the last ~35 px. Usable: 945 - 18
-  # - 35 - 8 (bottom gap) = 884 px -> N = floor((884 + 8) / 38) = 23 rows (866 px).
-  # 945 is the height below the 37 pt menu bar; at the full 982 px the same 23 rows still
-  # fit. The collapsed Details row starts at 18 + 38 * 23 = 892 px, so its one-line header
-  # shows under the data-age row and its charts stay folded; 24 rows would hide it but clip
-  # the data-age row at 945. Split 4 (verdict) + 15 (NEW table | 3 rows of 5-row
-  # tiles) + 4 (data age) = 23. No pinned font size: stat values auto-size to the panel,
-  # so the taller panels are the larger text, and a pinned size would clip the long
-  # mapped texts (NO SIGNAL, the Exposure note).
   verdictH = 4;
-  ageH = 4;
+  tileW = 4;
+  tileH = 3;
+  tileRows = (builtins.length onBoard + 2) / 3;
+  stripY = verdictH + tileRows * tileH;
+  stripH = 3;
 
-  target = expr: {
+  target = refId: expr: {
     datasource = fleetProm;
-    inherit expr;
+    inherit expr refId;
     instant = true;
-    refId = "A";
   };
   grid = x: y: w: h': {
     inherit x y w;
@@ -101,8 +116,67 @@ let
       value = 1;
     }
   ];
+  staleSteps = after: [
+    {
+      color = "text";
+      value = null;
+    }
+    {
+      color = "red";
+      value = after;
+    }
+  ];
+  staleText = after: {
+    type = "range";
+    options = {
+      from = after;
+      to = null;
+      result = {
+        text = "STALE !";
+        index = 0;
+      };
+    };
+  };
+  # A second value on a stat: an age in seconds beside the count, named, red with STALE
+  # past `after`. Overrides by query, so the count keeps its own colours and mappings.
+  ageOverride = name: after: {
+    matcher = {
+      id = "byFrameRefID";
+      options = "B";
+    };
+    properties = [
+      {
+        id = "displayName";
+        value = name;
+      }
+      {
+        id = "unit";
+        value = "s";
+      }
+      {
+        id = "noValue";
+        value = "no sample";
+      }
+      {
+        id = "color";
+        value.mode = "thresholds";
+      }
+      {
+        id = "thresholds";
+        value = {
+          mode = "absolute";
+          steps = staleSteps after;
+        };
+      }
+      {
+        id = "mappings";
+        value = [ (staleText after) ];
+      }
+    ];
+  };
   stat =
     {
+      id,
       title,
       expr,
       gridPos,
@@ -111,13 +185,26 @@ let
       steps ? null,
       mappings ? [ ],
       noValue ? noSignal,
+      links ? [ ],
+      extraTargets ? [ ],
+      overrides ? [ ],
     }:
     {
       datasource = fleetProm;
-      inherit title description gridPos;
+      inherit
+        id
+        title
+        description
+        gridPos
+        ;
       fieldConfig = {
         defaults = {
-          inherit unit mappings noValue;
+          inherit
+            unit
+            mappings
+            noValue
+            links
+            ;
           decimals = 0;
           color =
             if steps == null then
@@ -139,22 +226,23 @@ let
               };
             }
         );
-        overrides = [ ];
+        inherit overrides;
       };
       options = {
-        colorMode = if steps == null then "none" else "background";
+        colorMode = if steps == null && overrides == [ ] then "none" else "background";
         graphMode = "none";
         justifyMode = "center";
-        textMode = "value";
+        textMode = if extraTargets == [ ] then "value" else "value_and_name";
         reduceOptions = reduceLast;
       };
-      targets = [ (target expr) ];
+      targets = [ (target "A" expr) ] ++ extraTargets;
       type = "stat";
     };
 
   # ---- A: the verdict band ----
   verdict = [
     (stat {
+      id = ids.new;
       title = "NEW: needs a look";
       description = "Alert instances firing now that were NOT firing for 20 of the last 24 h. Career and the canary are left out. NO SIGNAL means the alert feed itself is silent.";
       expr = guardedCount newAlerts;
@@ -164,6 +252,7 @@ let
       mappings = [ (zeroText "all quiet: 0 new") ];
     })
     (stat {
+      id = ids.known;
       title = "KNOWN (firing 20 h+ of the last 24 h)";
       description = "Long-standing alert instances: still firing, still e-mailing on their own repeat interval, shown dim here. Silence one in Grafana to stop its e-mail.";
       expr = guardedCount knownAlerts;
@@ -173,76 +262,158 @@ let
     })
   ];
 
-  # ---- B: the NEW list ----
-  newList = {
+  # ---- B: Firing now, NEW and KNOWN rows; a row opens its rule ----
+  # Every alert mail links here (helpers.nix mkRule __panelId__). KNOWN rows stay, so the
+  # 1-day repeat mail of a standing fault lands on its row and not on an empty table.
+  # The columns are an allow-list (filterFieldsByName), so a new rule label never widens
+  # the table; grafana_rule_uid is in it but hidden, because the row link reads it.
+  identityArgs = builtins.concatStringsSep ", " (map (l: ''"${l}"'') identityLabels);
+  # label_join leaves a space per absent label; the outer label_replace trims the ends.
+  firingRows = ''label_replace(label_join((label_replace(${newAlerts}, "status", "NEW", "", "") or label_replace(${knownAlerts}, "status", "known", "", "")) and on() ${canary}, "subject", " ", ${identityArgs}), "subject", "$1", "subject", " *(.*?) *")'';
+  byName = name: properties: {
+    matcher = {
+      id = "byName";
+      options = name;
+    };
+    inherit properties;
+  };
+  firingNow = {
     datasource = fleetProm;
-    title = "NEW alerts";
-    description = "One row per NEW instance. Empty also when the feed is silent: the verdict above says which.";
+    id = ids.firingNow;
+    title = "Firing now";
+    description = "One row per alert instance firing now, NEW first. Empty also when the feed is silent: the verdict above says which. Click a row for its rule.";
     gridPos = grid 0 verdictH 12 (tileRows * tileH);
     fieldConfig = {
-      defaults.noValue = "nothing new";
-      overrides = [ ];
+      defaults = {
+        noValue = "nothing firing";
+        # `$$`: OpenTofu would read `${...}` in the rendered JSON as its own interpolation.
+        links = [
+          {
+            title = "Open the rule";
+            url = "/alerting/grafana/$${__data.fields.grafana_rule_uid}/view";
+          }
+        ];
+      };
+      overrides = [
+        (byName "grafana_rule_uid" [
+          {
+            id = "custom.hideFrom.viz";
+            value = true;
+          }
+        ])
+        (byName "status" [
+          {
+            id = "custom.width";
+            value = 70;
+          }
+        ])
+        (byName "area" [
+          {
+            id = "custom.width";
+            value = 110;
+          }
+        ])
+        (byName "subject" [
+          {
+            id = "displayName";
+            value = "instance";
+          }
+          {
+            id = "custom.minWidth";
+            value = 180;
+          }
+          {
+            id = "custom.wrapText";
+            value = true;
+          }
+        ])
+        (byName "alertname" [
+          {
+            id = "displayName";
+            value = "alert";
+          }
+          {
+            id = "custom.wrapText";
+            value = true;
+          }
+        ])
+      ];
     };
     options = {
       showHeader = true;
-      cellHeight = "lg";
-    };
-    targets = [
-      (
-        target "${newAlerts} and on() ${canary}"
-        // {
-          format = "table";
+      cellHeight = "sm";
+      sortBy = [
+        {
+          displayName = "status";
+          desc = false;
         }
-      )
-    ];
+      ];
+    };
+    targets = [ (target "A" firingRows // { format = "table"; }) ];
     transformations = [
       {
+        id = "filterFieldsByName";
+        options.include.names = [
+          "status"
+          "alertname"
+          "subject"
+          "area"
+          "grafana_rule_uid"
+        ];
+      }
+      {
         id = "organize";
-        options = {
-          excludeByName = {
-            Time = true;
-            Value = true;
-            __name__ = true;
-            alertstate = true;
-            grafana_alertstate = true;
-            grafana_folder = true;
-            grafana_rule_uid = true;
-            domain = true;
-          };
-          indexByName = {
-            area = 0;
-            alertname = 1;
-            severity = 2;
-          };
-          renameByName.alertname = "alert";
+        options.indexByName = {
+          status = 0;
+          alertname = 1;
+          subject = 2;
+          area = 3;
+          grafana_rule_uid = 4;
         };
       }
     ];
     type = "table";
   };
 
-  # ---- C: one tile per on-board area, three per row ----
-  tileW = 4;
-  tileH = 5;
+  # ---- C: one tile per on-board area, three per row; a tile opens its firing rules ----
+  # The Doctors tile also shows the oldest report's age: the doctors run on demand, so the
+  # age is the reminder, and its red line is the doctors rule's own (doctorStaleDays).
+  tileAge.doctors = {
+    extraTargets = [
+      (target "B" "time() - min(last_over_time(doctor_report_timestamp_seconds[30d]))")
+    ];
+    overrides = [ (ageOverride "last run" (doctorStaleDays * 86400)) ];
+  };
   tile =
     i: a:
     let
       pos = grid (12 + tileW * (i - 3 * (i / 3))) (verdictH + tileH * (i / 3)) tileW tileH;
     in
     if builtins.elem a.name ruleAreas then
-      stat {
-        inherit (a) title;
-        description =
-          "Alert instances firing now with area=${a.name}, KNOWN and NEW together."
-          + (if a ? note then " Blind spot: ${a.note}." else "");
-        expr = guardedCount ''GRAFANA_ALERTS{alertstate="firing", area="${a.name}"}'';
-        gridPos = pos;
-        unit = "suffix: firing !";
-        steps = loud;
-        mappings = [ (zeroText (if a ? note then "ok · ${a.note}" else "ok")) ];
-      }
+      stat (
+        {
+          id = a.panelId;
+          inherit (a) title;
+          description =
+            "Alert instances firing now with area=${a.name}, KNOWN and NEW together. Click for the firing rules."
+            + (if a ? note then " Blind spot: ${a.note}." else "");
+          expr = guardedCount ''GRAFANA_ALERTS{alertstate="firing", area="${a.name}"}'';
+          gridPos = pos;
+          unit = "suffix: firing !";
+          steps = loud;
+          mappings = [ (zeroText (if a ? note then "ok · ${a.note}" else "ok")) ];
+          links = [
+            {
+              title = "${a.title}: firing rules";
+              url = "/alerting/list?search=label:area%3D${a.name}%20state:firing";
+            }
+          ];
+        }
+        // (tileAge.${a.name} or { })
+      )
     else
       {
+        id = a.panelId;
         inherit (a) title;
         description = "No alert rule carries area=${a.name}, so nothing here can turn red. This is a coverage gap, not an all-clear.";
         gridPos = pos;
@@ -253,79 +424,85 @@ let
         type = "text";
       };
   tiles = builtins.genList (i: tile i (builtins.elemAt onBoard i)) (builtins.length onBoard);
-  tileRows = (builtins.length onBoard + 2) / 3;
 
-  # ---- D: data age. Freshness of the producers the rules read; no rule copies it ----
-  ageY = verdictH + tileRows * tileH;
-  age =
-    {
-      title,
-      expr,
-      staleAfter,
-      x,
-      description,
-    }:
-    stat {
-      inherit title expr description;
-      gridPos = grid x ageY 6 ageH;
-      unit = "s";
-      noValue = "NO SIGNAL: no sample";
-      steps = [
-        {
-          color = "text";
-          value = null;
-        }
-        {
-          color = "red";
-          value = staleAfter;
-        }
+  # ---- D: freshness and deploy. How old the inputs behind the tiles are ----
+  # Six areas read fleet-gauges (hourly, Mac awake only) through [26h], so a sleeping Mac
+  # leaves their tiles showing old values as current: ONE stamp covers them. Red at the
+  # line of the "fleet-gauges stopped reporting" rule (fleetGaugesStaleHours), not at 2 h:
+  # a 2 h tile was red 6.7 % of a week with no rule firing (study X6, D2).
+  driftStaleAfter = 48 * 3600;
+  strip = [
+    (stat {
+      id = ids.macInputs;
+      title = "Mac inputs (fleet-gauges)";
+      description = "When fleet-gauges last pushed: the hourly Mac-side source of the Jobs, CI, Egress, Secrets and Exposure tiles. They hold their last value through a sleep; STALE at ${toString fleetGaugesStaleHours} h, where its rule fires.";
+      expr = "max(last_over_time(fleet_gauges_last_run_timestamp_seconds[3d])) * 1000";
+      gridPos = grid 0 stripY 8 stripH;
+      unit = "dateTimeAsLocalNoDateIfToday";
+      noValue = "NO SIGNAL: no push in 3 d";
+      extraTargets = [
+        (target "B" "time() - max(last_over_time(fleet_gauges_last_run_timestamp_seconds[3d]))")
       ];
-      mappings = [
+      overrides = [
+        (ageOverride "age" (fleetGaugesStaleHours * 3600))
         {
-          type = "range";
-          options = {
-            from = staleAfter;
-            to = null;
-            result = {
-              text = "STALE !";
-              index = 0;
-            };
+          matcher = {
+            id = "byFrameRefID";
+            options = "A";
           };
+          properties = [
+            {
+              id = "displayName";
+              value = "as of";
+            }
+          ];
         }
       ];
-    };
-  ages = [
-    (age {
-      title = "fleet-gauges: last push";
-      description = "Hourly while the Mac is awake. STALE past 2 h. last_over_time over 3 d, because an hourly gauge drops out of an instant query after 5 min.";
-      expr = "time() - max(last_over_time(fleet_gauges_last_run_timestamp_seconds[3d]))";
-      staleAfter = 2 * 3600;
-      x = 0;
     })
-    (age {
-      title = "terranix drift: last run";
-      description = "The daily drift check. STALE past 48 h.";
-      expr = "time() - max(last_over_time(terranix_drift_last_run_timestamp_seconds[3d]))";
-      staleAfter = 48 * 3600;
-      x = 6;
+    # Count AND age in one panel: `or vector(0)` would read 0 over a dead drift job, so the
+    # count is shown only while the last run is under 48 h old, and reads STALE otherwise.
+    (stat {
+      id = ids.drift;
+      title = "Stacks drifted";
+      description = "terranix stacks that drifted (1) or could not plan (2), from the daily drift check via fleet-gauges (so up to an hour behind the run). Empty past 48 h without a run.";
+      expr = "(count(max by (stack) (last_over_time(terranix_drift_status[26h])) > 0) or vector(0)) and on() ((time() - max(last_over_time(terranix_drift_last_run_timestamp_seconds[3d]))) < ${toString driftStaleAfter})";
+      gridPos = grid 8 stripY 8 stripH;
+      steps = loud;
+      mappings = [ (zeroText "clean") ];
+      noValue = "STALE: no drift run in 48 h";
+      extraTargets = [
+        (target "B" "time() - max(last_over_time(terranix_drift_last_run_timestamp_seconds[3d]))")
+      ];
+      overrides = [
+        (ageOverride "last run" driftStaleAfter)
+        {
+          matcher = {
+            id = "byFrameRefID";
+            options = "A";
+          };
+          properties = [
+            {
+              id = "displayName";
+              value = "drifted";
+            }
+          ];
+        }
+      ];
     })
-    (age {
-      title = "Doctor reports: oldest";
-      description = "The oldest of the latest /hygiene and /fleet-doctor reports. STALE past ${toString doctorStaleDays} d, the line the doctors rule fires on.";
-      expr = "time() - min(last_over_time(doctor_report_timestamp_seconds[30d]))";
-      staleAfter = doctorStaleDays * 86400;
-      x = 12;
-    })
-    (age {
+    (stat {
+      id = ids.raspberry;
       title = "raspberry: last metric";
       description = "Age of the Pi's newest node_uname_info sample (Alloy). STALE past 15 min; NO SIGNAL once it is over 5 min old and drops out of the instant query.";
       expr = ''time() - max(timestamp(node_uname_info{instance="raspberry"}))'';
-      staleAfter = 900;
-      x = 18;
+      gridPos = grid 16 stripY 8 stripH;
+      unit = "s";
+      noValue = "NO SIGNAL: no sample";
+      steps = staleSteps 900;
+      mappings = [ (staleText 900) ];
     })
   ];
 in
 {
-  panels = verdict ++ [ newList ] ++ tiles ++ ages;
-  height = ageY + ageH;
+  panels = verdict ++ [ firingNow ] ++ tiles ++ strip;
+  height = stripY + stripH;
 }

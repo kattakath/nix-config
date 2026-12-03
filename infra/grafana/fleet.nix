@@ -12,153 +12,161 @@ let
     publicSiteHost
     smProbeCities
     macDiskFreePct
-    fleetStat
     backlogStat
     fleetSeries
     mkRule
+    fleetOverviewIds
     ;
-  # The wallpaper block on top (wallpaper.nix); every chart below it sits in ONE collapsed
-  # row, shifted down as a block, so the glance view is the first screen and the charts are
-  # one click away. A collapsed row holds its children in its own `panels`.
+  ids = fleetOverviewIds;
+  # The top block (wallpaper.nix), then two collapsed rows, so the answer is the first
+  # screen and the rest is one click away. A collapsed row holds its children in its own
+  # `panels`; they are laid out from y = 0 here and shifted below their row.
   wallpaper = import ./wallpaper.nix { inherit h ruleIndex; };
-  detailsRow = children: {
-    type = "row";
-    title = "Details: charts and backlog";
-    collapsed = true;
-    gridPos = {
-      h = 1;
-      w = 24;
-      x = 0;
-      y = wallpaper.height;
+  row =
+    {
+      id,
+      title,
+      y,
+      children,
+    }:
+    {
+      type = "row";
+      inherit id title;
+      collapsed = true;
+      gridPos = {
+        h = 1;
+        w = 24;
+        x = 0;
+        inherit y;
+      };
+      panels = map (
+        p:
+        p
+        // {
+          gridPos = p.gridPos // {
+            y = p.gridPos.y + y + 1;
+          };
+        }
+      ) children;
     };
-    panels = map (
-      p:
+  # Numbers no rule fires on (their rules were deleted 2026-12-03: they fired for weeks and
+  # never cleared), shown neutral. A count a rule already fires on is NOT repeated here:
+  # its area tile counts it and links to it (study § 7, R4).
+  backlog = row {
+    id = ids.backlogRow;
+    title = "Backlog (no rule fires)";
+    y = wallpaper.height;
+    children = [
+      (
+        backlogStat {
+          title = "Doctor findings (backlog)";
+          description = "From the latest published /hygiene and /fleet-doctor runs; it changes only when a doctor runs. A backlog, not an alert: no rule fires on it.";
+          expr = "sum(max by (doctor) (last_over_time(doctor_findings[26h]))) or vector(0)";
+          x = 0;
+          y = 0;
+          w = 6;
+          h = 8;
+        }
+        // {
+          id = ids.doctorFindings;
+        }
+      )
+      (
+        fleetSeries {
+          title = "Open security alerts (backlog)";
+          description = "Open code-scanning, Dependabot and secret-scanning alerts across public non-fork repos (fleet-gauges, hourly). A backlog, not an alert: no rule fires on it. Triage at github.com/<owner>/<repo>/security.";
+          expr = "sum by (owner, kind) (last_over_time(github_security_open_alerts[26h]))";
+          legend = "{{owner}} {{kind}}";
+          x = 6;
+          y = 0;
+          w = 18;
+        }
+        // {
+          id = ids.securityAlerts;
+        }
+      )
+    ];
+  };
+  charts = row {
+    id = ids.chartsRow;
+    title = "Charts";
+    y = wallpaper.height + 1;
+    children = [
+      (
+        fleetSeries {
+          title = "Mac: free space on the Data volume";
+          description = "The alert line is 10%. A gap is the Mac asleep.";
+          expr = macDiskFreePct "1h";
+          legend = "free";
+          unit = "percent";
+          x = 0;
+          y = 0;
+        }
+        // {
+          id = ids.macDisk;
+        }
+      )
+      (
+        fleetSeries {
+          title = "raspberry: SoC temperature";
+          expr = ''max(node_thermal_zone_temp{instance="raspberry"})'';
+          legend = "SoC";
+          unit = "celsius";
+          x = 12;
+          y = 0;
+        }
+        // {
+          id = ids.raspberrySoc;
+        }
+      )
+    ]
+    ++ builtins.genList (
+      i:
+      let
+        p = builtins.elemAt addon.panels i;
+      in
       p
       // {
+        id = ids.addonFirst + i;
         gridPos = p.gridPos // {
-          y = p.gridPos.y + wallpaper.height + 1;
+          y = 8;
         };
       }
-    ) children;
+    ) (builtins.length addon.panels);
   };
+  panels = wallpaper.panels ++ [
+    backlog
+    charts
+  ];
+  # Every id once, the rows' children included: a mail links to a panel by id.
+  allIds = builtins.concatMap (p: [ p.id ] ++ map (c: c.id) (p.panels or [ ])) panels;
+  uniqueIds = builtins.foldl' (
+    acc: i:
+    assert
+      !(builtins.elem i acc)
+      || throw "infra/grafana: Fleet overview panel id ${toString i} is used twice";
+    acc ++ [ i ]
+  ) [ ] allIds;
 in
 {
   grafana_dashboard = {
-    # One screen over what already arrives: the top row is the alert rules' own
-    # expressions as counts, so the board and the alerts cannot disagree. The two
-    # backlog stats are the exception: their rules (doctor findings, open security
-    # alerts) were deleted 2026-12-03 because they fired for weeks and never cleared,
-    # so their numbers are shown neutral here and nothing alerts on them.
+    # One page over what already arrives: the counts are the alert rules' own selectors on
+    # GRAFANA_ALERTS, so the board and the alerts cannot disagree; every tile and row links
+    # to its rules, and every rule's mail links back here (mkRule __dashboardUid__).
     fleet_overview = {
       config_json = builtins.toJSON {
         editable = true;
         graphTooltip = 1;
         links = [ ];
-        panels = wallpaper.panels ++ [
-          (detailsRow (
-            [
-              (fleetStat {
-                title = "Heartbeats down";
-                expr = "count(max by (slug) (last_over_time(hc_check_overdue[2h])) > 0) or vector(0)";
-                x = 0;
-                y = 0;
-              })
-              (fleetStat {
-                title = "Workflows failing";
-                expr = "count(min by (repo, workflow) (last_over_time(github_workflow_last_conclusion_ok[26h])) < 1) or vector(0)";
-                x = 4;
-                y = 0;
-              })
-              (fleetStat {
-                title = "Stacks drifted";
-                description = "0/1/2 = clean/drift/error per terranix stack, from the daily drift check.";
-                expr = "count(max by (stack) (last_over_time(terranix_drift_status[26h])) > 0) or vector(0)";
-                x = 8;
-                y = 0;
-              })
-              (backlogStat {
-                title = "Doctor findings (backlog)";
-                description = "From the latest published /hygiene and /fleet-doctor runs; it changes only when a doctor runs. A backlog, not an alert: no rule fires on it.";
-                expr = "sum(max by (doctor) (last_over_time(doctor_findings[26h]))) or vector(0)";
-                x = 12;
-                y = 0;
-              })
-              (fleetStat {
-                title = "Unarmed pull requests";
-                expr = "sum(max by (owner) (last_over_time(github_unarmed_prs[26h]))) or vector(0)";
-                x = 16;
-                y = 0;
-              })
-              (fleetStat {
-                title = "launchd findings";
-                expr = "sum(max by (section) (last_over_time(launchd_doctor_findings[26h]))) or vector(0)";
-                x = 20;
-                y = 0;
-              })
-              (backlogStat {
-                title = "Open security alerts (backlog)";
-                description = "Open code-scanning, Dependabot and secret-scanning alerts across public non-fork repos (fleet-gauges, hourly). A backlog, not an alert: no rule fires on it. Triage at github.com/<owner>/<repo>/security.";
-                expr = "sum(last_over_time(github_security_open_alerts[26h])) or vector(0)";
-                x = 0;
-                y = 4;
-                h = 8;
-              })
-              (fleetSeries {
-                title = "Open security alerts";
-                expr = "sum by (owner, kind) (last_over_time(github_security_open_alerts[26h]))";
-                legend = "{{owner}} {{kind}}";
-                x = 4;
-                y = 4;
-                w = 8;
-              })
-              (fleetSeries {
-                title = "Mac: free space on the Data volume";
-                description = "The alert line is 10%.";
-                expr = macDiskFreePct "1h";
-                legend = "free";
-                unit = "percent";
-                x = 12;
-                y = 4;
-              })
-              (fleetSeries {
-                title = "Mac: load average (1 m)";
-                expr = ''max(system_cpu_load_average_1m{service_name="macos-host"})'';
-                legend = "load";
-                x = 0;
-                y = 12;
-              })
-              (fleetSeries {
-                title = "raspberry: SoC temperature";
-                expr = ''max(node_thermal_zone_temp{instance="raspberry"})'';
-                legend = "SoC";
-                unit = "celsius";
-                x = 12;
-                y = 12;
-              })
-              (fleetSeries {
-                title = "Claude Code: cost per day";
-                expr = "sum(increase(claude_code_cost_usage_USD_total[1d]))";
-                legend = "USD";
-                unit = "currencyUSD";
-                x = 0;
-                y = 20;
-              })
-              (fleetSeries {
-                title = "Claude Code: tokens per day by type";
-                expr = "sum by (type) (increase(claude_code_token_usage_tokens_total[1d]))";
-                legend = "{{type}}";
-                x = 12;
-                y = 20;
-              })
-            ]
-            ++ addon.panels
-          ))
-        ];
-        # The rules evaluate every 60 s, so a faster refresh shows nothing new.
-        refresh = "1m";
+        panels = builtins.seq uniqueIds panels;
+        # A page he opens, not a wall display: its inputs are hourly or server-side and the
+        # push channel is e-mail, so 5m loses nothing a 1m refresh would show (study X4).
+        refresh = "5m";
         schemaVersion = 42;
         tags = [ "fleet" ];
         templating.list = [ ];
+        # 7 d spans a weekend and half the 14 d metrics retention; only the charts read it,
+        # the top block is instant queries (study X5).
         time = {
           from = "now-7d";
           to = "now";
@@ -349,7 +357,7 @@ in
                   {
                     evaluator = {
                       params = [
-                        26
+                        h.fleetGaugesStaleHours
                       ];
                       type = "gt";
                     };
