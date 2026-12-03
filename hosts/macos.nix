@@ -582,8 +582,10 @@ in
       # NB: no `wireguard-tools` here — macos manages its system tunnels through the
       # GUI (masApps.WireGuard) ONLY. Deliberately no `wg`/`wg-quick` CLI and no `vpn`
       # operator on this host, so no shell can CREATE or reconfigure a system tunnel (a
-      # botched tunnel = no-internet on the sole client Mac). `scutil --nc start` can
-      # still toggle one already imported in the app, and `wireproxy`
+      # botched tunnel = no-internet on the sole client Mac). `scutil --nc start|stop`
+      # can still toggle one already imported in the app (tested 2026-12-03), but its
+      # "Connected" status means only that the extension started, not that a handshake
+      # completed (a revoked key showed Connected with no traffic). And `wireproxy`
       # (modules/home/default.nix) is a userspace client that never touches routing.
       # The confs live in ONE place, the operator's Google Drive, and are imported into
       # the app from there (docs/new-mac-runbook.md § WireGuard confs).
