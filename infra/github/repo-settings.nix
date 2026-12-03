@@ -334,40 +334,6 @@
       visibility = "public";
       web_commit_signoff_required = false;
     };
-    website = {
-      allow_auto_merge = true;
-      allow_forking = true;
-      allow_merge_commit = true;
-      allow_rebase_merge = true;
-      allow_squash_merge = true;
-      allow_update_branch = false;
-      default_branch = "main";
-      delete_branch_on_merge = true;
-      description = "A portfolio site built from one JSON Resume: homepage, résumé and cover letter builder, and a /resume.json endpoint.";
-      has_discussions = false;
-      has_issues = true;
-      has_projects = true;
-      has_wiki = true;
-      homepage_url = "";
-      is_template = false;
-      merge_commit_message = "PR_TITLE";
-      merge_commit_title = "MERGE_MESSAGE";
-      squash_merge_commit_message = "COMMIT_MESSAGES";
-      squash_merge_commit_title = "COMMIT_OR_PR_TITLE";
-      topics = [
-        "portfolio"
-        "json-resume"
-        "resume-builder"
-        "cover-letter"
-        "nextjs"
-        "static-site"
-        "github-pages"
-        "typescript"
-        "tailwindcss"
-      ];
-      visibility = "public";
-      web_commit_signoff_required = false;
-    };
     # Public since 2026-11-26 (ADR-016 § 8, after a full-history scan).
     design-system = {
       allow_auto_merge = true;
