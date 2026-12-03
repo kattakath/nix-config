@@ -31,6 +31,11 @@ let
     role = "Editor";
     permission = "Edit";
   };
+  grafanaCloudFolder = "eg01oz9l4sr28f";
+  rootDashboards = {
+    alert_groups_insights = "c4f593b6-d59d-43c4-9352-ac44cb6a61a0";
+    incident_insights = "9e775f6c-dab6-4fe1-bf97-223bc5d48c86";
+  };
 in
 {
   grafana_folder_permission = {
@@ -42,5 +47,24 @@ in
         exposureReader
       ];
     };
+    # Grafana Cloud's own folder (billing, usage and cardinality boards), made by the
+    # platform, not by this stack: live set role Viewer View + role Editor Edit. If the
+    # platform re-provisions it, the drift plan shows the Viewer grant back.
+    grafana_cloud = {
+      folder_uid = grafanaCloudFolder;
+      permissions = [
+        editorsEdit
+        exposureReader
+      ];
+    };
   };
+  # The two IRM insight boards at the root (no folder), each with its own live grant:
+  # role Viewer View + role Editor Edit. Same change as the folders.
+  grafana_dashboard_permission = builtins.mapAttrs (_: uid: {
+    dashboard_uid = uid;
+    permissions = [
+      editorsEdit
+      exposureReader
+    ];
+  }) rootDashboards;
 }
