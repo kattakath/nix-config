@@ -866,7 +866,10 @@ in
       # custom: `buku --ai` reads Chrome/Brave/Chromium/Firefox profiles DIRECTLY off disk
       # (it does NOT need the browser installed), collapses duplicates on URL, and maps each
       # browser folder to a tag. It then exports Netscape HTML, which is exactly what
-      # Chromium's importer eats — so it round-trips a cleanup without a single line of glue.
+      # Chromium's importer eats — so it round-trips a cleanup of the URL SET without a
+      # single line of glue. Not folder structure or order: buku keeps one row per URL with
+      # flat tags, and its HTML export is flat. It never writes back into a browser, and
+      # `--ai` has no Opera path (Opera's extra roots break its Chromium reader).
       # Measured 2026-08-31 merging the dead Chrome + Brave profiles: 1372 raw → 765 unique.
       # GOTCHA: `buku -i <file>.json` does NOT understand Chrome's own `Bookmarks` JSON (it
       # wants buku/Firefox JSON) and silently imports 0 records — always use `--ai`.
