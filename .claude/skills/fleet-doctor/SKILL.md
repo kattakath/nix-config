@@ -3,7 +3,7 @@ name: fleet-doctor
 description: >
   Fleet-wide consistency sweep across every repo in the fleet manifest:
   stray branches/worktrees, unmerged PRs, red CI, Nix store garbage,
-  launchd drift, terranix drift, heartbeats, `raspberry` unit health, `raspberry`
+  launchd drift, terranix drift, heartbeats, raspberry (the Pi) unit health, raspberry
   cache warmth, and unactivated host generations (macos). Use when asked to "clean up the fleet", "sync everything",
   "is everything in sync", "garbage collect and activate", or after a
   multi-repo change (identity rename, secret rotation, cross-repo pin bump)
