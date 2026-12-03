@@ -557,8 +557,10 @@ imported or moved to the Trash, after checking that nothing reads it by path
 (`~/.config/mail-cloak`); a `MODE` line gets `chmod 600`. A `PATH-READER` line is informational:
 that conf is in use without being imported. A `READER-MISSING-CONF` line is a real finding, the
 worst one here: a wireproxy config points at a conf Drive no longer has, so that proxy cannot start.
-A `SHARED-KEY` line names a conf both imported in the app and read by a proxy: give the proxy its own
-slot. **Scope:** WireGuard only. An OpenVPN or IKEv2 tunnel, or any other path reader, is invisible to
+A `SHARED-KEY` line is a fault, never a standing reminder: a conf both imported in the app and read by
+a proxy breaks the runbook's one-key-one-consumer rule (`docs/new-mac-runbook.md` § WireGuard confs),
+even when the app's tunnel is never started. Fix it by removing the app import, or by giving the proxy
+its own slot. **Scope:** WireGuard only. An OpenVPN or IKEv2 tunnel, or any other path reader, is invisible to
 this step, so a quiet run says nothing about those.
 
 ### F. Host re-activation — `FD-F-*`
