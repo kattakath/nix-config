@@ -29,6 +29,7 @@ let
       githubUsers
       gcomRegions
       sdReleaseRepo
+      grafanaUrl
       ;
   };
 in
@@ -66,6 +67,11 @@ in
         the engine from `fleet.heartbeats.<slug>.launchdAgent` (modules/parts/heartbeats.nix);
         never hand-listed.
       '';
+    };
+    grafanaUrl = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "The Grafana stack whose public dashboards are counted, with the Keychain item grafana.exposureReaderToken (its recorded expiry is reported too). Snapshots are not: that needs basic role Admin. null = not probed.";
     };
     sdReleaseRepo = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
