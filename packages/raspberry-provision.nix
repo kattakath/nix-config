@@ -24,6 +24,7 @@
 #     (run these from the repo root) so a freshly re-encrypted token is
 #     planted without a rebuild.
 {
+  callPackage,
   writeShellApplication,
   age,
   zstd,
@@ -39,6 +40,10 @@
 }:
 let
   operatorKey = "$HOME/.ssh/id_ed25519";
+  # The conf RENDERER (encoding, validation, ranking) lives apart so the Linux check
+  # raspberry-wifi-conf can parse its output with the real wpa_supplicant; this file
+  # keeps only the macOS half (roster, Keychain).
+  confRenderer = callPackage ./raspberry-wifi-conf.nix { };
   vault = "secrets/cloudflared-token.age";
 
   # Shared: echo the mount point of the FAT volume named FIRMWARE, or fail.
@@ -192,8 +197,8 @@ let
       # --ssid is REPEATABLE. Each one opens a new network={} block and the --psk
       # that FOLLOWS it belongs to it; blocks are emitted in the order given and
       # carry a descending `priority=`, so the first --ssid is the one raspberry
-      # prefers and the rest are fallbacks. One --ssid emits exactly what this
-      # tool always emitted, priority line included (there is nothing to rank).
+      # prefers and the rest are fallbacks. A lone single-block network gets no
+      # priority line (there is nothing to rank).
       #
       # WHY FALLBACKS ARE WORTH THE COMPLEXITY: raspberry is headless, and its only REMOTE
       # route in is the Cloudflare tunnel (local.lanRecovery is LAN-only) — which needs
@@ -208,21 +213,31 @@ let
       # usage line (`--wifi-conf FILE`).
       ssids=()
       psks=()
+      secs=()
+      bands=()
       roles=()
       country=""
       current=""
+      # A new --ssid opens a block with EMPTY psk/security/band slots; --psk,
+      # --security and --band fill the slots of the most recent one. --psk before
+      # any --ssid is the auto-detect case (one network, this Mac's), so it seeds
+      # slot 0.
+      new_block() { ssids+=("$1"); psks+=(""); secs+=(""); bands+=(""); roles+=(""); }
       while [ $# -gt 0 ]; do
         case "$1" in
-          # A new --ssid opens a block with an EMPTY psk slot; --psk fills the slot
-          # of the most recent one. --psk before any --ssid is the auto-detect case
-          # (one network, this Mac's), so it seeds slot 0.
-          --ssid) ssids+=("''${2:?}"); psks+=(""); shift 2 ;;
-          --psk)
-            if [ ''${#ssids[@]} -eq 0 ]; then ssids+=(""); psks+=(""); fi
-            psks[''${#psks[@]}-1]="''${2:?}"; shift 2 ;;
+          --ssid) new_block "''${2:?}"; shift 2 ;;
+          --psk | --security | --band)
+            if [ ''${#ssids[@]} -eq 0 ]; then new_block ""; fi
+            last=$((''${#ssids[@]} - 1))
+            case "$1" in
+              --psk) psks[last]="''${2:?}" ;;
+              --security) secs[last]="''${2:?}" ;;
+              --band) bands[last]="''${2:?}" ;;
+            esac
+            shift 2 ;;
           --country) country="''${2:?}"; shift 2 ;;
           --current) current=1; shift ;;
-          -h | --help) echo "usage: raspberry-wifi-creds [--ssid SSID [--psk PSK]]... [--current] [--country CC]"; exit 0 ;;
+          -h | --help) echo "usage: raspberry-wifi-creds [--ssid SSID [--psk PSK] [--security wpa2|wpa3|transition] [--band any|2.4|5]]... [--current] [--country CC]"; exit 0 ;;
           *) echo "raspberry-wifi-creds: unknown argument: $1" >&2; exit 1 ;;
         esac
       done
@@ -234,9 +249,15 @@ let
       #   RASPBERRY_WIFI_ROSTER   (default: $XDG_CONFIG_HOME/nix-config/raspberry-wifi-roster.json)
       # Shape, ORDERED most-preferred FIRST (array order IS `priority=`; `role` is a
       # label for the human reading the card, never consulted for ranking):
-      #   {"networks":[{"ssid":"<house AP>","role":"primary"},
-      #                {"ssid":"<phone hotspot>","role":"failover"}]}
-      # SSIDs only: the PSKs stay in the login Keychain, read below.
+      #   {"country":"CA",
+      #    "networks":[{"ssid":"<house AP>","role":"primary"},
+      #                {"ssid":"<phone hotspot>","role":"failover",
+      #                 "security":"wpa3","band":"2.4"}]}
+      # Optional: top-level `country` (else --country, else this Mac's locale, else
+      # US); per network `security` = wpa2 (default) | wpa3 | transition (SAE block +
+      # WPA2 fallback block) and `band` = any (default) | 2.4 | 5 (a freq_list). The
+      # renderer (packages/raspberry-wifi-conf.py) owns what each emits.
+      # SSIDs only: the PSKs stay in the Keychain, read below.
       #
       # FAIL CLOSED when it is missing. The old default, "whatever Wi-Fi THIS MAC is on",
       # is how the two-network ladder was lost on the 2026-10-01 reflash, so an absent
@@ -253,20 +274,28 @@ let
         fi
         # Validated BEFORE anything is read or printed: a roster that parses but holds a
         # blank or non-string SSID would otherwise plant a block that cannot associate.
+        # The VALUES of security/band are the renderer's to judge (it names the bad
+        # network); only their JSON types are checked here.
         if ! jq -e '(.networks | type == "array" and length > 0)
-                    and all(.networks[]; (.ssid | type == "string" and length > 0))' \
+                    and ((.country // "") | type == "string")
+                    and all(.networks[]; (.ssid | type == "string" and length > 0)
+                      and all(.security, .band; . == null or type == "string" or type == "number"))' \
              "$roster" >/dev/null 2>&1; then
           echo "raspberry-wifi-creds: $roster is not a valid roster: need a non-empty .networks array whose every entry has a non-empty string .ssid." >&2
           exit 1
         fi
         # NUL-delimited, so an SSID is taken byte-for-byte whatever it contains.
-        while IFS= read -r -d "" s; do ssids+=("$s"); psks+=(""); done \
+        while IFS= read -r -d "" s; do new_block "$s"; done \
           < <(jq --raw-output0 '.networks[].ssid' "$roster")
-        while IFS= read -r -d "" r; do roles+=("$r"); done \
-          < <(jq --raw-output0 '.networks[] | (.role // "") | tostring' "$roster")
+        i=0
+        while IFS= read -r -d "" r && IFS= read -r -d "" sec && IFS= read -r -d "" band; do
+          roles[i]="$r" secs[i]="$sec" bands[i]="$band"
+          i=$((i + 1))
+        done < <(jq --raw-output0 '.networks[] | ((.role // ""), (.security // ""), (.band // "")) | tostring' "$roster")
+        if [ -z "$country" ]; then country=$(jq -r '.country // ""' "$roster"); fi
       fi
 
-      if [ ''${#ssids[@]} -eq 0 ]; then ssids+=(""); psks+=(""); fi
+      if [ ''${#ssids[@]} -eq 0 ]; then new_block ""; fi
 
       # Only reached with --current, or a --psk given before any --ssid.
       if [ -z "''${ssids[0]}" ]; then
@@ -319,45 +348,14 @@ let
         [ -n "$country" ] || country="US"
       fi
 
-      # wpa_supplicant takes an SSID either as a QUOTED string or as raw HEX with no
-      # quotes, and the same for a psk. Hex is used for anything that is not plain
-      # printable ASCII, because a quoted UTF-8 literal has to survive this script,
-      # the pipe, a FAT filesystem and wpa_supplicant's own parser intact, and an
-      # emoji SSID is not hypothetical — measured 2026-09-22 on the fleet's own
-      # hotspot, whose name wpa_supplicant logs back as `\xf0\x9f…` escape runs.
-      # Hex has no chain of luck in it.
-      # A quoted value still gets \ and " escaped, which is what wpa_supplicant's
-      # quoted form accepts.
-      needs_hex() { LC_ALL=C printf '%s' "$1" | LC_ALL=C grep -q '[^ -~]'; }
-      to_hex() { LC_ALL=C printf '%s' "$1" | od -An -tx1 | tr -d ' \n'; }
-      quote() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
-
-      printf 'country=%s\n' "$country"
-      printf 'ctrl_interface=/run/wpa_supplicant\n'
-      printf 'update_config=1\n'
-      n=''${#ssids[@]}
+      # Encoding, validation and ranking are the renderer's (packages/raspberry-wifi-conf.py,
+      # parsed by the real wpa_supplicant in checks.<system>.raspberry-wifi-conf). It
+      # validates EVERY block before printing anything and exits 6 naming the bad one,
+      # since wpa_supplicant drops the whole file over one bad block. Records go
+      # NUL-delimited on stdin: printf is a bash builtin, so no PSK reaches an argv.
       for i in "''${!ssids[@]}"; do
-        printf 'network={\n'
-        if [ -n "''${roles[i]:-}" ]; then printf '    # role: %s\n' "''${roles[i]}"; fi
-        if needs_hex "''${ssids[i]}"; then
-          # The SSID is not a secret, so the decoded form goes in a comment: a hex
-          # blob nobody can read is how the wrong network gets planted twice.
-          printf '    # ssid (decoded): %s\n' "''${ssids[i]}"
-          printf '    ssid=%s\n' "$(to_hex "''${ssids[i]}")"
-        else
-          printf '    ssid="%s"\n' "$(quote "''${ssids[i]}")"
-        fi
-        if needs_hex "''${psks[i]}"; then
-          printf '    psk=%s\n' "$(to_hex "''${psks[i]}")"
-        else
-          printf '    psk="%s"\n' "$(quote "''${psks[i]}")"
-        fi
-        # Only RANK when there is something to rank: one network emits exactly what
-        # this tool emitted before priorities existed, so a single-AP card keeps
-        # byte-for-byte the same conf.
-        if [ "$n" -gt 1 ]; then printf '    priority=%s\n' "$((n - i))"; fi
-        printf '}\n'
-      done
+        printf '%s\0' "''${ssids[i]}" "''${psks[i]}" "''${secs[i]}" "''${bands[i]}" "''${roles[i]}"
+      done | ${confRenderer}/bin/raspberry-wifi-conf --country "$country"
     '';
   };
 
