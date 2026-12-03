@@ -127,6 +127,9 @@ in
           # running machine, not the config.
           launchd-doctor = pkgs.callPackage ../../packages/launchd-doctor.nix { };
           claude-state-gc = pkgs.callPackage ../../packages/claude-state-gc.nix { };
+          # Read-only "where did the disk go" report: dua's walk + generic category/risk
+          # rules. No flag frees a byte; checks.<system>.disk-report-read-only holds that.
+          disk-report = pkgs.callPackage ../../packages/disk-report.nix { };
 
           # Ad-hoc inspection CLI for the household's Rogers CGM4981 (RDK-B)
           # gateway, which exposes NO shell (22/23 closed, 161 silent; only
@@ -323,6 +326,12 @@ in
           type = "app";
           program = "${config.packages.claude-otel-doctor}/bin/claude-otel-doctor";
           meta.description = "Check the local Claude Code OTel Collector: launchd agent, OTLP port, events file";
+        };
+
+        disk-report = {
+          type = "app";
+          program = "${config.packages.disk-report}/bin/disk-report";
+          meta.description = "Read-only disk report: per item WHERE, category, reclaimable upper bound and risk (safe/ask/keep); --deep, --json, --redact";
         };
 
         launchd-doctor = {

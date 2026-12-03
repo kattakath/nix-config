@@ -1,0 +1,36 @@
+# `disk-report` — a READ-ONLY account of where this Mac's disk went: per item of 1 GiB or
+# more, WHERE / WHAT (category) / RECLAIM (an upper bound) / RISK (safe, ask, keep), plus
+# the APFS volume table, container free space, purgeable space, local snapshots, Nix dead
+# paths, Docker's reclaimable figure, cloud placeholders and sparse VM images. `--deep`
+# walks deeper; `--json` for machines; `--redact` hides names under client folders,
+# Documents, Desktop and the cloud roots. It has no flag that frees a byte, by
+# construction: checks.<system>.disk-report-read-only scans this file and the script.
+#
+# The walk is NOT ours. dua-cli (nixpkgs `dua`) does it, run twice: plain, and with
+# `--deduplicate-apfs-clones`, which counts a fully shared APFS clone once across the run
+# (measured 2026-12-03 on a 64 MiB `cp -c` pair: 128 MiB plain, 64 MiB deduplicated). It
+# walked the whole home dir (480 GB) in ~10 s. Ours is only the glue: the generic
+# category/risk rules, the FDA probe, the cloud-placeholder scan (lstat flags, never an
+# open), and the volume/snapshot/Nix/Docker probes.
+#
+# no community tool owns this (searched: dust, gdu, dua-cli, diskus, ncdu, nix-du,
+# nix-tree, mac-cleanup tools): each one MEASURES, none says what is safe to reclaim.
+# - gdu 5.39.0 (pinned): `--exclusive-size` (APFS private size, the true "deleting this
+#   frees N") is "Linux only"; dundee/gdu#729 adds macOS but merged 2026-11-12, after
+#   that release. RETIRE the upper-bound RECLAIM when a gdu with it reaches nixpkgs:
+#   switch the walk to `gdu --exclusive-size -o -`.
+# - dust: shared extents are still counted per file (bootandy/dust#590, open).
+# - ncdu (Homebrew, hosts/macos.nix): interactive, no clone handling, and like every
+#   walker it silently drops what TCC denies; kept for browsing, not used here.
+# - nix-du: sizes LIVE roots, not dead paths; nix-tree: an interactive closure viewer.
+{
+  lib,
+  writers,
+  dua,
+}:
+writers.writePython3Bin "disk-report" {
+  flakeIgnore = [
+    "E501"
+    "W503"
+  ];
+} (lib.replaceStrings [ "@dua@" ] [ (lib.getExe dua) ] (builtins.readFile ./disk-report.py))
