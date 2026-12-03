@@ -305,16 +305,7 @@ in
   # The SSH host's proxied CNAME lives in the primary zone (`zoneId`); the per-site
   # apex/www records live in each site's own zone (s.zoneId), all -> the same tunnel.
   resource.cloudflare_dns_record = {
-    nixpi = {
-      zone_id = zoneId;
-      name = publicHostname;
-      type = "CNAME";
-      content = "${tunnelId}.cfargotunnel.com";
-      proxied = true;
-      ttl = 1;
-    };
-    # The rename's new name: a SECOND record (add-then-remove), never an edit of the
-    # one above, so both names resolve through the alias window.
+    # The old name's record (nixpi.<domain>) was retired at rename step 10 (2026-12-03).
     raspberry = {
       zone_id = zoneId;
       name = renamedHostname;
