@@ -87,6 +87,7 @@ CLAUDE.md § Overview and [`hosts.md`](hosts.md).
 | `claude-otel-doctor` | yes |  |
 | `dependabot-generate` | yes | yes |
 | `design-tokens` | yes |  |
+| `disk-report` | yes |  |
 | `docs-generate` | yes | yes |
 | `docs-shas-resolve` | yes | yes |
 | `doctor-report` | yes | yes |

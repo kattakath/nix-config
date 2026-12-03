@@ -213,6 +213,9 @@ let
   # `git-tidy` — default branch, fast-forwarded, merged-PR branches deleted via gh-poi;
   # see packages/git-tidy.nix.
   gitTidy = pkgs.callPackage ../../packages/git-tidy.nix { };
+  # `disk-report` — read-only disk usage by category, reclaimable bound and risk;
+  # see packages/disk-report.nix. Operator-only below (it reads this Mac's own volumes).
+  diskReport = pkgs.callPackage ../../packages/disk-report.nix { };
   androidPhone = pkgs.callPackage ../../packages/android-phone.nix { inherit androidPlatformTools; };
   # `activate` — self-elevating `darwin-rebuild switch`. nix-darwin dropped sudo
   # self-elevation in its 2025-01-30 root migration and ships no option to
@@ -763,6 +766,7 @@ in
     # androidEmu is operator-only, like the androidenv SDK it launches.
     # Kept at this position so the package order (and the macos closure) is unchanged.
     ++ lib.optional isMacosHost androidEmu
+    ++ lib.optional isMacosHost diskReport # `disk-report [--deep] [--json] [--redact]` — where the disk went, what is safe to reclaim; never frees anything (packages/disk-report.nix)
     # OPERATOR-ONLY (codecov-cli, and inngest/stripe-cli/wp-cli below): split in place so the
     # package order, and so the macos closure, is unchanged.
     # OPERATOR-ONLY: the YubiKey is an agenix recipient of every secret (secrets/secrets.nix),
