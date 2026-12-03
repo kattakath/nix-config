@@ -93,6 +93,85 @@ check("a daemon binary under a non-launchd parent is not an orphan (ollama under
 check("every kind gets a point, zero included; only allowlisted kinds",
       sorted(counts) == sorted(fg.ORPHAN_KINDS) and counts["tart"] == 0)
 
+# ---- grafana_public_dashboards_total ------------------------------------------
+# Response shape from Grafana 13.4.0 (commit 3148774c), and the live stack's
+# (2026-12-03): an object, PublicDashboardListResponseWithPagination.
+EMPTY_PD = {"publicDashboards": [], "totalCount": 0, "page": 1, "perPage": 1000}
+ONE_PD = {"publicDashboards": [{"uid": "x", "dashboardUid": "y", "isEnabled": True}], "totalCount": 1,
+          "page": 1, "perPage": 1000}
+check("public dashboards: empty list -> 0", fg.public_dashboard_count(EMPTY_PD) == 0)
+check("public dashboards: one item -> 1", fg.public_dashboard_count(ONE_PD) == 1)
+
+
+def raises(f, *a):
+    try:
+        f(*a)
+    except ValueError:
+        return True
+    return False
+
+
+check("a wrong-shaped 200 body is an error, not a count (a bare array)", raises(fg.public_dashboard_count, []))
+check("a wrong-shaped 200 body is an error, not a count (an error object)",
+      raises(fg.public_dashboard_count, {"message": "x"}))
+check("token expiry: an epoch string parses", fg.expiry_epoch("1803859200") == 1803859200.0)
+check("token expiry: empty or non-positive is an error", raises(fg.expiry_epoch, "") and raises(fg.expiry_epoch, "0"))
+check("no snapshot reader exists (D4 option b: a Viewer cannot see them all)",
+      not any("snapshot" in n for n in dir(fg)))
+
+
+def run_exposure(env, responder):
+    """Run grafana_exposure() with a fake environment and http(); return (points, errors)."""
+    fg.points.clear()
+    fg.errors.clear()
+    saved_env, saved_http = dict(fg.os.environ), fg.http
+    fg.os.environ.update(env)
+    fg.http = responder
+    calls = []
+
+    def recording(url, *a, **k):
+        calls.append(url)
+        return responder(url, *a, **k)
+    fg.http = recording
+    try:
+        fg.grafana_exposure()
+    finally:
+        fg.os.environ.clear()
+        fg.os.environ.update(saved_env)
+        fg.http = saved_http
+    return list(fg.points), dict(fg.errors), calls
+
+
+def unauthorized(url, *a, **k):
+    raise fg.urllib.error.HTTPError(url, 401, "Unauthorized", {}, None)
+
+
+def ok(url, *a, **k):
+    return EMPTY_PD
+
+
+ENV = {"GRAFANA_URL": "https://stack.example", "GRAFANA_EXPOSURE_TOKEN": "t",
+       "GRAFANA_EXPOSURE_EXPIRY": "1803859200", "GRAFANA_EXPOSURE_ITEM": "item:name"}
+pts, errs, calls = run_exposure(ENV, unauthorized)
+check("401: no count is emitted (never a false 0)", not any(p[0] == "grafana_public_dashboards_total" for p in pts))
+check("401: counted as a grafana-exposure error", fg.errors_by_family(errs) == {"grafana-exposure": 1})
+pts, errs, calls = run_exposure(dict(ENV, GRAFANA_EXPOSURE_TOKEN=""), unauthorized)
+check("no token yet: an error, no point, no request",
+      not pts and not calls and fg.errors_by_family(errs) == {"grafana-exposure": 1})
+pts, errs, calls = run_exposure(ENV, ok)
+check("empty list: an explicit 0, no error",
+      ("grafana_public_dashboards_total", 0.0, {}) in pts and not errs)
+check("expiry gauge carries the Keychain item name and provider grafana",
+      ("fleet_credential_expiry_timestamp_seconds", 1803859200.0,
+       {"credential": "item:name", "provider": "grafana"}) in pts)
+check("the only request is the public-dashboards list (no snapshots request)",
+      len(calls) == 1 and "/api/dashboards/public-dashboards" in calls[0])
+pts, errs, calls = run_exposure(dict(ENV, GRAFANA_EXPOSURE_EXPIRY=""), ok)
+check("missing expiry: the count still ships, the expiry is an error",
+      ("grafana_public_dashboards_total", 0.0, {}) in pts and fg.errors_by_family(errs) == {"grafana-exposure": 1})
+check("grafana-exposure is its own error family (not merged into grafana)",
+      "grafana-exposure" in fg.SOURCES and fg.errors_by_family({"grafana-exposure:x": 1}) == {"grafana-exposure": 1})
+
 if failures:
     print(f"\n{len(failures)} failure(s)")
     sys.exit(1)

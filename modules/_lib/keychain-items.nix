@@ -69,6 +69,14 @@
     # Monitoring access token.
     terranixToken = "grafana:terranix:token";
     smToken = "grafana:sm:token";
+    # The `exposure_reader` stack service account's token (infra/grafana/stack.nix, basic
+    # role Viewer): fleet-gauges counts public dashboards with it. Minted ONCE out of band
+    # with a finite TTL (no tofu resource: the key would sit in state), piped into this
+    # item with `set-secret --no-export`.
+    exposureReaderToken = "grafana:stack:public-exposure-reader";
+    # That token's expiry (epoch seconds, not a secret), read back by the mint with the
+    # Admin token: a Viewer cannot list its own tokens. fleet-gauges reports it.
+    exposureReaderExpiry = "grafana:stack:public-exposure-reader-expiry";
     # The Grafana Cloud (gcom) token: fleet-gauges lists access-token expiry with it, and
     # the grafana stack manages access policies with it (its policy holds accesspolicies:write).
     cloudToken = "grafana:cloud:gcx-token";

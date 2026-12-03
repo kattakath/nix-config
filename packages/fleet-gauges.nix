@@ -11,8 +11,10 @@
 # "github security alerts exporter", "time machine exporter"): the nearest, a
 # Prometheus exporter per vendor, would be three daemons for three hourly API calls.
 {
+  lib,
   writers,
   writeShellApplication,
+  gnugrep,
   # The Home Manager profile whose `bin/secret` to call. null = `secret` from PATH (the
   # `nix run .#fleet-gauges` case), as in packages/terranix-drift.nix.
   homeProfileDir ? null,
@@ -32,6 +34,8 @@
   driftStateDirName,
   # The doctors' state dir name (same file), where each doctor's `latest` run is.
   doctorStateDirName,
+  # The Grafana stack URL (config.fleet); null = public dashboards are not probed.
+  grafanaUrl ? null,
 }:
 let
   script = writers.writePython3Bin "fleet-gauges-run" {
@@ -57,9 +61,26 @@ let
   secretBin = if homeProfileDir == null then "secret" else "${homeProfileDir}/bin/secret";
   words = builtins.concatStringsSep " ";
   optEnv = name: v: if v == null then "" else "export ${name}=${v}";
+  exposureItem = items.grafana.exposureReaderToken;
+  expiryItem = items.grafana.exposureReaderExpiry;
+  # `secret exec` aborts the WHOLE run on a missing item, and both items exist only after
+  # the out-of-band mint. So each is requested only once the index lists it; until then
+  # the script reports the gap as a grafana-exposure error. Read the index once.
+  # Not `grep -q`: it can exit before the listing ends, and pipefail would read the
+  # SIGPIPE as "not listed".
+  exposure = lib.optionalString (grafanaUrl != null) ''
+    export GRAFANA_URL=${grafanaUrl} GRAFANA_EXPOSURE_ITEM=${exposureItem}
+    listed=$(${secretBin} ls)
+    for pair in GRAFANA_EXPOSURE_TOKEN=${exposureItem} GRAFANA_EXPOSURE_EXPIRY=${expiryItem}; do
+      if printf '%s\n' "$listed" | grep -xF "''${pair#*=}" >/dev/null; then
+        exposure_env+=("$pair")
+      fi
+    done
+  '';
 in
 writeShellApplication {
   name = "fleet-gauges";
+  runtimeInputs = [ gnugrep ];
   text = ''
     export CF_TOKEN_NAMES="${words cloudflareItems}"
     export GH_TOKEN_OWNERS="${words ghOwners}" GH_TOKEN_NAMES="${words ghItems}"
@@ -73,6 +94,8 @@ writeShellApplication {
     export TERRANIX_DRIFT_SUMMARY="''${XDG_STATE_HOME:-$HOME/.local/state}/${driftStateDirName}/summary.json"
     # The doctors' published runs; an operator-set DOCTOR_REPORT_DIR wins, as it does in doctor-report.
     export DOCTOR_REPORT_DIR="''${DOCTOR_REPORT_DIR:-''${XDG_STATE_HOME:-$HOME/.local/state}/${doctorStateDirName}}"
+    exposure_env=()
+    ${exposure}
     # shellcheck disable=SC2086 # cfEnv and ghEnv are fixed lists of ENV=item words
     exec ${secretBin} exec \
       GRAFANA_OTLP_ENDPOINT=${items.grafana.otlp.endpoint} \
@@ -82,6 +105,7 @@ writeShellApplication {
       HC_API_KEY=${items.healthchecksApi} \
       ${cfEnv} \
       ${ghEnv} \
+      "''${exposure_env[@]}" \
       -- ${script}/bin/fleet-gauges-run
   '';
 }

@@ -7,6 +7,14 @@ source that errors is skipped and counted in fleet_gauges_source_errors, never f
       Grafana Cloud access tokens (GCOM API), Cloudflare API tokens (/user/tokens/verify)
       and each owner's GitHub PAT (the github-authentication-token-expiration header). A
       credential with no expiry emits nothing.
+  grafana_public_dashboards_total
+      Public (shared) dashboards on the Grafana stack, a count only (never a name, uid or
+      URL), read with the exposure-reader service account's token (basic role Viewer).
+      Snapshots are NOT counted: GET /api/dashboard/snapshots lists every org snapshot
+      only for basic role Admin and the caller's own otherwise, so a Viewer would read a
+      false 0 (decision D4, option b). Any failure emits no count and an error for source
+      "grafana-exposure", so a 401 never reads as 0. The token's expiry, recorded by its
+      mint, goes out as fleet_credential_expiry_timestamp_seconds{provider="grafana"}.
   fleet_credential_active{credential,provider}
       1/0 = the Cloudflare token verifies as active / does not.
   github_security_open_alerts{owner,kind}
@@ -69,6 +77,8 @@ source that errors is skipped and counted in fleet_gauges_source_errors, never f
 Environment (supplied by `secret exec`, never argv): GRAFANA_OTLP_ENDPOINT,
 GRAFANA_OTLP_INSTANCE, GRAFANA_OTLP_TOKEN, GCOM_TOKEN, HC_API_KEY, CF_TOKEN_<n> pairs
 named by CF_TOKEN_NAMES (space-separated Keychain item names, same order), and
+GRAFANA_EXPOSURE_TOKEN and GRAFANA_EXPOSURE_EXPIRY (only once their Keychain items
+exist), GRAFANA_URL and GRAFANA_EXPOSURE_ITEM (names, not secrets), and
 GH_TOKEN_<n> pairs, one fine-grained PAT per owner, named by GH_TOKEN_NAMES and owned
 by GH_TOKEN_OWNERS (same order; an owner without a token is not probed). Scope, from the Nix module (space-separated, unset = probe none): GCOM_REGIONS,
 GH_ORGS, GH_USERS, SD_RELEASE_REPO (owner/repo), LAUNCHD_DOCTOR (an executable path),
@@ -93,7 +103,7 @@ GH_USERS = os.environ.get("GH_USERS", "").split()
 SD_RELEASE_REPO = os.environ.get("SD_RELEASE_REPO", "")
 ALERT_KINDS = ["dependabot", "code-scanning", "secret-scanning"]
 # Every source family fail() can name; each gets a fleet_gauges_source_errors point.
-SOURCES = ["grafana", "cloudflare", "github", "time-machine", "terranix-drift", "healthchecks", "launchd-doctor", "doctors",
+SOURCES = ["grafana", "grafana-exposure", "cloudflare", "github", "time-machine", "terranix-drift", "healthchecks", "launchd-doctor", "doctors",
            "orphans"]
 # A PR is "unarmed" only past the arming schedule: the shared arm-dependabot workflow
 # runs every 6 h, so 8 h leaves one missed tick of slack.
@@ -145,6 +155,50 @@ def grafana_tokens():
                           credential=t.get("name", "?"), provider="grafana")
         except Exception as e:  # noqa: BLE001 — best-effort per source
             fail(f"grafana:{region}", e)
+
+
+def public_dashboard_count(body):
+    """GET /api/dashboards/public-dashboards -> its count. An unexpected 200 body is an
+    error, never a 0: `len()` of the wrong shape is exactly the false all-clear."""
+    if not isinstance(body, dict) or not isinstance(body.get("publicDashboards"), list):
+        raise ValueError("public-dashboards: unexpected body shape")
+    total = body.get("totalCount")
+    return total if isinstance(total, int) and not isinstance(total, bool) else len(body["publicDashboards"])
+
+
+def expiry_epoch(raw):
+    """The mint's recorded expiry (epoch seconds, a Keychain item) -> float. A Viewer
+    cannot list its own tokens (serviceaccounts:read is Admin-only), so the mint reads
+    the expiry back with the Admin token and records it."""
+    value = float(raw)
+    if not value > 0:
+        raise ValueError("token expiry: not a positive epoch")
+    return value
+
+
+def grafana_exposure():
+    """Public dashboards on the Grafana stack, a count only (decision D4, option b).
+
+    Snapshots are NOT counted: their list shows a non-Admin only its own (see the module
+    docstring). Every failure is an error, never a count: a 401 or a missing token reads
+    as fleet_gauges_source_errors{source="grafana-exposure"}, not as a reassuring 0."""
+    url = os.environ.get("GRAFANA_URL", "").rstrip("/")
+    if not url:
+        return  # not configured (the flake-check build)
+    tok = os.environ.get("GRAFANA_EXPOSURE_TOKEN")
+    if not tok:
+        fail("grafana-exposure:token", RuntimeError("no token (Keychain item not minted yet)"))
+        return
+    try:
+        gauge("grafana_public_dashboards_total",
+              public_dashboard_count(http(f"{url}/api/dashboards/public-dashboards?perpage=1000", tok)))
+    except Exception as e:  # noqa: BLE001
+        fail("grafana-exposure:public-dashboards", e)
+    try:
+        gauge("fleet_credential_expiry_timestamp_seconds", expiry_epoch(os.environ.get("GRAFANA_EXPOSURE_EXPIRY", "")),
+              credential=os.environ.get("GRAFANA_EXPOSURE_ITEM", "?"), provider="grafana")
+    except Exception as e:  # noqa: BLE001
+        fail("grafana-exposure:expiry", e)
 
 
 def cloudflare_tokens():
@@ -552,6 +606,7 @@ def errors_by_family(errs):
 
 def main():
     grafana_tokens()
+    grafana_exposure()
     cloudflare_tokens()
     github()
     time_machine()
