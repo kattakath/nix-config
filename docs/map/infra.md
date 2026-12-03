@@ -341,4 +341,5 @@ only ever consumed by the `cachix` CLI at push time.
 ### `infra/github/stack.nix` — repos, rulesets, variables, environment (ADR-012, ADR-016)
 
 Adopted by `import` blocks, like grafana. Registries: `repos.nix` (the gate),
-`repo-settings.nix` (every public repo). The rest: its header.
+`repo-settings.nix` (every public repo), `actions-policies.nix` (the `pull_request_target`
+allow, written over REST). The rest: its header.

@@ -23,6 +23,9 @@
 # values, so a clean re-plan plus that step's "N checked, 0 restored" is the full check. It
 # runs only after a SUCCESSFUL apply: if tofu fails partway, rulesets it already updated stay
 # flipped until a re-run of github-apply (a no-change apply still runs the step).
+# The same postApply writes each repo's pull_request_target allow policy over REST (no
+# provider resource), and github-plan fails while one is missing or differs:
+# actions-policies.nix.
 #
 # RENAMES: a changed repo name or slug is a REPLACE, which prevent_destroy turns into a plan
 # error. Rename on GitHub first, then list it in `renamedRepos`, which renders the `moved`
