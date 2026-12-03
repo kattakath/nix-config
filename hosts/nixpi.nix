@@ -378,7 +378,7 @@
   # Port 80 is the one globally-open TCP port on this host (Caddy's origin), so the
   # loopback probe matches what the firewall already admits.
   #
-  # The check is `fleet.heartbeats.nixpi-serving` (modules/parts/heartbeats.nix:
+  # The check is `fleet.heartbeats.raspberry-serving` (modules/parts/heartbeats.nix:
   # period 300 s = the module's `interval` default, asserted equal; grace 900 s = 3x). The slug is named HERE, not
   # defaulted in the module — which check a host feeds is the host's fact.
   local.heartbeat = {
@@ -388,7 +388,7 @@
 
   local.serviceHeartbeat = {
     enable = true;
-    slug = "nixpi-serving";
+    slug = "raspberry-serving";
     httpPort = 80;
     # NAMED units, not a blanket `is-system-running`: any unit whose failure
     # leaves the host serving would turn a blanket `degraded` check into an alert

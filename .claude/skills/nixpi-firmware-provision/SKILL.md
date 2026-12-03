@@ -25,7 +25,7 @@ copying each into a root-only `/run` file before its consumer starts:
 |---|---|---|
 | `cloudflared-token` (`TUNNEL_TOKEN=…`) | `cloudflared-token` | `cloudflared-connector` |
 | `wpa_supplicant.conf` (`country=` + `network={}`) | `wpa_supplicant-firmware.conf` | `supplicant-wlan0` (upstream `networking.supplicant`) |
-| `heartbeat-ping-key` (the healthchecks.io project ping key, one line) — OPTIONAL | `heartbeat-ping-key` | `service-heartbeat` (`local.serviceHeartbeat`); absent ⇒ no heartbeat ⇒ the `nixpi-serving` check alerts until planted |
+| `heartbeat-ping-key` (the healthchecks.io project ping key, one line) — OPTIONAL | `heartbeat-ping-key` | `service-heartbeat` (`local.serviceHeartbeat`); absent ⇒ no heartbeat ⇒ the `raspberry-serving` check alerts until planted |
 | `grafana-alloy.env` (`GRAFANA_OTLP_ENDPOINT=`, `GRAFANA_OTLP_INSTANCE=`, `GRAFANA_OTLP_TOKEN=` lines) — OPTIONAL | `grafana-alloy.env` | `alloy` (`local.alloyShipper`); absent ⇒ Alloy does not start ⇒ nixpi ships no metrics or journal |
 
 **No tool plants the heartbeat key** — `nixpi-provision`/`nixpi-flash` have no flag for it.

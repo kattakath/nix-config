@@ -380,7 +380,7 @@ tunnel down):
 
 ```bash
 units=$(nix eval --raw --file "$snap/modules/_lib/nixpi-units.nix" longRunning --apply 'builtins.concatStringsSep " "')
-ssh -o BatchMode=yes -o ConnectTimeout=10 ismail@nixpi.kattakath.com \
+ssh -o BatchMode=yes -o ConnectTimeout=10 ismail@raspberry.kattakath.com \
   "systemctl --failed --no-legend --plain; systemctl is-active $units"
 ```
 
@@ -393,7 +393,7 @@ toplevel is EVALUATED, never built, so it cannot negative-cache anything (unlike
 
 ```bash
 want=$(nix eval --raw "$snap#nixosConfigurations.nixpi.config.system.build.toplevel.outPath")
-ssh -o BatchMode=yes -o ConnectTimeout=10 ismail@nixpi.kattakath.com \
+ssh -o BatchMode=yes -o ConnectTimeout=10 ismail@raspberry.kattakath.com \
   'readlink /run/booted-system; readlink /run/current-system; stat -c %Y /run/current-system'
 ```
 
