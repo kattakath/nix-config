@@ -368,7 +368,7 @@ Agent definitions live in `.claude/agents/` (project) — today just `terranix-i
   **every** node — always name the target.
 - **The edge's TLS floor and the SSH Access gate are DECLARED, not clicked.**
   `infra/cloudflare/nixpi-tunnel.nix` owns the zone settings and
-  `cloudflare_zero_trust_access_application.nixpi_ssh`. That Access app **vanished once**
+  `cloudflare_zero_trust_access_application.raspberry_ssh`. That Access app **vanished once**
   (2026-08-20) and took `ssh` + both deploy legs with it; declaring it means a rebuild restores
   the gate. Zones with no terranix module here are still configured out-of-band.
 - **OpenTofu state is the fragile part of the edge, not the config** — it was lost **twice** to

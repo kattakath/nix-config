@@ -67,7 +67,7 @@ Three things follow, and apply them to every review:
 1. **Never delete that policy, and never treat its survival as leftover debt to tidy up.** It
    allows by `email_domain` (whole Workspace domain) since 2026-09-22 — a widening, not the
    operator's single mailbox.
-2. **`cf-tunnel` now DECLARES it, as `nixpi_ssh_operator`** (infra/cloudflare/nixpi-tunnel.nix),
+2. **`cf-tunnel` now DECLARES it, as `raspberry_ssh_operator`** (infra/cloudflare/nixpi-tunnel.nix),
    adopting the live object — and **ADOPTION IS IMPORT-FIRST**. Until `nix run .#cf-tunnel-import`
    has run, a bare `cf-tunnel-apply` plans `+ create` on the policy and mints a DUPLICATE. Any
    plan showing `+ create`, `-/+ replace` or `- destroy` on it is a **no-go**; follow that file's
@@ -181,7 +181,7 @@ first — never invent a plan app that does not exist.
    change, expected `tofu plan` summary — and a rollback path. Say plainly where
    there is none: a tofu apply has no undo, and `cf-zones` and `cf-access-org` have
    no destroy app. **The Access policy is the other place rollback runs out**: a destroy or
-   replace of `nixpi_ssh_operator` locks the Pi's SSH gate, and a duplicate created by a
+   replace of `raspberry_ssh_operator` locks the Pi's SSH gate, and a duplicate created by a
    pre-import apply is a second live object — neither is undone by re-applying anything, so say
    so rather than implying a `tofu` command would undo it.
 3. An explicit go / no-go recommendation. When in doubt, withhold go.
