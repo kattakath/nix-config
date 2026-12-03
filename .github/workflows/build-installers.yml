@@ -73,7 +73,12 @@ on:
         default: false
 
 concurrency:
-  group: build-installers-${{ github.ref }}
+  # The RUN is keyed on the SHA for pushes (.claude/rules/landing-changes.md): with a
+  # per-ref group, a third rapid push replaced the second's PENDING run (one pending slot
+  # per group), even when its cheap gate would have skipped, and ci-watch reported a false
+  # RED (2026-12-03). The publish itself stays serialized: the `installers` job below
+  # carries the per-ref group.
+  group: build-installers-${{ github.event_name == 'push' && github.sha || github.ref }}
   # false: this workflow publishes the image to a rolling release. Cancelling the
   # build mid-upload on a rapid double-push could leave installer-latest with a
   # partial/empty asset — let an in-flight publish finish rather than truncating it.
@@ -227,6 +232,12 @@ jobs:
     # the BUILD: it is passed down, and the callee skips every Release-writing step
     # when it is false. On push-to-main is_publish is true, so that path is unchanged.
     if: needs.gate.outputs.changed == 'true'
+    # The per-ref serialization the run-level group no longer gives (it is keyed on the
+    # SHA, above): two image-changing pushes never upload to the rolling release at once.
+    # Only this job queues, so a skipped (unchanged-image) run never waits here.
+    concurrency:
+      group: build-installers-publish-${{ github.ref }}
+      cancel-in-progress: false
     uses: ./.github/workflows/build-installers-impl.yml
     with:
       publish: ${{ needs.gate.outputs.is_publish == 'true' }}

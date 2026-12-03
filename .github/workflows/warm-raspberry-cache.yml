@@ -70,10 +70,13 @@ on:
       - ".github/workflows/warm-raspberry-cache.yml"
   workflow_dispatch:
 
-# Warming is idempotent and cheap; a superseding push makes an in-flight warm
-# pointless, so cancel it rather than pushing a closure nobody will deploy.
+# Keyed on the SHA for pushes (.claude/rules/landing-changes.md). The deploy rule is
+# "warm-raspberry-cache GREEN for the pushed sha", and the old per-ref group with
+# cancel-in-progress cancelled every superseded push's warm, which both broke that rule for
+# the sha being deployed and woke ci-watch with a false RED (2026-12-03). Warming is
+# idempotent, so a duplicate warm costs runner time, never correctness.
 concurrency:
-  group: warm-raspberry-cache-${{ github.ref }}
+  group: warm-raspberry-cache-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
 
 permissions:

@@ -29,7 +29,10 @@ on:
 concurrency:
   # `github.workflow` is the CALLER's name when called, so a scheduled run and
   # nix-ci's called copy sit in DIFFERENT groups and cannot cancel each other.
-  group: gitleaks-${{ github.workflow }}-${{ github.ref }}
+  # A push is keyed on its SHA, as nix-ci's own group is: per ref, a newer push REPLACED
+  # this called copy's pending run (one pending slot per group), and the cancelled job
+  # turned nix-ci's gate red for a commit nothing was wrong with (measured 2026-12-03).
+  group: gitleaks-${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   # Never cancel a merge-queue run: the queue would eject the PR.
   cancel-in-progress: ${{ github.event_name != 'merge_group' }}
 
