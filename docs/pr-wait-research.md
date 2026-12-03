@@ -259,3 +259,4 @@ Both of the old claims are refuted at job level, not inferred:
   dropped**). Gap between runs: p50 7.1 h, p90 9.7 h, **max 13.5 h**. #822 sat green for
   5.3 h waiting for a sweep. **Comment fixed** (it now states the measured ~13.5 h worst
   case); the cron value is unchanged — the cadence is the operator's call.
+
