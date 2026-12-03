@@ -4,6 +4,8 @@
 {
   h,
   addon,
+  # Every rule's area, across all domain files (resources.nix), for the board's tiles.
+  ruleAreas,
 }:
 let
   inherit (h)
@@ -15,6 +17,30 @@ let
     fleetSeries
     mkRule
     ;
+  # The wallpaper block on top (wallpaper.nix); every chart below it sits in ONE collapsed
+  # row, shifted down as a block, so the glance view is the first screen and the charts are
+  # one click away. A collapsed row holds its children in its own `panels`.
+  wallpaper = import ./wallpaper.nix { inherit h ruleAreas; };
+  detailsRow = children: {
+    type = "row";
+    title = "Details: charts and backlog";
+    collapsed = true;
+    gridPos = {
+      h = 1;
+      w = 24;
+      x = 0;
+      y = wallpaper.height;
+    };
+    panels = map (
+      p:
+      p
+      // {
+        gridPos = p.gridPos // {
+          y = p.gridPos.y + wallpaper.height + 1;
+        };
+      }
+    ) children;
+  };
 in
 {
   grafana_dashboard = {
@@ -28,103 +54,108 @@ in
         editable = true;
         graphTooltip = 1;
         links = [ ];
-        panels = [
-          (fleetStat {
-            title = "Heartbeats down";
-            expr = "count(max by (slug) (last_over_time(hc_check_overdue[2h])) > 0) or vector(0)";
-            x = 0;
-            y = 0;
-          })
-          (fleetStat {
-            title = "Workflows failing";
-            expr = "count(min by (repo, workflow) (last_over_time(github_workflow_last_conclusion_ok[26h])) < 1) or vector(0)";
-            x = 4;
-            y = 0;
-          })
-          (fleetStat {
-            title = "Stacks drifted";
-            description = "0/1/2 = clean/drift/error per terranix stack, from the daily drift check.";
-            expr = "count(max by (stack) (last_over_time(terranix_drift_status[26h])) > 0) or vector(0)";
-            x = 8;
-            y = 0;
-          })
-          (backlogStat {
-            title = "Doctor findings (backlog)";
-            description = "From the latest published /hygiene and /fleet-doctor runs; it changes only when a doctor runs. A backlog, not an alert: no rule fires on it.";
-            expr = "sum(max by (doctor) (last_over_time(doctor_findings[26h]))) or vector(0)";
-            x = 12;
-            y = 0;
-          })
-          (fleetStat {
-            title = "Unarmed pull requests";
-            expr = "sum(max by (owner) (last_over_time(github_unarmed_prs[26h]))) or vector(0)";
-            x = 16;
-            y = 0;
-          })
-          (fleetStat {
-            title = "launchd findings";
-            expr = "sum(max by (section) (last_over_time(launchd_doctor_findings[26h]))) or vector(0)";
-            x = 20;
-            y = 0;
-          })
-          (backlogStat {
-            title = "Open security alerts (backlog)";
-            description = "Open code-scanning, Dependabot and secret-scanning alerts across public non-fork repos (fleet-gauges, hourly). A backlog, not an alert: no rule fires on it. Triage at github.com/<owner>/<repo>/security.";
-            expr = "sum(last_over_time(github_security_open_alerts[26h])) or vector(0)";
-            x = 0;
-            y = 4;
-            h = 8;
-          })
-          (fleetSeries {
-            title = "Open security alerts";
-            expr = "sum by (owner, kind) (last_over_time(github_security_open_alerts[26h]))";
-            legend = "{{owner}} {{kind}}";
-            x = 4;
-            y = 4;
-            w = 8;
-          })
-          (fleetSeries {
-            title = "Mac: free space on the Data volume";
-            description = "The alert line is 10%.";
-            expr = macDiskFreePct;
-            legend = "free";
-            unit = "percent";
-            x = 12;
-            y = 4;
-          })
-          (fleetSeries {
-            title = "Mac: load average (1 m)";
-            expr = ''max(system_cpu_load_average_1m{service_name="macos-host"})'';
-            legend = "load";
-            x = 0;
-            y = 12;
-          })
-          (fleetSeries {
-            title = "raspberry: SoC temperature";
-            expr = ''max(node_thermal_zone_temp{instance="raspberry"})'';
-            legend = "SoC";
-            unit = "celsius";
-            x = 12;
-            y = 12;
-          })
-          (fleetSeries {
-            title = "Claude Code: cost per day";
-            expr = "sum(increase(claude_code_cost_usage_USD_total[1d]))";
-            legend = "USD";
-            unit = "currencyUSD";
-            x = 0;
-            y = 20;
-          })
-          (fleetSeries {
-            title = "Claude Code: tokens per day by type";
-            expr = "sum by (type) (increase(claude_code_token_usage_tokens_total[1d]))";
-            legend = "{{type}}";
-            x = 12;
-            y = 20;
-          })
-        ]
-        ++ addon.panels;
-        refresh = "";
+        panels = wallpaper.panels ++ [
+          (detailsRow (
+            [
+              (fleetStat {
+                title = "Heartbeats down";
+                expr = "count(max by (slug) (last_over_time(hc_check_overdue[2h])) > 0) or vector(0)";
+                x = 0;
+                y = 0;
+              })
+              (fleetStat {
+                title = "Workflows failing";
+                expr = "count(min by (repo, workflow) (last_over_time(github_workflow_last_conclusion_ok[26h])) < 1) or vector(0)";
+                x = 4;
+                y = 0;
+              })
+              (fleetStat {
+                title = "Stacks drifted";
+                description = "0/1/2 = clean/drift/error per terranix stack, from the daily drift check.";
+                expr = "count(max by (stack) (last_over_time(terranix_drift_status[26h])) > 0) or vector(0)";
+                x = 8;
+                y = 0;
+              })
+              (backlogStat {
+                title = "Doctor findings (backlog)";
+                description = "From the latest published /hygiene and /fleet-doctor runs; it changes only when a doctor runs. A backlog, not an alert: no rule fires on it.";
+                expr = "sum(max by (doctor) (last_over_time(doctor_findings[26h]))) or vector(0)";
+                x = 12;
+                y = 0;
+              })
+              (fleetStat {
+                title = "Unarmed pull requests";
+                expr = "sum(max by (owner) (last_over_time(github_unarmed_prs[26h]))) or vector(0)";
+                x = 16;
+                y = 0;
+              })
+              (fleetStat {
+                title = "launchd findings";
+                expr = "sum(max by (section) (last_over_time(launchd_doctor_findings[26h]))) or vector(0)";
+                x = 20;
+                y = 0;
+              })
+              (backlogStat {
+                title = "Open security alerts (backlog)";
+                description = "Open code-scanning, Dependabot and secret-scanning alerts across public non-fork repos (fleet-gauges, hourly). A backlog, not an alert: no rule fires on it. Triage at github.com/<owner>/<repo>/security.";
+                expr = "sum(last_over_time(github_security_open_alerts[26h])) or vector(0)";
+                x = 0;
+                y = 4;
+                h = 8;
+              })
+              (fleetSeries {
+                title = "Open security alerts";
+                expr = "sum by (owner, kind) (last_over_time(github_security_open_alerts[26h]))";
+                legend = "{{owner}} {{kind}}";
+                x = 4;
+                y = 4;
+                w = 8;
+              })
+              (fleetSeries {
+                title = "Mac: free space on the Data volume";
+                description = "The alert line is 10%.";
+                expr = macDiskFreePct;
+                legend = "free";
+                unit = "percent";
+                x = 12;
+                y = 4;
+              })
+              (fleetSeries {
+                title = "Mac: load average (1 m)";
+                expr = ''max(system_cpu_load_average_1m{service_name="macos-host"})'';
+                legend = "load";
+                x = 0;
+                y = 12;
+              })
+              (fleetSeries {
+                title = "raspberry: SoC temperature";
+                expr = ''max(node_thermal_zone_temp{instance="raspberry"})'';
+                legend = "SoC";
+                unit = "celsius";
+                x = 12;
+                y = 12;
+              })
+              (fleetSeries {
+                title = "Claude Code: cost per day";
+                expr = "sum(increase(claude_code_cost_usage_USD_total[1d]))";
+                legend = "USD";
+                unit = "currencyUSD";
+                x = 0;
+                y = 20;
+              })
+              (fleetSeries {
+                title = "Claude Code: tokens per day by type";
+                expr = "sum by (type) (increase(claude_code_token_usage_tokens_total[1d]))";
+                legend = "{{type}}";
+                x = 12;
+                y = 20;
+              })
+            ]
+            ++ addon.panels
+          ))
+        ];
+        # The rules evaluate every 60 s, so a faster refresh shows nothing new.
+        refresh = "1m";
         schemaVersion = 42;
         tags = [ "fleet" ];
         templating.list = [ ];
@@ -471,6 +502,28 @@ in
             host = "macos";
             severity = "warning";
           };
+        })
+        # The wallpaper canary: always firing, never e-mailed (an always-on mute timing).
+        # The "Watchdog" pattern from kube-prometheus. The board's counts are
+        # `(count(...) or vector(0)) and on() <this rule firing>`: with it present a 0 is a
+        # real 0; with it absent (GRAFANA_ALERTS stopped, the ruler is down) every count is
+        # empty and reads NO SIGNAL instead of a false all-clear.
+        (mkRule {
+          uid = h.canaryRuleUid;
+          name = "Wallpaper canary";
+          summary = "Always firing on purpose: it proves the alert feed behind the Fleet overview board is live";
+          description = "Muted forever (mute timing always-muted), so it never e-mails. If the board reads NO SIGNAL, this rule is not reaching GRAFANA_ALERTS.";
+          expr = "vector(1)";
+          rangeSeconds = 600;
+          op = "gt";
+          threshold = 0;
+          for = "0s";
+          labels = {
+            area = "canary";
+            domain = "infra";
+            severity = "none";
+          };
+          muteTimings = [ "\${grafana_mute_timing.always.name}" ];
         })
       ]
       ++ addon.rules;
