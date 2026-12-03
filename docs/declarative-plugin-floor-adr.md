@@ -237,7 +237,7 @@ Costs, stated plainly:
   what #648 bought. Any id the operator wants permanently hand-controlled must simply be left
   out of both maps — which is the default.
 - `assured` is **`macos`-only**, since `claude-managed-settings.nix` is a darwin module.
-  `nixpi` and `nixvm` would get `declared` only. Acceptable: neither runs interactive
+  `raspberry` and `nixvm` would get `declared` only. Acceptable: neither runs interactive
   sessions.
 
 ## 7. The five open questions — ALL NOW ANSWERED

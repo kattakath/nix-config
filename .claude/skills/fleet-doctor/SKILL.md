@@ -375,7 +375,7 @@ secret exec K=hc:healthchecks.io:api -- sh -c 'curl -fsS -H "X-Api-Key: $K" http
 ### E8. `raspberry` units (read-only) — `FD-E8-*`
 
 One SSH call, short timeout, no prompts. An unreachable Pi is a finding — report it as
-skipped, never retry-loop (and see the nixpi-liveness-probing memory before calling the
+skipped, never retry-loop (and see the raspberry-liveness-probing memory before calling the
 tunnel down):
 
 ```bash

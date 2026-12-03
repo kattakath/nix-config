@@ -9,7 +9,7 @@
   googleAccount = { loginName, domainName }: "${loginName}@${domainName}";
 
   # The Pi's SSH ingress hostname — the Cloudflare tunnel's public hostname, the deploy-rs
-  # target and the ~/.ssh/config block must all name the same host (renamed from nixpi,
+  # target and the ~/.ssh/config block must all name the same host (renamed
   # 2026-12).
   raspberrySshHostname = domainName: "raspberry.${domainName}";
 }

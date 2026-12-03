@@ -197,7 +197,7 @@ let
   # resources fighting. NO site does that today — the sole entry, snoringirl.com,
   # has its own zone. The dedupe is DEFENSIVE, kept because re-adding such a site
   # is a one-line change (ismail.kattakath.com was exactly that case until it
-  # moved off nixpi 2026-09-16) and the breakage would surface only at plan time.
+  # moved off the Pi 2026-09-16) and the breakage would surface only at plan time.
   zoneKeyPairs = [
     {
       key = siteKey domainName;
@@ -271,7 +271,7 @@ in
         # SSH ingress — raspberry.<domain> -> local sshd. Reached client-side with
         # `cloudflared access ssh --hostname raspberry.<domain>` (keys-only, the operator's
         # static key in modules/nixos/core.nix), behind the `raspberry_ssh` Access app below.
-        # (The old name's rule, nixpi.<domain>, was retired at rename step 10b.)
+        # (The old name's rule was retired at rename step 10b.)
         {
           hostname = publicHostname;
           service = "ssh://localhost:22";
@@ -296,7 +296,7 @@ in
   # The SSH host's proxied CNAME lives in the primary zone (`zoneId`); the per-site
   # apex/www records live in each site's own zone (s.zoneId), all -> the same tunnel.
   resource.cloudflare_dns_record = {
-    # The old name's record (nixpi.<domain>) was retired at rename step 10 (2026-12-03).
+    # The old name's record was retired at rename step 10 (2026-12-03).
     raspberry = {
       zone_id = zoneId;
       name = publicHostname;
@@ -377,7 +377,7 @@ in
   #   include [ { email_domain = { domain = "kattakath.com" } } ]
   #   exclude [] · require [] · NO session_duration
   #   reusable true · app_count 1 · updated_at 2026-09-22T15:53:39Z
-  # and `GET …/access/apps/d1fd740e-…` confirmed nixpi.kattakath.com carries
+  # and `GET …/access/apps/d1fd740e-…` confirmed the Pi's SSH hostname carries
   # exactly this one policy at precedence 1. The teardown DID destroy the three
   # mcp tier policies and the service-token policy; two reusable policies survive
   # account-wide and this is one of them.
@@ -450,7 +450,7 @@ in
 
   resource.cloudflare_zero_trust_access_application.raspberry_ssh = {
     account_id = accountId;
-    # An Access application is named after what it points at. "nixpi SSH" was prose
+    # An Access application is named after what it points at. "<host> SSH" was prose
     # that duplicated the Type column and had to be kept in sync by hand.
     name = publicHostname;
     type = "self_hosted";
@@ -460,7 +460,7 @@ in
     # cannot be specified when destinations is specified". The API returns both
     # (it mirrors one into the other), so read the live object and declare only
     # `destinations`.
-    # (The old name's destination, nixpi.<domain>, was retired last, at rename step 10c.)
+    # (The old name's destination was retired last, at rename step 10c.)
     destinations = [
       {
         type = "public";

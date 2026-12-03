@@ -19,7 +19,7 @@ adversarial verifier that re-derived the top claims with differently shaped inst
   census n=248, 2026-09-23→10-18). The `build (aarch64-darwin)` leg is the long pole in
   **253/253** PRs.
 - **Root cause found:** `checks.<sys>.deploy-schema` (`modules/parts/deploy.nix`,
-  `deploySchemaSubject`) interpolates the real nixpi toplevel and then
+  `deploySchemaSubject`) interpolates the real Pi toplevel and then
   `unsafeDiscardStringContext`s it. That drops the BUILD edge but keeps the EVAL edge, so eval
   instantiates 13,871 derivations (eval cache off; an earlier research-pass read, cache state
   unrecorded, gave 12,071) including `linux-rpi` and `raspberrypi-firmware`, and the

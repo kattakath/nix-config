@@ -144,8 +144,8 @@ they bite any future second account:
 - **`raspberry.nix`** — Pi 4, LIVE: nixos-hardware + U-Boot ([no in-place undo](../raspberry-nixos-hardware-migration.md)) + cloudflared + `services.caddy`. Its
   `sdImage` is prebuilt in CI and published to the `installer-latest` release, since it bakes
   no secrets.
-  - **Formerly `nixpi`** (renamed 2026-12). Older docs, dated notes and git history use the old
-    name. Every `nixpi` alias (DNS, ingress, Access, mDNS, the Mac's ssh block) retired 2026-12-03.
+  - **Renamed 2026-12**; git history uses the previous name. Every old-name alias (DNS,
+    ingress, Access, mDNS, the Mac's ssh block) retired 2026-12-03.
   - **Audiobookshelf: removed 2026-12-02** (unused since 2026-11-09). Its data stays on the
     card in `/var/lib/audiobookshelf`; git history has the module and its LAN vhost.
   - **No IPv6 temporary addresses** (`networking.tempAddresses = "disabled"`, since 2026-10-17).

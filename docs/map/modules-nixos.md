@@ -151,7 +151,7 @@ over either path; the physical console is the last resort below them. `nixos`'s 
   avahi, which opens UDP 5353 itself (`services.avahi.openFirewall`) — so no address is written down on either side.
   - **The NAME is published from `end0` ONLY** (`services.avahi.settings.server.allow-interfaces`, `hosts/raspberry.nix`,
     since 2026-10-17). With both interfaces on one LAN, avahi lost a probe race against **itself**
-    after a router blip and renamed the host `nixpi-3` — and avahi never reverts, so `nixpi.local`
+    after a router blip and renamed the host with a `-3` suffix — and avahi never reverts, so the host's `.local` name
     stayed dead. This is upstream bug avahi#117 (open), and `allow-interfaces` is its maintainer's
     workaround. **Cost:** with the cable out, sshd still answers on `wlan0`, but by IP, not by
     name. `raspberry-security-posture` pins avahi to `local.uplinkWatchdog.wiredInterface`.
@@ -234,7 +234,7 @@ over either path; the physical console is the last resort below them. `nixos`'s 
     did not, so the tunnel re-registered over IPv6 (11 of 11) and stayed quiet. The probe was
     IPv4-only at the time, so it read "down" for 38 h and ran **401 ladder cycles**: **801
     supplicant restarts** and **2,417 `wlan0` carrier losses**, for nothing. That churn also
-    caused avahi's `nixpi-3` rename and the IPv6 temporary pile-up (`hosts/raspberry.nix`). The
+    caused avahi's `-3` rename and the IPv6 temporary pile-up (`hosts/raspberry.nix`). The
     storm ended at 17:04Z on 10-16, the same minute `wlan0` joined the fallback hotspot and the
     tunnel registered over IPv4 again (cause vs coincidence not separated). The same window
     exposed two ladder defects, fixed or instrumented 2026-10-17:
