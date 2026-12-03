@@ -503,6 +503,32 @@ in
             severity = "warning";
           };
         })
+        # Public dashboards and snapshots stay at zero (operator decision D4, 2026-12-03: a
+        # guard rule only; the stack-level switch stays as the 2026-11-08 decision left it).
+        # Both features are ON for the stack and one click publishes a board, its queries
+        # and its data to anyone with the link. The counts come from fleet-gauges (packages/
+        # fleet-gauges.py: GET /api/dashboards/public-dashboards and
+        # /api/dashboard/snapshots with a stack-scoped read token). Chosen over the
+        # stack's grafanacloud-infinity datasource calling the same API: that puts a token
+        # in a datasource secret and makes the rule depend on a plugin, where the gauge route
+        # reuses the hourly pipeline every other fleet rule reads. Each family matches with
+        # or without `_total` (OTLP name translation) and counts as 0 while absent, so one
+        # missing family never hides the other; until the gauges ship the rule reads 0 (OK).
+        (mkRule {
+          uid = "fleet-public-exposure";
+          name = "Grafana: a public dashboard or snapshot exists";
+          summary = "{{ $values.A }} public dashboard(s) or snapshot(s) exist on the Grafana stack: anyone with the link can read them";
+          description = "Delete it unless it was meant: Dashboards > Shared dashboards, and Dashboards > Snapshots. Counts from fleet-gauges (grafana_public_dashboards_total, grafana_snapshots_total), hourly.";
+          expr = ''(max(last_over_time({__name__=~"grafana_public_dashboards(_total)?"}[26h])) or vector(0)) + (max(last_over_time({__name__=~"grafana_snapshots(_total)?"}[26h])) or vector(0))'';
+          op = "gt";
+          threshold = 0;
+          for = "0s";
+          labels = {
+            area = "exposure";
+            domain = "infra";
+            severity = "warning";
+          };
+        })
         # The wallpaper canary: always firing, never e-mailed (an always-on mute timing).
         # The "Watchdog" pattern from kube-prometheus. The board's counts are
         # `(count(...) or vector(0)) and on() <this rule firing>`: with it present a 0 is a
