@@ -21,40 +21,27 @@ rec {
   # fleet-gauges is late past this many hours: the "fleet-gauges stopped reporting" rule's
   # line and the board's Mac-inputs stamp, one binding so they cannot disagree (study D2).
   fleetGaugesStaleHours = 26;
-  # The Fleet overview's pinned panel ids. Alert mails link to `firingNow` (mkRule
-  # __panelId__); the area tiles' ids live in areas.nix. Unique across the board, rows and
-  # their children included (asserted in fleet.nix).
-  fleetOverviewIds = {
-    new = 1;
-    known = 2;
-    firingNow = 3;
-    macInputs = 20;
-    drift = 21;
-    raspberry = 22;
-    backlogRow = 30;
-    doctorFindings = 31;
-    securityAlerts = 32;
-    chartsRow = 40;
-    macDisk = 41;
-    raspberrySoc = 42;
-    # addon.nix's panels take 43 on, in their order.
-    addonFirst = 43;
-  };
-  # Where an alert mail links: Grafana adds a "Go to dashboard" / panel link when a rule's
-  # annotations carry __dashboardUid__ and __panelId__, which must be set together
+  # Where an alert mail links: Grafana adds a dashboard/panel link to a notification when the
+  # rule's annotations carry __dashboardUid__ and __panelId__, which must be set together
   # (grafana/grafana pkg/services/ngalert/models/alert_rule.go DashboardUIDAnnotation,
   # PanelIDAnnotation; provider 4.53.0 docs/resources/rule_group.md). Every rule takes one:
   # mkRule defaults to the Fleet overview's "Firing now", a rule built by hand merges
   # boardLink into its own annotations, and a rule with its own board names it.
+  # A panel is named by TITLE, not id: provider 4.53.0 deletes every top-level panel id
+  # before it sends a dashboard (resource_dashboard.go NormalizeDashboardConfigJSON, the
+  # config_json StateFunc), and Grafana then numbers the panels by place (fleet-overview
+  # read 1..32 on 2026-12-03, rows' children after their row). So an id cannot be pinned;
+  # resources.nix turns the title into its place, so a reorder re-points every link with it.
   fleetOverviewBoard = {
     uid = "fleet-overview";
-    panel = fleetOverviewIds.firingNow;
+    panel = "Firing now";
   };
   boardLink =
     { uid, panel }:
     {
       __dashboardUid__ = uid;
-      __panelId__ = toString panel;
+      # Resolved to __panelId__ by resources.nix; never rendered.
+      __panelTitle__ = panel;
     };
   # How long a Mac-side rule holds its last sample through a sleep: the same 26 h the other
   # fleet-gauges rules read (`last_over_time(...[26h])`). Shorter, a sleep ends the series,
@@ -283,11 +270,8 @@ rec {
       # A fixed window for a rolling-total panel, independent of the dashboard's range.
       timeFrom ? null,
       hideTimeOverride ? false,
-      # A pinned panel id, for a board an alert mail links into (boardLink).
-      id ? null,
     }:
     (if timeFrom == null then { } else { inherit timeFrom hideTimeOverride; })
-    // (if id == null then { } else { inherit id; })
     // {
       datasource = {
         type = "stackdriver";

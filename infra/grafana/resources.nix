@@ -57,5 +57,57 @@ let
       area = r.labels.area or null;
     }) g.rule
   ) (builtins.attrValues merged.grafana_rule_group);
+
+  # A rule's mail link names its panel by title (helpers.nix boardLink); Grafana numbers the
+  # panels by place, so the title becomes its 1-based place among the board's panels. Only a
+  # panel above the first row qualifies: how Grafana numbers rows' children against a later
+  # row is not measured, and every linked panel today sits above any row.
+  boards = builtins.listToAttrs (
+    map (
+      d:
+      let
+        j = builtins.fromJSON d.config_json;
+      in
+      {
+        name = j.uid;
+        value = j.panels;
+      }
+    ) (builtins.attrValues merged.grafana_dashboard)
+  );
+  panelPlace =
+    uid: title:
+    let
+      panels =
+        boards.${uid} or (throw "infra/grafana: a rule links board ${uid}, which no domain file declares");
+      n = builtins.length panels;
+      above = builtins.filter (i: (builtins.elemAt panels i).type != "row") (
+        builtins.genList (i: i) (
+          builtins.foldl' (
+            first: i: if first == n && (builtins.elemAt panels i).type == "row" then i else first
+          ) n (builtins.genList (i: i) n)
+        )
+      );
+      hits = builtins.filter (i: ((builtins.elemAt panels i).title or null) == title) above;
+    in
+    if builtins.length hits == 1 then
+      builtins.head hits + 1
+    else
+      throw "infra/grafana: board ${uid} has ${toString (builtins.length hits)} panels titled \"${title}\" above its first row; a mail link needs exactly one";
+  resolveLink =
+    r:
+    if r.annotations ? __panelTitle__ then
+      r
+      // {
+        annotations = builtins.removeAttrs r.annotations [ "__panelTitle__" ] // {
+          __panelId__ = toString (panelPlace r.annotations.__dashboardUid__ r.annotations.__panelTitle__);
+        };
+      }
+    else
+      r;
 in
 merged
+// {
+  grafana_rule_group = builtins.mapAttrs (
+    _: g: g // { rule = map resolveLink g.rule; }
+  ) merged.grafana_rule_group;
+}

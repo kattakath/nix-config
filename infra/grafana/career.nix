@@ -2,18 +2,8 @@
 { h }:
 let
   # Career mail lands on the career board, never on the Fleet overview (career is off that
-  # board by D3). Panel ids pinned at the ids Grafana had given them by position (read
-  # 2026-12-03), so the links (h.boardLink) survive a reorder.
+  # board by D3); helpers.nix boardLink names the panel by title.
   board.uid = "evidence-pipeline";
-  ids = {
-    about = 1;
-    storeSize = 2;
-    pendingAge = 3;
-    lastDiscovery = 4;
-    ndcg = 5;
-    recall = 6;
-    mrr = 7;
-  };
 in
 {
   grafana_folder = {
@@ -59,7 +49,6 @@ in
               mode = "markdown";
             };
             title = "About";
-            id = ids.about;
             type = "text";
           }
           {
@@ -109,7 +98,6 @@ in
               }
             ];
             title = "Store size by status";
-            id = ids.storeSize;
             type = "bargauge";
           }
           {
@@ -174,7 +162,6 @@ in
               }
             ];
             title = "Pending: oldest age (days)";
-            id = ids.pendingAge;
             type = "stat";
           }
           {
@@ -238,7 +225,6 @@ in
               }
             ];
             title = "Last discovery run: age";
-            id = ids.lastDiscovery;
             type = "stat";
           }
           {
@@ -293,7 +279,6 @@ in
               }
             ];
             title = "nDCG@10 by system";
-            id = ids.ndcg;
             type = "timeseries";
           }
           {
@@ -348,7 +333,6 @@ in
               }
             ];
             title = "Recall@10 by system";
-            id = ids.recall;
             type = "timeseries";
           }
           {
@@ -403,7 +387,6 @@ in
               }
             ];
             title = "MRR by system";
-            id = ids.mrr;
             type = "timeseries";
           }
         ];
@@ -443,7 +426,7 @@ in
             description = "From agentic-jobseek's evidence-metrics funnel gauges (counts only). Weekly reminder, not a page.";
             summary = "Job search nudge: overdue next actions, or 7+ days since the last application";
           }
-          // h.boardLink (board // { panel = ids.about; });
+          // h.boardLink (board // { panel = "About"; });
           condition = "C";
           data = [
             {
@@ -516,7 +499,7 @@ in
         (h.mkRule {
           uid = "career-hc-status";
           board = board // {
-            panel = ids.lastDiscovery;
+            panel = "Last discovery run: age";
           };
           name = "Career heartbeat down or overdue";
           summary = "healthchecks.io check {{ $labels.slug }} is down, or never pinged past its first due time";
