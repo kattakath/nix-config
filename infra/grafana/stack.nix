@@ -103,6 +103,9 @@ let
     # The folder's live permission set, adopted so the plan shows the one change against
     # it (access.nix) instead of a create that silently overwrites the set.
     "grafana_folder_permission.agentic_jobseek" = "agentic-jobseek";
+    "grafana_folder_permission.grafana_cloud" = "eg01oz9l4sr28f";
+    "grafana_dashboard_permission.alert_groups_insights" = "c4f593b6-d59d-43c4-9352-ac44cb6a61a0";
+    "grafana_dashboard_permission.incident_insights" = "9e775f6c-dab6-4fe1-bf97-223bc5d48c86";
   };
 in
 {
