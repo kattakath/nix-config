@@ -15,7 +15,14 @@ let
     homeProfileDir = config.home.profileDirectory;
     items = import ../_lib/keychain-items.nix;
     inherit (import ../_lib/terranix-stacks.nix) driftStateDirName doctorStateDirName;
-    launchdDoctor = pkgs.callPackage ../../packages/launchd-doctor.nix { };
+    launchdDoctor = pkgs.callPackage ../../packages/launchd-doctor.nix {
+      # Label -> slug for the agents a heartbeat already watches; the doctor skips their
+      # non-zero exits (the check's /fail alerts on them). The Label is read from the
+      # evaluated agent, not spelled from a prefix.
+      heartbeatLabels = lib.mapAttrs' (
+        agent: slug: lib.nameValuePair config.launchd.agents.${agent}.config.Label slug
+      ) cfg.heartbeatAgents;
+    };
     inherit (cfg)
       cloudflareItems
       githubOrgs
@@ -47,6 +54,18 @@ in
       type = lib.types.listOf lib.types.str;
       default = [ ];
       description = "Grafana Cloud (gcom) regions whose access-policy tokens' expiry is reported; gcom lists tokens per region.";
+    };
+    heartbeatAgents = lib.mkOption {
+      type = lib.types.attrsOf lib.types.str;
+      default = { };
+      example = {
+        terranix-drift = "nix-config-terranix-drift";
+      };
+      description = ''
+        `launchd.agents` attribute -> the healthchecks.io slug its run pings. Derived by
+        the engine from `fleet.heartbeats.<slug>.launchdAgent` (modules/parts/heartbeats.nix);
+        never hand-listed.
+      '';
     };
     sdReleaseRepo = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
