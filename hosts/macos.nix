@@ -579,12 +579,14 @@ in
       "switchaudio-osx"
       "tree"
       "wget"
-      # NB: no `wireguard-tools` here — macos manages WireGuard through the GUI
-      # (masApps.WireGuard) ONLY. Deliberately no `wg`/`wg-quick` CLI and no `vpn`
-      # operator on this host, so nothing can bring a tunnel up from a shell (a
-      # botched tunnel = no-internet on the sole client Mac). The confs live in ONE
-      # place, the operator's Google Drive, and are imported into the app from there
-      # (docs/new-mac-runbook.md § Hand-placed files).
+      # NB: no `wireguard-tools` here — macos manages its system tunnels through the
+      # GUI (masApps.WireGuard) ONLY. Deliberately no `wg`/`wg-quick` CLI and no `vpn`
+      # operator on this host, so no shell can CREATE or reconfigure a system tunnel (a
+      # botched tunnel = no-internet on the sole client Mac). `scutil --nc start` can
+      # still toggle one already imported in the app, and `wireproxy`
+      # (modules/home/default.nix) is a userspace client that never touches routing.
+      # The confs live in ONE place, the operator's Google Drive, and are imported into
+      # the app from there (docs/new-mac-runbook.md § WireGuard confs).
 
       "xcodes"
       "yq"
@@ -915,14 +917,16 @@ in
     # stays — the fix is to declare, not to stop cleaning.
     masApps = {
       # Official client is App Store–only (no Homebrew cask). This GUI is the
-      # ONLY way macos touches WireGuard — no CLI tools, no vpn operator. The
+      # only place a SYSTEM tunnel is created — no `wg`/`wg-quick`, no vpn
+      # operator. (`wireproxy`, a userspace SOCKS5 client in
+      # modules/home/default.nix, reads a conf too but changes no route.) The
       # user imports a synced conf and connects manually in-app; nothing here
       # (or on activation) ever starts a tunnel.
       WireGuard = 1451685025;
       # Display My IP — public IP + country in the menu bar, with a notification
-      # when it changes. The companion to masApps.WireGuard above: because that
-      # GUI is the only way a tunnel comes up here (no `wg`, no `vpn` operator),
-      # no shell can answer "is the tunnel actually up?" — this makes the answer
+      # when it changes. The companion to masApps.WireGuard above: with no `wg`
+      # CLI here, no shell can show a handshake or the real exit (`scutil --nc
+      # status` reports only the app's own state) — this makes the answer
       # permanently visible. Free, and App Store–only like WireGuard itself.
       # https://apps.apple.com/ca/app/display-my-ip/id1493408723
       "Display My IP" = 1493408723;
