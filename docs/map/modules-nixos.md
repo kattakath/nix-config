@@ -366,9 +366,6 @@ depending on it. That last one is served by the `kattakath/ismail-landing` repo 
 is a plain **CNAME → `kattakath.github.io` (DNS-only)** declared in
 `infra/cloudflare/kattakath-dns.nix` — no longer a proxied tunnel CNAME rendered here.
 
-`hostedSites` is not Caddy's only vhost: `hosts/nixpi.nix` also merges a LAN-only
-`http://nixpi.local` vhost for Audiobookshelf — see [`hosts.md`](hosts.md).
-
 One site also means the `cf-tunnel` **≤2-ingress site-free floor can never fire for it** — this
 render carries three entries (SSH + the site + the mandatory catch-all 404). That floor is an
 absolute "is the render blank" check, not a diff against what is live; the guard that catches a

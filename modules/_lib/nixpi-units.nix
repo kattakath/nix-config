@@ -9,7 +9,6 @@
   longRunning = [
     "caddy.service"
     "cloudflared-connector.service"
-    "audiobookshelf.service"
     "alloy.service"
     "avahi-daemon.service"
     "sshd.service"
