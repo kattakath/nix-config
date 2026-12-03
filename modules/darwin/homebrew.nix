@@ -24,10 +24,54 @@
 # here, and do not "clean up" the brew entry without reading it. Revisit only if
 # a Nix-BUILT job needs a pinned gnupg; the fix then is `GNUPGHOME` isolation for
 # that job, not two stacks sharing the operator's home.
-_:
-
+#
+# ZAP GUARD (`local.zapGuardedCasks`): a cask's `zap` stanza can list USER DATA (Opera's
+# lists its whole profile folder: bookmarks, Speed Dial). With cleanup = "zap", deleting
+# such a cask's line from a host file trashes that data at the next activation. A cask
+# named here must stay declared, or the build FAILS until its entry says
+# `removalAcknowledged = true` (the data is backed up or meant to go).
+# ✅ grepped nix-darwin/modules/homebrew.nix for zap|exempt|except|skip — no per-cask
+# exemption exists (`cleanup` is one global enum; --zap is passed for the whole bundle)
+# → custom assertion. Rejected: cleanup = "uninstall" fleet-wide (gives up the lean
+# cleanup for every other cask), and a comment alone (it does not stop the edit).
+{ config, lib, ... }:
+let
+  guarded = config.local.zapGuardedCasks;
+  declared = map (c: if builtins.isString c then c else c.name) config.homebrew.casks;
+  unacknowledged = lib.filterAttrs (
+    name: g: !g.removalAcknowledged && !(builtins.elem name declared)
+  ) guarded;
+in
 {
-  homebrew = {
+  options.local.zapGuardedCasks = lib.mkOption {
+    default = { };
+    description = "Casks whose zap stanza would trash user data: each must stay in homebrew.casks unless its removal is acknowledged.";
+    type = lib.types.attrsOf (
+      lib.types.submodule {
+        options = {
+          reason = lib.mkOption {
+            type = lib.types.str;
+            description = "What the cask's zap would delete.";
+          };
+          removalAcknowledged = lib.mkOption {
+            type = lib.types.bool;
+            default = false;
+            description = "Set true to remove the cask on purpose (its data is backed up or meant to go).";
+          };
+        };
+      }
+    );
+  };
+
+  config.assertions = lib.optional (config.homebrew.onActivation.cleanup == "zap") {
+    assertion = unacknowledged == { };
+    message =
+      "homebrew cleanup = \"zap\" would TRASH USER DATA: these guarded casks are no longer in homebrew.casks:\n"
+      + lib.concatStringsSep "\n" (lib.mapAttrsToList (n: g: "  - ${n}: ${g.reason}") unacknowledged)
+      + "\nRestore the cask line, or back the data up and set local.zapGuardedCasks.<name>.removalAcknowledged = true.";
+  };
+
+  config.homebrew = {
     enable = true;
 
     # Lean activation: cleanup = "zap" runs `brew bundle --cleanup --zap`, so anything

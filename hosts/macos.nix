@@ -475,6 +475,9 @@ in
   # The framework (enable/onActivation) lives in modules/darwin/homebrew.nix;
   # this is macos's app set. onActivation.cleanup = "zap" removes anything
   # installed but not listed here, trace files included.
+  # Casks whose zap would trash user data (modules/darwin/homebrew.nix § ZAP GUARD).
+  local.zapGuardedCasks.opera.reason = "its zap stanza deletes the whole Opera profile (bookmarks, Speed Dial, history)";
+
   homebrew = {
     # ---- Taps ------------------------------------------------------------------
     # Upstream's own tap for the escrcpy cask (absent from homebrew/cask AND nixpkgs);
@@ -827,6 +830,9 @@ in
       # Opera — a second passkey-capable browser (see google-chrome above). It was
       # already brew-installed (adopted 2026-12-02); declaring it stops
       # `cleanup = "zap"` from uninstalling it and trashing its profile.
+      # WARNING: do NOT delete this line casually. The cask's zap stanza lists Opera's
+      # WHOLE profile folder, so removal trashes every bookmark and Speed Dial not in
+      # Opera Sync. local.zapGuardedCasks.opera (below) fails the build if it goes.
       "opera"
       "proton-drive"
       "raspberry-pi-imager"
