@@ -15,7 +15,7 @@
 #   (d) the connector token, surfaced as a SENSITIVE `output` via the
 #       cloudflare_zero_trust_tunnel_cloudflared_token data source, so
 #       `nix run .#cf-tunnel-apply` prints it for the operator to store in the
-#       vault (`nix run .#nixpi-vault-token` -> secrets/cloudflared-token.age) and
+#       vault (`agenix -e` -> secrets/cloudflared-token.age) and
 #       plant on the FIRMWARE partition — NEVER written to git or the store.
 #
 # The SITES it serves are single-sourced as `hostedSites` in modules/parts/identity.nix

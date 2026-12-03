@@ -86,7 +86,8 @@ decrypts it on-device.
   non-ASCII SSID (an emoji one is real) is emitted as a **hex** `ssid=` plus a decoded
   comment, because a quoted UTF-8 literal has to survive the pipe, FAT and
   wpa_supplicant's parser intact.
-- `nix run .#nixpi-vault-token` — re-encrypt a new token (stdin/`$TUNNEL_TOKEN`) into the vault.
+- A new token goes into the vault with `pbpaste | AGENIX_RULES=secrets/secrets.nix agenix -e cloudflared-token.age`
+  inside `nix develop` (the `TUNNEL_TOKEN=` line; docs/secrets-and-keychain.md § 1).
 
 Run them from the repo root (they read the vault at `secrets/cloudflared-token.age`).
 
@@ -105,7 +106,8 @@ Run them from the repo root (they read the vault at `secrets/cloudflared-token.a
    `include`, or any change to `raspberry_ssh` itself (infra/cloudflare/nixpi-tunnel.nix § ADOPTION IS
    IMPORT-FIRST). Then `CLOUDFLARE_API_TOKEN=… nix run .#cf-tunnel-apply` prints the
    tunnel's CURRENT token (a data source; no new token — a real rotation means replacing
-   the tunnel resource) → pipe it to `nix run .#nixpi-vault-token` → commit the vault →
+   the tunnel resource) → copy the `TUNNEL_TOKEN=` line → `pbpaste | AGENIX_RULES=secrets/secrets.nix agenix -e cloudflared-token.age`
+   (inside `nix develop`) → commit the vault →
    `nix run .#nixpi-provision -- --token` on a mounted card (or reflash), reboot.
 4. **Update Wi-Fi** → `nix run .#nixpi-provision -- --wifi` on a mounted card, reboot.
 

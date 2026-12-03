@@ -49,8 +49,8 @@ Core package set:
   user is pinned to uid/gid 1000 (`updateRemoteUserUID: false` in its `devcontainer.metadata` label, because fakeNss's
   `/etc/passwd` is read-only), so on a Linux host every file it writes into a mounted workspace
   is owned by uid 1000 — not the Mac account (`ismail` 501).
-- **`nixpi-provision.nix`** — macOS-only: the four
-  `nixpi-flash`/`nixpi-provision`/`nixpi-wifi-creds`/`nixpi-vault-token`
+- **`nixpi-provision.nix`** — macOS-only: the
+  `nixpi-flash`/`nixpi-provision`/`nixpi-wifi-creds`
   `writeShellApplication` flake apps that flash the SD card and plant the token+Wi-Fi onto its
   FIRMWARE partition — the executable companion to the `modules/features/firmware-secrets/`
   capsule's `local.firmwareProvisioning`. The Wi-Fi SSIDs are NOT in the repo: `nixpi-wifi-creds`

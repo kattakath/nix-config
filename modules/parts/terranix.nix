@@ -284,8 +284,8 @@ let
   # nixpi tunnel config (guards on CLOUDFLARE_API_TOKEN, copies the read-only
   # rendered config out of the store first). On `apply`, it additionally prints the
   # SENSITIVE connector token (a sensitive tofu output) to STDOUT, clearly
-  # labeled, so the operator can store it in the vault (`nix run
-  # .#nixpi-vault-token`) and plant it on nixpi's FIRMWARE partition. The token
+  # labeled, so the operator can store it in the vault (`agenix -e`,
+  # docs/secrets-and-keychain.md § 1) and plant it on nixpi's FIRMWARE partition. The token
   # is NEVER written to git or the /nix/store — only echoed to the terminal.
   mkCfTunnelTofu =
     {
@@ -301,8 +301,8 @@ let
         echo "----- CONNECTOR TOKEN for nixpi (SECRET) -----"
         echo "TUNNEL_TOKEN=$(tofu output -raw raspberry_connector_token)"
         echo ""
-        echo "Store it (from the repo root): pipe the TUNNEL_TOKEN= line above into"
-        echo "  nix run .#nixpi-vault-token"
+        echo "Store it (repo root, inside nix develop): copy the TUNNEL_TOKEN= line above, then"
+        echo "  pbpaste | AGENIX_RULES=secrets/secrets.nix agenix -e cloudflared-token.age"
         echo "then plant it on a mounted card with"
         echo "  nix run .#nixpi-provision -- --token     # (or reflash)"
         echo "----- end nixpi -----"
@@ -2386,7 +2386,7 @@ in
       # infra/cloudflare/nixpi-tunnel.nix (terranix) then `tofu init` + apply
       # (destroy). Provisions nixpi's remotely-managed tunnel + ingress +
       # proxied CNAME; cf-tunnel-apply additionally PRINTS the connector token to
-      # be stored in the vault (`nix run .#nixpi-vault-token`) and planted on the
+      # be stored in the vault (`agenix -e`) and planted on the
       # FIRMWARE partition (never written to git/store). The token's scopes are
       # enumerated in ONE place — mkCfTunnelTofu's unset-token message above. This
       # comment carried a second, shorter copy ("Account Cloudflare Tunnel:Edit +

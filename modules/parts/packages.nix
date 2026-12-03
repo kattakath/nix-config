@@ -102,19 +102,15 @@ in
         let
           # nixpi SD-card provisioning toolkit (macOS only). Exposed as packages so
           # `nix flake check` BUILDS them — running writeShellApplication's shellcheck
-          # on each of the four apps. See packages/nixpi-provision.nix.
+          # on each of the apps. See packages/nixpi-provision.nix.
           nixpiKit = pkgs.callPackage ../../packages/nixpi-provision.nix {
             inherit orgName repoName;
-            # Every recipient of the vault file, from its ONE source (the agenix rules): the
-            # operator's SSH key AND his YubiKey, so a rotation keeps both.
-            vaultRecipients = (import ../../secrets/secrets.nix)."cloudflared-token.age".publicKeys;
           };
         in
         {
           nixpi-wifi-creds = nixpiKit.wifi-creds;
           nixpi-provision = nixpiKit.provision;
           nixpi-flash = nixpiKit.flash;
-          nixpi-vault-token = nixpiKit.vault-token;
 
           # Health check for the local Claude Code routing-telemetry OTel
           # Collector (local.claudeOtel, modules/home/claude-otel.nix).
@@ -381,8 +377,8 @@ in
         # nixpi SD-card provisioning (macOS). The executable runbook: build +
         # verified dd + plant token/wifi (nixpi-flash), plant onto a mounted card
         # (nixpi-provision), emit a wpa_supplicant.conf from this Mac's Wi-Fi
-        # (nixpi-wifi-creds), and re-encrypt a rotated token into the vault
-        # (nixpi-vault-token). See packages/nixpi-provision.nix + the flashing runbook.
+        # (nixpi-wifi-creds). A rotated token is re-encrypted with `agenix -e`
+        # (docs/secrets-and-keychain.md § 1). See packages/nixpi-provision.nix + the flashing runbook.
         nixpi-flash = {
           type = "app";
           program = "${config.packages.nixpi-flash}/bin/nixpi-flash";
@@ -397,11 +393,6 @@ in
           type = "app";
           program = "${config.packages.nixpi-wifi-creds}/bin/nixpi-wifi-creds";
           meta.description = "Emit a wpa_supplicant.conf for each --ssid given, else the hand-placed Wi-Fi roster (NIXPI_WIFI_ROSTER), else refuse; --current = this Mac's Wi-Fi (keychain PSKs + locale country)";
-        };
-        nixpi-vault-token = {
-          type = "app";
-          program = "${config.packages.nixpi-vault-token}/bin/nixpi-vault-token";
-          meta.description = "Re-encrypt a new connector token (stdin/$TUNNEL_TOKEN) into secrets/cloudflared-token.age (run from the repo root)";
         };
 
         # `nix run .#jsonresume -- <verb> …` (verbs: `jsonresume --help`) — fetch a JSON

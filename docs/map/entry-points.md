@@ -112,7 +112,6 @@ CLAUDE.md § Overview and [`hosts.md`](hosts.md).
 | `nixos` | yes |  |
 | `nixpi-flash` | yes |  |
 | `nixpi-provision` | yes |  |
-| `nixpi-vault-token` | yes |  |
 | `nixpi-wifi-creds` | yes |  |
 | `remove-secret` | yes |  |
 | `rogers-gw` | yes |  |
