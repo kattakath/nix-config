@@ -24,7 +24,12 @@
 # It would remove ~15 lines of preamble per wrapper; every guard below would still have
 # to live in its `prefixText`. Revisit if upstream gains a plan-first default app and an
 # absolute default state dir.
-{ config, inputs, ... }:
+{
+  config,
+  inputs,
+  withSystem,
+  ...
+}:
 let
   inherit (inputs) nixpkgs terranix;
 
@@ -1950,16 +1955,29 @@ let
       # Gated on a NON-EMPTY string, not on the output existing: the API returns the value
       # only at create, so a token re-adopted after state loss reads null — and the Keychain
       # copy, which outlives state, must then be left alone rather than fail every apply.
-      postApply = ''
-        if tofu output -json li_logs_token 2>/dev/null | jq -e 'type == "string" and length > 0' >/dev/null; then
-          if ! command -v set-secret >/dev/null 2>&1; then
-            echo "WARNING: set-secret is not on PATH; ${grafanaLiLogsTokenItem} was NOT stored." >&2
-            exit 1
+      # set-secret by STORE PATH, never by name: this wrapper runs with inheritPath = false,
+      # so no set-secret binary is on PATH, but BASH_ENV sources the secrets loader, whose
+      # set-secret FUNCTION satisfied `command -v` and then failed on `command set-secret`
+      # (loader.sh "set-secret: command not found") — every apply exited 1 after succeeding.
+      # The Keychain exists only on darwin; elsewhere the warning below still fires.
+      postApply =
+        let
+          setSecret = withSystem system ({ config, ... }: config.packages.set-secret or null);
+        in
+        ''
+          if tofu output -json li_logs_token 2>/dev/null | jq -e 'type == "string" and length > 0' >/dev/null; then
+            ${
+              if setSecret == null then
+                ''
+                  echo "WARNING: no set-secret on ${system}; ${grafanaLiLogsTokenItem} was NOT stored." >&2
+                  exit 1
+                ''
+              else
+                "tofu output -raw li_logs_token | ${setSecret}/bin/set-secret --no-export ${grafanaLiLogsTokenItem}"
+            }
+            echo "stored the li-logs token in Keychain item ${grafanaLiLogsTokenItem} (value not shown)" >&2
           fi
-          tofu output -raw li_logs_token | set-secret --no-export ${grafanaLiLogsTokenItem}
-          echo "stored the li-logs token in Keychain item ${grafanaLiLogsTokenItem} (value not shown)" >&2
-        fi
-      '';
+        '';
       # The Sheet id comes from the ROLLUP_SHEET_ID repository variable (no data in the repo).
       vars = ''
         if [ -z "''${TF_VAR_rollup_sheet_id:-}" ]; then
