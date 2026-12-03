@@ -83,5 +83,33 @@ in
         "x86_64-linux"
       ];
     };
+
+    # Root the guest's `keys` share so the store GC cannot delete it under the
+    # builder. nixpkgs' run-builder (nixos/modules/profiles/nix-builder.nix,
+    # mkRunBuilder) shares a `nix-store --add` of the public key with NO GC
+    # root; only vzvm's open fd keeps it alive, and vzvm drops that fd when
+    # the guest idles out. 2026-12-03: the 03:18 nh-clean deleted
+    # .../zwyffbpis...-keys, the 03:38 connection failed "A directory sharing
+    # device configuration is invalid" and vzvm exited 70 (launchd-doctor's
+    # nonzero-exit). Same bytes, same path: re-adding the key the way
+    # mkRunBuilder does reproduced zwyffbpis...-keys exactly. A DIRECT root
+    # under gcroots/ (not auto/), which nh clean never ages out (nh 4.4.2
+    # gcroot_matches_filter). `script` is types.lines, so mkBefore prepends
+    # to nix-darwin's own script (modules/nix/linux-builder.nix).
+    # grepped nix-darwin modules/nix/linux-builder.nix for gcroot/keys/
+    # add-root — no option exists → this prepend.
+    # Retire when nixpkgs' mkRunBuilder roots (or stops storing) the keys.
+    launchd.daemons.linux-builder.script = lib.mkIf config.local.linuxBuilder.enable (
+      lib.mkBefore ''
+        if [ -r keys/builder_ed25519.pub ]; then
+          keysTmp=$(${pkgs.coreutils}/bin/mktemp -d)
+          ${pkgs.coreutils}/bin/install -Dm444 keys/builder_ed25519.pub "$keysTmp/keys/builder_ed25519.pub"
+          ${config.nix.package}/bin/nix-store --add-root /nix/var/nix/gcroots/linux-builder-keys \
+            --realise "$(${config.nix.package}/bin/nix-store --add "$keysTmp/keys")" >/dev/null \
+            || echo "linux-builder: could not root the keys share" >&2
+          ${pkgs.coreutils}/bin/rm -rf "$keysTmp"
+        fi
+      ''
+    );
   };
 }
