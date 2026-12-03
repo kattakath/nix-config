@@ -15,12 +15,12 @@
 #     firing hour, measured 2026-12-03), and the fixed-step subquery makes the count
 #     independent of that interval. A single `offset 24h` point was rejected in the study:
 #     it classifies a flapper by luck.
-# Tiles come from areas.nix in its order. An area no rule carries (`ruleAreas`, read off
+# Tiles come from areas.nix in its order. An area no rule carries (`ruleIndex`, read off
 # the merged rule groups by resources.nix) renders as a TEXT panel with no query, so it
 # can never read "ok": a count over an empty set is 0, which would look green.
 {
   h,
-  ruleAreas,
+  ruleIndex,
 }:
 let
   inherit (h)
@@ -29,15 +29,24 @@ let
     canaryRuleUid
     doctorStaleDays
     ;
+  ruleAreas = map (r: r.area) ruleIndex;
   onBoard = builtins.filter (a: a.onBoard or true) areas;
-  offBoardRe = builtins.concatStringsSep "|" (
-    map (a: a.name) (builtins.filter (a: !(a.onBoard or true)) areas)
+  offBoardNames = map (a: a.name) (builtins.filter (a: !(a.onBoard or true)) areas);
+  offBoardRe = builtins.concatStringsSep "|" offBoardNames;
+  # The off-board rules by uid, not area: GRAFANA_ALERTS rows from before the area label
+  # (2026-12-03) carry none, and the history below reaches 24 h back.
+  offBoardUidRe = builtins.concatStringsSep "|" (
+    map (r: r.uid) (builtins.filter (r: builtins.elem r.area offBoardNames) ruleIndex)
   );
 
   firing = ''GRAFANA_ALERTS{alertstate="firing", area!~"${offBoardRe}"}'';
-  known = "count_over_time(${firing}[24h:5m]) >= 240";
-  newAlerts = "${firing} unless (${known})";
-  knownAlerts = "${firing} and (${known})";
+  # KNOWN keys on the rule and instance, never on `area`: a relabel re-keys the series, and
+  # a count per full label set restarted every instance at NEW for ~20 h (study D3; K1 in
+  # the data notes, tested 2026-12-03: 1 KNOWN where the per-labelset count read 0).
+  # `sum without (area)` joins the series from before and after an area change.
+  known = ''sum without (area) (count_over_time(GRAFANA_ALERTS{alertstate="firing", grafana_rule_uid!~"${offBoardUidRe}"}[24h:5m])) >= 240'';
+  newAlerts = "${firing} unless ignoring(area) (${known})";
+  knownAlerts = "${firing} and ignoring(area) (${known})";
   canary = ''GRAFANA_ALERTS{alertstate="firing", grafana_rule_uid="${canaryRuleUid}"}'';
   guardedCount = sel: "(count(${sel}) or vector(0)) and on() ${canary}";
   noSignal = "NO SIGNAL: the alert feed is silent (canary missing)";
