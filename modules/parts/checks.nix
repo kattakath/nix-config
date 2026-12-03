@@ -1445,6 +1445,40 @@ in
               cat "$out"
             '';
 
+          # ---- disk-report stays READ-ONLY -------------------------------------------------
+          #
+          # The tool's promise is that it measures and never frees. This scans every file it
+          # ships for a delete, a GC or a cleanup call and fails on any. The patterns live
+          # HERE, outside the scanned set, so the list cannot trip on itself. Case-sensitive
+          # whole words: `~/.Trash` (a rule) and `PermissionError` do not match. `--gc` is
+          # allowed only as `--gc --print-dead`, the dry run. All systems: it is a text scan.
+          disk-report-read-only =
+            let
+              scan = pkgs.writeText "disk-report-read-only.py" ''
+                import re, sys
+                FORBIDDEN = [
+                    r"\brm\b", r"\brmdir\b", r"\bunlink\b", r"rmtree", r"\bos\.remove\b",
+                    r"\bremove\(", r"\btrash\b", r"--delete\b", r"\bdelete\b", r"\bprune\b",
+                    r"\bclean\b", r"nix-collect-garbage", r"nix\s+store\s+(gc|delete)",
+                    r"""--gc(?!["',\s]*--print-dead)""", r"send2trash", r"shutil\.move",
+                    r"\bos\.rename\b", r"\btruncate\b",
+                ]
+                bad = 0
+                for path in sys.argv[1:]:
+                    for n, line in enumerate(open(path, encoding="utf-8"), 1):
+                        for rx in FORBIDDEN:
+                            if re.search(rx, line):
+                                print(f"{path.split('-', 1)[-1]}:{n}: forbidden /{rx}/: {line.strip()}")
+                                bad += 1
+                print(f"disk-report-read-only: {bad} forbidden call(s)")
+                sys.exit(1 if bad else 0)
+              '';
+            in
+            pkgs.runCommand "disk-report-read-only" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+              python3 -I ${scan} ${../../packages/disk-report.py} ${../../packages/disk-report.nix} > "$out" || { cat "$out"; exit 1; }
+              cat "$out"
+            '';
+
           # ---- fleet-gauges' pure parsers, on synthetic fixtures -------------------------
           #
           # The script is otherwise only exercised live, hourly, on the Mac. This imports it
