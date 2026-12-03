@@ -282,6 +282,29 @@ in
             severity = "warning";
           };
         })
+        # Patch drift (nixpi study R5). nixpkgs moves the Pi's kernel roughly weekly, so
+        # one running kernel `release` for 30+ days means the Pi was not deployed, or not
+        # rebooted after a deploy. The age is how long the CURRENT node_uname_info series
+        # has existed (`and on (release)` drops the retired ones); measured 2026-12-02:
+        # 6.95 days for 6.18.60. Rejected: comparing `release` with main's kernel version
+        # (rendered at plan time), which needs a grafana-apply on every kernel bump. The
+        # exact booted-vs-current-vs-main check is fleet-doctor's FD-E8-generation-drift.
+        # `raspberry` is the host's name after the rename; both match until it lands.
+        (mkRule {
+          uid = "nixpi-kernel-stale";
+          name = "nixpi: running kernel unchanged for 30+ days";
+          summary = "nixpi has run kernel {{ $labels.release }} for {{ $values.A }} days: deploy or reboot it";
+          description = "Age of the current node_uname_info series. Check: fleet-doctor FD-E8-generation-drift (booted vs current vs main).";
+          expr = "max by (release) (((time() - min_over_time(timestamp(node_uname_info{instance=~\"nixpi|raspberry\"})[35d:1h])) / 86400) and on (release) node_uname_info{instance=~\"nixpi|raspberry\"})";
+          op = "gt";
+          threshold = 30;
+          for = "1h";
+          labels = {
+            domain = "infra";
+            host = "nixpi";
+            severity = "warning";
+          };
+        })
       ];
     };
   };

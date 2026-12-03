@@ -388,6 +388,20 @@ Any `--failed` line, or a `longRunning` unit not `active`, is a finding. The `on
 the same file is inactive between runs by design — never flag it as down. Restarting a unit is
 under **always confirm**.
 
+**Generation drift** (`FD-E8-generation-drift`), in the same SSH session. Read-only; the
+toplevel is EVALUATED, never built, so it cannot negative-cache anything (unlike E9's warning):
+
+```bash
+want=$(nix eval --raw "$snap#nixosConfigurations.nixpi.config.system.build.toplevel.outPath")
+ssh -o BatchMode=yes -o ConnectTimeout=10 ismail@nixpi.kattakath.com \
+  'readlink /run/booted-system; readlink /run/current-system; stat -c %Y /run/current-system'
+```
+
+A finding when booted ≠ current (a reboot is pending) or current ≠ `$want` (the Pi is behind
+`main`) **for more than 14 days** (the `stat` epoch is when current was switched in). Report
+which pair differs and the age. The Grafana rule `nixpi-kernel-stale` alerts on the same
+drift from the outside, at 30 days.
+
 ### E9. nixpi cache warmth — `FD-E9-*`
 
 The Pi must only substitute, so its closure must be warm on Cachix:

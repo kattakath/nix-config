@@ -641,6 +641,17 @@
       "vacuousWhen": "nixpi was unreachable, or the longRunning list is empty"
     },
     {
+      "id": "FD-E8-generation-drift",
+      "doctor": "fleet-doctor",
+      "section": "fleet-doctor § E8",
+      "shortDescription": "nixpi's booted, current and main-evaluated toplevels have differed for more than 14 days",
+      "statusOnFinding": "warn",
+      "checkKey": "nixpi:generation-drift",
+      "detect": "readlink /run/booted-system and /run/current-system over ssh, against nix eval of the nixpi toplevel outPath at the snapshot",
+      "evidence": ["which pair differs", "days since /run/current-system was switched in"],
+      "vacuousWhen": "nixpi was unreachable (FD-E8-unreachable reports it)"
+    },
+    {
       "id": "FD-E8-unreachable",
       "doctor": "fleet-doctor",
       "section": "fleet-doctor § E8",
