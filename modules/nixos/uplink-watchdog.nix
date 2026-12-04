@@ -27,23 +27,12 @@
 # while it is actually broadcasting — a phone hotspot that sleeps with no client
 # attached is not an unattended backup, and this module cannot make it one.
 #
-# FIELD RECORD — the first one, 2026-10-15/16, and it was a FALSE ALARM that ran 38 h.
-# (Before it there was none: the 09-23 → 10-01 outage predates any deployed generation
-# carrying this module, so nothing then can be attributed to it.) At 02:37Z on 10-15
-# the router's WAN reset: the tunnel dropped on both families and the router withdrew
-# its IPv6 default (RA lifetime 0). IPv6 came back within minutes; IPv4 egress did
-# NOT, so the tunnel re-registered over IPv6 (11 of 11 registrations, v6) and logged
-# 0 errors in most hours. timesyncd tells the same story: 8 IPv4 NTP servers timed
-# out, then the first IPv6 one answered. But this probe was IPv4 literals ONLY, so
-# it read "uplink down" for 38 h and ran the ladder 401 times, one cycle every ~5.5
-# min: 801 supplicant restarts and 2,417 wlan0 carrier losses, all against an
-# uplink the tunnel was already using. That churn also drove two downstream
-# failures, avahi giving the host a `-3` suffix and 371 IPv6 temporaries piling up
-# (hosts/raspberry.nix). It ended at 17:04Z on 10-16, the same minute wlan0 joined the
-# fallback hotspot and the tunnel registered over IPv4 again. IPv4's default stays on
-# end0, so the router's IPv4 had probably just returned; cause vs coincidence is open.
-# Router-side IPv4 death is consistent with every Pi-side signal; the gateway's own
-# log was not pulled.
+# FIELD RECORD 2026-10-15/16: a 38-hour FALSE ALARM. The router's IPv4 egress died while
+# IPv6 recovered within minutes, so the tunnel ran over IPv6 while this probe (then IPv4
+# literals only) read "uplink down" and ran the ladder 401 times (801 supplicant
+# restarts, 2,417 wlan0 carrier losses), which also drove avahi's `-3` rename and 371
+# IPv6 temporaries (hosts/raspberry.nix). Story: docs/map/modules-nixos.md
+# § uplink-watchdog.nix, FIELD RECORD.
 #
 # Hence: the probe tests BOTH families, and healthy means ANY of them reaches the
 # internet. That is the question that matters, because cloudflared runs with no
