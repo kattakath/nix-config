@@ -21,6 +21,13 @@ rec {
   # fleet-gauges is late past this many hours: the "fleet-gauges stopped reporting" rule's
   # line and the board's Mac-inputs stamp, one binding so they cannot disagree (study D2).
   fleetGaugesStaleHours = 26;
+  # The Claude state archive's POOL GUARD, in GiB (the claude-archive-pool rule, fleet.nix).
+  # The archive lives in a SHARED storage pool, so it must alert long before it could crowd
+  # out the pool's other users. 30 GiB is ~2.5 years of growth at the recovery study's
+  # projected rate (§ 3, 2026-12-03). Raise it deliberately, not to silence it.
+  claudeArchiveCapGiB = 30;
+  # A day's run plus a missed wake: no success for longer than this fires (study § 3).
+  claudeArchiveStaleHours = 36;
   # Where an alert mail links: Grafana adds a dashboard/panel link to a notification when the
   # rule's annotations carry __dashboardUid__ and __panelId__, which must be set together
   # (grafana/grafana pkg/services/ngalert/models/alert_rule.go DashboardUIDAnnotation,
