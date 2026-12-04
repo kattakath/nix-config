@@ -14,25 +14,10 @@
 #   raspberry.kattakath.com -> cf-tunnel  (infra/cloudflare/raspberry-tunnel.nix)
 #   (the old name's record was retired 2026-12-03)
 #
-# THE OTHER TWO EXCLUSIONS ARE NOW HISTORY, and one left a live orphan. Both
-# belonged to the mcp-public stack, deleted 2026-10-02. Measured against the API
-# that day (GET /zones?name=kattakath.com -> /dns_records, 24 records):
-#   upstream.kattakath.com  GONE — the teardown took it with the stack. Nothing
-#                           to adopt, nothing to clean up.
-#   mcp.kattakath.com       DELETED 2026-10-02, by API, after the portal it fronted
-#                           was destroyed. It was a CNAME -> gateway.agents.
-#                           cloudflare.com, proxied, comment "mcp-portal", created
-#                           by Cloudflare WITH the portal — so no stack ever owned
-#                           it and the teardown did not reach it. It was removed
-#                           with a DELETE on /dns_records, NOT by adopting it here
-#                           first: an import + destroy is a longer path to the same
-#                           button, and it would have left a dead entry in this
-#                           list. Verified gone by re-query (total_count 0).
-#                           THE RULE THIS PROVES, for the next Cloudflare-created
-#                           record: a hostname this repo never declared is not
-#                           this repo's to delete declaratively. Adopting one just
-#                           to remove it adds a destroy to a plan that should only
-#                           ever add and update.
+# A record Cloudflare created itself (as the old mcp.kattakath.com was, WITH its MCP
+# portal; deleted by API 2026-10-02, verified gone by re-query) is not this repo's to delete declaratively: remove
+# it with a DELETE on /dns_records, never import-then-destroy, which adds a destroy to a
+# plan that should only ever add and update.
 #
 # A PLAIN LIST, not a flake-parts module and not a `fleet.*` option. It has
 # exactly ONE consumer (modules/parts/terranix.nix), and routing it through the

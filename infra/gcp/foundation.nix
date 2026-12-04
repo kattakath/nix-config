@@ -118,13 +118,8 @@ let
     # serves its MCP server from the API host itself, like People.
     "mapstools.googleapis.com" = "Maps Grounding Lite MCP server (MCP portal trial)";
 
-    # Enabled for the Pomerium Workspace gateway on Cloud Run, RETIRED 2026-11-14
-    # (replaced by infra/cloudflare/mcp-portals.nix). Nothing here uses run or
-    # artifactregistry now; they stay on (free) until a deliberate API census drops
-    # them. Enabling run + artifactregistry ALSO turned on pubsub and
-    # containerregistry as their dependencies: measured in the audit log, which
-    # shows both being disabled at the 2026-11-07 teardown with no enable event of
-    # their own. Declared so a census finds every enabled API here with its reason.
+    # Enabling run + artifactregistry ALSO turns on pubsub and containerregistry as
+    # dependencies (measured in the audit log: no enable event of their own).
     "run.googleapis.com" = "the self-hosted MCP servers (./self-hosted-mcp.nix, 2026-11-18)";
     "orgpolicy.googleapis.com" = "the project-scoped org policies below (default network, default SA)";
     "artifactregistry.googleapis.com" =
@@ -335,10 +330,7 @@ in
   };
 
   # ---- The Workspace domain-admin identity ----------------------------------
-  # Declared so it stops being invisible: it existed since 2026-09-07 and NOTHING
-  # in this repo mentioned it until ADR-005 phase 4 went looking.
-  #
-  # ONLY the account is managed here. Its power is not: domain-wide delegation is
+  # Declared so it is not invisible (ADR-005 phase 4). ONLY the account is managed here. Its power is not: domain-wide delegation is
   # granted in the Workspace ADMIN CONSOLE (client id + OAuth scopes), which no
   # Terraform provider can reach — `hashicorp/terraform-provider-googleworkspace`
   # was archived 2025-06-30. That boundary is the whole reason ADR-005 keeps
@@ -363,10 +355,8 @@ in
     project = projectId;
     account_id = wsDomainAdminAccountId;
     display_name = "Chrome browser policy automation (one unit only)";
-    # The description is the FIX for the finding, not decoration. It first read
-    # "Domain-wide delegation for Admin SDK domain + site verification", an
-    # intention never carried out, which reads to an auditor as authority that
-    # exists. Then "UNUSED" (2026-09-22). Say what is true NOW.
+    # The description is the FIX for an audit finding: it must say what is true NOW,
+    # never an intended authority (it once claimed a delegation that never existed).
     description = "Chrome policy on one organizational unit, by a unit-restricted Chrome-only admin role. No domain-wide delegation, no project roles, no user-managed key. See docs/workspace-runbook.md.";
   };
 
