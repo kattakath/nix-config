@@ -113,6 +113,17 @@ let
     [ "$(cat "$STUB_DIR/writes")" = $'delete svc:b:token\nindex ENVA=svc:a:token' ] \
       || no "none: writes '$(tr '\n' ' ' < "$STUB_DIR/writes")'"
 
+    # 4. env var unset: the hand-placed ~/.config/secret/reader-dirs file supplies the dirs
+    fresh file
+    mkdir -p "$HOME/.config/secret"
+    printf '# a comment\n%s\n\n' "$HOME/drive/p/config" > "$HOME/.config/secret/reader-dirs"
+    rc=0; out="$("$bin" --remove svc:b:token 2>&1)" || rc=$?
+    printf '%s\n' "$out"
+    [ "$rc" = 0 ] || no "file: exit $rc, want 0"
+    hasnt file 'NOT scanned: Drive project configs' "$out"
+    hasnt file "$VALUE" "$out"
+    rm -f "$HOME/.config/secret/reader-dirs"
+
     [ "$fail" = 0 ]
   '';
 in
