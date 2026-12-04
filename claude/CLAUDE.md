@@ -330,7 +330,8 @@ the only human, and a PR adds a wait plus noise in the career evidence store.
 5. **Follow-ups don't wait either.** `activate` runs straight away. A `raspberry` deploy is the one
    exception: it waits for `warm-raspberry-cache`, so the Pi never builds.
 6. **Clean up after landing:** `git-tidy` (from the main checkout) removes each clean worktree
-   whose branch has 0 commits off the default branch, is older than 3 h, and has no process in it.
+   whose branch has 0 commits off the default branch, whose HEAD has been idle 24 h, and that no
+   process sits in (`git-tidy --dry-run` shows the list first).
 
 - **PR only when:** Ismail asks for one; the author is a bot, Dependabot or a fork (the merge
   queue and auto-merge stay for them); a third-party pin bump (§ Motto, **look first**); or
