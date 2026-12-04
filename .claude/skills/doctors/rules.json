@@ -751,6 +751,28 @@
       "vacuousWhen": "the ini is absent or unreadable (skipped)"
     },
     {
+      "id": "FD-E16-airplay-listener",
+      "doctor": "fleet-doctor",
+      "section": "fleet-doctor § E16",
+      "shortDescription": "ControlCenter listens on AirPlay Receiver's *:5000 or *:7000 although modules/darwin/core.nix declares AirPlay Receiver off (writing the key may not stop a running listener)",
+      "statusOnFinding": "warn",
+      "checkKey": "macos:airplay-listener",
+      "detect": "/usr/sbin/lsof -nP -iTCP:5000 -iTCP:7000 -sTCP:LISTEN -Fc, a command name starting ControlCe; other owners of those ports are not this finding",
+      "evidence": ["AIRPLAY-LISTENER"],
+      "vacuousWhen": "not macOS (no sysadminctl; skipped)"
+    },
+    {
+      "id": "FD-E16-screenlock-grace",
+      "doctor": "fleet-doctor",
+      "section": "fleet-doctor § E16",
+      "shortDescription": "The screen-lock password grace is not immediate (set by hand with sysadminctl; nix-darwin's screensaver keys are ignored by current macOS)",
+      "statusOnFinding": "warn",
+      "checkKey": "macos:screenlock-grace",
+      "detect": "sysadminctl -screenLock status; anything but 'delay is immediate'",
+      "evidence": ["the reported screenLock state"],
+      "vacuousWhen": "sysadminctl is absent or its status is unread"
+    },
+    {
       "id": "FD-F-main-behind",
       "doctor": "fleet-doctor",
       "section": "fleet-doctor § F",
