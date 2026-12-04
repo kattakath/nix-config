@@ -2287,6 +2287,130 @@ let
       }
     '';
 
+  # SEVERAL post-plan checks in one postPlanRun `post`: each runs in its own subshell, so one
+  # check's drift (2) does not skip the next. Any error (not 0 or 2) wins, else any 2 is 2.
+  # Not `( ... ) || rc=$?`: errexit and the ERR trap are ignored inside an || operand, so a
+  # check would stop failing closed. postPlanRun's ERR trap is lifted around the subshells,
+  # or a check's 2 would fire it and read as 1. Tested by checks.<system>.github-pvr.
+  combinePostChecks = checks: ''
+    trap - ERR
+    set +e
+    pc_rcs=""
+    ${nixpkgs.lib.concatMapStrings (c: ''
+      (
+        set -eE
+        trap 'exit 1' ERR
+        ${c}
+      )
+      pc_rcs="$pc_rcs $?"
+    '') checks}
+    set -e
+    trap 'exit 1' ERR
+    pc_drift=0
+    for pc_rc in $pc_rcs; do
+      if [ "$pc_rc" -eq 2 ]; then
+        pc_drift=2
+      elif [ "$pc_rc" -ne 0 ]; then
+        exit "$pc_rc"
+      fi
+    done
+    exit "$pc_drift"
+  '';
+
+  # PRIVATE VULNERABILITY REPORTING (infra/github/stack.nix § SECURITY SETTINGS): on for every
+  # repo in repo-settings.nix. Provider 6.13.0 has no resource (upstream #2399, PR #2969),
+  # so this is the prtPolicyStep shape: mode "apply" GETs each repo and PUTs only one that
+  # is off; mode "check" makes the same GETs and exits 2 (drift) while any is off. A failed
+  # read is an error (1), never drift. Owned ON only: nothing here ever turns it off.
+  # Retire this step when the provider ships a resource; declare that resource instead.
+  # Tested by checks.<system>.github-pvr with a stubbed gh.
+  pvrRows =
+    let
+      inherit (nixpkgs) lib;
+      settings = import ../../infra/github/repo-settings.nix;
+    in
+    lib.concatStringsSep "\n" (
+      lib.concatLists (
+        lib.mapAttrsToList (
+          owner: repos: map (repo: "${owner}\t${repo}") (builtins.attrNames repos)
+        ) settings
+      )
+    );
+  pvrStep =
+    {
+      mode,
+      name,
+      rows ? pvrRows,
+    }:
+    assert builtins.elem mode [
+      "apply"
+      "check"
+    ];
+    let
+      apply = mode == "apply";
+    in
+    ''
+      pv_read=0
+      pv_off=0
+      while IFS=$'\t' read -r pv_owner pv_repo; do
+        [ -n "$pv_repo" ] || continue
+        pv_tok=$GITHUB_TOKEN
+        if [ "$pv_owner" = ${userName} ]; then
+          pv_tok=$TF_VAR_github_user_token
+        fi
+        pv_on=$(GH_TOKEN=$pv_tok gh api "repos/$pv_owner/$pv_repo/private-vulnerability-reporting" |
+          jq '.enabled | if type == "boolean" then . else error("no enabled field") end') || {
+          echo "ERROR: ${
+            if apply then "the apply LANDED, but the" else "the"
+          } private vulnerability reporting step could not read $pv_owner/$pv_repo." >&2
+          exit 1
+        }
+        pv_read=$((pv_read + 1))
+        if [ "$pv_on" = true ]; then
+          continue
+        fi
+        # An empty 200 body makes jq print nothing: an error, not "off".
+        if [ "$pv_on" != false ]; then
+          echo "ERROR: $pv_owner/$pv_repo's private vulnerability reporting read back '$pv_on'." >&2
+          exit 1
+        fi
+        pv_off=$((pv_off + 1))
+        ${
+          if apply then
+            ''
+              GH_TOKEN=$pv_tok gh api -X PUT "repos/$pv_owner/$pv_repo/private-vulnerability-reporting" --silent || {
+                echo "ERROR: the apply LANDED, but turning on private vulnerability reporting failed on $pv_owner/$pv_repo." >&2
+                echo "  Re-run ${name}: a no-change apply re-runs the step." >&2
+                exit 1
+              }
+              echo "turned on private vulnerability reporting on $pv_owner/$pv_repo" >&2
+            ''
+          else
+            ''
+              echo "DRIFT: $pv_owner/$pv_repo has private vulnerability reporting OFF; github-apply turns it on." >&2
+            ''
+        }
+      done <<<${nixpkgs.lib.escapeShellArg rows}
+      if [ "$pv_read" -eq 0 ]; then
+        echo "ERROR: the private vulnerability reporting step read no repos." >&2
+        exit 1
+      fi
+      ${
+        if apply then
+          ''
+            echo "private vulnerability reporting step: $pv_read repos read, $pv_off turned on" >&2
+          ''
+        else
+          ''
+            if [ "$pv_off" -gt 0 ]; then
+              echo "DRIFT: $pv_off repo(s) with private vulnerability reporting off (no provider resource, so the tofu plan above cannot show it)." >&2
+              exit 2
+            fi
+            echo "private vulnerability reporting check: $pv_read repos read, all on" >&2
+          ''
+      }
+    '';
+
   mkGithubTofu =
     {
       system,
@@ -2396,11 +2520,21 @@ let
           mode = "apply";
           inherit name yq;
         }}
+        ${pvrStep {
+          mode = "apply";
+          inherit name;
+        }}
       '';
-      postPlan = prtPolicyStep {
-        mode = "check";
-        inherit name yq;
-      };
+      postPlan = combinePostChecks [
+        (prtPolicyStep {
+          mode = "check";
+          inherit name yq;
+        })
+        (pvrStep {
+          mode = "check";
+          inherit name;
+        })
+      ];
     };
 
 in
@@ -2733,6 +2867,96 @@ in
 
             echo "github-prt-policy: 8 cases pass" > "$out"
           '';
+
+      # pvrStep (the text github-apply and github-plan run) against a stubbed gh, plus
+      # combinePostChecks, github-plan's post-plan combiner, inside postPlanRun. Cases: off
+      # (apply PUTs with the owner's token, check 2), on (no write, check 0), unreadable or
+      # shapeless (1 in both modes, never 2), and the combiner (a drift does not skip the
+      # next check, an error beats a drift, a check's own failing command is 1, not 2).
+      checks.github-pvr =
+        let
+          rows = "${orgName}\t${repoName}\n${userName}\tuserscripts";
+          step =
+            mode:
+            pkgs.writeText "pvr-${mode}.sh" (postPlanRun {
+              run = "exit 0";
+              post = combinePostChecks [
+                (pvrStep {
+                  inherit mode rows;
+                  name = "github-x";
+                })
+              ];
+            });
+          combo =
+            a: b:
+            pkgs.writeText "combo.sh" (postPlanRun {
+              run = "exit 0";
+              post = combinePostChecks [
+                a
+                b
+              ];
+            });
+        in
+        pkgs.runCommand "github-pvr" { nativeBuildInputs = [ pkgs.jq ]; } ''
+          mkdir bin fix
+          cat > bin/gh <<EOS
+          #!${pkgs.bash}/bin/bash
+          m=GET; u=
+          while [ \$# -gt 0 ]; do
+            case "\$1" in -X) m=\$2; shift ;; repos/*) u=\$1 ;; esac
+            shift
+          done
+          echo "\$m \$u \$GH_TOKEN" >> "\$GH_LOG"
+          if [ "\$m" = GET ]; then
+            f="\$FIX/\$(echo "\$u" | tr / _)"
+            [ -f "\$f" ] || exit 1
+            cat "\$f"
+          fi
+          EOS
+          chmod +x bin/gh
+          export PATH=$PWD/bin:$PATH FIX=$PWD/fix GH_LOG=$PWD/log
+          export GITHUB_TOKEN=orgtok TF_VAR_github_user_token=usertok
+          a=repos_${orgName}_${repoName}_private-vulnerability-reporting
+          b=repos_${userName}_userscripts_private-vulnerability-reporting
+          rc() { rm -f log; touch log; r=0; bash -euo pipefail "$1" 2>err || r=$?; echo "$r"; }
+          fail() { echo "FAIL: $*"; cat err log; exit 1; }
+          expect() { got=$(rc "$2"); [ "$got" = "$1" ] || fail "$3 (exit $got, want $1)"; }
+
+          # 1 off on the user repo
+          echo '{"enabled":true}' > fix/$a; echo '{"enabled":false}' > fix/$b
+          expect 0 ${step "apply"} "off: apply must succeed"
+          grep -qx "PUT repos/${userName}/userscripts/private-vulnerability-reporting usertok" log || fail "off: PUT with the user token"
+          [ "$(grep -c '^PUT' log)" = 1 ] || fail "off: only the off repo is written"
+          grep -qx "GET repos/${orgName}/${repoName}/private-vulnerability-reporting orgtok" log || fail "off: org read with the org token"
+          expect 2 ${step "check"} "off: check must exit 2"
+          grep -q "userscripts has private vulnerability reporting OFF" err || fail "off: check must name the repo"
+          ! grep -q '^PUT' log || fail "check must never write"
+
+          # 2 all on
+          echo '{"enabled":true}' > fix/$b
+          expect 0 ${step "apply"} "on: apply must succeed"
+          ! grep -q '^PUT' log || fail "on: no write"
+          expect 0 ${step "check"} "on: check must pass"
+
+          # 3 unreadable or shapeless: an error, never drift
+          rm fix/$b
+          expect 1 ${step "apply"} "unreadable: apply must fail closed"
+          expect 1 ${step "check"} "unreadable: check must exit 1"
+          echo '{}' > fix/$b
+          expect 1 ${step "check"} "no enabled field: check must exit 1"
+          : > fix/$b
+          expect 1 ${step "check"} "empty body: check must exit 1, not drift"
+          echo '{"enabled":true}' > fix/$b
+
+          # 4 the combiner
+          expect 2 ${combo "exit 2" "touch second"} "drift then ok: 2"
+          [ -f second ] || fail "a drift must not skip the next check"
+          expect 1 ${combo "exit 2" "exit 1"} "drift then error: the error wins"
+          expect 1 ${combo "false; exit 2" "exit 0"} "a failing command inside a check is 1, not drift"
+          expect 0 ${combo "exit 0" "exit 0"} "both clean: 0"
+
+          echo "github-pvr: 4 cases pass" > "$out"
+        '';
 
       # TRIGGER GUARD, local half: each registered caller in THIS repo must trigger on
       # pull_request_target and nothing else, because its policy is a path-scoped ALLOWLIST
