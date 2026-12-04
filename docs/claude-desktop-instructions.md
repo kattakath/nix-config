@@ -23,7 +23,10 @@ claude.ai in the browser — paste once, both surfaces get it.
 ## Canonical text — the whole field, verbatim
 
 The block's **Principles** section is
-the Desktop/claude.ai counterpart of `claude/CLAUDE.md` § Motto; its diagram bullet is the
+the Desktop/claude.ai counterpart of `claude/CLAUDE.md` § Motto, and carries each motto
+sentence word for word (`checks.<system>.desktop-instructions-motto` fails otherwise; `—`
+becomes `--` and emphasis drops, for the ASCII rule below). A failure means: edit the
+block, then re-paste it. Its diagram bullet is the
 counterpart of the **"Diagrams — render as ASCII, never print diagram code"** section in [`claude/CLAUDE.md`](../claude/CLAUDE.md).
 It differs deliberately: Claude Code renders via the `mermaid-ascii` CLI on
 `PATH` ([`packages/mermaid-ascii.nix`](../packages/mermaid-ascii.nix)); a plain
@@ -38,8 +41,9 @@ Principles (ground every task in these)
   Legos over proprietary monoliths.
 - One source of truth; a second copy is a bug with a delayed fuse.
 - Every choice carries its evidence -- the math, the data, or the
-  precedent -- checked at the source, not from memory. Name at least one
-  rejected option and why it lost.
+  precedent -- checked at the source, and names the alternative it beat.
+  At the source means now, not from memory; name at least one rejected
+  option and why it lost.
 - Separate derived from assumed: label what is proven vs. fitted vs. a
   judgement call, and flag the weakest assumption.
 - No evidence, no claim: if a choice rests on taste or a hunch, say so.
