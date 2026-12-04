@@ -209,6 +209,21 @@ is function-only). `set-secret <KEY> [VALUE]` and `remove-secret <KEY>` remain a
 Keychain/index logic lives once, and the Keychain index (`__set_secret_index__`) is
 authoritative — so **secret names sit in `.nix` only where a launcher needs one**.
 
+**Before `secret rm`, prove the item has no reader. Repos alone are not enough.** Under the
+no-data-in-repos rule, a project's live config often sits in the operator's Drive data
+folders, not in its repo. The repo then holds only test fakes. Grep the item NAME across all
+five places, and remove it only if every one comes back empty:
+1. every repo under `~/Developer`;
+2. the launchd plists and the `secret bind` env bindings;
+3. `~/.config`;
+4. **every project config in Drive.** Reach it through the project's own data-dir variable or
+   symlink; no path is written here;
+5. GCP Secret Manager (`secrets-status --all`).
+
+Measured 2026-12-04: a check that skipped item 4 cleared two `proxy:*` placeholder items for
+removal. One Drive-side config still read them, and that project's runs stopped (exit 8) until
+the items were restored.
+
 ### Cloudflare tokens — scoped, and deliberately NOT ambient
 
 There are several Cloudflare entries, and the split is the point. **Which handle you reach
