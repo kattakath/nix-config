@@ -40,8 +40,8 @@ Fully declarative **aarch64-only** fleet, single source of truth, platform diver
 
 | Host | System | Role |
 |---|---|---|
-| `macos` | aarch64-darwin | The sole client Mac (nix-darwin). **ONE account**: `ismail` (`system.primaryUser`) — never a second (one existed 2026-09-15→17, deleted forever). No incoming traffic; it is the SSH *client*, reaching `raspberry` via `cloudflared access ssh`. Builds `aarch64-linux` locally on `nix.linux-builder` (`linux-builder-vz`). |
-| `raspberry` | aarch64-linux | **LIVE server** (NixOS on a Pi 4): **TWO ingresses** — Access-gated SSH over a Cloudflare Tunnel connector, plus a LAN path (`raspberry.local`, published from `end0` ONLY — avahi#117; sshd on `end0`/`wlan0` only — `local.lanRecovery`) — + Caddy, serving its ONE public site directly (`config.fleet.hostedSites`, `modules/parts/identity.nix`; everything on the SD card). Runs **upstream Nix** (ADR-018, since 2026-11-27); its Nix substitutes from cache.nixos.org. |
+| `macos` | aarch64-darwin | The sole client Mac (nix-darwin). **ONE account**: `ismail` (`system.primaryUser`) — never a second. No incoming traffic; it is the SSH *client*, reaching `raspberry` via `cloudflared access ssh`. Builds `aarch64-linux` locally on `nix.linux-builder`. |
+| `raspberry` | aarch64-linux | **LIVE server** (NixOS on a Pi 4): **TWO ingresses** — Access-gated SSH over a Cloudflare Tunnel connector, plus a LAN path (`raspberry.local`, published from `end0` ONLY — avahi#117; sshd on `end0`/`wlan0` only — `local.lanRecovery`) — + Caddy, serving its ONE public site directly (`config.fleet.hostedSites`, `modules/parts/identity.nix`; everything on the SD card). Runs **upstream Nix** (ADR-018); its Nix substitutes from cache.nixos.org. |
 | `nixos` | aarch64-linux | Unprovisioned build-vm, **only** as `nix run .#nixos`. SSH on `127.0.0.1:2222`; an XFCE desktop over RDP on `127.0.0.1:13389` (Windows App). No installed disk, no builder, no runner — root disk PERSISTS in `$XDG_STATE_HOME/nixos`. |
 | devcontainer | +`x86_64-linux` | The one exception to aarch64-only, so it runs on x86_64 Codespaces. |
 
@@ -52,7 +52,7 @@ Full map: [`docs/repo-map.md`](docs/repo-map.md) → [`docs/map/`](docs/map/). G
 ```bash
 git add -A                                   # MANDATORY before any eval — flakes ignore untracked files
 nix flake check --all-systems --no-build     # Evaluate every output on BOTH systems, build nothing — a bare check on the
-                                             #   Mac silently OMITS aarch64-linux ("incompatible systems"), measured 2026-09-21
+                                             #   Mac silently OMITS aarch64-linux ("incompatible systems")
 nix flake check                              # Builds them — THE SUITE. The --no-build line RUNS no check; run BOTH lines
 nix flake show                               # List exported darwin/nixosConfigurations + packages
 nix fmt                                      # Format + lint-fix all .nix via treefmt (nixfmt + statix + deadnix)
@@ -157,10 +157,10 @@ the `docs/map/` file [`docs/repo-map.md`](docs/repo-map.md) routes each path to.
 | `modules/parts/` | The FLAKE ENGINE — one flake-parts module per concern, discovered by `import-tree`. The engine **may** reach anywhere. |
 | `modules/features/` | The CAPSULES — absorbed satellites plus in-tree-born ones; list and provenance in [`engine.md`](docs/map/engine.md). `flake-module.nix` is the ONLY file anything outside imports, and **a capsule may not reach outside its own directory** — enforced by `ast-grep` + `checks.<system>.capsule-registry`, not by convention. |
 | `modules/home/` | The Home Manager profile on every host; which module declares a `local.*` option and which just configures is [`docs/map/modules-home.md`](docs/map/modules-home.md). `default.nix` also enables Claude Code **Agent Teams** — `teammateMode = "tmux"` + `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS`, both halves required. |
-| `modules/darwin/` | macOS system: `core.nix`, `user-folders.nix`, `homebrew.nix` (framework + cross-host `firefox`), `nix-homebrew.nix`, `xcode-license.nix`, `launchd-sources.nix` (the four launchd sources, listed ONCE), `launchd-reconcile.nix` (option-free — re-bootstraps a `launchd.daemons` unit that left the domain, at switch AND boot; nix-darwin's activation is diff-gated and never does), `logging.nix` (EVERY launchd log, agents AND daemons: `system.newsyslog` rename+create for the ones that re-exec, `logrotate --copytruncate` on an hourly tick for the long-lived ones — launchd's fd is **O_APPEND**, so truncating reclaims where renaming cannot), `github-runner.nix` (`local.macosGithubRunner` — LIVE, see § Configuration), `clat-guard.nix` (`local.clatGuard` — undoes macOS's spurious CLAT46), `chrome-enterprise.nix` (`local.chromeEnterprise` — Chrome's enrollment token), `encrypted-dns.nix` (`local.encryptedDns` — a native macOS DoH profile, one click to install), `operator-host.nix` (`local.operatorHost` — the operator-only gate, set only in `hosts/macos.nix`), `ollama-daemon.nix` (`local.ollamaDaemon` — ONE machine-wide `ollama serve`: one process, one 31 GB model store), `nix.nix` (nix-darwin's `nh clean` + `linux-builder-vz`), `claude-managed-settings.nix` (`local.claudeManagedSettings` — the root-owned Claude Code MANAGED settings file; `enable = false` DELETES it). |
+| `modules/darwin/` | macOS system: `core.nix`, `user-folders.nix`, `homebrew.nix` (framework + cross-host `firefox`), `nix-homebrew.nix`, `xcode-license.nix`, `launchd-sources.nix` (the four launchd sources, listed ONCE), `launchd-reconcile.nix` (option-free — re-bootstraps a `launchd.daemons` unit that left the domain, at switch AND boot, which diff-gated nix-darwin never does), `logging.nix` (EVERY launchd log, agents AND daemons, reaches exactly one rotator; why two: [`modules-darwin.md`](docs/map/modules-darwin.md)), `github-runner.nix` (`local.macosGithubRunner` — LIVE, see § Configuration), `clat-guard.nix` (`local.clatGuard` — undoes macOS's spurious CLAT46), `chrome-enterprise.nix` (`local.chromeEnterprise` — Chrome's enrollment token), `encrypted-dns.nix` (`local.encryptedDns` — a native macOS DoH profile, one click to install), `operator-host.nix` (`local.operatorHost` — the operator-only gate, set only in `hosts/macos.nix`), `ollama-daemon.nix` (`local.ollamaDaemon` — ONE machine-wide `ollama serve`: one process, one 31 GB model store), `nix.nix` (nix-darwin's `nh clean` + `linux-builder-vz`), `claude-managed-settings.nix` (`local.claudeManagedSettings` — the root-owned Claude Code MANAGED settings file; `enable = false` DELETES it). |
 | `modules/nixos/` | `core.nix` (user + keys-only sshd, **loopback-bound BY DEFAULT**, `openFirewall = false`, a firewall that opens **no** TCP port globally, avahi, nix-ld, zram, GC), `uplink-watchdog.nix` (hotspot failover when the Rogers uplink dies — NOT a connector watchdog), `nix-cache.nix` (the substituters — NixOS-only; the Mac's are in `compose.nix`'s `nix.settings`), `lan-recovery.nix` (`local.lanRecovery` — the SECOND ingress: wildcard sshd bind + its port per-interface; on for `raspberry` (`end0`/`wlan0`) only, so `nixos`'s base toplevel stays loopback-only), `service-heartbeat.nix` + `heartbeat.nix` (`local.serviceHeartbeat`/`local.heartbeat` — `raspberry`'s dead man's switch: no ping means not SERVING), `alloy-shipper.nix` (`local.alloyShipper` — `raspberry`'s metrics + WARN+ journal to Grafana Cloud, WAL in `/run`). `raspberry`'s posture is GATED **both ways** — `checks.<system>.raspberry-security-posture` fails on a firewall WIDENING *and* on the LAN path's REMOVAL (built on BOTH systems; the edits are made on the Mac). It cannot test reachability — every leg was green through the 2026-10-01 total outage. |
 | `modules/_lib/` | Shared DATA, not modules, never auto-imported: `nix-ld-libraries.nix` (`modules/nixos/` + `packages/`), `secret-read-paths.nix` (the deny-list paths), `is-macos-host.nix`, `brew-prefix.nix`, `derived-names.nix` (`googleAccount`, `raspberrySshHostname`), `keychain-items.nix` (Keychain item names), `gcloud-scope.nix`, `log-redactions.nix`, `redaction-canary.nix`, `raspberry-units.nix`, `terranix-stacks.nix`, `store-retention.nix`, `li-runs-pipeline.nix` + `otelcol-contrib.nix` (li run logs). |
-| `packages/` | Package definitions — some exported as flake apps/packages, others `callPackage`d by `modules/home/`: devcontainer image, `raspberry-*` provisioning, `activate` (the self-elevating rebuild above), `spotlight-launchers` (the Android Emulator focus-or-launch bundle only; history in [`packages.md`](docs/map/packages.md)), plus single-purpose CLIs. `claude-state-gc` reports (and with `--prune` removes) the Claude Code runtime state no rebuild touches — orphaned plugin cache versions, interrupted-update clones — and reports enabled plugins whose marketplace Nix does not register (`--plugins`; fleet-doctor § E12) and installed @kattakath plugins behind `stable` (`--lag`); DRY RUN by default, never prunes transcripts. `launchd-doctor` reports what `nix flake check` structurally cannot: drift **both ways** — declared-but-not-loaded, and loaded-but-in-no-generation, which nix-darwin’s single-transition removal loop orphans permanently — plus non-zero exits, log growth, disabled fleet labels and log orphans. grok, agy and qwen are nixpkgs' `grok-build`/`antigravity-cli`/`qwen-code`, SHARED via `environment.systemPackages`. `acpx.nix` rides the same lane but is FOSS, built from source via `fetchPnpmDeps`, and it pins `nodejs_22` itself (ADR-007). Root `bootstrap.sh` is the no-Nix stage 1; the media/photo CLIs live in the `media-cli` capsule. |
+| `packages/` | Package definitions — some exported as flake apps/packages, others `callPackage`d by `modules/home/`: devcontainer image, `raspberry-*` provisioning, `activate` (the self-elevating rebuild above), `spotlight-launchers` (the Android Emulator focus-or-launch bundle only; history in [`packages.md`](docs/map/packages.md)), plus single-purpose CLIs. `claude-state-gc` (Claude Code runtime-state GC, DRY RUN by default, never prunes transcripts) and `launchd-doctor` (launchd drift **both ways**, which `nix flake check` cannot see): [`packages.md`](docs/map/packages.md), [`modules-darwin.md`](docs/map/modules-darwin.md). grok, agy and qwen are nixpkgs' `grok-build`/`antigravity-cli`/`qwen-code`, SHARED via `environment.systemPackages`. `acpx.nix` rides the same lane but is FOSS, built from source via `fetchPnpmDeps`, and it pins `nodejs_22` itself (ADR-007). Root `bootstrap.sh` is the no-Nix stage 1; the media/photo CLIs live in the `media-cli` capsule. |
 | `infra/` | terranix (Nix → Terraform JSON). The stack set is `modules/_lib/terranix-stacks.nix`; the table in [`infra.md`](docs/map/infra.md) is gated against it (`infra-stacks-documented`). Applied only via each stack's `<stack>-{plan,apply}` apps; state in GCS for all but `gcp-foundation`, which is local (§ Important Notes). |
 | `secrets/` | agenix recipients (`secrets.nix`, the list) + the operator pubkeys (`operator-key.nix`; `operator-recipients.nix`, the age set; the YubiKey break-glass SSH key) + the ciphertexts — one operator-only, the rest host-decrypted on `macos`. Details in § Security. |
 | `sites/` | The Caddy-served site trees: `snoringirl` (`config.fleet.hostedSites[].root`, a **directory** literal, so every byte lands in the LIVE closure — [`store-copied-trees`](.claude/rules/store-copied-trees.md)). |
@@ -252,9 +252,8 @@ its MCP comes only from claude.ai connectors.
   `flake.lock`.
 - **Comments explain why, not what.** No "we tried X then Y" narratives unless they prevent a
   known footgun (one sentence max).
-- **Cite the construct, never a line, in this repo's own files** — 75 of 146 `path:N` citations had
-  drifted (2026-10-17). A pinned input may keep its line, led by the input's name
-  (`home-manager/modules/…:N`). Gated: `checks.<system>.line-refs-cite-constructs`.
+- **Cite the construct, never a line, in this repo's own files** (lines drift). A pinned input may keep its
+  line, led by its name (`home-manager/modules/…:N`). Gated: `checks.<system>.line-refs-cite-constructs`.
 
 ## Security
 
@@ -276,7 +275,7 @@ its MCP comes only from claude.ai connectors.
   `secret <set|reveal|rm|ls|exec|copy|fp|bind|unbind|adopt|load>` (there is **no `secret get`** —
   printing a value is opt-in via `reveal`); secret *names* sit in `.nix` only where a launcher needs one (the Keychain index is
   authoritative). Servers/CLIs read them at launch via `passwordCommand`-style wrappers, so no
-  value ever reaches argv or the store. **Durable copy (ADR-004; ON for `macos` since 2026-10-17):**
+  value ever reaches argv or the store. **Durable copy (ADR-004; ON for `macos`):**
   `local.keychainSecrets.backend.type = "gcp"` adds `secrets-{status,rehydrate,push,resolve}` over
   GCP Secret Manager — operator-invoked after `gcloud auth login`, **never by activation**
   (`ast-grep/rules/activation-must-not-touch-secrets.yml`). Project id AND identity are read from
@@ -292,8 +291,7 @@ How a host gets composed — change these knobs, not the hosts' internals:
 
 - **Identity once.** `loginName = "ismail"`, `domainName = "kattakath.com"`, `fullName`,
   `userEmail` are `identityArgs` in `modules/parts/identity.nix`, threaded through
-  `specialArgs`/`extraSpecialArgs`. Those four are a **closed** typed submodule, so a fifth
-  field fails at eval here instead of in a template consumer's build. The CANONICAL identity is `config.fleet.googleAccount`
+  `specialArgs`/`extraSpecialArgs` — a **closed** four-field submodule ([`engine.md`](docs/map/engine.md)). The CANONICAL identity is `config.fleet.googleAccount`
   (the Workspace account — GitHub, FlakeHub, Cloudflare Access and Secret Manager all trace
   to it; [`docs/identity-and-offboarding.md`](docs/identity-and-offboarding.md)); it is a fleet
   constant, deliberately NOT in `identityArgs`. `mkDarwin` accepts a per-host `identity` override, but
@@ -303,17 +301,13 @@ How a host gets composed — change these knobs, not the hosts' internals:
 - **No private NIX layer** ([redacted] retired 2026-09-15; `extraHomeModules`/`hostedSites` stay
   generic hooks defaulting to `[ ]`). The repo ships shape; the operator's content stays out of the repo
   in hand-placed files (`~/.aws/config`, `~/.config/git/local.inc`, `allowed_signers`, two settings
-  overlays, a client folder's own `CLAUDE.md`); client FACTS live in Google Workspace — no
-  private repo since 2026-11-01 —
+  overlays, a client folder's own `CLAUDE.md`); client FACTS live in Google Workspace —
   [`engine.md`](docs/map/engine.md), [`agent-resource-externalization.md`](docs/agent-resource-externalization.md).
 - **Whole features are ONE enable flag — and they are all IN-TREE now.** The media stack
   (`local.mediaCli`) and the Keychain secret store (`local.keychainSecrets`) are each one
   switch: `local.mediaCli.enable = false` removes the CLIs, both launchd agents, the Finder
-  Services and the companion tools together — no orphaned package, no dangling session variable,
-  no stale menu item to hunt down. **They no longer arrive as flake INPUTS.** ADR-002 absorbed
-  the satellites as `modules/features/<name>/` capsules and the origin repos are archived, so
-  "feature X plugs in as an input" is false for every one of them (history:
-  [`docs/repo-map.md`](docs/repo-map.md)).
+  Services and the companion tools together. **They are NOT flake inputs**: ADR-002 absorbed
+  every satellite as a `modules/features/<name>/` capsule ([`engine.md`](docs/map/engine.md)).
 - **Binary cache:** the public `kattakath` Cachix cache is consumed tokenless by every host
   (`modules/nixos/nix-cache.nix`); only CI and the operator's Keychain hold the write token.
 - **`macos` runs self-hosted CI runners — two kinds, neither for this repo's CI.**
