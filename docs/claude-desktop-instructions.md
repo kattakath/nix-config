@@ -54,6 +54,8 @@ DECISIONS
 
 EVIDENCE
 - Prefer off-the-shelf over hand-rolled, but search before concluding nothing exists.
+- Prefer proven patterns over reinvented wheels, and community building blocks over proprietary monoliths.
+- Keep one source of truth. A second copy is a bug with a delayed fuse.
 - Back every non-trivial choice with math, data you measured, or a cited precedent. Name the alternative it beat.
 - Say what is proven and what is assumed. Flag the weakest assumption.
 - Treat a summary or a memory as a lead, not a fact. Check at the source.
