@@ -10,9 +10,8 @@
 # THE STACK LIST IS DERIVED, not typed: modules/parts/terranix.nix passes every flake
 # package named `*-plan`, so a new stack's plan app is covered without an edit here. Its
 # Keychain credential comes from that wrapper's `passthru.terranixDriftEnv`, and each plan
-# is handed ONLY its own. They were merged into one environment until 2026-11-15, where
-# two stacks naming the same variable collided and the last name won: cf-mcp-portals ran
-# with the cf-zones token and failed every day with 403 "Authentication error". A plan with
+# is handed ONLY its own: one merged environment let two stacks naming the same variable
+# collide (cf-mcp-portals ran with the cf-zones token, 403 daily). A plan with
 # no entry still runs. Its unset-token guard then exits 1, which is class `error`, so the
 # run pings /fail. An uncovered credential is loud, never silently clean.
 #
@@ -22,9 +21,8 @@
 #
 # IT PLANS PUBLISHED main, NOT THE ACTIVATED GENERATION. Each run pins `mainRef` to one
 # rev, builds every `*-plan` wrapper from that rev, and records the rev in summary.json.
-# The baked-in wrappers lagged every infra commit until the next `activate`, so the live
-# (new) config read as drift BACKWARDS (2026-11-09: grafana "~2" was
-# `timeSeriesList -> promQL`, the old render). A wrapper that cannot be fetched or built
+# Baked-in wrappers lag every infra commit until the next `activate`, so the live config
+# read as drift BACKWARDS (measured 2026-11-09). A wrapper that cannot be fetched or built
 # is class `error`, never a fallback to the baked-in one: that fallback IS the stale
 # render. The stack list and Keychain credentials still come from this generation; a stack
 # main added or removed since shows up as `error` until the next `activate`.

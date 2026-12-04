@@ -201,47 +201,21 @@ in
 
     # ---- THE SELF-HEALING LANE (moved off launchd.user.agents 2026-10-02) ----
     #
-    # This was `launchd.user.agents.gitlab-runner` until finding #14. Both layers
-    # put a user agent in ~/Library/LaunchAgents under gui/<uid>; only one
-    # REPAIRS it (Home Manager's), and modules/darwin/launchd-sources.nix
-    # enumerates which mechanism covers which source.
+    # Home Manager's `launchd.agents` REPAIRS a dropped unit; nix-darwin's
+    # `launchd.user.agents` does not (modules/darwin/launchd-sources.nix). Declared from
+    # this nix-darwin module because `runnerStateDir`, `system.primaryUser` and
+    # `environment.systemPackages` are nix-darwin's; a home-manager sibling would make a
+    # darwin-only consumer lose the agent SILENTLY.
     #
-    # WHY FROM A nix-darwin MODULE and not a home-manager one. The precedent is
-    # modules/darwin/logging.nix's `file-rotation-logs`, which declares its user tick exactly this
-    # way. It is what keeps the capsule ONE module per lane: `runnerStateDir`'s
-    # default reads nix-darwin's `config.system.primaryUserHome` (./slots.nix),
-    # the state-dir mkdir above needs `config.system.primaryUser`, and
-    # `environment.systemPackages` is a nix-darwin option — so the module has to
-    # be a nix-darwin module regardless. A second, home-manager-class module
-    # exported through `capsuleModules.homeManager` would have to re-derive this
-    # plist from an internal option, and a consumer importing only the darwin
-    # half would lose the agent SILENTLY. This way a consumer with no
-    # home-manager fails loudly on the option not existing.
-    #
-    # THE LABEL IS PINNED to its live on-disk value. Home Manager's default is
-    # `org.nix-community.home.<name>` (:114, a `lib.mkDefault`, documented at
-    # :254), which would be a DIFFERENT launchd unit — the old plist abandoned
-    # and the operator's "Allow in the Background" approval, which Background
-    # Task Management keys to the Label, silently dropped. The override is safe
-    # because the self-heal probe keys off the Label too: :165 names each plist
-    # after the unit's own Label and :426 reads `agentName` straight back out of
-    # that filename.
-    #
-    # `enable = true` IS REQUIRED and its absence is SILENT: it is a
-    # `mkEnableOption` defaulting to FALSE (:20) and `agentPlists` filters on it
-    # (:166), where `launchd.user.agents` had no such switch. An agent declared
-    # without it evaluates clean and renders NO plist at all.
-    #
-    # `waitForNixStore`/`launcher.*` are set EXPLICITLY, not left to
-    # modules/home/launchd-launcher.nix's `mkDefault`s: that module is part of
-    # THIS fleet's home profile, and a capsule may not assume its consumer loads
-    # it. Upstream's default would wrap the command in
-    # `/bin/sh -c "/bin/wait4path /nix/store && exec …"` (`mutateConfig`), i.e. a bare
-    # `sh` arg0 — what .claude/rules/launchd-naming.md forbids. With
-    # `waitForNixStore = false` the arg0 becomes a store-resident launcher named
-    # `nix-gitlab-runner` (`launcherName` in `mutateConfig`), which is the SAME
-    # basename launchd and
-    # BTM saw before this move.
+    # The same three traps as ./github-runner.nix § THE SELF-HEALING LANE, which holds the
+    # upstream line citations:
+    #   * the LABEL is PINNED to the live on-disk value: HM's default
+    #     `org.nix-community.home.<name>` is a DIFFERENT unit and silently drops the
+    #     operator's Background Task Management approval;
+    #   * `enable = true` IS REQUIRED: without it this evaluates clean and renders NO plist;
+    #   * `waitForNixStore = false` + `launcher.*` are EXPLICIT (a capsule may not assume
+    #     modules/home/launchd-launcher.nix): upstream's default arg0 is a bare `sh`, which
+    #     .claude/rules/launchd-naming.md forbids; this keeps `nix-gitlab-runner`.
     home-manager.users.${config.system.primaryUser}.launchd.agents.gitlab-runner = {
       enable = true;
       waitForNixStore = false;
