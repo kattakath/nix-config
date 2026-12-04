@@ -38,6 +38,7 @@ slice**, not the ceiling — §2 shows how much more is reachable.
 | `trackpad` | `Clicking` (tap-to-click) |
 | `screensaver` | **nothing** — the lock grace is `sysadminctl -screenLock`, not these keys (§7 item 4) |
 | `loginwindow` | `GuestEnabled=false` |
+| `CustomUserPreferences` (ByHost `com.apple.controlcenter`) | `AirplayRecieverEnabled=false` (Apple's spelling): AirPlay Receiver off, so nothing listens on `*:5000`/`*:7000` |
 | `screencapture` | `location` unset everywhere, so captures take macOS's own `~/Desktop` default (rotated daily). The key also governs ⇧⌘5 screen **recordings**. `type="png"`, `disable-shadow` everywhere |
 
 ### Beyond `system.defaults`
