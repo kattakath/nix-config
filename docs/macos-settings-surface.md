@@ -30,11 +30,11 @@ slice**, not the ceiling — §2 shows how much more is reachable.
 
 ### `system.defaults.*`
 
-| Domain | Keys set today |
+| Domain | Keys set today (gated: `checks.<system>.macos-defaults-documented`) |
 | --- | --- |
 | `dock` | `autohide`, `orientation="right"`, `show-recents=false`, `tilesize=24`, `mru-spaces=false`, `minimize-to-application`, `show-process-indicators`, `static-only`, `wvous-br-corner=1` (bottom-right hot corner disabled; the rest unset) |
 | `finder` | `AppleShowAllExtensions`, `FXPreferredViewStyle="Nlsv"` (list), `ShowPathbar`, `ShowStatusBar`, `_FXShowPosixPathInTitle`, `_FXSortFoldersFirst`, `FXDefaultSearchScope="SCcf"`, `FXEnableExtensionChangeWarning=false`, `FXRemoveOldTrashItems=true` (Trash self-purges at 30d — the second half of the Downloads rotation) |
-| `NSGlobalDomain` | `AppleInterfaceStyle="Dark"`, `AppleIconAppearanceTheme="RegularDark"`, `AppleReduceDesktopTinting=true`, `KeyRepeat=2`, `InitialKeyRepeat=15`, `ApplePressAndHoldEnabled=false`, `AppleKeyboardUIMode=3`, the five `NSAutomatic*Substitution/Capitalization/Spelling` toggles off, `NSNavPanelExpandedStateForSaveMode{,2}` |
+| `NSGlobalDomain` | `AppleInterfaceStyle="Dark"`, `AppleIconAppearanceTheme="RegularDark"`, `AppleReduceDesktopTinting=true`, `KeyRepeat=2`, `InitialKeyRepeat=15`, `ApplePressAndHoldEnabled=false`, `AppleKeyboardUIMode=3`, five typing toggles off (`NSAutomaticCapitalizationEnabled`, `NSAutomaticDashSubstitutionEnabled`, `NSAutomaticPeriodSubstitutionEnabled`, `NSAutomaticQuoteSubstitutionEnabled`, `NSAutomaticSpellingCorrectionEnabled`), `NSNavPanelExpandedStateForSaveMode`, `NSNavPanelExpandedStateForSaveMode2` |
 | `trackpad` | `Clicking` (tap-to-click) |
 | `screensaver` | **nothing** — the lock grace is `sysadminctl -screenLock`, not these keys (§7 item 4) |
 | `loginwindow` | `GuestEnabled=false` |
@@ -43,7 +43,7 @@ slice**, not the ceiling — §2 shows how much more is reachable.
 | `CustomUserPreferences` (`NSGlobalDomain`, `com.apple.dock`) | `AppleAccentColor=3` (green) + `AppleAquaColorVariant=1`, `AppleIconAppearanceTintColor="Green"`, `NSGlassTintAmount=0.0` (Liquid Glass clear); `wvous-br-modifier=0` |
 | `CustomUserPreferences` (`com.apple.siri.generativeassistantsettings`) | `isEnabled=false`: Apple Intelligence's ChatGPT extension off |
 | `CustomUserPreferences` (ByHost `com.apple.controlcenter`) | `AirplayReceiverEnabled=false` (what macOS 27 honours) and `AirplayRecieverEnabled=false` (the CIS key, Apple's old misspelling): AirPlay Receiver off, so nothing listens on `*:5000`/`*:7000`; `FocusModes=2`: Focus shown in the menu bar when active |
-| `screencapture` | `location` unset everywhere, so captures take macOS's own `~/Desktop` default (rotated daily). The key also governs ⇧⌘5 screen **recordings**. `type="png"`, `disable-shadow` everywhere |
+| `screencapture` | the location key is unset everywhere, so captures take macOS's own `~/Desktop` default (rotated daily). The key also governs ⇧⌘5 screen **recordings**. `type="png"`, `disable-shadow` everywhere |
 
 ### Beyond `system.defaults`
 
