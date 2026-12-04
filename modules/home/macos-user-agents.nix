@@ -1,6 +1,5 @@
 # home-manager module: the two macos-only user agents — the inbox Trash sweeps.
-# (Maccy's login opener lived here too until 2026-10-27; see the note above
-# `launchd.agents` for why it left and must not come back.)
+# (No login openers: see the note above `launchd.agents`.)
 #
 # WHY HOME MANAGER AND NOT nix-darwin's `launchd.user.agents` (moved 2026-10-02):
 # only Home Manager's lane re-bootstraps an unchanged-but-unloaded gui agent; which
@@ -15,8 +14,7 @@
 # these a DIFFERENT launchd unit: the operator's "Allow in the Background"
 # approval in Background Task Management is keyed to the Label, so a rename
 # silently drops the toggle and the unit reappears as a new, unapproved item.
-# metube and yt-dlp-web-ui accepted that rename when they moved on 2026-09-22
-# because neither is a BTM-approved background reader; these are.
+# (metube and yt-dlp-web-ui took the rename: neither is a BTM-approved background reader.)
 # `checks.<system>.launchd-selfheal-lane` gates both halves — the lane and the
 # Label strings.
 #
@@ -144,17 +142,12 @@ in
   # The `nix-*` wrapper is also load-bearing for TCC *file access*, not just
   # cosmetics — see docs/macos-settings-surface.md § TCC and a /nix/store arg0.
   #
-  # NO launch-at-login opener survives here. Slack, Mail and Messages went
-  # 2026-09-23 (each raised a window at login despite `open -g -j` plus a
-  # System Events re-hide loop). Maccy's `open-maccy` agent went 2026-10-27, by
-  # operator decision: Maccy now starts through its OWN "Launch at login"
-  # setting — one SMAppService registration in Background Task Management,
-  # which §5a of docs/macos-settings-surface.md records as not declarable.
-  # ONE LAUNCHER, ON PURPOSE: on 2026-09-23 two launchers (this agent and a
-  # login item) raced at login and left a dead menu-bar icon that swallowed
-  # the first click. Do NOT add a nix opener for Maccy back alongside the app's
-  # own toggle, and prefer an app's own launch-at-login over a new `open-*`
-  # agent for any other app, absent a new decision.
+  # NO launch-at-login opener here, on purpose. Login openers raised windows despite
+  # `open -g -j`, and two launchers for Maccy (an agent plus its own login item) raced at
+  # login and left a dead menu-bar icon (2026-09-23). Maccy starts through its OWN
+  # "Launch at login" (operator decision 2026-10-27; not declarable, see
+  # docs/macos-settings-surface.md §5a). Do NOT add a nix opener back alongside an app's
+  # own toggle, absent a new decision.
   #
   # Host scope: both are **macos only**, gated on `osConfig` because
   # `local.operatorHost` is a nix-darwin option and this is a home-manager

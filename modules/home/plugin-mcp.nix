@@ -1,12 +1,7 @@
 # Credentialed stdio-MCP launchers on PATH, for the PLUGIN lane.
 #
-# WHY THIS MODULE EXISTS. The MCP gateway was purged from macOS
-# (modules/shared/mcp.nix, deleted 2026-10-02). Most of its servers had a plugin owner already and
-# went home with it; three CREDENTIALED ones did not, and the operator chose to keep the
-# capability rather than let it go dark. The third, `apify`, left on 2026-10-26 for Apify's
-# OFFICIAL plugin — hosted mcp.apify.com with in-client OAuth, so it needs no launcher (installed
-# from claude.ai and account-synced since 2026-11-07, not declared here). The two that remain:
-#
+# WHY: when the MCP gateway was deleted (2026-10-02), these credentialed servers had no
+# plugin owner, and the operator kept the capability:
 #   wordpress   site administration over the WP REST API against the operator's PROD site
 #   postgres    the LOCAL pgvector RAG store (NOT a hosted Postgres; the Neon connector
 #               covers Neon projects and cannot see 127.0.0.1:5433)
@@ -23,15 +18,12 @@
 # `security find-generic-password`, which is the whole reason the credential half stays
 # in Nix. Secret NAMES live here; no secret VALUE ever reaches the store or argv.
 #
-# desktop-commander's Seatbelt-fenced launcher was RETIRED 2026-11-01 (operator: the official
-# plugin only, risk accepted — upstream runs it unpinned `@latest`, with no Seatbelt fence and
-# no guard hook, so its shell routes around every Bash-text deny in ./claude-guardrails.nix).
-# Since 2026-11-07 it is the claude.ai-synced copy. Only its config.json is still planted
-# below, because that server reads the same file.
+# desktop-commander is the claude.ai-synced official plugin (operator, 2026-11-01: risk
+# accepted — unpinned `@latest`, no Seatbelt fence, so its shell routes around every
+# Bash-text deny in ./claude-guardrails.nix). Only its config.json is planted below.
 #
 # This is NOT the gateway returning: no long-lived process, no listening socket, no
-# tunnel, no portal. Desktop CHAT runs no plugin stdio server (its Code tab does), so none of
-# these reach chat through a plugin.
+# tunnel, no portal. Desktop CHAT runs no plugin stdio server (its Code tab does).
 {
   config,
   lib,
@@ -157,15 +149,9 @@ let
     # whose wheels pglast's deps lag, and `--with mcp<2 --from postgres-mcp==0.3.0` pins
     # around mcp 2.0 removing the vendored `fastmcp` that 0.3.0 still imports.
     #
-    # VERIFIED RUNNING 2026-10-02 before declaring it: postgres is listening on
-    # 127.0.0.1:5433 and `postgresql://mcp@127.0.0.1:5433/ragdb` connects with the
-    # `vector` extension at 0.8.5.
-    #
-    # `--overrides` (2026-11-01): 0.3.0, still the latest, pins `pglast==7.2.0`, and PyPI
-    # no longer serves a 7.2 release (7.20 is the oldest 7.2x), so uv refused to resolve
-    # and the server never started. Overriding to 7.20 measured: 9 tools, `list_schemas`
-    # and `explain_query` (pglast's parser path) both answer. Drop it once upstream
-    # re-pins.
+    # `--overrides`: 0.3.0, still the latest, pins `pglast==7.2.0`, which PyPI no longer
+    # serves, so uv refused to resolve (2026-11-01). Overriding to 7.20 measured: 9 tools,
+    # `list_schemas` and `explain_query` both answer. Drop it once upstream re-pins.
     postgres = {
       plugin = "rag";
       interpreter = "uvx";
@@ -227,15 +213,9 @@ in
       #     are load-bearing rather than cosmetic.
       #
       # `force = true` is deliberate and needed. UPSTREAM FIRST: `home.file.<n>.force`
-      # is a real option in the PINNED home-manager
-      # (home-manager/modules/lib/file-type.nix:135), documented as unconditionally replacing the
-      # target and "silently delete[ing] the target regardless of whether it is a file
-      # or link". Without it activation ABORTS here, because this Mac already carries
-      # a REAL config.json at that path — desktop-commander ran outside Nix until the
-      # 2026-10-01 purge (1,565 bytes, last written 2026-10-05, 705 tool calls of
-      # `usageStats` and a telemetry `clientId`). Nothing in it is worth preserving:
-      # the counters cannot accrue into a read-only file, and dropping
-      # the `clientId` is the point of `telemetryEnabled = false`.
+      # (pinned home-manager/modules/lib/file-type.nix:135) replaces the target
+      # unconditionally. Without it activation ABORTS on the pre-Nix config.json this Mac
+      # carried; nothing in it (usage counters, a telemetry `clientId`) was worth keeping.
       home.file.".claude-server-commander/config.json" =
         lib.mkIf (import ../_lib/is-macos-host.nix osConfig)
           {

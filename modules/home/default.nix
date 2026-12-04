@@ -10,21 +10,12 @@
 # The Keychain is macOS-only, so the Linux hosts get no personal-token mechanism
 # here (use one-time CLI logins: gh/hf/docker, and claude/claude-work).
 #
-# SYSTEM/SERVICE secrets are separate from this profile — FIVE agenix ciphertexts on
-# two models (secrets/secrets.nix is the count of record): raspberry's Cloudflare tunnel
-# token (secrets/cloudflared-token.age) is an
-# operator-only vault (encrypted to the operator's keys alone, secrets/secrets.nix `operatorKeys`, decrypted on the Mac,
-# planted on the FAT FIRMWARE partition → /run/cloudflared-token) precisely BECAUSE
-# host-decryption would bind it to the SSH host key a fresh SD flash rotates (see
-# hosts/raspberry.nix); the three runner secrets (gh-app-dontsell-ai-key.age,
-# gh-app-fleet-key.age, gitlab-runner-token.age) and Chrome's enrollment token
-# (chrome-enrollment-token.age) ARE host-decrypted into /run/agenix
-# at activation — macos's host key is stable.
+# SYSTEM/SERVICE secrets are separate from this profile: agenix ciphertexts on two models
+# (operator-only vs host-decrypted on macos). secrets/secrets.nix is the list and the why.
 #
 # Deliberately MINIMAL: no nixvim — the operator uses VSCode/Cursor and
 # prefers a lean profile with starship for the shell prompt. Add tools only for
-# a clear cross-host need. (tmux added 2026-09-24 for persistent SSH sessions
-# on raspberry.)
+# a clear cross-host need.
 {
   pkgs,
   lib,
@@ -138,22 +129,18 @@ let
   # `nixpkgs.config.allowUnfree` — the input's `.extensions` output uses its own
   # nixpkgs with default config and ignores our unfree allowance.
   marketplace = pkgs.vscode-marketplace or null;
-  # Base package: on darwin, the `nixpkgs-claude-code` input's recipe (a nixpkgs master pin
-  # since 2026-11-28; exit trigger next to the input in flake.nix), callPackage'd against our
-  # pkgs, while it is newer than the weekly pin's — the weekly lags upstream's near-daily
-  # bumps (2026-11-07: weekly 2.1.308 vs unstable 2.1.318). Calling the whole package.nix, not
-  # overriding version+src, keeps upstream's wrapper changes too (makeShellWrapper +
-  # CLAUDE_CODE_CERT_STORE, absent at the weekly pin). The picker hands back to
-  # pkgs.claude-code once the weekly reaches the input's version. That only happens because
-  # the weekly bot holds this input still; a manual `/update-input nixpkgs-claude-code` moves
-  # it ahead again.
+  # Base package: on darwin, the `nixpkgs-claude-code` input's recipe (exit trigger next to
+  # the input in flake.nix), callPackage'd against our pkgs while it is newer than the weekly
+  # pin's, which lags upstream's near-daily bumps. Calling the whole package.nix, not
+  # overriding version+src, keeps upstream's wrapper changes too. The picker hands back to
+  # pkgs.claude-code once the weekly catches up — only because the weekly bot holds this
+  # input still; a manual `/update-input nixpkgs-claude-code` moves it ahead again.
   # Linux keeps pkgs.claude-code, so raspberry's closure is untouched.
   claudeCodeUnstable =
     pkgs.callPackage "${nixpkgs-claude-code}/pkgs/by-name/cl/claude-code/package.nix"
       { };
-  # No overrideAttrs: the #80 `__noChroot = false` + `doInstallCheck = false` pair is
-  # dead — neither recipe sets __noChroot any more, and this one built fresh with
-  # `--option sandbox true`, versionCheckPhase passing (2026-11-28, re-run at 2.1.332).
+  # No overrideAttrs: neither recipe sets __noChroot any more, and this one builds with
+  # `--option sandbox true`, versionCheckPhase passing (2026-11-28, at 2.1.332).
   claudeCode =
     if
       pkgs.stdenv.hostPlatform.isDarwin
@@ -277,40 +264,20 @@ let
 in
 {
   imports = [
-    # Every launchd agent gets a `nix-<name>` arg0 whose interpreter is
-    # store-resident. This was a 560-line vendored fork of home-manager's launchd
-    # module until 87c391f made it expressible upstream; see the file for why the
-    # arg0 is load-bearing (TCC attribution) rather than cosmetic.
+    # Every launchd agent gets a store-resident `nix-<name>` arg0 (load-bearing: TCC attribution).
     ./launchd-launcher.nix
-    # The media stack — CLIs, the launchd work queue, and the Finder right-click
-    # Services — is ONE option. Everything this block used to spell out (the
-    # .workflow copy loop, the bundle-id cleanup, the two launchd agents, the
-    # macos-only gate on a closure too big for a Tart guest) lives in the
-    # media-cli CAPSULE's own module, which owns the reasoning along with the
-    # code. See `local.mediaCli` below. Imported UNCONDITIONALLY — it is
-    # internally gated on (enable && isDarwin), and `checks.media-cli-inert`
-    # asserts that an unset `enable` contributes nothing at all, which is the
-    # state the NixOS hosts are in.
+    # The media stack — ONE option (`local.mediaCli` below); the capsule's module owns the
+    # reasoning. Imported unconditionally: internally gated on (enable && isDarwin), and
+    # `checks.media-cli-inert` asserts an unset `enable` contributes nothing.
     mediaCliModule
-    # Keeps the Tor Browser profile out of Time Machine (the cask lives in
-    # hosts/macos.nix). Internally gated on isMacosHost (local.operatorHost) — tmutil
-    # exists on no Linux host. PRE-EMPTIVE: there is no TM destination configured today;
-    # see the file's header for what it does and does NOT cover.
+    # Tor Browser profile out of Time Machine (isMacosHost); the header says what it does NOT cover.
     ./tor-browser-backup-exclusion.nix
-    # THIS MODULE BUILDS MCP LAUNCHERS (other plugin-named MCP binaries sit in
-    # home.packages below). The gateway (modules/shared/mcp.nix) was deleted in #734;
-    # these launchers are how the servers that had no plugin owner survived it. Each
-    # puts a binary on PATH that a plugin's `.mcp.json` names as its `command` (in
-    # github:kattakath/skills), because that file can
-    # set `env` only to literals or passthroughs and cannot run a Keychain read or a
-    # `sandbox-exec` fence (desktop-commander's, until 2026-11-01). See each module's header.
+    # MCP LAUNCHERS on PATH, named by a plugin's `.mcp.json` `command`, for servers whose
+    # launch needs what that JSON cannot do (a Keychain read). See its header.
     ./plugin-mcp.nix # PATH launcher shapes; see its header
-    # NOTE for anything added to modules/home/ later: THIS LIST is the only entry
-    # point for that directory. A module dropped in there and not named here is
-    # silently inert.
-    # No Claude Desktop writer: modules/home/claude-desktop.nix was RETIRED 2026-11-02
-    # (operator decision D4). Desktop CHAT runs no plugin stdio server and its MCP now
-    # comes only from claude.ai connectors (docs/claude-desktop-mcp.md).
+    # NOTE: THIS LIST is the only entry point for modules/home/. A module dropped in there
+    # and not named here is silently inert. (No Claude Desktop writer: its MCP comes only
+    # from claude.ai connectors, docs/claude-desktop-mcp.md.)
     ./terminal-theme.nix # the fleet terminal palette + type, held once (read by Ghostty and VS Code below)
     ./house-style.nix # the document house style (Google Docs + PDF) and the identity it stamps: one config file the house-style plugin reads, plus its interpreter
     ./terminal-app.nix # Terminal.app type + colours (all darwin)
@@ -320,35 +287,23 @@ in
     ./jobseek-weekly.nix # agentic-jobseek's weekly job-strategy run (macos only)
     ./pinned-chrome.nix # pinned Chrome for Testing + the page-tools browser-rail launchers (macos only)
     ./claude-otel.nix # local OTel Collector for Claude Code's routing-decision telemetry (macos only)
-    # Makes ~/.claude/settings.json LAYERED — a real writable file the app and
-    # the operator can edit, with Nix's own keys (the permissions.deny floor,
-    # attribution, env) merged back in on every rebuild. Upstream renders it
-    # `install -Dm444` into the store, which is why the model picker could not
-    # be changed. Must be imported AFTER nothing in particular, but it disables
-    # upstream's home.file entry, so it has to be loaded at all — which this
-    # explicit list, not auto-discovery, is what guarantees.
+    # LAYERED ~/.claude/settings.json: a writable file with Nix's keys merged back in on every
+    # rebuild. It disables upstream's home.file entry, so it must be imported at all.
     ./claude-code-settings.nix
     ./default-browser.nix # local.defaultBrowser — the macOS LaunchServices http/https claim
     ./kdeconnect.nix # local.kdeConnect — merges declared keys into the kde-connect cask's INI files
     ./containers.nix # local.containers — per-user Colima (services.colima) replacing the Docker Desktop cask
     ./beancount.nix # local.beancount — Beancount CLIs + Fava (on demand) + LSP, one interpreter
-    # The two loopback download servers. They were nix-darwin `launchd.user.agents`
-    # until 2026-09-22; moved here because Home Manager re-bootstraps an agent that
-    # has left its launchd domain and the system tier does not (see either header).
+    # The two loopback download servers: Home Manager agents because HM re-bootstraps an
+    # agent that left its launchd domain and the system tier does not (see either header).
     ./metube.nix # local.meTube — MeTube on 127.0.0.1 (local.meTube.port) for the Chrome extension
     ./yt-dlp-web-ui.nix # local.ytDlpWebUi — yt-dlp-web-ui on 127.0.0.1:3033
     ./wireproxy-agents.nix # local.wireproxyAgents.<name> — one supervised wireproxy per hand-placed config
-    # The two inbox Trash sweeps — the SAME move, 2026-10-02, for the same
-    # self-heal (the Maccy login opener moved with them and was retired
-    # 2026-10-27 for Maccy's own launch-at-login). Their Labels are pinned to
-    # the live ones (BTM toggle state is keyed to the Label), which is the one
-    # thing the two servers above did not need. macos-gated internally, on osConfig.
+    # The two inbox Trash sweeps; their Labels are pinned to the live ones (BTM toggle
+    # state is keyed to the Label). macos-gated internally, on osConfig.
     ./macos-user-agents.nix
-    # Local-first RAG stack (loopback launchd Postgres+pgvector + Ollama + in-DB
-    # embed()) — the ABSORBED capsule (modules/features/local-rag/). Both of its
-    # modules are internally gated on (enable && isDarwin) — a clean no-op on
-    # the NixOS hosts, which `checks.local-rag-inert` asserts — and they are
-    # enabled only on the real Mac host below.
+    # Local-first RAG stack (modules/features/local-rag/). Internally gated on
+    # (enable && isDarwin), asserted by `checks.local-rag-inert`; enabled on macos only.
     localRagModule
     # The AWS CLI + ~/.aws/config.example capsule (ADR-004 phase 3). Enabled per
     # user (hosts/macos.nix); a no-op here until then.
@@ -357,25 +312,14 @@ in
     # capsule (modules/features/keychain-secrets/), enabled below.
     # Internally darwin-gated, so it's a clean no-op on the NixOS hosts.
     keychainSecretsModule
-    # Gate CLAUDE_CODE_USE_BEDROCK (Keychain, survives every activation) on an
-    # AWS identity NO repo declares — ~/.aws/config is runtime state owned by the
-    # `aws` CLI — so a Mac carrying the flag without a usable identity degrades
-    # Claude Code to its default provider instead of leaving it unable to reach
-    # any model at all. Must live in this public repo: a gate shipped from a
-    # hand-placed overlay would be dropped by the activation it defends against.
+    # Gate CLAUDE_CODE_USE_BEDROCK on an AWS identity resolving (see its header). Public
+    # repo on purpose: a gate shipped from an overlay is dropped by the activation it defends.
     ./claude-bedrock-gate.nix
-    # "Brain Signals" — the answer-shape kit for Claude Code (output style +
-    # calibration rule + /explain-family skills + cartographer + /task). Public
-    # because claude/CLAUDE.md already carries the same accessibility rule in
-    # prose; this is the mechanism that satisfies it. Every content class it
-    # touches is attrsOf-merging, so a private layer or a fork ADDS to it.
+    # "Brain Signals" — the answer-shape kit for Claude Code; the mechanism behind
+    # claude/CLAUDE.md's accessibility rule. attrsOf-merging, so a layer ADDS to it.
     ./claude-brain.nix
-    # Claude Code plugin marketplaces, N of them: the register-and-install
-    # mechanism, driven by the `local.claudePlugins.marketplaces` attrset this
-    # file fills below. attrsOf, so a layer composed in through `extraHomeModules`
-    # ADDS its own marketplace instead of copying the activation script — which is
-    # exactly what the private [redacted] flake did before it was retired
-    # 2026-09-15.
+    # Claude Code plugin marketplaces, N of them (`local.claudePlugins.marketplaces`, filled
+    # below). attrsOf, so a layer composed in through `extraHomeModules` ADDS its own.
     ./claude-plugins.nix
     # The GLOBAL guardrail floor: user-scope permissions.deny for every repo on
     # this Mac. Project hooks in .claude/ only ever covered this repo.
@@ -560,30 +504,17 @@ in
     #   - plugin-dev/hookify skills are NOT in the `skills` attrset below, to avoid a second
     #     copy from a different pin.
 
-    # Upstash's OWN marketplace (github:upstash/context7), HTTPS — the KEY must be the name upstream declares
-    # in its .claude-plugin/marketplace.json ("context7-marketplace"), because
-    # The plugin id is "<plugin>@<key>".
+    # Upstash's OWN marketplace (github:upstash/context7), HTTPS. The KEY must be the name
+    # upstream declares in its .claude-plugin/marketplace.json ("context7-marketplace"),
+    # because the plugin id is "<plugin>@<key>".
     #
     # WHY NOT the `context7` entry in claude-plugins-official: Anthropic's copy
-    # is `external_plugins/context7`, which carries a .mcp.json and NOTHING else
-    # — no skill, no agent, no command. It would add a second MCP server and
-    # zero behaviour. The value here is the SKILL: skills/context7-mcp's
-    # description auto-triggers on "setup/config questions, code involving
-    # libraries, API references, framework names", so Context7 gets consulted
-    # without the operator naming the tool. It also brings a docs-researcher
-    # subagent (sonnet — keeps fetched docs out of the main context) and
-    # /context7:docs.
+    # (`external_plugins/context7`) is a .mcp.json and NOTHING else. The value here is the
+    # SKILL (skills/context7-mcp auto-triggers on library/API/framework questions), plus a
+    # docs-researcher subagent and /context7:docs.
     #
-    # THE DUPLICATE IS GONE: the plugin's own .mcp.json registers context7 at
-    # mcp.context7.com (headers from a node headersHelper reading
-    # CONTEXT7_API_KEY). That was a SECOND path to one service while the
-    # gateway's mcp__plugin_hm_context7__* existed, keyed from the login
-    # Keychain; it died with the gateway 2026-10-02, so
-    # mcp__plugin_context7_context7__* became the only path. Since 2026-11-19
-    # (operator) the claude.ai Context7 DIRECTORY connector serves instead — the
-    # same mcp.context7.com server, reachable from chat, mobile and cloud routines
-    # too — and the plugin's server is denied in `deniedMcpServers` below. The
-    # plugin stays for the skill, the subagent and /context7:docs.
+    # The plugin's own MCP server is denied in `deniedMcpServers` below: the claude.ai
+    # Context7 directory connector serves the same mcp.context7.com (operator, 2026-11-19).
     #
     # NOTE for the upstream-first rule (.claude/rules/upstream-first.md):
     # Context7 serves a CRAWLED snapshot, not this flake's pinned inputs. It is
@@ -620,14 +551,10 @@ in
       autoUpdate = true;
     };
 
-    # ---- UPSTREAM marketplaces
-    # (added 2026-09-30, kattakath/nix-config#650) -----------------------------
+    # ---- UPSTREAM marketplaces (kattakath/nix-config#650) -----------------------
     #
-    # These upstream repos publish their
-    # OWN .claude-plugin/marketplace.json. Declaring those marketplaces is the
-    # off-the-shelf route to the same content: the upstream owns the packaging, the
-    # skill set, and the release discipline, and this repo stops cherry-picking
-    # subdirectories out of a tarball.
+    # These upstream repos publish their OWN .claude-plugin/marketplace.json, so declaring
+    # the marketplace is the off-the-shelf route: upstream owns packaging and releases.
     #
     # Registering a marketplace INSTALLS NOTHING — it only makes `<plugin>@<marketplace>`
     # resolvable. Enabling is the operator's `/plugin` toggle (runtime state, not Nix). Remove a
@@ -641,21 +568,16 @@ in
     # review the old setting skipped, and its weekly cadence answers the reason the old one existed (measured
     # 2026-11-12: unpinned and un-updated, a marketplace silently fell 4 releases behind).
     #
-    # LICENCE, and why marketplace-not-vendor is the RIGHT shape here:
-    # `trailofbits/skills` is CC-BY-SA-4.0 — a share-alike licence. Consuming it as
-    # a marketplace leaves the bytes upstream, under their licence, with their
-    # attribution intact; republishing those skills into `kattakath/skills` (the
-    # alternative, since that is where this fleet's own plugins live) would put
-    # CC-BY-SA content into a repo that is not CC-BY-SA, plus 44 forked copies to
-    # keep in step with upstream.
+    # LICENCE: `trailofbits/skills` is CC-BY-SA-4.0 (share-alike). Consuming it as a
+    # marketplace leaves the bytes upstream under their licence; republishing them into
+    # `kattakath/skills` would put CC-BY-SA content into a non-CC-BY-SA repo.
     #
     # Every KEY below is the `name` field of that repo's own
-    # .claude-plugin/marketplace.json, fetched and read 2026-09-30 — NOT the repo or
-    # org name. The plugin id is
+    # .claude-plugin/marketplace.json — NOT the repo or org name. The plugin id is
     # "<plugin>@<key>", so a guessed key silently resolves nothing.
     #   trailofbits/skills    -> "trailofbits"                (44 plugins)
-    #   Jeffallan/claude-skills -> "fullstack-dev-skills"     (1 plugin, 2026-11-07)
-    #   grafana/skills        -> "grafana-skills"             (7 plugins, 2026-11-13)
+    #   Jeffallan/claude-skills -> "fullstack-dev-skills"     (1 plugin)
+    #   grafana/skills        -> "grafana-skills"             (7 plugins)
 
     # Trail of Bits (CC-BY-SA-4.0), pinned by its marketplace-trailofbits input. 44 plugins. See the licence note above — share-alike is a
     # positive reason to consume this as a marketplace rather than vendor it.
@@ -818,17 +740,9 @@ in
       himalaya # read-only IMAP for the same plugin; per-account `proxy.url = "socks5h://…"` (v2.2+), measured not to fall back to direct when the proxy is down
     ]
     ++ lib.optionals stdenv.hostPlatform.isDarwin [
-      # PREREQUISITE for the MCP ownership split (#657): the `nixos` server moves
-      # out of the gateway into the nix-flake-kit plugin, and a plugin's
-      # `.mcp.json` can only name a bare command on PATH — it cannot carry a
-      # `/nix/store/...` path, which rotates on every rebuild, and the plugin file
-      # lives in another repo besides. Measured 2026-09-30: `npx` resolves,
-      # `uvx`/`uv`/`mcp-nixos` do NOT, so without this the plugin spawns nothing.
-      #
-      # WHY THE NIXPKGS BINARY RATHER THAN `pkgs.uv` + `uvx mcp-nixos`: a pinned
-      # build beats a runtime PyPI fetch — same content every time, one source of
-      # truth, and no network at spawn.
-      #
+      # On PATH because nix-flake-kit's `.mcp.json` can only name a bare command (not a
+      # rotating store path); without it that plugin spawns nothing (measured 2026-09-30).
+      # The nixpkgs binary, not `uvx mcp-nixos`: pinned content, no PyPI fetch at spawn.
       # Plain `pkgs.mcp-nixos` builds clean; do not add `doCheck = false`.
       mcp-nixos # `mcp-nixos` — grounded, READ-ONLY NixOS/nixpkgs option+package lookup; no token
       #
@@ -874,32 +788,21 @@ in
       pkgs.gcx # `gcx` — Grafana's official Cloud CLI (public preview; supersedes grafanactl, archived 2026-06-01), for the operator's Grafana Cloud stack; ships agent skills Claude Code auto-detects
       pkgs.scrcpy # mirror/control a PHYSICAL Android phone. Was the `scrcpy` BREW until 2026-09-29 (hosts/macos.nix records the move). Its nixpkgs wrapper prepends its OWN android-tools adb to PATH, but `ADB` (set below to the SDK's platform-tools adb) overrides that, so scrcpy drives the same ONE adb as mobile-mcp, android-phone and Escrcpy (hosts/macos.nix "Android: one adb").
       # Operator-personal: his bookmark DB, his job search, his Resend Keychain key.
-      # buku — the bookmark manager of record (SQLite + CLI), chosen over rolling anything
-      # custom: `buku --ai` reads Chrome/Brave/Chromium/Firefox profiles DIRECTLY off disk
-      # (it does NOT need the browser installed), collapses duplicates on URL, and maps each
-      # browser folder to a tag. It then exports Netscape HTML, which is exactly what
-      # Chromium's importer eats — so it round-trips a cleanup of the URL SET without a
-      # single line of glue. Not folder structure or order: buku keeps one row per URL with
-      # flat tags, and its HTML export is flat. It never writes back into a browser, and
-      # `--ai` has no Opera path (Opera's extra roots break its Chromium reader).
-      # Measured 2026-08-31 merging the dead Chrome + Brave profiles: 1372 raw → 765 unique.
-      # GOTCHA: `buku -i <file>.json` does NOT understand Chrome's own `Bookmarks` JSON (it
-      # wants buku/Firefox JSON) and silently imports 0 records — always use `--ai`.
+      # buku — the bookmark manager of record: `buku --ai` reads Chrome/Brave/Chromium/
+      # Firefox profiles directly off disk, dedups on URL, and exports Netscape HTML that
+      # Chromium imports. Flat tags only; no Opera path.
+      # GOTCHA: `buku -i <file>.json` does NOT understand Chrome's own `Bookmarks` JSON and
+      # silently imports 0 records — always use `--ai`.
       # DB location is pinned by $BUKU_DEFAULT_DBDIR (home.sessionVariables below).
       buku
       jobspy # `jobspy --search … --location …` — scrape jobs (LinkedIn/Indeed/…) into CSV/JSON via python-jobspy in an ephemeral uv env (packages/jobspy.nix)
       resendCli # `resend` — the official Resend CLI (npx-wrapped, not yet in nixpkgs), authenticated non-interactively via RESEND_API_KEY from the login Keychain (packages/resend-cli.nix).
     ]
-  # The media stack itself is NOT listed here any more — `local.mediaCli`
-  # above installs it, along with exiftool/auge/rclip via that module's
-  # extraSearchPackages seam.
+  # The media stack is installed by `local.mediaCli` above, not listed here.
   #
-  # NOT anywhere: osxphotos, which reads Apple Photos' own library DB (every
-  # picture already scored across 27 aesthetic dimensions — pleasant_composition,
-  # well_timed_shot, sharply_focused_subject — at zero compute, far richer than the
-  # single float Vision's --aesthetics returns). `python3Packages.osxphotos` is
-  # marked `broken = true` in nixpkgs (checked at 0.76.1), so adding it fails the
-  # flake check outright. Reach for it ad hoc via `uvx osxphotos` until that lifts.
+  # NOT anywhere: osxphotos (reads Apple Photos' own per-picture aesthetic scores at zero
+  # compute). `python3Packages.osxphotos` is `broken = true` in nixpkgs (checked at
+  # 0.76.1), so adding it fails the flake check. Use `uvx osxphotos` until that lifts.
   ;
 
   # ---- Android SDK (macOS only) ------------------------------------------------
@@ -963,35 +866,18 @@ in
   programs = {
     home-manager.enable = true;
 
-    # Claude Code CLI. On darwin we manage it via the module (not just as a bare
-    # package) for the settings/plugin/marketplace surface below — the global
-    # CLAUDE.md, `settings`, `plugins` and `extraKnownMarketplaces`. It attaches
-    # NO `mcpServers`: the module that did (`modules/shared/mcp.nix`, the localhost
-    # gateway's SSE endpoints + desktop-commander stdio) was deleted 2026-10-02, and
-    # servers now arrive only from an enabled plugin's own `.mcp.json`, which this
-    # repo does not write. `package = null`: the module then puts NO bare `claude` on
-    # PATH (upstream default.nix `home.packages = mkIf (cfg.package != null) …`) while
-    # still writing settings, CLAUDE.md, skills and marketplaces. The binary reaches
-    # PATH only through the named wrappers (./claude-profiles.nix), which exec
-    # `local.claudeProfiles.package` — claudeCode above. The Linux hosts get no
-    # claude-code at all (see the home.packages note on redistributability).
+    # Claude Code CLI, via the module for its settings/skills/CLAUDE.md surface. It attaches
+    # NO `mcpServers`: servers arrive only from an enabled plugin's own `.mcp.json`.
+    # `package = null`: no bare `claude` on PATH (upstream `home.packages = mkIf
+    # (cfg.package != null) …`); the binary comes only through ./claude-profiles.nix's
+    # wrappers. Linux hosts get no claude-code (see the home.packages note).
     claude-code = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
       enable = true;
       package = null;
 
-      # GLOBAL Claude Code instructions — user-level rules loaded in every
-      # project/session on this Mac (the sole Claude Code client host): the
-      # strict "decisions/confirmations = AskUserQuestion options" rule and the
-      # reuse-over-rebuild preference, so they apply everywhere and not just in
-      # this repo.
-      #
+      # GLOBAL Claude Code instructions, loaded in every project on this Mac.
       # upstream option home-manager.programs.claude-code.context exists → using it
-      # (modules/programs/claude-code/options.nix `context`, `either lines path`;
-      # impl home-manager/modules/programs/claude-code/default.nix writes `"''${cfg.configDir}/CLAUDE.md".source`
-      # for a path value, and `configDir` defaults to ~/.claude in options.nix).
-      # This replaced a hand-written `home.file.".claude/CLAUDE.md"` shim under
-      # the identical darwin gate — same target, one fewer duplicate-home.file
-      # collision risk.
+      # (options.nix `context`; a path value becomes `''${cfg.configDir}/CLAUDE.md`.source).
       context = ../../claude/CLAUDE.md;
 
       # Marketplaces and `settings.enabledPlugins` are NOT declared here — the
@@ -1074,8 +960,7 @@ in
           # surface; measured: a fresh session's nixos_nix through the connector answered.
           # nix-flake-kit keeps its hooks; `mcp-nixos` stays on PATH (mcp-launcher-parity).
           { serverName = "plugin:nix-flake-kit:nixos"; }
-          # The claude.ai Microsoft 365 connector was denied here 2026-11-01 (tenant blocked
-          # consent); lifted 2026-11-13 once the operator re-added it on claude.ai.
+          # (The claude.ai Microsoft 365 connector is NOT denied: lifted 2026-11-13.)
           #
           # The operator's Google rule (2026-11-28; verbatim in ./claude-guardrails.nix's
           # `Skill(anthropic-skills:google-workspace)` deny, canon claude/CLAUDE.md). So every
@@ -1094,104 +979,47 @@ in
         ];
 
         theme = "auto";
-        # DECLARED AND VALID, BUT NOT ALWAYS IN EFFECT — do not "fix" it by
-        # deleting it. Verified 2026-09-22 against the published schema
-        # (json.schemastore.org/claude-code-settings.json): `tui` is a real key,
-        # enum fullscreen|default, and it corresponds to the /tui command.
-        # Measured the same day: with this set, `/tui default` still answered
-        # "Already using the default renderer" — so the session had fallen back.
-        # The fullscreen path carries `requires: { ink: true }` in the binary, so
-        # a terminal or session shape that cannot give it the alt-screen renderer
-        # silently gets the classic one instead. `~/.claude.json` holds no `tui`
-        # key either, so this file is the only declaration; the fallback is a
-        # RUNTIME decision, not lost config.
+        # DECLARED AND VALID, BUT NOT ALWAYS IN EFFECT — do not "fix" it by deleting it.
+        # `tui` is a real schema key (fullscreen|default). The fullscreen path needs the
+        # alt-screen renderer (`requires: { ink: true }`); a session that cannot have it
+        # silently gets the classic one (measured 2026-09-22). A RUNTIME fallback, not lost config.
         tui = "fullscreen";
         skipDangerousModePermissionPrompt = true;
         skipWorkflowUsageWarning = true;
         inputNeededNotifEnabled = true;
         agentPushNotifEnabled = true;
 
-        # AGENT TEAMS backend. `teammateMode` is a real top-level settings key in
-        # claude-code 2.1.278 — the binary declares it as
-        # `teammateMode: z(reo).optional().describe("How spawned teammates execute
-        # (tmux, iterm2, in-process, auto)")`, enum tmux|iterm2|in-process|auto.
-        # "tmux" is chosen over the three alternatives on measured grounds:
-        #   - iterm2  — IMPOSSIBLE here. The backend requires both an iTerm2 host
-        #     and the `it2` CLI; this host is Ghostty (TERM_PROGRAM=ghostty) and
-        #     `it2` is not on PATH, so the binary's own error path fires.
-        #   - auto    — resolves to in-process on this host. The selection log is
-        #     "[BackendRegistry] Selected: tmux (running inside tmux session)", i.e.
-        #     auto takes the pane backend only when ALREADY inside tmux. Claude is
-        #     launched from a bare Ghostty window, so auto never picks panes.
-        #   - in-process — works (a client-repo team on 2026-10-06 ran this way,
-        #     ~/.claude/teams/session-9aa658ae/config.json, backendType
-        #     "in-process") but the binary refuses background agents from an
-        #     in-process teammate: "In-process teammates cannot spawn background
-        #     agents", and a pane teammate also cannot run a plugin's run-time
-        #     registered agent type. Panes give each teammate a real attachable
-        #     terminal; tmux 3.7c is already on PATH from this flake.
-        # Explicit, not auto: the fallback is a RUNTIME decision, and an implicit
-        # downgrade to in-process is exactly the silent drift this file avoids
-        # elsewhere (see the `tui` note above for the same failure shape).
+        # AGENT TEAMS backend (`teammateMode`, enum tmux|iterm2|in-process|auto, claude-code
+        # 2.1.278). "tmux", measured against the alternatives:
+        #   - iterm2  — IMPOSSIBLE: needs an iTerm2 host and the `it2` CLI; this is Ghostty.
+        #   - auto    — picks panes only when ALREADY inside tmux, so in-process here.
+        #   - in-process — works, but "In-process teammates cannot spawn background agents".
+        # Explicit, not auto: an implicit downgrade is the silent drift this file avoids
+        # (see the `tui` note above for the same failure shape).
         teammateMode = "tmux";
 
-        # Routing telemetry: export tool_decision/tool_result events (only —
-        # no metrics/traces, no prompt/response content) to the local OTel
-        # Collector defined in modules/home/claude-otel.nix, read by
-        # /routing-review to find deterministic-vs-model-judgment hardening
-        # candidates. Gated on the SAME predicate as the collector itself
-        # (claude-otel.nix's `local.claudeOtel.enable`) — not on isMacosHost,
-        # which is a DIFFERENT predicate: an account with the collector off but
-        # isMacosHost true would keep exporting into a collector that is not
-        # running, and its own /routing-review would read nothing.
+        # Routing telemetry (tool_decision/tool_result events only, no content) to the local
+        # OTel Collector in ./claude-otel.nix, read by /routing-review. Gated on the SAME
+        # predicate as the collector (`local.claudeOtel.enable`), NOT isMacosHost: a
+        # mismatch would export into a collector that is not running.
         env = {
-          # Keeps the input box's suggested-next-prompt alive under a usage
-          # WARNING. Not a plain on/off switch — the feature is already on by
-          # default (`promptSuggestionEnabled`, absent = enabled). This value
-          # is read a second time, as the only override in the gate that
-          # otherwise silently suppresses suggestions when the account is
-          # near a usage limit (claude-code 2.1.260):
-          #
+          # Keeps the suggested-next-prompt alive under a usage WARNING. The feature is on by
+          # default; this value is the only override in the gate that silently suppresses
+          # suggestions near a usage limit (claude-code 2.1.260):
           #   let r = status === "allowed_warning"
           #           && CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION === true;
           #   if (status !== "allowed" && !r) return "rate_limit";
-          #
-          # So on a heavy account — which this one is — the suggestions vanish
-          # with no message the moment usage reaches `allowed_warning`, and
-          # come back only with this set. It does NOT override a hard limit.
-          #
-          # The other five gates are NOT settable and are worth knowing before
-          # concluding the feature is broken: `cache_cold` (last turn's
-          # input + cache_creation + output over 10,000 tokens — measured here
-          # at only 2.3% of turns), `unfocused` (terminal blurred when the turn
-          # ENDS, which a long agent run makes likely), `elicitation_active`
-          # (any connected MCP client with a pending elicitation),
-          # `pending_permission`, `plan_mode`, and `early_conversation`
-          # (first turn). Every one of them returns silently.
+          # It does NOT override a hard limit. The other gates are not settable and also
+          # return silently: `cache_cold` (last turn over 10,000 tokens), `unfocused`,
+          # `elicitation_active`, `pending_permission`, `plan_mode`, `early_conversation`.
           CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION = "true";
 
-          # AGENT TEAMS (named, persistent, mutually-messaging teammates — the
-          # Agent tool gains a `name` param and SendMessage addresses them) are
-          # gated behind THIS env var and nothing else. Read at the source,
-          # claude-code 2.1.278:
-          #
-          #   function t(){return process.argv.includes("--agent-teams")}
+          # AGENT TEAMS are gated behind THIS env var and nothing else (claude-code 2.1.278):
           #   function Qr(){if(!a.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS&&!t())
           #     return!1;if(!P("tengu_amber_flint",!0))return!1;return!0}
-          #
-          # So there are two switches on paper and ONE that works: the
-          # `--agent-teams` argv form is unreachable, because commander rejects
-          # the unknown option before that check runs — measured 2026-10-06,
-          # `claude --agent-teams -p …` exits with
-          # "error: unknown option '--agent-teams'". The env var is the only
-          # usable door; `tengu_amber_flint` is a server-side gate that defaults
-          # to true and is not settable here.
-          # Precedent that settings.env DOES feed this gate (it is not read
-          # before settings load): a client repo sets the same var
-          # in its project .claude/settings.json, and that session wrote
-          # ~/.claude/teams/session-9aa658ae/config.json at 13:21 on 2026-10-06.
-          # Declared user-level rather than per-repo so there is ONE copy — a
-          # second project-local copy would drift from this one.
+          # The `--agent-teams` argv form is unreachable: commander rejects the unknown option
+          # first (measured 2026-10-06). settings.env DOES feed the gate (a client repo's
+          # project setting produced a team the same day). User-level, so there is ONE copy.
           CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS = "1";
           # Task tools (TaskCreate/TaskUpdate/TaskList) in EVERY session (operator,
           # 2026-11-28 — reverses the earlier per-launch-folder opt-in, see
@@ -1226,13 +1054,8 @@ in
         };
       };
 
-      # Flake-managed GLOBAL skills for Claude Code — the declarative, reproducible
-      # replacement for `npx skills add --global` (which drops a loose symlink into
-      # ~/.claude/skills). Each entry writes ~/.claude/skills/<name>/ at activation
-      # from a PINNED flake input (flake.nix), so a `darwin-rebuild switch`
-      # reproduces the exact skills on any machine and `nix flake update` bumps
-      # them — nothing vendored. (Repo-SPECIFIC skills stay in .claude/skills/ and
-      # activate only when working in this repo.)
+      # Flake-managed GLOBAL skills: each writes ~/.claude/skills/<name>/ at activation from
+      # a PINNED flake input, replacing `npx skills add --global`'s loose symlink.
       skills = {
         # ONLY skills no plugin can serve: unlicensed, so neither a marketplace nor
         # kattakath/skills can carry them (2026-11-07), or whose plugin fails to load (each
@@ -1273,12 +1096,10 @@ in
       };
 
       # Global excludes — upstream option programs.git.ignores (pinned
-      # home-manager/modules/programs/git.nix:182, written to $XDG_CONFIG_HOME/git/ignore, git's default
-      # core.excludesFile). Measured 2026-10-30: 21 of 22 checkouts under
-      # ~/Developer read as dirty ONLY because of an untracked .DS_Store, so every
-      # clean-tree guard (`git-tidy`) refused them. The settings.local.json line was
-      # the file's whole content before this took it over (unmanaged, most likely
-      # written by Claude Code) and is kept so nothing needs to re-append it.
+      # home-manager/modules/programs/git.nix:182). Measured 2026-10-30: 21 of 22 checkouts
+      # under ~/Developer read as dirty ONLY because of an untracked .DS_Store, so every
+      # clean-tree guard (`git-tidy`) refused them. The settings.local.json line was the
+      # file's whole content before Nix took it over, kept so nothing re-appends it.
       ignores = [
         ".DS_Store"
         ".claude/worktrees/"
@@ -1288,18 +1109,12 @@ in
       # SSH commit/tag signing (GitHub/GitLab Verified). The forge still needs
       # the pubkey as a *Signing* key (docs/new-mac-runbook.md).
       # upstream option home-manager.programs.git.signing exists → using it
-      # (pinned programs/git.nix:63-116). It replaced five raw INI keys and a
-      # custom option (kattakath.git.extraAllowedSignersPrincipals) that the
-      # private [redacted] flake filled, retired with that flake 2026-09-15.
-      # `format` is explicit because home.stateVersion 24.05 predates the "ssh"
-      # default (git.nix:20-31). `signer` is left to upstream (nixpkgs' ssh-keygen).
-      # The principals file (allowed_signers) is HAND-PLACED since 2026-09-20 — it
-      # lists every mailbox the operator authors as, several of which are
-      # operator-private and do not belong in a public repo (ADR-004 §7, inventory #3).
-      # Upstream's `signing.allowedSigners` would write it from Nix, so it is left
-      # empty and `gpg.ssh.allowedSignersFile` points at the runtime path instead. Signing
-      # itself needs no principals file — only VERIFYING does — so a fresh machine
-      # signs correctly before the file exists. Shape of a line:
+      # (pinned programs/git.nix:63-116). `format` is explicit because home.stateVersion
+      # 24.05 predates the "ssh" default (git.nix:20-31); `signer` is left to upstream.
+      # The principals file (allowed_signers) is HAND-PLACED: it lists operator-private
+      # mailboxes (ADR-004 §7, inventory #3), so upstream's `signing.allowedSigners` stays
+      # empty and `gpg.ssh.allowedSignersFile` points at the runtime path. Only VERIFYING
+      # needs it, so a fresh machine signs before the file exists. Shape of a line:
       #   <mailbox> namespaces="git" <the operator ssh public key>
       # `key` is a FILE path by default, which a template consumer keeps. macos overrides
       # it with the `key::` literal (modules/parts/hosts.nix): Dev Containers copies this
@@ -1365,23 +1180,14 @@ in
           ForwardAgent = true;
         };
 
-        # The Pi over the Cloudflare Tunnel — the ONLY way to reach it when the
-        # Mac is not on its LAN (it has no public IP and no port-forward; the
-        # `*.local` block above covers the mDNS path).
-        #
-        # Declared here, not hand-edited: ~/.ssh/config is a read-only store
-        # symlink this module owns, and this is the one place a spaced
-        # ProxyCommand survives BOTH deploy-rs legs (ssh + `nix copy`) — the
-        # why, incl. the NIX_SSHOPTS re-splitting, is
-        # docs/map/entry-points.md § deploy.nodes. cloudflared is the STORE binary, never
-        # PATH/`/opt/homebrew`: ssh runs ProxyCommand via `/bin/sh -c` with the
-        # caller's environment, and a PATH miss is an opaque "Connection closed".
-        #
-        # This path ALSO needs a Cloudflare Zero Trust *Access Application* for the
-        # hostname — declared in infra/cloudflare/raspberry-tunnel.nix (`raspberry_ssh`) since
-        # it silently vanished once (2026-08-20). Symptom + fix: docs/private-home-modules.md.
-        # OPERATOR-ONLY — the raspberry tunnel exists only in the operator's fleet, so a template
-        # consumer's Mac gets the generic "*" defaults above and no entry (or cloudflared) for it.
+        # The Pi over the Cloudflare Tunnel — the ONLY way in off its LAN (no public IP).
+        # Declared here: this is the one place a spaced ProxyCommand survives BOTH deploy-rs
+        # legs (docs/map/entry-points.md § deploy.nodes). cloudflared is the STORE binary,
+        # never PATH: ssh runs ProxyCommand via `/bin/sh -c`, and a PATH miss is an opaque
+        # "Connection closed". It also needs the Access application declared in
+        # infra/cloudflare/raspberry-tunnel.nix (`raspberry_ssh`; it vanished once;
+        # symptom + fix: docs/private-home-modules.md).
+        # OPERATOR-ONLY: a template consumer's Mac gets only the "*" defaults above.
         ${derivedNames.raspberrySshHostname domainName} = lib.mkIf isMacosHost {
           User = config.home.username;
           ProxyCommand = "${lib.getExe pkgs.cloudflared} access ssh --hostname %h";
@@ -1421,29 +1227,14 @@ in
       nix-direnv.enable = true;
     };
 
-    # nh — the switch-time feedback layer: nom's live dependency tree while
-    # building, a dix closure diff after ("PATHS 999 -> 999, DIFF 0 bytes"), and
-    # `--ask`/`--dry`. Its real win here is that since 4.3.0 it HIDES activation
-    # output by default: it runs `darwin-rebuild activate` with show_output=false,
-    # which is the only thing that suppresses home-manager's ~30 `Activating <x>`
-    # lines and nix-darwin's `setting up ...` banners. Both are printed
-    # unconditionally by their own modules (home-environment.nix's `_iNote
-    # "Activating %s"`, and a hard-coded `printf >&2` per nix-darwin module), so
-    # no option in either project can quiet them. `--show-activation-logs` /
-    # NH_SHOW_ACTIVATION_LOGS puts them back for a run.
-    #
-    # ONLY the package + env here — deliberately NO `flake`/`darwinFlake`
-    # pointer. Whatever that names is what a bare `nh darwin switch` activates. Leaving
-    # it unset means `nh darwin switch` needs an explicit path, and `activate`
-    # (the only sanctioned entry point) already passes one. It does not use nh:
-    # nh's own progress ticker repaints ~15x/s with NO off switch (measured:
-    # NH_NOM=0 and NO_COLOR=1 both change nothing), so under a pipe it is far
-    # worse than plain darwin-rebuild.
-    #
-    # clean stays off HERE: Home Manager's variant runs `nh clean user`, which
-    # cannot prune root's system generations. The fleet's GC is `nh clean all`
-    # as root — programs.nh.clean in modules/nixos/core.nix and in
-    # modules/darwin/nix.nix.
+    # nh: nom's live tree while building, a dix closure diff after, `--ask`/`--dry`, and
+    # (since 4.3.0) HIDDEN activation output — the only way to quiet home-manager's
+    # `Activating <x>` lines and nix-darwin's banners (`--show-activation-logs` restores them).
+    # Deliberately NO `flake`/`darwinFlake` pointer: a bare `nh darwin switch` must name its
+    # path. `activate` does not use nh: its progress ticker repaints ~15x/s with no off
+    # switch (NH_NOM=0 and NO_COLOR=1 measured to change nothing).
+    # clean stays off HERE: Home Manager's `nh clean user` cannot prune root's generations;
+    # the fleet's GC is `nh clean all` as root (modules/nixos/core.nix, modules/darwin/nix.nix).
     nh = lib.mkIf isMacosHost {
       enable = true;
       clean.enable = false;
@@ -1460,37 +1251,21 @@ in
       profileExtra = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin sshAuthSockFromLaunchd;
     };
 
-    # Ghostty — GPU-accelerated terminal, macos only. `package = null` is the
-    # escape hatch home-manager documents for exactly this: nixpkgs' `ghostty` is
-    # LINUX-ONLY and refuses to evaluate on aarch64-darwin, so the Homebrew cask
-    # in hosts/macos.nix ships the app and this owns nothing but the config — the
-    # same split already used for the other Homebrew-app casks.
-    #
-    # The type comes from terminal-theme.nix's `font` (sizes: its `font.sizes`).
-    #
-    # Shell integration is left to Ghostty's OWN auto-injection and deliberately
-    # NOT enabled here: `enableZshIntegration` would only add a zshrc block that sources
-    # `$GHOSTTY_RESOURCES_DIR/shell-integration/zsh/ghostty-integration` (pinned
-    # home-manager programs/ghostty.nix) — the very script the cask's app already
-    # auto-injects, so enabling it buys nothing but a second, redundant source.
+    # Ghostty, macos only. `package = null`: nixpkgs' `ghostty` is LINUX-ONLY, so the
+    # Homebrew cask (hosts/macos.nix) ships the app and this owns only the config. Type
+    # comes from terminal-theme.nix's `font`. Shell integration is left to Ghostty's own
+    # auto-injection: `enableZshIntegration` would source the very same script a second time.
     ghostty = lib.mkIf isMacosHost {
       enable = true;
       package = null;
-      # NOTHING HERE IS VALIDATED UNTIL THE CASK IS INSTALLED —
-      # `ghostty +validate-config` needs the binary. Run it after the first
-      # activation and correct anything it rejects; that step is the gate, not
-      # this comment. Note `package = null` also makes home-manager's own
-      # onChange validation inert (pinned home-manager modules/programs/
-      # ghostty.nix:160-163 wraps it in `mkIf (cfg.package != null)`), so the
-      # cask being absent can never break an activation here.
+      # NOTHING HERE IS VALIDATED UNTIL THE CASK IS INSTALLED: run `ghostty +validate-config`
+      # after the first activation. `package = null` also makes home-manager's onChange
+      # validation inert (ghostty.nix:160-163), so a missing cask never breaks activation.
 
       # ---- The palette, as a THEME FILE --------------------------------------
       # upstream option home-manager.programs.ghostty.themes exists → using it
-      # (pinned modules/programs/ghostty.nix:67, written to
-      # $XDG_CONFIG_HOME/ghostty/themes/<name> at :172-179). Colours live in
-      # their own file rather than inline in `settings`, which is what lets
-      # modules/home/terminal-theme.nix be the one place they are stated —
-      # every value below is DERIVED, none is typed twice.
+      # (pinned modules/programs/ghostty.nix:67). Its own file keeps
+      # modules/home/terminal-theme.nix the one place colours are stated.
       themes.fleet = {
         inherit (config.lib.terminalTheme) background foreground;
         cursor-color = config.lib.terminalTheme.cursor;
@@ -1702,28 +1477,14 @@ in
     vscode = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
       enable = true;
 
-      # NO nix VS Code — the CASK is the real one. `visual-studio-code` is in
-      # hosts/macos.nix's cask list, and `code` on PATH resolves to
-      # /opt/homebrew/bin/code -> /Applications/Visual Studio Code.app. The nix
-      # package was a fully shadowed second copy: 925.9 MiB of closure plus a
-      # duplicate app in ~/Applications/Home Manager Apps, on every darwin
-      # profile (measured 2026-09-16, vscode-1.136.1).
-      #
+      # NO nix VS Code — the CASK is the real one (`code` resolves to the cask app). The nix
+      # package was a fully shadowed second copy, 925.9 MiB of closure (measured 2026-09-16).
       # upstream option home-manager.programs.vscode.package is `nullable = true`
-      # (pinned modules/programs/vscode/mkVscodeModule.nix, its `mkPackageOption`) → using it.
-      # Null removes ONLY the package (`home.packages = mkIf (cfg.package != null)`).
-      # Everything this module is actually here for survives, because none
-      # of it is derived from the package:
-      #   * settings/keybindings/tasks land in `userDir`, which is built from
-      #     `nameShort` ("Code"), NOT from the package — so they land in
-      #     the directory the CASK app reads.
-      #   * extensions are still symlinked into the extensions dir (`toPaths`),
-      #     unconditionally.
-      # The one thing dropped is the `.extensions-immutable.json` onChange hook
-      # (explicitly gated on `cfg.package != null`), which force-
-      # regenerates extensions.json by running `code --list-extensions`. VS Code
-      # regenerates that file itself on next launch; with `mutableExtensionsDir`
-      # already true this profile was never relying on a locked extensions dir.
+      # (pinned mkVscodeModule.nix `mkPackageOption`) → using it. Null removes ONLY the
+      # package: settings/keybindings/tasks land in `userDir` (built from `nameShort`, so the
+      # directory the CASK app reads) and extensions are still symlinked. Dropped: the
+      # `.extensions-immutable.json` onChange hook, which VS Code's own regeneration covers
+      # (`mutableExtensionsDir` is already true).
       package = null;
 
       # Allow hand-installed / Settings-Sync extensions alongside the declared
@@ -1947,22 +1708,15 @@ in
     # Point Escrcpy at the fleet's ONE adb and at nixpkgs' scrcpy (hosts/macos.nix
     # "Android: one adb"). Escrcpy 3.3.1 reads three DIRECTORY keys — common.adbDir,
     # common.scrcpyDir, common.gnirehtetDir — and resolves each tool with which() over
-    # [that dir, its bundled extra/mac-arm64/… dirs, $PATH] (app.asar, electron/configs/
-    # which). There is no `adbPath` setting (its only "adbPath" strings are `yadbPath`);
-    # the key cdc2946f wrote was dead (5f327b93's activation deleted it).
+    # [that dir, its bundled dirs, $PATH]. There is no `adbPath` setting.
     #
-    # scrcpyDir MUST hold both `scrcpy` and the MATCHING `scrcpy-server`: Escrcpy sets
-    # SCRCPY_SERVER_PATH to `<scrcpyDir>/scrcpy-server` and falls back to its BUNDLED 4.1
-    # server when that file is absent (measured 2026-11-28: a bare ${pkgs.scrcpy}/bin made
-    # the 5.0.1 client start against the 4.1 server and fail). nixpkgs keeps the server
-    # in share/scrcpy/, hence the linkFarm. With it, Mirror and control worked on the
-    # physical phone, and every adb scrcpy spawned was the SDK binary (one server).
-    # gnirehtetDir stays UNSET on purpose (Escrcpy's bundled gnirehtet). adb and scrcpy are
-    # overridden only because the fleet already ships its own copies for the CLIs, and a
-    # second, bundled copy would clash with them; gnirehtet is used by Escrcpy alone, so
-    # its bundle conflicts with nothing and pointing it elsewhere would be churn
-    # (operator, 2026-11-28).
-    #
+    # scrcpyDir MUST hold both `scrcpy` and the MATCHING `scrcpy-server`: Escrcpy falls
+    # back to its BUNDLED 4.1 server when `<scrcpyDir>/scrcpy-server` is absent (measured
+    # 2026-11-28: a bare ${pkgs.scrcpy}/bin made the 5.0.1 client fail against it).
+    # nixpkgs keeps the server in share/scrcpy/, hence the linkFarm.
+    # gnirehtetDir stays UNSET on purpose (operator, 2026-11-28): only Escrcpy uses it, so
+    # its bundled copy clashes with nothing; adb and scrcpy are overridden to avoid a
+    # second copy beside the fleet's own.
     # Engine: home-manager's lib.hm.generators.mkImpureConfigMerger (as in
     # claude-code-settings.nix) — Escrcpy owns and rewrites this file, so merge only our
     # keys. Guards, because this is an APP's state file, not ours:

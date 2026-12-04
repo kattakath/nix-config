@@ -4,13 +4,9 @@
 # Each has its own login. Linux hosts get no claude-code at all (default.nix, the
 # home.packages note on redistributability); this module installs nothing there.
 #
-# HISTORY: 2026-11-09 removed the bare name (`claude-personal` + `claude-work` only),
-# because habit ran a 4-day work handoff on the personal account: personal quota, no
-# org policy, invisible to `claude-work --resume`, memory split 77 vs 2 notes.
-# 2026-11-12 the operator brought the bare name back AS the personal profile ("Let
-# there be no personal. Only claude and claude-work"): every third-party tool that
-# calls `claude` (Open Design, scripts, agents) now works without a per-app override,
-# and the status line still flags a personal session in a work repo in red.
+# WHY the bare name is the personal profile (operator's call, 2026-11-12): every third-party
+# tool that calls `claude` works without an override, and the status line flags a personal
+# session in a work repo in red.
 # Rejected, with the evidence:
 #   - a fresh ~/.claude-personal dir (symmetry): an EXPLICIT CLAUDE_CONFIG_DIR — even
 #     =~/.claude — selects a different Keychain entry than unset (anthropics/claude-code
@@ -62,10 +58,9 @@
 #     A work repo is one whose git config sets `claude.profile = work` — the hand-placed
 #     includeIf file that already routes the work git identity, so no org name lands here.
 #
-# REPLACES the setup-token wrapper (CLAUDE_CODE_OAUTH_TOKEN over a shared ~/.claude,
-# 2026-10-26, #947). That token is CI-scoped per the authentication docs — "can only
-# make model requests", no claude.ai connectors, no Remote Control — so real work
-# needed a global `/login`, which flipped every running session to the work account.
+# REPLACES the setup-token wrapper (CLAUDE_CODE_OAUTH_TOKEN, #947): that token is CI-scoped
+# ("can only make model requests"), so real work needed a global `/login`, which flipped
+# every running session to the work account.
 #
 # upstream option home-manager.programs.claude-code.configDir exists, but it is
 # single-valued (pinned options.nix `configDir`, one mkOption) → a second profile is
