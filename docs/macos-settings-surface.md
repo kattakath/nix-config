@@ -36,6 +36,7 @@ slice**, not the ceiling — §2 shows how much more is reachable.
 | `finder` | `AppleShowAllExtensions`, `FXPreferredViewStyle="Nlsv"` (list), `ShowPathbar`, `ShowStatusBar`, `_FXShowPosixPathInTitle`, `_FXSortFoldersFirst`, `FXDefaultSearchScope="SCcf"`, `FXEnableExtensionChangeWarning=false`, `FXRemoveOldTrashItems=true` (Trash self-purges at 30d — the second half of the Downloads rotation) |
 | `NSGlobalDomain` | `AppleInterfaceStyle="Dark"`, `KeyRepeat=2`, `InitialKeyRepeat=15`, `ApplePressAndHoldEnabled=false`, `AppleKeyboardUIMode=3`, the five `NSAutomatic*Substitution/Capitalization/Spelling` toggles off, `NSNavPanelExpandedStateForSaveMode{,2}` |
 | `trackpad` | `Clicking` (tap-to-click) |
+| `controlcenter` | `FocusModes=true` (ByHost `FocusModes = 18`: Focus always shown in the menu bar) |
 | `screensaver` | **nothing** — the lock grace is `sysadminctl -screenLock`, not these keys (§7 item 4) |
 | `loginwindow` | `GuestEnabled=false` |
 | `SoftwareUpdate` | `AutomaticallyInstallMacOSUpdates=true` (the only typed key) |
@@ -155,7 +156,7 @@ Option names below are verified against the pinned nix-darwin source
 - **`screensaver`** — `askForPassword`, `askForPasswordDelay`: **dead on current macOS**, which reads the grace from `sysadminctl -screenLock` instead (§7 item 4); not set
 - **`loginwindow`** — `SHOWFULLNAME`, `autoLoginUser`, `GuestEnabled ✓`, `LoginwindowText`, `DisableConsoleAccess`, the `*Disabled*` shutdown/restart/sleep locks
 - **`menuExtraClock`** — `Show24Hour`, `ShowSeconds`, `ShowDate`, `ShowDayOfWeek`, `FlashDateSeparators`, `IsAnalog`
-- **`controlcenter`** (Sonoma+) — `BatteryShowPercentage`, `Sound`, `Bluetooth`, `AirDrop`, `Display`, `FocusModes`, `NowPlaying` (menu-bar toggles)
+- **`controlcenter`** (Sonoma+) — `BatteryShowPercentage`, `Sound`, `Bluetooth`, `AirDrop`, `Display`, `FocusModes ✓`, `NowPlaying` (menu-bar toggles; 18 = shown, 24 = hidden)
 - **`WindowManager`** (Stage Manager) — `GloballyEnabled`, `AutoHide`, `StandardHideDesktopIcons`, `HideDesktop`, `EnableTilingByEdgeDrag`, `EnableTiledWindowMargins`, …
 - **`spaces`** — `spans-displays`
 - **`SoftwareUpdate`** — `AutomaticallyInstallMacOSUpdates` ✓
