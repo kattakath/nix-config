@@ -319,6 +319,12 @@ in
   networking.hostName = "macos";
   networking.computerName = "macos";
   networking.localHostName = "ismail-macos";
+  # Wake for network access (pmset `womp`), pinned to what the live Mac already runs on AC
+  # (`pmset -g custom`, 2026-12-03: AC 1, Battery 0) so a Settings toggle cannot drift it. An operator
+  # preference for this Mac, so here, not in modules/darwin/ where template consumers would
+  # inherit it. Upstream nix-darwin networking.wakeOnLan.enable: activation runs
+  # `systemsetup -setWakeOnNetworkAccess on`; null (the default) leaves macOS owning it.
+  networking.wakeOnLan.enable = true;
 
   # Remote Login pinned OFF: this Mac is an SSH CLIENT only (header). Unset (null) lets
   # macOS own the toggle, so a stray tick in Sharing would start sshd with password auth
