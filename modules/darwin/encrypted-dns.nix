@@ -20,6 +20,13 @@
 # `lib.generators.toPlist`, puts it at /etc/encrypted-dns/quad9-doh.mobileconfig, and ships
 # `encrypted-dns-install` to open it. The operator then clicks Install ONCE:
 # System Settings → General → Device Management.
+# INSTALLED on `macos` 2026-12-03 (it had sat staged but uninstalled since the module
+# landed, so every lookup went to the ISP in plaintext): run `encrypted-dns-install`, open
+# the profile, Install → confirm the "author unknown" prompt (the profile is unsigned)
+# → Install. VERIFY: System Settings → General → Device Management lists
+# "Encrypted DNS (Quad9)" under Device, and https://on.quad9.net answers "Yes".
+# (`scutil --dns` does NOT show Quad9: the DoH resolver lives in the NetworkExtension
+# layer, not the classic resolver list.)
 # Payload keys are from Apple's schema, apple/device-management @ 9e7fdbe2,
 # mdm/profiles/com.apple.dnsSettings.managed.yaml:
 #   - DNSProtocol "HTTPS" plus ServerURL (required for HTTPS) plus ServerAddresses. The

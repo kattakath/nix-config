@@ -275,14 +275,23 @@ in
 
       # AirPlay Receiver OFF: while on (macOS's default, key absent), ControlCenter
       # listens on *:5000 and *:7000 on every interface, against this client Mac's
-      # no-inbound posture, and squats a common dev-server port. `Reciever` is
-      # Apple's own misspelling. The key is per-HOST (CIS macOS benchmark
-      # remediation: `defaults -currentHost write …`), so it goes to the ByHost
-      # path, the same form upstream's typed `controlcenter` options use
-      # (defaults-write.nix); `defaults` maps that path to the UUID-suffixed file
-      # (measured 2026-12-03). No typed nix-darwin option models this key.
-      CustomUserPreferences."~${config.system.primaryUser}/Library/Preferences/ByHost/com.apple.controlcenter".AirplayRecieverEnabled =
-        false;
+      # no-inbound posture, and squats a common dev-server port. AirPlay Receiver is ON
+      # by default on every Mac since macOS 12. The key is per-HOST (CIS macOS benchmark
+      # remediation: `defaults -currentHost write …`), so it goes to the ByHost path, the
+      # same form upstream's typed `controlcenter` options use (defaults-write.nix);
+      # `defaults` maps that path to the UUID-suffixed file. No typed option models it.
+      # MEASURED 2026-12-03: macOS 27 honours `AirplayReceiverEnabled` (correct spelling).
+      # The System Settings toggle wrote exactly that key in this ByHost domain and the
+      # ports closed; the CIS key `AirplayRecieverEnabled` (Apple's old misspelling) alone
+      # left them open, even after a ControlCenter restart. Both are written: the typo key
+      # is harmless and covers older releases. Writing the key may not stop a listener
+      # that is already running (the UI toggle also notifies ControlCenter): check the
+      # ports after a reset Mac's first activate.
+      CustomUserPreferences."~${config.system.primaryUser}/Library/Preferences/ByHost/com.apple.controlcenter" =
+        {
+          AirplayReceiverEnabled = false;
+          AirplayRecieverEnabled = false;
+        };
     };
 
     # `system.keyboard.*` is deliberately left at defaults — the operator has no
