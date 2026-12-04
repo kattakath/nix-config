@@ -17,31 +17,15 @@ let
   # outPath *carrying string context*, and writeText turns that context into a
   # real inputDrv — the check would BUILD the Pi's cold `linux-rpi` kernel.
   #
-  # `unsafeDiscardStringContext "${profile.path}"` (the previous fix) dropped
-  # that BUILD edge but kept the EVAL edge: producing the string still
-  # instantiates the whole raspberry closure. Measured on aarch64-darwin with
-  # `nix eval --debug .#checks.aarch64-darwin.deploy-schema.drvPath`, eval-cache
-  # off: 13,871 derivations instantiated, `linux-rpi-6.6.51` and
-  # `raspberrypi-firmware` among them — on a darwin CI leg that cold-fetches
-  # their sources (docs/pr-wait-research.md, lever #2).
+  # `unsafeDiscardStringContext` alone is NOT enough: it drops the BUILD edge but
+  # producing the string still instantiates the whole raspberry closure (measured:
+  # 13,871 derivations incl. linux-rpi on a darwin leg; docs/pr-wait-research.md
+  # lever #2). Deriving the placeholder's name from the toplevel costs the same eval.
   #
-  # Why a placeholder loses nothing: interface.json types `profiles.*.path` as
-  # `"type": "string"` and nothing more — the schema never checked that the path
-  # exists or is a toplevel. Every OTHER key is still the real value, so their
-  # checks are untouched: types on known keys (`magicRollback`, timeouts), the
-  # required `hostname`, and node/profile name patterns. `path` itself keeps ONE
-  # check, not two: the placeholder is substituted only where a profile already
-  # HAS a `path` (`?` tests presence without forcing the thunk), so a missing one
-  # still fails as the schema's own required-key error — but its TYPE is no
-  # longer schema-checked, since the schema only ever sees the placeholder
-  # string. The placeholder is shaped like a real store path (32 chars of Nix's
-  # base32 alphabet + a name), so a future upstream schema that tightened `path`
-  # to a store-path pattern would still validate it.
-  #
-  # Rejected: keeping the real path and only discarding context (above — the
-  # eval edge is the cost); deriving the placeholder's NAME from the real
-  # toplevel (`.name` is cheap to read but still evaluates raspberry's module
-  # system, which is most of the eval cost).
+  # A placeholder loses nothing: interface.json types `profiles.*.path` only as a
+  # string, every other key keeps its real value, and the placeholder is substituted
+  # only where `path` exists (`?` does not force the thunk), so a missing path still
+  # fails the schema. It is shaped like a real store path in case upstream tightens it.
   #
   # `profile // { path = … }` overrides without forcing the original thunk, so
   # the `deploy-rs.lib.<raspberry system>.activate.nixos …` application below is
@@ -65,11 +49,8 @@ in
 {
   # ---- Remote activation: deploy-rs nodes (MAGIC ROLLBACK) -----------------
   #
-  # `deploy --targets .#raspberry` deploys the REAL raspberry config: `hostedSites`
-  # (config.fleet.hostedSites, modules/parts/identity.nix) carries the real
-  # site list directly in this repo since the private [redacted] flake was
-  # retired (2026-09-15) — there is no longer a site-free baseline to trip
-  # over.
+  # `deploy --targets .#raspberry` deploys the REAL raspberry config, sites included
+  # (config.fleet.hostedSites, modules/parts/identity.nix).
   #
   # `remoteBuild = false` means the MAC builds — which is correct, because it
   # does not actually build: `.github/workflows/warm-raspberry-cache.yml` warms the
@@ -114,46 +95,19 @@ in
     magicRollback = true;
     autoRollback = true;
 
-    # WHAT THE PAIR DOES AND DOES NOT COVER, measured 2026-09-16 because an audit
-    # claimed "a dead Caddy is a GREEN deploy with both sites down" and that is
-    # WRONG. Recorded here so it is not re-raised.
-    #
-    # COVERED. The two ingresses really are separate — `raspberry.<domain>` ->
-    # ssh://localhost:22, the sites -> http://localhost:80 — and magicRollback's
-    # confirmation really does ride the SSH one, so it alone proves nothing about
-    # Caddy. But `autoRollback` covers exactly that gap: a unit that fails to
-    # start makes switch-to-configuration exit 4 (pinned nixpkgs
-    # pkgs/by-name/sw/switch-to-configuration-ng/src/main.rs — "warning: the
-    # following units failed", then `exit_code = 4` at :2683 and
-    # `std::process::exit(exit_code)` at :2699), and a non-zero activation is
-    # what autoRollback reverts. So a Caddy that will not START is a failed
-    # deploy, not a green one.
-    #
-    # NOT COVERED, AND IT BIT FOR REAL ON 2026-09-16: magicRollback assumes
-    # `activate-rs` SURVIVES long enough to run its own timer. It does not when the
-    # activation tears down the control channel. Stopping
-    # `cloudflared-connector.service` killed the SSH session driving the deploy,
-    # SIGHUP'd `activate-rs` before the 120s confirm window ever opened, and left
-    # the Pi half-activated — old units stopped, new ones never started, both sites
-    # at HTTP 530, and no remote way in. NO TIMEOUT VALUE FIXES THIS: a longer
-    # `confirmTimeout` cannot help a process that is already dead. The fix is
-    # upstream and lives in the connector unit itself (`restartIfChanged = false`,
-    # modules/features/cloudflared-connector/module.nix) so the channel never drops
-    # during activation at all.
-    #
-    # NOT COVERED, and it is narrower than it sounds: a Caddy that starts
-    # CLEANLY and serves something useless — an empty site directory, a
-    # file_server root with no index. systemd sees a healthy process and
-    # activation exits 0. The reason this is not worth a probe: every
-    # `hostedSites[].root` is a Nix path literal copied into the closure, so the
-    # directory cannot be missing at runtime; it can only be empty, which is a
-    # content mistake visible in `git status` before it is ever deployed.
-    #
-    # A post-activation curl gate was considered and REJECTED. It would run on
-    # the live Pi, it cannot be tested from here, and a probe that is wrong in
-    # either direction turns every deploy into a rollback loop on the one host
-    # whose recovery path is a 40-minute physical reflash. That trade is the
-    # wrong way round for a failure mode that `git status` already shows.
+    # WHAT THE PAIR COVERS (measured 2026-09-16; do not re-raise):
+    # COVERED: a Caddy that will not START. switch-to-configuration exits 4 on a failed
+    # unit (switch-to-configuration-ng main.rs), and autoRollback reverts that, even
+    # though magicRollback's confirmation rides the SSH ingress, not Caddy's.
+    # NOT COVERED, AND IT BIT ON 2026-09-16: an activation that kills the control
+    # channel. Stopping the connector SIGHUP'd `activate-rs` before its confirm window
+    # opened, leaving the Pi half-activated with no way in. NO TIMEOUT VALUE FIXES
+    # THIS; the fix is the connector's `restartIfChanged = false`
+    # (modules/features/cloudflared-connector/module.nix).
+    # NOT COVERED: a Caddy serving an empty root. A site root is a Nix path literal, so
+    # it cannot be missing, only empty, which `git status` shows. A post-activation curl
+    # gate was REJECTED: untestable from here, and a wrong probe would turn every
+    # deploy into a rollback loop on the one host that needs a reflash to recover.
 
     # The Pi must NEVER build. remoteBuild = true copies the *derivation* and
     # runs `nix build --store ssh-ng://` on the target — a Pi 4 building the
@@ -209,25 +163,13 @@ in
   #                      this exact schema, exit 0 — and the Pi then deploys
   #                      with magic rollback silently OFF. Renaming a setting is
   #                      still a HUMAN review item; this gate cannot catch it.
-  #   deploy-activate ❌ EXCLUDED. It interpolates `toString profile.path`, so
-  #                      the derivation BUILD-DEPENDS on raspberry's activatable
-  #                      closure — i.e. the full aarch64-linux toplevel, worst
-  #                      case the cold linux-rpi kernel. `checks` is what
-  #                      `nix flake check`, /eval and nix-ci.yml build, and all
-  #                      three are deliberately lint-only (see
-  #                      modules/parts/checks.nix). Adding it would turn every
-  #                      `/eval` into a Pi-closure build on the Mac's
-  #                      `nix.linux-builder`. All it asserts is that `activate.nixos`
-  #                      produced its two wrapper scripts — an upstream
-  #                      invariant, not a property of OUR config.
+  #   deploy-activate ❌ EXCLUDED. It BUILD-DEPENDS on raspberry's full toplevel
+  #                      (worst case the cold linux-rpi kernel), turning every
+  #                      `/eval` into a Pi-closure build, to assert only an
+  #                      upstream invariant (activate.nixos's two scripts).
   #
-  # Gated on `deploy-rs.lib ? ${system}` for the aarch64-only invariant:
-  # deploy-rs exports `lib` for FOUR systems (both darwins + both linuxes) and
-  # the README's canonical `mapAttrs … deploy-rs.lib` would therefore create
-  # checks.x86_64-linux AND checks.x86_64-darwin, which this flake permits
-  # nowhere. Folding over perSystem instead keeps `checks` at exactly the
-  # two fleet arches (`systems`, modules/parts/systems.nix); the guard is what
-  # makes that safe if upstream ever drops one of them.
+  # Gated on `deploy-rs.lib ? ${system}`: upstream's README `mapAttrs … deploy-rs.lib`
+  # would create x86_64 checks, which this aarch64-only flake permits nowhere.
   perSystem =
     { system, ... }:
     {

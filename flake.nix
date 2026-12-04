@@ -31,18 +31,9 @@
     treefmt-nix.inputs.nixpkgs.follows = "nixpkgs";
 
     # ---- The flake framework (ADR-002 wave 2) --------------------------------
-    # THE flake-parts ANCHOR — now a DIRECT input, not a transitive one.
-    #
-    # It was already forced and undroppable: six of our seven extracted flakes
-    # call `flake-parts.lib.mkFlake`, and each shipped its own flake-parts node
-    # AND its own nixpkgs.lib node — 8 nodes for one library — until they were
-    # collapsed onto ONE (previously reached through `firmware-secrets/flake-parts`,
-    # an arbitrary anchor). Since THIS flake is now built on it too, the anchor
-    # belongs here, where it is declared rather than borrowed.
-    #
-    # The nixpkgs-lib line is upstream-blessed, not a hack: `terranix` already
-    # carries exactly this follows, and flake-parts documents the override with a
-    # 23.05 floor our nixpkgs.lib clears by three years. Note nixpkgs-lib CANNOT be
+    # THE flake-parts ANCHOR, a DIRECT input: this flake is built on it, and every
+    # other `follows = "flake-parts"` dedupes onto it.
+    # The nixpkgs-lib follows is upstream-documented (flake-parts' 23.05 floor). Note nixpkgs-lib CANNOT be
     # `follows = ""` — flake-parts does `inherit (nixpkgs-lib) lib` (flake-parts/flake.nix:11),
     # so rebinding the name to THIS flake makes it `lib` of a thing with no `lib`.
     flake-parts.url = "github:hercules-ci/flake-parts";
@@ -56,11 +47,8 @@
     # bare would feed home-manager modules, NixOS modules and callPackage
     # functions to the FLAKE module system, which is an eval failure, not a
     # warning. The `.match` regex below is therefore mandatory, not decoration.
-    # Owner is `denful`, not `vic`: the repo was transferred (GitHub repository id
-    # 947942931 serves both names, so the rev is unchanged) and every badge, link
-    # and CI URL in its own README now says `denful`. A 301 redirect is a courtesy,
-    # not a guarantee — name the canonical owner so a future GitHub cleanup of the
-    # old handle cannot break the discovery of EVERY module in this flake.
+    # Owner is `denful`, the canonical name since the repo transfer (`vic` only
+    # redirects): a redirect is not a guarantee, and this input discovers EVERY module.
     import-tree.url = "github:denful/import-tree";
 
     # pre-commit hooks, run by `checks.<system>.pre-commit` and never installed
@@ -82,15 +70,9 @@
     # packages/checks/formatter (`eachSystem` in its flake.nix) — the nixosModules
     # evaluate against OUR pkgs — so `follows` dedupes a second nixos-unstable.
     #
-    # REPLACED raspberry-pi-nix (archived upstream 2025-03, pin frozen at 3e8100d5 with
-    # a 6.6.51 kernel and 9 source inputs). Its migration trigger #2 FIRED 2026-10-21
-    # (gcc 16 broke the frozen kernel's libbpf); this is the exit path that comment
-    # named. The sdImage half it said nixos-hardware lacked is now covered by two
-    # upstream pieces, not ours: nixpkgs' own `installer/sd-card/sd-image.nix` builds
-    # the image, and nixos-hardware's `raspberry-pi/common/firmware.nix` fills its
-    # FIRMWARE partition (`sdImage.populateFirmwareCommands`, wired automatically
-    # whenever an sd-image module is imported). Costing, layout diff and the
-    # in-place-vs-reflash verdict: hosts/raspberry.nix § BOOT CHAIN and docs/map/hosts.md.
+    # It replaced the archived raspberry-pi-nix (2026-10-21); nixpkgs' sd-image.nix builds
+    # the image and nixos-hardware's firmware.nix fills FIRMWARE. Story:
+    # hosts/raspberry.nix § BOOT CHAIN and docs/map/hosts.md.
     #
     # PINNED BY HAND: update-flake-lock.yml excludes this input, because a bump moves
     # the LIVE Pi's kernel (common/kernel.nix pins one linux-rpi tag) and costs a cold
@@ -117,22 +99,10 @@
     # modules/darwin/homebrew.nix). No `nixpkgs` input to follow — the module
     # uses the consumer's pkgs.
     #
-    # NO `inputs.brew-src` override any more: take the brew nix-homebrew pins.
-    # nix-homebrew generates /opt/homebrew/bin/brew with a copied tail of
-    # upstream's bin/brew for ITS pinned version, so an overridden brew-src puts
-    # an old Library under a new wrapper. Measured 2026-09-23: nix-homebrew
-    # c11cccf (brew 7.0.4) over our 6.0.15 override killed `brew bundle` with
-    # KeyError "HOMEBREW_ORIGINAL_BREW_FILE" (6.0.15's config.rb needs it; the
-    # 7.0.4 wrapper no longer exports it) and aborted activation. The override
-    # existed because nix-homebrew's default was 6.0.11 (2026-08); it is newer now.
-    #
-    # UNPINNED again (kattakath/nix-config#613). It had been held at 09a921d (brew
-    # 6.0.22) because brew 7 DISABLED `depends_on macos: :catalina` and the escrcpy
-    # cask still used it, so `brew bundle` aborted every activation. The blocker was
-    # the CASK, not brew — fixed upstream since (homebrew-escrcpy#63); see the tap
-    # comment in `modules/darwin/homebrew.nix` before touching either.
-    #
-    # If a future brew release breaks a cask or formula again, fix the CASK (fork or
+    # NO `inputs.brew-src` override: nix-homebrew's brew wrapper is copied from ITS
+    # pinned version, so an override puts an old Library under a new wrapper (measured
+    # 2026-09-23: `brew bundle` died on a KeyError and aborted activation).
+    # NOT pinned either (#613): if a brew release breaks a cask or formula, fix the CASK (fork or
     # drop it); re-pinning brew freezes every cask's parser and only defers the same
     # failure, which is how 6.0.11 and then 6.0.22 each became a pin in turn.
     nix-homebrew.url = "github:zhaofengli/nix-homebrew";
@@ -165,33 +135,9 @@
     nix-plist-manager.url = "github:sushydev/nix-plist-manager";
     nix-plist-manager.inputs.nixpkgs.follows = "nixpkgs";
 
-    # (firmware-secrets was an input here until ADR-002 wave 4 ABSORBED it as a
-    # capsule — modules/features/firmware-secrets/. Same module, same
-    # `local.firmwareProvisioning` option surface, one fewer lock node and one
-    # fewer CI pipeline; the origin repo is archived and its history stays there.
-    # It was ALSO this flake's flake-parts anchor until wave 2 declared
-    # flake-parts directly above — had that not already happened, removing this
-    # input would have broken four unrelated `follows` lines at LOCK time.)
-
-    # (keychain-secrets was an input here until ADR-002 wave 4 ABSORBED it as a
-    # capsule — modules/features/keychain-secrets/. Same module, same
-    # `local.keychainSecrets` option surface (loaderRelPath BYTE-IDENTICAL —
-    # modules/darwin/core.nix derives BASH_ENV from it), same three darwin
-    # packages/apps, one fewer lock node and one fewer CI pipeline; the origin
-    # repo is archived and its history stays there.)
-
-    # (media-cli was an input here until ADR-002 wave 5 ABSORBED it as a capsule
-    # — modules/features/media-cli/. Same module, same `local.mediaCli`
-    # option surface, the same eleven package derivations byte-for-byte, one
-    # fewer lock node and one fewer CI pipeline; the origin repo is archived and
-    # its history stays there. It had been EXTRACTED from this repo on
-    # 2026-09-05 to prove `local.mediaCli.enable = false` could strip the
-    # whole feature in one line — which it still does, now from in-tree.)
-
-    # (cloudflared-connector was an input here until ADR-002 wave 3 ABSORBED it as
-    # the first capsule — modules/features/cloudflared-connector/. Same module,
-    # same option surface, one fewer lock node and one fewer CI pipeline; the
-    # origin repo is archived and its history stays there.)
+    # (firmware-secrets, keychain-secrets, media-cli, cloudflared-connector and local-rag
+    # were inputs until ADR-002 absorbed them as capsules under modules/features/, with
+    # the same option surfaces. Story: docs/monoflake-capsule-adr.md.)
 
     # deploy-rs — remote NixOS activation for `raspberry` WITH MAGIC ROLLBACK. This
     # input exists for exactly one property `nixos-rebuild switch --target-host`
@@ -238,25 +184,6 @@
     repo-kit.inputs.nixpkgs.follows = "nixpkgs";
     repo-kit.inputs.flake-parts.follows = "flake-parts";
     repo-kit.inputs.treefmt-nix.follows = "treefmt-nix";
-
-    # (local-rag was an input here until ADR-002 wave 6 ABSORBED it as a capsule
-    # — modules/features/local-rag/. The local-first RAG stack: a loopback
-    # launchd Postgres+pgvector, a local Ollama embed model, and the in-DB
-    # embed() function that makes retrieval plain SQL. Same two home-manager
-    # modules (local.rag.ollama + local.rag.pgvector), now reached
-    # through the flake's own capsule registry instead of a fetch.
-    #
-    # It was the LAST satellite, and the last `follows = "flake-parts"` line —
-    # see docs/map/entry-points.md § flake.lock, which tracked that row shrinking as
-    # each capsule landed. It was also the only one with a cross-repo consumer:
-    # ircc-whatsapp-bot pinned it too, which is why ADR-002 wave 0 made that
-    # unpin (ircc grew a `botOnly` output) a prerequisite rather than part of
-    # this diff.
-    #
-    # `local.rag.pgvector.databaseUri` — the seam modules/home/plugin-mcp.nix
-    # hands its `postgres` MCP launcher as `DATABASE_URI`, and that the capsule
-    # also exports as the RAGDB_URI session variable, i.e. the whole career
-    # RAG — is unchanged and pinned as a literal by the capsule's own check.)
 
     # ---- Agent skills for Claude Code (source-only, flake = false) -------------
     # Placed at ~/.claude/skills/<name>/ declaratively by programs.claude-code.skills
@@ -322,27 +249,13 @@
       flake = false;
     };
     # ---- THIS OPERATOR'S OWN agent resources (source-only, flake = false) -----
-    # Extracted from this repo 2026-09-12. They are pinned here exactly like the
-    # third-party `agent-skills-*` above — same rail, no special case — so the
-    # only difference between "someone else's skill" and "mine" is who can push
-    # to the repo. Bumped by `nix flake update` / update-flake-lock.yml.
-    #
-    # WHY OUT OF TREE, given ADR-002 collapsed seven satellite FLAKES back in:
-    # that collapse was about Nix modules, which only this fleet consumed and
-    # which needed to reach into the engine (hence `capsule-must-not-reach-out`).
-    # These are agent resources: Claude Code loads them, not Nix; they are
-    # portable by construction (`${CLAUDE_PLUGIN_ROOT}` is a hard boundary); and
-    # they are USEFUL TO STRANGERS, which a capsule never was. Opposite artifact,
-    # opposite answer. See docs/agent-resource-externalization.md.
-    #
-    # A directory path literal copies the WORKTREE (a stray .DS_Store became a
-    # closure input once — see .claude/rules/store-copied-trees.md, which was
-    # ported into this tree when [redacted] was retired 2026-09-15); a flake
-    # input copies the GIT TREE, so that footgun cannot fire for these.
+    # Pinned exactly like the third-party `agent-skills-*` above. OUT OF TREE, unlike
+    # the ADR-002 capsules: Claude Code loads them, not Nix, and they are useful to
+    # strangers. Story: docs/agent-resource-externalization.md.
+    # A flake input copies the GIT TREE, so the stray-.DS_Store footgun of a directory
+    # literal (.claude/rules/store-copied-trees.md) cannot fire for these.
     kattakath-skills = {
-      # github:kattakath/skills (renamed from kattakath/ai 2026-09-23; GitHub
-      # redirects the old name). Claude Code plugins in plugins/, published as the
-      # `kattakath` marketplace.
+      # Claude Code plugins in plugins/, published as the `kattakath` marketplace.
       #
       # PINNED FOR TWO THINGS. (1) modules/home/default.nix imports
       # plugins/markup-lsp/servers.nix — the plugin's language-server list, built
@@ -357,13 +270,9 @@
       # (modules/home/default.nix), so a merge there ships without a bump here.
       # This pin moves with the weekly update-flake-lock run — which means a NEW
       # MCP server merged in kattakath/skills is live in the next session but not
-      # yet visible to the parity gate; it needs this pin bumped first. The `superhook` hooks are the
-      # counter-example, and the reason the distinction is worth stating: they
-      # arrive through the MARKETPLACE, so a merge there ships them immediately
-      # with no bump here (superhook left this pin 2026-09-30).
-      #
+      # yet visible to the parity gate; it needs this pin bumped first.
       # THE ONLY agent-resource repo this PUBLIC fleet pins, and the ONE
-      # marketplace (operator rule, 2026-11-07; `ismailkattakath/ai` was deleted).
+      # marketplace (operator rule, 2026-11-07).
       url = "github:kattakath/skills";
       flake = false;
     };
@@ -381,21 +290,13 @@
 
   # ---- Entry point: flake-parts + import-tree (ADR-002 wave 2) --------------
   #
-  # This file is now inputs + this call. EVERYTHING else lives in
-  # modules/parts/*.nix, one file per concern, discovered by import-tree rather
-  # than by a hand-written `imports = [ … ]` that silently drifts.
+  # This file is inputs + this call; everything else is modules/parts/*.nix,
+  # discovered by import-tree. The `.match` regex is MANDATORY (the import-tree input's
+  # comment above says why); it matches the path RELATIVE to the added root
+  # (import-tree default.nix:85-87), i.e. "/parts/hosts.nix".
   #
-  # WHY THE `.match` REGEX IS MANDATORY. import-tree's DEFAULT filter is every
-  # `.nix` file under the path that is not below a `/_` segment (pinned
-  # import-tree default.nix:64 — `nixFilter = andNot (hasInfix "/_")
-  # (hasSuffix ".nix")`). `./modules` also holds home-manager modules, NixOS
-  # modules and callPackage functions; handing any of those to the FLAKE module
-  # system is an eval failure, not a warning. The regex is matched against the
-  # path RELATIVE to the added root (default.nix:85-87), i.e. "/parts/hosts.nix".
-  #
-  # It is written as an ALLOWLIST of the engine directory rather than a denylist
-  # of everything else, so a new `modules/<anything>/` tree stays invisible here
-  # by default. ADR-002 wave 3 added the capsules' alternative to this ONE regex
+  # It is an ALLOWLIST, so a new `modules/<anything>/` tree stays invisible here
+  # by default. The capsules are an alternative in this ONE regex
   # rather than a second `.addPath ./modules`, because `.match` ACCUMULATES with
   # `and` (pinned import-tree default.nix:234) — chaining two matches would
   # intersect them and load nothing, and two separate entries would walk the same

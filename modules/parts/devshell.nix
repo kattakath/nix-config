@@ -108,19 +108,12 @@ in
         # .claude/rules/landing-changes.md, whose risk was "no local scan, so a
         # secret is public before CI's".
         #
-        # Custom ENTRY over git-hooks.nix's own `gitleaks` hook (added upstream in
-        # 2026-10; earlier pins shipped none), because upstream scans `git --staged`,
-        # which the check derivation passes vacuously (see `dir` below).
-        # `args = mkForce [ ]` because upstream's default args (`git --pre-commit
-        # --staged …`) are APPENDED to an overridden entry: that broke the gate with
-        # "unknown flag: --pre-commit" on the 2026-10-19 lock bump (#891).
-        # gitleaks rather than either scanner: CI's `Scan for secrets` job
-        # (.github/workflows/gitleaks.yml, which `gate` needs) IS gitleaks, from the same
-        # nixpkgs pin, so local and CI give ONE verdict; a different scanner would
-        # allow local-green/CI-red. trufflehog loses twice more: its hook scans
-        # git history `--since-commit HEAD`, not the working tree, and
-        # `--only-verified` checks credentials over the network, which a
-        # sandboxed check derivation cannot reach.
+        # Custom ENTRY over git-hooks.nix's own `gitleaks` hook, because upstream scans
+        # `git --staged`, which the check derivation passes vacuously (see `dir` below).
+        # `args = mkForce [ ]` because upstream's default args are APPENDED to an
+        # overridden entry ("unknown flag: --pre-commit", #891).
+        # gitleaks, not trufflehog: CI's secret scan is gitleaks from the same pin, so
+        # local and CI give ONE verdict; trufflehog's hook scans history, not the tree.
         #
         # `dir`, never `--staged`: the check derivation (git-hooks.nix's `run`)
         # commits the tree BEFORE `pre-commit run --all-files`, so a staged-mode
@@ -180,51 +173,22 @@ in
             config.devPackages
             ++ config.pre-commit.settings.enabledPackages
             ++ config.containerPackages
-            # The `deploy` CLI (deploy-rs) — DARWIN ONLY, on purpose. `macos` is
-            # the fleet's sole SSH client and the only host holding the operator
-            # key + the cloudflared Access path, so a deploy can originate
-            # nowhere else. Kept OUT of devPackages because that list is BAKED
-            # INTO the devcontainer image (incl. the x86_64 Codespaces variant),
-            # which can neither reach the Pi nor justify a from-source Rust build
-            # of a tool it cannot use.
-            # Sourced from the deploy-rs INPUT rather than `pkgs.deploy-rs`:
-            # `activate.nixos` embeds the overlay-built `activate` binary into
-            # raspberry's closure, and magic rollback is a handshake between THAT
-            # binary and this CLI. nixpkgs carries its own independently-revved
-            # copy; taking both from one lock entry keeps them in lockstep.
+            # The `deploy` CLI (deploy-rs) — DARWIN ONLY, on purpose: `macos` is the
+            # only host that can reach the Pi, and devPackages is baked into the
+            # devcontainer image, which cannot use it.
+            # From the deploy-rs INPUT, not `pkgs.deploy-rs`: magic rollback is a
+            # handshake between this CLI and the `activate` binary baked into
+            # raspberry's closure, so both come from one lock entry.
+            # THE PRICE: that build is CACHED NOWHERE, so a fresh machine pays a
+            # from-source Rust build (twice, counting the aarch64-linux `activate`).
+            # NOT warmed via `checks`, which stays lint-only. Budget it once per machine.
             #
-            # THE PRICE OF THAT LOCKSTEP, stated plainly because it is invisible
-            # otherwise: the input's overlay build (`deploy-rs-0.1.0`) is CACHED
-            # NOWHERE — verified absent from BOTH cache.nixos.org and
-            # kattakath.cachix.org on both arches — whereas `pkgs.deploy-rs`
-            # (`0-unstable-*`) substitutes fine. So on a machine that has not
-            # built it yet, `nix develop` pays a from-source Rust build, and the
-            # first real deploy pays a SECOND one for the aarch64-linux `activate`
-            # baked into raspberry's closure (on the Mac's nix.linux-builder, sized in hosts/macos.nix).
-            # Deliberately NOT mitigated by adding it to `checks` to warm Cachix:
-            # `checks` is what `nix flake check` / `/eval` / nix-ci.yml build and
-            # is kept strictly lint-only (see modules/parts/checks.nix) — paying
-            # a Rust build on every local `/eval` to save it on the rare fresh-Mac
-            # `nix develop` is the worse trade. Budget for it once per machine.
-            #
-            # WRAPPED so every deploy reads the narinfo cache with a negative TTL of
-            # 0. Default 3600: a 404 recorded by an earlier query (a dry-run before
-            # warm-raspberry-cache went green) is trusted for an hour, so the deploy
-            # plans a BUILD against a warmed cache (docs/map/hosts.md). Nix manual,
-            # `narinfo-cache-negative-ttl`: "Set to 0 to force updating the lookup
-            # cache". It applies to this READ only; an earlier query still records
-            # its 404s.
-            # grepped deploy-rs interface.json + src/cli.rs: no per-node build
-            # setting exists (generic_settings stop at sshUser…interactiveSudo), and
-            # its one channel, `deploy … -- <nix build args>`, is per-invocation. So
-            # NIX_CONFIG, Nix's own per-process config (the manual: "its contents are
-            # treated as the contents of a configuration file"); measured 2026-11-03
-            # to reach the daemon, because the operator is a trusted user
-            # (compose.nix). Appended, never clobbered; a later `--` flag still wins.
-            # Rejected: the same line machine-wide in the Mac's nix.settings.
-            # Measured over 200 never-cached paths: a cached-negative dry-run takes
-            # 0.18 s, a TTL-0 one 1.3-1.7 s. That is ~6 ms per missing path on
-            # EVERY Mac build, `nix flake check` included, to protect one command.
+            # WRAPPED so every deploy reads the narinfo cache with a negative TTL of 0:
+            # a 404 cached before warm-raspberry-cache went green would otherwise plan a
+            # BUILD for an hour (docs/map/hosts.md). deploy-rs has no per-node build
+            # setting (grepped interface.json + src/cli.rs), so NIX_CONFIG, appended
+            # never clobbered; it reaches the daemon because the operator is trusted.
+            # Rejected machine-wide: ~6 ms per missing path on EVERY Mac build.
             ++ nixpkgs.lib.optionals (nixpkgs.lib.elem system darwinSystems) [
               (pkgs.writeShellApplication {
                 name = "deploy";
@@ -236,21 +200,11 @@ in
               })
             ];
 
-          # We deliberately DO NOT run git-hooks.nix's installer — which is why
-          # `config.pre-commit.shellHook` is referenced NOWHERE in this repo, and
-          # why that absence is load-bearing rather than an oversight. That
-          # installer would symlink .pre-commit-config.yaml, run
-          # `git config core.hooksPath`, and write .git/hooks/pre-commit with a
-          # /nix/store bash shebang. But `.git/` is bind-mounted and shared
-          # between this Nix devcontainer and the Nix-less macOS host (see
-          # .devcontainer/devcontainer.json workspaceMount): a store-path hook
-          # installed here makes host-side `git commit` fail with
-          # `fatal: cannot exec` — the kernel cannot resolve the /nix/store
-          # interpreter off-Nix. A single hook file cannot be correct in both a Nix
-          # and a non-Nix environment, so we skip local install entirely. The
-          # `checks.pre-commit` CI gate + `nix fmt` run the same treefmt pass, so no
-          # coverage is lost; run `nix fmt` before committing. The same holds for
-          # the gitleaks hook: it runs inside `nix flake check`, not on commit.
+          # We deliberately DO NOT run git-hooks.nix's installer (`config.pre-commit.shellHook`
+          # is referenced NOWHERE, on purpose): `.git/` is shared with a Nix-less host
+          # (.devcontainer/devcontainer.json workspaceMount), where a /nix/store-shebang
+          # hook makes `git commit` fail with `fatal: cannot exec`. `checks.pre-commit`
+          # and `nix fmt` run the same pass, gitleaks included; run `nix fmt` before committing.
           shellHook = ''
             echo "nix-config devShell ready on ${system} — run 'nix fmt' before committing (pre-commit auto-install disabled: .git is shared with a Nix-less host; CI enforces the gate)"
 

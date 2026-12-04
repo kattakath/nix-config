@@ -185,8 +185,7 @@ in
   # SD card image for the Pi: nix build .#nixosConfigurations.raspberry.config.system.build.sdImage
   flake.nixosConfigurations = {
     # Raspberry Pi 4 — the fleet's LIVE server, carrying its real site list
-    # directly (config.fleet.hostedSites, modules/parts/identity.nix) since the
-    # private [redacted] flake was retired 2026-09-15.
+    # (config.fleet.hostedSites, modules/parts/identity.nix).
     # hosts/raspberry.nix imports its own Pi hardware modules via mkNixos specialArgs;
     # the one extraModules entry is the break-glass login grant below.
     "raspberry" = mkNixos {
