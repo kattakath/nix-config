@@ -37,6 +37,9 @@
   driftStateDirName,
   # The doctors' state dir name (same file), where each doctor's `latest` run is.
   doctorStateDirName,
+  # The Claude state archive's state dir name (same file), where its status.json is; null =
+  # the archive is not enabled on this host, so it is not read (the flake-check build).
+  claudeArchiveStateDirName ? null,
   # The Grafana stack URL (config.fleet); null = public dashboards are not probed.
   grafanaUrl ? null,
   # Egress probes: wireproxy instance name -> its hand-placed config PATH (the listener is
@@ -103,6 +106,9 @@ writeShellApplication {
     export TERRANIX_DRIFT_SUMMARY="''${XDG_STATE_HOME:-$HOME/.local/state}/${driftStateDirName}/summary.json"
     # The doctors' published runs; an operator-set DOCTOR_REPORT_DIR wins, as it does in doctor-report.
     export DOCTOR_REPORT_DIR="''${DOCTOR_REPORT_DIR:-''${XDG_STATE_HOME:-$HOME/.local/state}/${doctorStateDirName}}"
+    ${lib.optionalString (claudeArchiveStateDirName != null) ''
+      export CLAUDE_ARCHIVE_STATUS="''${XDG_STATE_HOME:-$HOME/.local/state}/${claudeArchiveStateDirName}/status.json"
+    ''}
     export CURL=${curl}/bin/curl
     export EGRESS_WIREPROXY=${lib.escapeShellArg (builtins.toJSON wireproxyConfigs)}
     ${optEnv "EGRESS_MAIL_CLOAK_CONFIG" (
