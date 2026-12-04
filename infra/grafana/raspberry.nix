@@ -245,8 +245,8 @@ in
           summary = "The daily redaction canary reached Loki with a planted address intact: the redact stage is not running";
           description = "modules/_lib/redaction-canary.nix plants reserved addresses in one WARNING line a day; this matches any of them verbatim.";
           datasource = "grafanacloud-logs";
-          expr = "sum(count_over_time({service_name=\"raspberry-journal\"} |= `${canary.marker}` |~ `${builtins.concatStringsSep "|" canary.values}` [26h]))";
-          rangeSeconds = 93600;
+          expr = "sum(count_over_time({service_name=\"raspberry-journal\"} |= `${canary.marker}` |~ `${builtins.concatStringsSep "|" canary.values}` [${toString h.canaryWindowHours}h]))";
+          rangeSeconds = h.canaryWindowHours * 3600;
           op = "gt";
           threshold = 0;
           for = "0s";
@@ -260,11 +260,11 @@ in
         (mkRule {
           uid = "raspberry-canary-missing";
           name = "raspberry: redaction canary missing";
-          summary = "No redaction canary line from raspberry in 26 h: journal shipping (or its timer) is broken";
+          summary = "No redaction canary line from raspberry in ${toString h.canaryWindowHours} h: journal shipping (or its timer) is broken";
           description = "The redaction-canary timer logs one line a day; `or vector(0)` makes its absence a 0 rather than no data.";
           datasource = "grafanacloud-logs";
-          expr = "sum(count_over_time({service_name=\"raspberry-journal\"} |= `${canary.marker}` [26h])) or vector(0)";
-          rangeSeconds = 93600;
+          expr = "sum(count_over_time({service_name=\"raspberry-journal\"} |= `${canary.marker}` [${toString h.canaryWindowHours}h])) or vector(0)";
+          rangeSeconds = h.canaryWindowHours * 3600;
           op = "lt";
           threshold = 1;
           for = "1h";

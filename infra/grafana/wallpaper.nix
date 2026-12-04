@@ -35,6 +35,8 @@ let
     canaryRuleUid
     doctorStaleDays
     fleetGaugesStaleHours
+    fleetGaugesAmberHours
+    macHold
     ;
   ruleAreas = map (r: r.area) ruleIndex;
   onBoard = builtins.filter (a: a.onBoard or true) areas;
@@ -464,17 +466,18 @@ let
   tiles = builtins.genList (i: tile i (builtins.elemAt onBoard i)) (builtins.length onBoard);
 
   # ---- D: freshness and deploy. How old the inputs behind the tiles are ----
-  # Six areas read fleet-gauges (hourly, Mac awake only) through [26h], so a sleeping Mac
-  # leaves their tiles showing old values as current: ONE stamp covers them. AMBER at 2 h
+  # Six areas read fleet-gauges (hourly, Mac awake only) through [macHold], so a sleeping Mac
+  # leaves their tiles showing old values as current: ONE stamp covers them. AMBER at
+  # fleetGaugesAmberHours
   # (the tiles may be stale; no rule fires), RED at the line of the "fleet-gauges stopped
   # reporting" rule (fleetGaugesStaleHours), so the stamp is never red without an alert
   # (a 2 h RED tile was red 6.7 % of a week with no rule firing: study X6, D2; operator's
-  # choice 2026-12-03: amber 2 h, red 26 h).
+  # choice 2026-12-03, both bound in helpers.nix).
   driftStaleAfter = 48 * 3600;
   strip = [
     (stat {
       title = "Mac inputs (fleet-gauges)";
-      description = "When fleet-gauges last pushed: the hourly Mac-side source of the Jobs, CI, Egress, Secrets and Exposure tiles. They hold their last value through a sleep: amber past 2 h (may be stale), STALE at ${toString fleetGaugesStaleHours} h, where its rule fires.";
+      description = "When fleet-gauges last pushed: the hourly Mac-side source of the Jobs, CI, Egress, Secrets and Exposure tiles. They hold their last value through a sleep: amber past ${toString fleetGaugesAmberHours} h (may be stale), STALE at ${toString fleetGaugesStaleHours} h, where its rule fires.";
       expr = "max(last_over_time(fleet_gauges_last_run_timestamp_seconds[3d])) * 1000";
       gridPos = grid 0 stripY 8 stripH;
       unit = "dateTimeAsLocalNoDateIfToday";
@@ -483,7 +486,7 @@ let
         (target "B" "time() - max(last_over_time(fleet_gauges_last_run_timestamp_seconds[3d]))")
       ];
       overrides = [
-        (ageOverrideWarn "age" (2 * 3600) (fleetGaugesStaleHours * 3600))
+        (ageOverrideWarn "age" (fleetGaugesAmberHours * 3600) (fleetGaugesStaleHours * 3600))
         {
           matcher = {
             id = "byFrameRefID";
@@ -503,7 +506,7 @@ let
     (stat {
       title = "Stacks drifted";
       description = "terranix stacks that drifted (1) or could not plan (2), from the daily drift check via fleet-gauges (so up to an hour behind the run). Empty past 48 h without a run.";
-      expr = "(count(max by (stack) (last_over_time(terranix_drift_status[26h])) > 0) or vector(0)) and on() ((time() - max(last_over_time(terranix_drift_last_run_timestamp_seconds[3d]))) < ${toString driftStaleAfter})";
+      expr = "(count(max by (stack) (last_over_time(terranix_drift_status[${macHold}])) > 0) or vector(0)) and on() ((time() - max(last_over_time(terranix_drift_last_run_timestamp_seconds[3d]))) < ${toString driftStaleAfter})";
       gridPos = grid 8 stripY 8 stripH;
       steps = loud;
       mappings = [ (zeroText "clean") ];
