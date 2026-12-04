@@ -141,6 +141,10 @@
     # (modules/parts/terranix.nix wires each one).
     terranix.url = "github:terranix/terranix";
     terranix.inputs.nixpkgs.follows = "nixpkgs";
+    # Its flake-parts and import-tree locked the same revs as ours as second nodes
+    # (flake-parts_2, import-tree_2); one node each, like flake-parts above.
+    terranix.inputs.flake-parts.follows = "flake-parts";
+    terranix.inputs.import-tree.follows = "import-tree";
 
     # agenix — encrypted secrets committed to THIS repo (age, SSH-key based).
     # Secrets on two models — operator-only, and host-decrypted on macos;
