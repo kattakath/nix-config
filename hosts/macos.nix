@@ -319,12 +319,14 @@ in
   networking.hostName = "macos";
   networking.computerName = "macos";
   networking.localHostName = "ismail-macos";
-  # Wake for network access (pmset `womp`), pinned to what the live Mac already runs on AC
-  # (`pmset -g custom`, 2026-12-03: AC 1, Battery 0) so a Settings toggle cannot drift it. An operator
+  # Wake for network access (pmset `womp`): AC 1, Battery 0, the operator's setting
+  # (`pmset -g custom`, 2026-12-03), pinned so a Settings toggle cannot drift it. An operator
   # preference for this Mac, so here, not in modules/darwin/ where template consumers would
-  # inherit it. Upstream nix-darwin networking.wakeOnLan.enable: activation runs
-  # `systemsetup -setWakeOnNetworkAccess on`; null (the default) leaves macOS owning it.
-  networking.wakeOnLan.enable = true;
+  # inherit it. NOT networking.wakeOnLan: grepped the pinned nix-darwin modules/ for
+  # womp|wakeOnLan|WakeOnNetwork|pmset. Its only option runs `systemsetup
+  # -setWakeOnNetworkAccess`, which set BOTH power sources (measured 2026-12-04: battery went
+  # 0 → 1). No option splits AC from battery, so `pmset -c`/`-b` below, in the
+  # postActivation block. Activation runs as root, which pmset needs to write.
 
   # Remote Login pinned OFF: this Mac is an SSH CLIENT only (header). Unset (null) lets
   # macOS own the toggle, so a stray tick in Sharing would start sshd with password auth
@@ -490,6 +492,9 @@ in
     for k in BandwidthRxKBPS BandwidthTxKBPS; do
       /usr/bin/sudo -u ${loginName} /usr/bin/defaults delete com.google.drivefs.settings "$k" 2>/dev/null || true
     done
+    # Wake for network access: AC only (the "Wake for network access" comment above says why not wakeOnLan).
+    /usr/bin/pmset -c womp 1
+    /usr/bin/pmset -b womp 0
   '';
 
   # ---- Homebrew apps for THIS host --------------------------------------------
