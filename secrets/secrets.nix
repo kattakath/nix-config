@@ -28,9 +28,19 @@ let
     # PIV retired slot 1, pin-policy once, touch-policy cached (2026-11-28).
     primary = "age1yubikey1qgsdjkq9fm6yvuh3rxxu43dymdr8d03euuscvucglczxk0fpgdz6kjr284a";
   };
+  # The SECOND recovery root (2026-12-04): a plain age identity whose secret lives ONLY in the
+  # operator's Apple Passwords (iCloud Keychain), entry "age identity: icloudPasswords". It
+  # survives the loss of this Mac AND the YubiKey together, needing only the Apple ID. It was
+  # generated straight to the clipboard (never printed or written to disk) and pasted there.
+  # To use it: paste the 3 lines into a 0600 temp file, then `-i <that file>`; delete it after.
+  icloudPasswords = "age1c5u3g366rs5eyaln3mchtpreqnt4qp9h0v9w20gmtessdyslwursrtrhga";
   # On EVERY secret, the host-decrypted ones too: it costs nothing (activation still decrypts
   # with the host key; the YubiKey is never attached to it) and lets the operator recover them.
-  operatorKeys = [ operator ] ++ builtins.attrValues yubikeys;
+  operatorKeys = [
+    operator
+    icloudPasswords
+  ]
+  ++ builtins.attrValues yubikeys;
   # macos host key (/etc/ssh/ssh_host_ed25519_key.pub) — re-checked 2026-08-23
   # (revived github-runner module) since the last pinned value here predated a
   # host-key rotation; verify against the live file before reusing this again.
