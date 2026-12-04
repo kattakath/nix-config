@@ -1013,6 +1013,18 @@ in
         # not sweeping here: 158 ~/.claude/projects transcripts were older than 90 days.
         cleanupPeriodDays = 90;
 
+        # The skill listing is at its budget, so descriptions get cut (audit B1, 2026-12-04).
+        # `name-only` keeps a skill invocable by name and in the `/` menu but drops its
+        # description from the listing (code.claude.com/docs/en/skills § Override skill
+        # visibility from settings). Only the `skills` set below is in reach here: plugin
+        # skills ignore skillOverrides. These two had 0 Skill calls in every transcript
+        # (counted 2026-12-04); automating-mac-apps had 5 and keeps its description.
+        # nix-config's own project skills are overridden in its .claude/settings.json.
+        skillOverrides = {
+          excalidraw-diagram = "name-only";
+          vercel-cli-with-tokens = "name-only";
+        };
+
         # ONE owner per stdio MCP server (2026-11-01). Claude Code never dedups stdio servers,
         # so two plugins naming the same server both spawn it. A NAME deny drops just that
         # server: the plugin's skills and hooks still load, and the name survives the plugin's
