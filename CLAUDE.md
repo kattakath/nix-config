@@ -46,17 +46,23 @@ One line per command. The why, the traps and the measurements: [`entry-points.md
 git add -A                                   # MANDATORY before any eval — flakes ignore untracked files
 nix flake check --all-systems --no-build     # Eval every output on BOTH systems; RUNS NO CHECK. A bare check on the Mac OMITS aarch64-linux
 nix flake check                              # THE SUITE (builds the checks). Run BOTH lines
+nix flake show                               # List the exported configurations, packages and apps
 nix fmt                                      # treefmt: nixfmt + statix + deadnix
+nix develop                                  # Dev shell (nixd, treefmt, deploy, agenix); no git hooks
 nix build .#checks.<system>.<name>           # One gate: formatting, ast-grep, actionlint, capsule-registry, claude-md-budget, …
 ast-grep scan --no-ignore hidden .           # Structural lint by hand (without the flag, .claude/ is SKIPPED)
 ast-grep test --skip-snapshot-tests          # Prove each ast-grep rule still fires
 scripts/drv-snapshot.sh --compare .baseline/<before>   # "moved code, changed no build" (§ Testing)
 activate                                     # Activate macos from anywhere; builds the MAIN checkout's branch — MERGING IS STEP 1 OF 2 from a worktree
 nix run github:kattakath/nix-config#macos    # FIRST activation only, before `activate` exists
-nix develop -c deploy --targets .#raspberry  # Activate the Pi with magic rollback. ALWAYS --targets; ALWAYS `nix develop -c`
+nix develop -c deploy --targets .#raspberry  # Activate the Pi with magic rollback. ALWAYS --targets; ALWAYS `nix develop -c`; --dry-activate rehearses
+nix run --inputs-from . nixpkgs#nixos-rebuild-ng -- switch --flake .#raspberry --target-host ismail@raspberry.kattakath.com --sudo --option narinfo-cache-negative-ttl 0   # Pi, NO undo; NEVER --build-host
+nix eval .#nixosConfigurations.raspberry.config.system.build.toplevel   # Fast single-target eval
 nix run .#nixos                              # Boot the headless nixos build-vm (root disk PERSISTS)
 curl -fsSL https://raw.githubusercontent.com/kattakath/nix-config/main/bootstrap.sh | bash   # Bootstrap a clean Mac; `--check` FIRST on a reset Mac (docs/new-mac-runbook.md)
+nix build .#nixosConfigurations.raspberry.config.system.build.sdImage   # SD image (builds on the Mac's Linux builder)
 nix run .#raspberry-flash -- --disk /dev/diskN --release   # Flash the CI-built SD image (docs/raspberry-sd-flashing-runbook.md)
+nix run .#raspberry-provision                # Plant/update token + Wi-Fi on a mounted card
 nix run .#<stack>-{plan,apply}               # terranix: inside `nix develop`, ALWAYS plan first; some stacks need `-import` first (infra.md)
 ```
 
@@ -83,7 +89,7 @@ One clause per path; the detail is in the `docs/map/` file [`docs/repo-map.md`](
 | Path | What it owns |
 |---|---|
 | `flake.nix` | Inputs/pins and ONE `flake-parts.lib.mkFlake` call — nothing else. |
-| `flake.lock` | Pins — bump only via `nix flake update` / `/update-input`, never hand-edit; a `follows = ""` REBINDS, it does not remove. |
+| `flake.lock` | Pins — bump only via `nix flake update` / `/update-input`, never hand-edit. A `follows` edit is shape-only (`nix flake lock`), and `follows = ""` REBINDS, it does not remove. |
 | `treefmt.nix` | Single source of format + lint-fix (`nix fmt`, CI gate, pre-commit). |
 | `sgconfig.yml` + `ast-grep/` | Six structural rules, all `severity: error` (a match FAILS the build), including the layer boundaries. |
 | `hosts/` | Per-host profiles `macos.nix`, `raspberry.nix`, `nixos.nix`, plus identity-free `generic-darwin.nix`/`generic-linux.nix`. |
@@ -118,13 +124,14 @@ self-updates them). Why: [`docs/agent-resource-externalization.md`](docs/agent-r
 [`launchd-naming`](.claude/rules/launchd-naming.md), [`upstream-first`](.claude/rules/upstream-first.md),
 [`store-copied-trees`](.claude/rules/store-copied-trees.md).
 
-**Hooks** (`.claude/hooks/`): `stop-gate.js` and `pretooluse-bash-guard.js` arrive as PLUGIN
-hooks (`superhook`, `nix-flake-kit`), found by convention. **Do not wire them in
+**Hooks** (`.claude/hooks/`): `stop-gate.js` and `pretooluse-bash-guard.js` live here, but the
+`superhook` and `nix-flake-kit` PLUGIN hooks invoke them, finding them by convention. **Do not wire them in
 `.claude/settings.json`, or each fires TWICE.** Only `pretooluse-write-target.js` and the
 two `*-digest.js` are wired there. `.claude/hooks/tests/*.sh` gates every hook in CI
 (a throw fails OPEN). Mechanism: [`claude-code.md`](docs/map/claude-code.md); messages:
 [`docs/claude-hook-messages.md`](docs/claude-hook-messages.md). Wider policy tiers:
-`modules/home/claude-guardrails.nix` (user deny/ask) and `modules/darwin/claude-managed-settings.nix` (managed).
+`modules/home/claude-guardrails.nix` (user deny/ask) and `modules/darwin/claude-managed-settings.nix` (managed);
+deny lists from every scope COMBINE, so that duplication is deliberate.
 
 **MCP:** servers come from enabled plugins' `.mcp.json` or claude.ai connectors; the old
 gateway is DELETED ([`claude-code.md`](docs/map/claude-code.md) § MCP after the gateway).
@@ -151,9 +158,12 @@ gateway is DELETED ([`claude-code.md`](docs/map/claude-code.md) § MCP after the
 - **Never display a secret value** — using one is fine; echoing, logging or committing it is not.
 - **agenix, two models** (`secrets/secrets.nix`): `cloudflared-token.age` is operator-only and
   **`raspberry` never decrypts it**; the rest are host-decrypted on `macos` to `/run/agenix/`.
+- **Edit one inside `nix develop`** with `AGENIX_RULES=secrets/secrets.nix agenix -e <name>.age`
+  (the sanctioned path); re-key with `-r`.
 - **The two `gh-app-*` files hold identical key material:** rotate **both**, with `age -R`, never `agenix -e`.
 - **Personal tokens live in the login Keychain** via `secret`; there is **no `secret get`**.
-  The GCP backup (`secrets-*`) is operator-invoked, **never by activation** (ast-grep gated).
+  The GCP backup (`secrets-*`) is operator-invoked, **never by activation** (ast-grep gated); run
+  it with `CLOUDSDK_CONFIG=~/.config/gcloud-nix-config`, as the global gcloud config can hold a client account.
 - Procedures, edit/re-key commands and loader footguns: [`docs/secrets-and-keychain.md`](docs/secrets-and-keychain.md).
 
 ## Configuration
@@ -163,8 +173,8 @@ gateway is DELETED ([`claude-code.md`](docs/map/claude-code.md) § MCP after the
   ([`docs/identity-and-offboarding.md`](docs/identity-and-offboarding.md)).
 - **Per-host divergence is a gate, not a fork:** gate on an option flag (`isMacosHost`,
   `local.*`), **never the hostname**; never a second identity or a copied host block.
-- **No private Nix layer.** Operator content stays in hand-placed files; client facts live in
-  Google Workspace ([`engine.md`](docs/map/engine.md)).
+- **No private Nix layer.** Operator content stays in hand-placed files (`~/.config/git/local.inc`,
+  `allowed_signers`, …), which are his: never write them. Client facts live in Google Workspace ([`engine.md`](docs/map/engine.md)).
 - **Whole features are ONE in-tree enable flag** (`local.mediaCli`, `local.keychainSecrets`);
   they are capsules now, not flake inputs.
 - **`macos` runs self-hosted runners for other repos only;** this repo's CI is 100%
