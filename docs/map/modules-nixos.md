@@ -22,7 +22,7 @@ Part of the [repo map](../repo-map.md) — the full fleet architecture.
   reflash. The YubiKey key (`secrets/operator-yubikey-ssh.nix`) is the break-glass SSH login
 over either path; the physical console is the last resort below them. `nixos`'s exported base toplevel, and a
   `lib.mkNixos` consumer that does not override it, keep the loopback-only default; `nixos`'s
-  booted `vmVariant` overrides it for its host-loopback forward. Both VMs:
+  booted `vmVariant` overrides it for its host-loopback forward. The VM:
   [`hosts.md`](hosts.md).
   `nixos` is only ever the local, HEADLESS `nix run .#nixos` build-vm (SSH only via the host-loopback forward, `hosts/nixos.nix` `forwardPorts`) and has no networked login path
   either — but note it autologins with **no password** AND keeps a persistent `/home` in its
