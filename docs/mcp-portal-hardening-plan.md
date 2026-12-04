@@ -277,7 +277,7 @@ most reusable part of this document:
 ## 1e. What NOT to build
 
 - **Do not** bolt an expiry probe onto `packages/launchd-doctor.nix`. Its header scopes it to launchd units on the running machine (`:1-23`, `:35` "NO NIX-TIME THREADING").
-- **Do not** write a poller. Cloudflare ships `cloudflare_notification_policy` with `alert_type = "expiring_service_token_alert"` — the off-the-shelf answer (`upstream-first`). **But it is apply-gated AND scope-gated:** it needs Account Settings Read/Write + Notifications Read/Write, which `cf:cloudflare.com:mcp-public` does not document (`terranix.nix:1014-1020`). If you add it without widening the token, **the apply FAILS and changes nothing** — a new resource has nothing to refresh, the 403 lands on the create, every existing registration stays live. Cost is a wasted run, **not an outage**. Defer it to its own PR.
+- **Do not** write a poller. Cloudflare ships `cloudflare_notification_policy` with `alert_type = "expiring_service_token_alert"` — the off-the-shelf answer (`upstream-first`). **But it is apply-gated AND scope-gated:** it needs Account Settings Read/Write + Notifications Read/Write, which `cf:cloudflare.com:mcp-portals` (formerly `…:mcp-public`) does not document (`terranix.nix:1014-1020`). If you add it without widening the token, **the apply FAILS and changes nothing** — a new resource has nothing to refresh, the 403 lands on the create, every existing registration stays live. Cost is a wasted run, **not an outage**. Defer it to its own PR.
 
 **Apply needed for 1b?** Only to make the render authoritative. It plans as **0 to change**. **PR title:** `apps, checks, packages, docs`
 
