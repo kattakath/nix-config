@@ -93,6 +93,8 @@ content-hashed into the store — see `CLAUDE.md` § Code Style on the two path 
 
 ### `.claude/commands/`
 
+`/fleet-doctor` and `/mcp-scout` are the skills of those names (their commands were folded in 2026-12-04).
+
 | Command | What it does |
 |---|---|
 | `/eval` | stage + `nix flake check` |
@@ -101,9 +103,7 @@ content-hashed into the store — see `CLAUDE.md` § Code Style on the two path 
 | `/pretooluse-review` | triage `Bash`/`Write\|Edit` gate REJECTIONS from the harness's own OTel `tool_decision` stream (`decision`/`source`/`hook_name`), since prompt-type hooks keep no log of their own |
 | `/remember-nix` | capture into the harness's native per-project memory store (outside the repo) |
 | `/routing-review` | triage Claude Code's own OTel tool-decision log for deterministic-routing hardening candidates, see [`claude-code-observability-runbook.md`](../claude-code-observability-runbook.md) |
-| `/mcp-scout` | discover → vet → DECLARATIVELY adopt an MCP server **into the owning plugin's `.mcp.json`** via skill `mcp-scout` (there is no gateway to adopt into since 2026-10-02); imperative installer CLIs / config-writing install tools are never used |
 | `/userscript` | measure → replay → **publish** a Violentmonkey userscript, via the `userscript-lab` plugin's method skill (`userscript-lab:userscript-author`) + the project skill `userscript-author` (delivery only since 2026-09-14 — nothing is declared or gated in Nix); **no selector ships that was not dumped from the live page**, and `@require`/`@resource` CDN deps are never used |
-| `/fleet-doctor` | fleet-wide consistency sweep (branches/worktrees/PRs/CI/GC, launchd + terranix drift, heartbeats, `raspberry` units + cache warmth, host re-activation) across every repo in `.claude/skills/fleet-doctor/fleet-repos.txt`, via skill `fleet-doctor`; composes `nix-hygiene`, `git-purity.md`, `pr-title.md` |
 
 ### `.claude/workflows/`
 
@@ -267,9 +267,9 @@ and, above it on `macos`, root-owned managed scope in
   `user_temporary`/`user_permanent` Claude Code routing decisions; mirrors
   `superhook-digest` exactly, threshold-gated, see
   [`claude-code-observability-runbook.md`](../claude-code-observability-runbook.md).
-- **`fleet-doctor-digest.js`** — SessionStart nudge when `/fleet-doctor` hasn't run in a while;
-  reads only a local timestamp, no network/git calls, so it stays fast on every session start.
-  Both digests keep their state PER USER under `${XDG_STATE_HOME:-~/.local/state}/nix-config/`,
+- **`fleet-doctor-digest.js`** — SessionStart nudge when the last PUBLISHED `/fleet-doctor` run is old;
+  reads only the name of doctor-report's `latest` symlink, no network/git calls.
+  Both digests read state PER USER (under `${XDG_STATE_HOME:-~/.local/state}/`),
   not in the checkout, so a worktree session does not read a false "never run".
 - **`autostage-nix`** — PostToolUse git-purity net. EXTRACTED 2026-09-12 to the
   [`nix-flake-kit`](https://github.com/kattakath/skills/tree/main/plugins/nix-flake-kit) plugin; it arrives as a

@@ -22,9 +22,6 @@
 # ~/.local/state/claude-otel/ — see modules/home/claude-otel.nix)
 .claude/hooks/.routing-review-state.json
 
-# fleet-doctor.md state (last full-sweep timestamp, written by the command)
-.claude/hooks/.fleet-doctor-state.json
-
 # dontsell-ai/ — an unrelated Slack-bot scaffold that lives loose in this
 # working tree, not a nix-config artifact and not its own git repo. Ignored so
 # `git add -A` can never sweep it into this repo's history.

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# The two SessionStart digests keep their last-run state PER USER, under
-# ${XDG_STATE_HOME:-~/.local/state}/nix-config/, not in the checkout — so a
-# worktree session does not read a false "never run". Both are pointed at
+# The two SessionStart digests read their last-run state PER USER, not from the
+# checkout — so a worktree session does not read a false "never run". fleet-doctor
+# reads doctor-report's `latest` under ${XDG_STATE_HOME}/nix-config-doctors/;
+# routing-review its stamp under ${XDG_STATE_HOME}/nix-config/. Both are pointed at
 # scratch dirs here (XDG_STATE_HOME, CLAUDE_PROJECT_DIR, CLAUDE_OTEL_EVENTS_FILE),
 # so the operator's real state and telemetry are never read or written.
 set -uo pipefail
@@ -24,22 +25,27 @@ old="2020-01-01T00:00:00.000Z"
 fd() { XDG_STATE_HOME="$STATE" CLAUDE_PROJECT_DIR="$PROJ" node "$FD"; }
 rr() { XDG_STATE_HOME="$STATE" CLAUDE_PROJECT_DIR="$PROJ" CLAUDE_OTEL_EVENTS_FILE="$T/events.jsonl" node "$RR"; }
 
-echo "== fleet-doctor-digest =="
-out="$(fd)"; ck "no state anywhere -> never-run nudge" nudge "$out" $?
-mkdir -p "$STATE/nix-config"
-printf '{"lastRunAt":"%s"}\n' "$now" > "$STATE/nix-config/fleet-doctor-state.json"
-out="$(fd)"; ck "fresh per-user state -> silent" silent "$out" $?
-# The bug this fixes: a DIFFERENT checkout (a worktree) with no file of its own.
+echo "== fleet-doctor-digest (reads doctor-report's latest symlink) =="
+out="$(fd)"; ck "no published run -> nudge" nudge "$out" $?
+FDR="$STATE/nix-config-doctors/fleet-doctor"; mkdir -p "$FDR"
+fresh="$(date -u +%Y%m%dT%H%M%SZ).json"
+printf '{}\n' > "$FDR/$fresh"; printf '{}\n' > "$FDR/20200101T000000Z.json"
+ln -sfn "$fresh" "$FDR/latest"
+out="$(fd)"; ck "latest -> a run named today -> silent" silent "$out" $?
 out="$(XDG_STATE_HOME="$STATE" CLAUDE_PROJECT_DIR="$T/other-worktree" node "$FD")"
-ck "fresh per-user state, another checkout -> silent" silent "$out" $?
-printf '{"lastRunAt":"%s"}\n' "$old" > "$STATE/nix-config/fleet-doctor-state.json"
-out="$(fd)"; ck "stale per-user state -> nudge" nudge "$out" $?
-rm "$STATE/nix-config/fleet-doctor-state.json"
-printf '{"lastRunAt":"%s"}\n' "$now" > "$PROJ/.claude/hooks/.fleet-doctor-state.json"
-out="$(fd)"; ck "only the legacy per-checkout file -> still read (silent)" silent "$out" $?
-rm "$PROJ/.claude/hooks/.fleet-doctor-state.json"
+ck "same per-user store, another checkout -> silent" silent "$out" $?
+touch -t 202001010000 "$FDR/$fresh"
+out="$(fd)"; ck "an old mtime does not matter, the NAME is the run time -> silent" silent "$out" $?
+ln -sfn 20200101T000000Z.json "$FDR/latest"
+out="$(fd)"; ck "latest -> a 2020 run -> nudge" nudge "$out" $?
+ln -sfn nowhere.json "$FDR/latest"
+out="$(fd)"; ck "dangling latest -> nudge, exit 0" nudge "$out" $?
+ln -sfn "$fresh" "$FDR/latest"
+out="$(DOCTOR_REPORT_DIR="$T/elsewhere" XDG_STATE_HOME="$STATE" CLAUDE_PROJECT_DIR="$PROJ" node "$FD")"
+ck "DOCTOR_REPORT_DIR overrides the store, as doctor-report does -> nudge" nudge "$out" $?
 
 echo "== routing-review-digest =="
+mkdir -p "$STATE/nix-config"
 # Three relevant decisions (the NUDGE_THRESHOLD), timestamped 2023-11-14.
 node -e '
 const rec = (n) => ({ timeUnixNano: String(1700000000000000000n + BigInt(n)), attributes: [
@@ -57,11 +63,11 @@ rm "$STATE/nix-config/routing-review-state.json"
 printf '{"reviewedAt":"%s"}\n' "$now" > "$PROJ/.claude/hooks/.routing-review-state.json"
 out="$(rr)"; ck "only the legacy per-checkout file -> still read (silent)" silent "$out" $?
 
-echo "== the writers in .claude/commands/ stamp the path the readers read =="
+echo "== the writer in .claude/commands/ stamps the path the reader reads =="
 # Run each command's own `node -e` stamp line, extracted from the markdown, so a
 # writer that drifts from its reader goes red here rather than in a session.
 rm -rf "$STATE/nix-config" "$PROJ/.claude/hooks/.routing-review-state.json"
-for pair in "fleet-doctor:fleet-doctor-state.json" "routing-review:routing-review-state.json"; do
+for pair in "routing-review:routing-review-state.json"; do
   cmd="${pair%%:*}"; file="${pair#*:}"
   line="$(grep -m1 "^ *node -e '.*$file" ".claude/commands/$cmd.md" | sed 's/^ *//')"
   if [ -z "$line" ]; then printf '  FAIL  no stamp line naming %s in %s.md\n' "$file" "$cmd"; fail=$((fail+1)); continue; fi
@@ -69,7 +75,6 @@ for pair in "fleet-doctor:fleet-doctor-state.json" "routing-review:routing-revie
   if [ -s "$STATE/nix-config/$file" ]; then printf '  ok    /%s stamps $XDG_STATE_HOME/nix-config/%s\n' "$cmd" "$file"; pass=$((pass+1))
   else printf '  FAIL  /%s did not write $XDG_STATE_HOME/nix-config/%s\n' "$cmd" "$file"; fail=$((fail+1)); fi
 done
-out="$(fd)"; ck "after /fleet-doctor's stamp -> silent" silent "$out" $?
 out="$(rr)"; ck "after /routing-review's stamp -> silent" silent "$out" $?
 
 printf '\n%s passed, %s failed\n' "$pass" "$fail"
