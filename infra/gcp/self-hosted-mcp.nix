@@ -149,6 +149,12 @@ in
       project = projectId;
       secret_id = "tasks-mcp-jwt-signing-key";
       replication.auto = { };
+      # The secret's own mark that it never lives in a Keychain (Cloud Run reads it; no
+      # operator shell does), so `secrets-status` does not report it as un-mirrored. The
+      # contract is the keychain-secrets capsule's (packages/secrets-backend.nix,
+      # secrets-status); an annotation because that is where the capsule already reads
+      # service/mode, and because it travels with the secret rather than with this repo.
+      annotations.keychain = "none";
     };
 
     google_secret_manager_secret_iam_member = lib.mapAttrs' (

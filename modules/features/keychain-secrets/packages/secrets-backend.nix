@@ -3,7 +3,8 @@
 # fast local cache. Nothing about the READ side changes — `secret exec`, Touch ID
 # prompts and the index grammar are untouched.
 #
-#   secrets-status     table: in Keychain? ref? mode? drift vs. latest remote version (hashes)
+#   secrets-status     EXCEPTIONS ONLY (drift, missing, un-mirrored remote secrets) + one summary
+#                      line; --all prints the full table. Compares hashes, never values
 #   secrets-rehydrate  pull every prefixed secret from Secret Manager into the Keychain
 #   secrets-push       push ONE Keychain item to Secret Manager (never bulk); capped, keeps 1 version;
 #                      --count prints the billable-version count the cap reads, writes nothing
@@ -144,14 +145,15 @@ let
     # ("enable the API?") from inside a script — a prompt is a hang under launchd and a
     # hidden y/N in a log. Measured 2026-09-20: without it, a disabled API prompted and the
     # run then reported "0 written" with exit 0 — a false success.
-    list_remote() {
+    list_secrets() { # gcloud secrets list ARGS…, or die with gcloud's first error line
       errf="$(mktemp)"
-      if ! gcloud --quiet secrets list --project="$(project)" --filter="name~/secrets/$prefix" --format='value(name)' 2>"$errf"; then
+      if ! gcloud --quiet secrets list --project="$(project)" "$@" 2>"$errf"; then
         first="$(grep -m1 -E 'ERROR|not enabled|permission' "$errf" || head -1 "$errf")"; rm -f "$errf"
         die "cannot list secrets in project $(project): $first"
       fi
       rm -f "$errf"
     }
+    list_remote() { list_secrets --filter="name~/secrets/$prefix" --format='value(name)'; }
     local_sha() { # SERVICE -> sha of the Keychain value, or EMPTY when absent/unreadable
       local v
       v="$("$security" find-generic-password -a "$account" -s "$1" -w "''${kc[@]}" 2>/dev/null)" || return 0
@@ -182,21 +184,47 @@ in
   secrets-status = mk "secrets-status" ''
     usage() {
       printf '%s\n' \
-        "usage: secrets-status [--offline]" \
-        "  One row per registered Keychain secret: present locally? its Secret Manager ref," \
-        "  mode (cached|reference) and DRIFT against the latest remote version — compared by" \
-        "  sha256, never by printing. With no backend configured (or --offline) no network is" \
-        "  touched and DRIFT reads n/a. Remote secrets under the prefix that are not in the" \
-        "  index are listed as remote-only." >&2
+        "usage: secrets-status [--all] [--offline]" \
+        "  EXCEPTIONS ONLY by default: a row only for what needs action, then ONE summary" \
+        "  line. An exception is (a) a backed-up item (its secret exists in Secret Manager," \
+        "  or the manifest holds a ref for it) whose Keychain value differs (DRIFT), whose" \
+        "  Keychain item is gone (local-missing), whose secret is gone (remote-missing) or" \
+        "  cannot be read (unreadable); (b) a secret ANYWHERE in the project with no" \
+        "  Keychain item (remote-only), unless it is reference-mode or carries the" \
+        "  annotation keychain=none (never meant for the Keychain, e.g. a terranix-owned" \
+        "  secret). A Keychain-only item is normal and silent: only what cannot be" \
+        "  re-issued is pushed. --all prints every row; run it before wiping a Mac, since" \
+        "  it is the view that shows what has NO durable copy. Values are compared by" \
+        "  sha256, never printed. --offline (or no backend) touches no network; only a" \
+        "  backed-up item missing from the Keychain is detectable then." \
+        "  exit: 0 no exception; 2 exceptions listed; 1 could not check (no session," \
+        "  gcloud failed, an unreadable secret); 64 usage." >&2
     }
-    offline=0
-    case "''${1:-}" in -h|--help) usage; exit 0 ;; --offline) offline=1 ;; "") ;; *) usage; exit 64 ;; esac
-    online=0
+    all=0; offline=0
+    while [ "$#" -gt 0 ]; do
+      case "$1" in -h|--help) usage; exit 0 ;; --all) all=1 ;; --offline) offline=1 ;; *) usage; exit 64 ;; esac
+      shift
+    done
+    online=0; remote=""
     if [ "$backend" = gcp ] && [ "$offline" -eq 0 ]; then
       require_backend; require_session; online=1
-      remote_names="$(list_remote)" # loud on API-disabled / no-permission; never prompts
+      # The WHOLE project, not just the prefix: (b) asks which secrets have no Keychain
+      # item, and another tool's secret is exactly that. One call carries every field a
+      # row needs; a failed listing dies (exit 1), never reads as "nothing remote".
+      remote="$(list_secrets --format='value[separator=";"](name,annotations.service,annotations.mode,annotations.keychain)')"
     fi
-    printf '%-34s %-22s %-8s %-9s %-10s %s\n' SERVICE ENV KEYCHAIN MODE DRIFT REF
+    ids=" "
+    while IFS=';' read -r name _ _ _; do
+      if [ -n "$name" ]; then ids="$ids$(secret_id "$name") "; fi
+    done <<<"$remote"
+    n_backed=0; n_exc=0; n_err=0; header=0
+    row() { # SERVICE ENV KEYCHAIN MODE STATE REF CLASS(ok|exc|err)
+      case "$7" in exc) n_exc=$((n_exc+1)) ;; err) n_err=$((n_err+1)) ;; esac
+      if [ "$all" -eq 1 ] || [ "$7" != ok ]; then
+        if [ "$header" -eq 0 ]; then printf '%-34s %-22s %-8s %-9s %-14s %s\n' SERVICE ENV KEYCHAIN MODE STATE REF; header=1; fi
+        printf '%-34s %-22s %-8s %-9s %-14s %s\n' "$1" "$2" "$3" "$4" "$5" "$6"
+      fi
+    }
     seen=" "
     while IFS=$'\t' read -r svc env; do
       [ -n "$svc" ] || continue
@@ -204,27 +232,49 @@ in
       mode="$(mode_for "$svc")"
       lsha="$(local_sha "$svc")"
       if [ -n "$lsha" ]; then kcs=present; else kcs=MISSING; fi
-      if [ "$backend" = none ]; then ref="-"; drift="n/a"
+      if [ -n "$(manifest_get "$svc" 2)" ]; then inman=1; else inman=0; fi
+      if [ "$backend" = none ]; then row "$svc" "''${env:--}" "$kcs" "$mode" keychain-only - ok; continue; fi
+      ref="$(ref_for "$svc")"; id="$(secret_id "$ref")"
+      if [ "$online" -eq 0 ]; then
+        if [ "$inman" -eq 1 ] && [ "$mode" = cached ] && [ -z "$lsha" ]; then st="local-missing"; c=exc
+        else st="n/a (offline)"; c=ok; fi
       else
-        ref="$(ref_for "$svc")"
-        if [ "$online" -eq 1 ]; then
-          rsha="$(remote_sha "$(secret_id "$ref")")"
-          if [ -z "$rsha" ]; then drift="remote-missing"
-          elif [ "$mode" = reference ]; then drift="reference"
-          elif [ -z "$lsha" ]; then drift="local-missing"
-          elif [ "$rsha" = "$lsha" ]; then drift="in-sync"
-          else drift="DRIFT"; fi
-        else drift="n/a (offline)"; fi
+        # BACKED is decided by the LISTING (or the manifest), never by an empty remote_sha:
+        # that helper swallows every failure, so a permission error would read Keychain-only.
+        case "$ids" in
+          *" $id "*)
+            n_backed=$((n_backed+1))
+            rsha="$(remote_sha "$id")"
+            if [ -z "$rsha" ]; then st="unreadable"; c=err
+            elif [ "$mode" = reference ]; then st="reference"; c=ok
+            elif [ -z "$lsha" ]; then st="local-missing"; c=exc
+            elif [ "$rsha" = "$lsha" ]; then st="in-sync"; c=ok
+            else st="DRIFT"; c=exc; fi ;;
+          *) if [ "$inman" -eq 1 ]; then st="remote-missing"; c=exc; else st="keychain-only"; c=ok; fi ;;
+        esac
       fi
-      printf '%-34s %-22s %-8s %-9s %-10s %s\n' "$svc" "''${env:--}" "$kcs" "$mode" "$drift" "$ref"
+      row "$svc" "''${env:--}" "$kcs" "$mode" "$st" "$ref" "$c"
     done < <(index_rows)
+    # (b): remote secrets no indexed item claimed. reference-mode ones are Keychain-free by
+    # design (rehydrate never caches them); keychain=none is the secret's own opt-out.
+    while IFS=';' read -r name s m k; do
+      [ -n "$name" ] || continue
+      if [ -n "$s" ]; then case "$seen" in *" $s "*) continue ;; esac; fi
+      if [ "$m" = reference ]; then n_backed=$((n_backed+1)); row "$s" - - reference reference "$name" ok
+      elif [ "$k" = none ]; then row "''${s:--}" - - - no-keychain "$name" ok
+      else row "''${s:-?}" - - - remote-only "$name" exc; fi
+    done <<<"$remote"
+    plural() { if [ "$1" = 1 ]; then printf '1 %s' "$2"; else printf '%s %ss' "$1" "$2"; fi; }
+    bad=$((n_exc + n_err))
     if [ "$online" -eq 1 ]; then
-      while IFS= read -r name; do
-        [ -n "$name" ] || continue
-        s="$(gcloud --quiet secrets describe "$(secret_id "$name")" --project="$(project)" --format='value(annotations.service)' 2>/dev/null || true)"
-        case "$seen" in *" $s "*) ;; *) printf '%-34s %-22s %-8s %-9s %-10s %s\n' "''${s:-?}" "-" "-" "-" "remote-only" "$name" ;; esac
-      done <<<"$remote_names"
+      if [ "$bad" -eq 0 ]; then echo "$me: $n_backed backed up, all in sync"
+      else echo "$me: $(plural "$bad" exception), $n_backed backed up"; fi
+    else
+      if [ "$backend" = none ]; then what="no backend, nothing is backed up"; else what="offline, drift not checked"; fi
+      if [ "$bad" -eq 0 ]; then echo "$me: $what"; else echo "$me: $(plural "$bad" exception), $what"; fi
     fi
+    if [ "$n_err" -gt 0 ]; then exit 1; fi
+    if [ "$n_exc" -gt 0 ]; then exit 2; fi
   '';
 
   secrets-rehydrate = mk "secrets-rehydrate" ''
