@@ -298,7 +298,9 @@ pull the SD card and reflash ([`raspberry-sd-flashing-runbook.md`](../raspberry-
 ~40 min with hands on the hardware).
 
 `nixos-rebuild switch --target-host` has **no such undo** — it is the faster command and the one
-with no safety net. `remoteBuild = false` keeps the build off the Pi either way.
+with no safety net. `remoteBuild = false` keeps the build off the Pi either way. `nixos-rebuild`
+is not on the Mac's PATH (run `nixpkgs#nixos-rebuild-ng` via `nix run --inputs-from .`), and
+without `--sudo` the activation fails as the login user.
 
 **Anecdote:** it is the climber's rope. It does not stop the fall; it stops the fall from being
 the end of the trip. *(Where it breaks down: the rope is anchored to the deployer's second ssh
