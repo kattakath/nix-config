@@ -11,7 +11,7 @@ Codespaces) gets the procedure from the `ci-watch` plugin's skill, `kattakath/sk
 
 `nix-ci.yml` has a `push: branches: [main]` trigger (2026-11-07), so a direct push gets the
 **full linux suite**: `legs`, `build (aarch64-linux)`, `gitleaks` and `cclint`, behind the
-`gate` job. The publish workflows (`warm-raspberry-cache`, `flakehub-publish`, `build-*`)
+`gate` job. The publish workflows (`warm-raspberry-cache`, `build-*`; `flakehub-publish` runs on `v*` tags only)
 run on the same push. `ci-watch` waits on all of them.
 
 - **Push runs are keyed on the sha** in `concurrency`. With a ref key, a newer push would
