@@ -232,3 +232,7 @@ the ten docs CLAUDE.md alone used to name. Add a new `docs/*.md` row HERE.
 - [`docs/nix-media-cli-extraction-grant.md`](../nix-media-cli-extraction-grant.md) + its
   [study](../nix-media-cli-extraction-study.md) — **HISTORY**: extracted 2026-09, then ADR-002
   brought it back as the `media-cli` capsule.
+- [`docs/launchd-naming-rationale.md`](../launchd-naming-rationale.md) and
+  [`docs/upstream-first-worked-examples.md`](../upstream-first-worked-examples.md) — the long form
+  of the two `**/*.nix` rules: measurements, tables and worked cases, moved out 2026-12-04 so the
+  rules stay small in context.
