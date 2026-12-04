@@ -39,7 +39,7 @@ re-add it.
 this repo (`hosts/macos.nix`, `modules/parts/identity.nix`). The cross-repo pin-bump step
 existed only to serve it and collapsed with it; the letter it held is now **D. Nix-config's
 own hygiene**, and there is no step G. **Host re-activation did NOT collapse** — it is step
-F below. The checklist runs A, B, C, D, E, E2–E17, F.
+F below. The checklist runs A, B, C, D, E, E2–E18, F.
 
 `activate` did NOT go with it. The CLI that was retired was [redacted]'s
 freshness-gated one; this repo grew its own the same day (`packages/activate.nix`,
@@ -715,6 +715,30 @@ echo "devcontainer: ${v:-unread}"
 `skipped:` is VACUOUS. `NOT-PUBLIC` is the finding; the remedy is the operator's, in the
 package's settings on github.com (public is irreversible, so private is the only other state).
 **Scope:** this one package, not every package the org holds.
+
+### E18. Declared Ollama models the daemon lacks (macos) — `FD-E18-ollama-model-missing`
+
+`local.ollamaDaemon.models` declares the tags a consumer needs (the IRCC bot's model, in
+`modules/parts/hosts.nix`). Nothing pulls them at activation, so a reset Mac or a deleted
+model leaves the consumer failing at request time. This step compares the declared list
+(read at the subject SHA) with the daemon's own `/api/tags`. Report only:
+
+```bash
+set -u
+want=$(nix eval --json "$snap#darwinConfigurations.macos.config.local.ollamaDaemon.models" | jq -r '.[]') \
+  || { echo "skipped: could not evaluate the declared models"; exit 0; }
+port=$(nix eval "$snap#darwinConfigurations.macos.config.local.ollamaDaemon.port")
+have=$(curl -fsS -m 5 "http://127.0.0.1:$port/api/tags" | jq -r '.models[].name') \
+  || { echo "skipped: daemon unreachable on :$port"; exit 0; }
+echo "declared: $(printf '%s\n' "$want" | grep -c .)"
+printf '%s\n' "$want" | grep . | while IFS= read -r m; do
+  printf '%s\n' "$have" | grep -qxF -e "$m" -e "$m:latest" || echo "MISSING: $m"
+done
+```
+
+`declared: 0` or a `skipped:` line is VACUOUS. Each `MISSING` tag is a finding; the remedy is
+`ollama pull <tag>`, run by hand (a multi-GB download, never at activate). **Scope:** declared
+tags only; a model pulled but never declared is not reported.
 
 ### F. Host re-activation — `FD-F-*`
 

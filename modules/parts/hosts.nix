@@ -91,7 +91,11 @@ in
         # at launch, never from Nix (same precedent as workspaceGateway's allowlist).
         (
           { loginName, ... }:
+          let
+            botModel = "gpt-oss:20b";
+          in
           {
+            local.ollamaDaemon.models = [ botModel ];
             home-manager.users.${loginName} = hm: {
               imports = [ inputs.ircc-whatsapp-bot.homeManagerModules.botOnly ];
               services.irccWhatsappBot = {
@@ -105,13 +109,14 @@ in
                 # gpt-oss:20b won a 44-question eval through the bot's real graph against
                 # qwen3-vl:4b-instruct: 1 vs 4 answers verified wrong on canada.ca, 0 vs 4
                 # invented URLs, the same disclaimer and off-topic refusals, median 27 s
-                # vs 19 s. The tag is pulled by hand: the daemon module has no model list.
+                # vs 19 s. Declared in local.ollamaDaemon.models; /fleet-doctor § E18
+                # reports it if the daemon lacks it (pulled by hand, never at activate).
                 openaiBaseUrl =
                   let
                     d = hm.osConfig.local.ollamaDaemon;
                   in
                   "http://${d.host}:${toString d.port}/v1";
-                model = "gpt-oss:20b";
+                model = botModel;
                 # 2x the slowest cold synthesis measured on this Mac (8 chunks, 76.9 s
                 # wall, 2026-12-03); the bot's own 90 s default timed out once live.
                 openaiTimeoutMs = 160000;
