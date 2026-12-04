@@ -284,8 +284,8 @@ Decoder for what these hooks print: [`claude-hook-messages.md`](../claude-hook-m
 ### `.claude/skills/` — project skills
 
 Active only when working in this repo: `nix-hygiene`, `raspberry-firmware-provision`,
-`mcp-scout`, `userscript-author` (the FLEET half only — how a script reaches this Mac now that
-nothing is declared in Nix; the method lives in the `userscript-lab` plugin — see
+`mcp-scout`, `userscript-author` (fleet notes only — a pointer to the plugin skill, since nothing is
+declared in Nix; the method lives in the `userscript-lab` plugin — see
 [`packages.md`](packages.md) § Userscripts),
 `fleet-doctor` (its own `fleet-repos.txt` manifest lists every repo in scope — add
 a line there when a new flake is extracted from this repo, nothing else needs to change).
