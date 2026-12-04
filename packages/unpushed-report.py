@@ -11,6 +11,17 @@ READ-ONLY by construction: every git call goes through git(), which pins
 session), and the only network call is ls-remote. The argv allowlist below is
 enforced at run time; checks.<system>.unpushed-report-read-only scans this
 file for any other subcommand.
+
+RPO (recovery point objective, the operator's ~one day): an ITEM is a local
+branch with commits on no remote, or a stash. Its age is that of its OLDEST
+such commit (committer date, so a rebase resets it), or the stash's own date.
+An item older than --stale-hours (24) is STALE, unless the exempt file lists
+it; exempt items are counted apart and never stale. Exempt file, read at run
+time from outside the repo (UNPUSHED_REPORT_EXEMPT, else
+$XDG_CONFIG_HOME/nix-config/recovery-rpo-exempt.txt), one entry per line:
+  <repo path under the root> [<branch> | stash]     # a bare repo exempts all of it
+Absent = nothing exempt. Present but unreadable (a dangling Drive symlink)
+is an error in the summary, never "nothing exempt".
 """
 
 import argparse
@@ -19,7 +30,10 @@ import os
 import signal
 import subprocess
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
+
+STASH_KEY = "stash"  # the exempt-file keyword for a repo's stashes
 
 GIT = "@git@"
 
@@ -196,8 +210,15 @@ def branches(repo):
         if upstream.startswith("refs/remotes/") and "gone" not in track:
             ahead = int(out(repo, "rev-list", "--count", f"{upstream}..{ref}").strip() or 0)
         res.append({"name": name, "unpushed": not_on_remote, "aheadOfUpstream": ahead,
-                    "hasUpstream": ahead is not None})
+                    "hasUpstream": ahead is not None,
+                    "oldestUnpushedAt": oldest_unpushed(repo, ref) if not_on_remote else None})
     return res
+
+
+def oldest_unpushed(repo, ref):
+    """Committer epoch of the OLDEST commit of ref on no remote-tracking ref (None if unread)."""
+    stamps = out(repo, "rev-list", "--no-commit-header", "--format=%ct", ref, "--not", "--remotes").split()
+    return min((int(x) for x in stamps if x.isdigit()), default=None)
 
 
 def detached_unpushed(path):
@@ -206,10 +227,11 @@ def detached_unpushed(path):
     return int(n or 0)
 
 
-def stash_count(repo):
+def stash_times(repo):
+    """One committer epoch per stash entry, newest first (a stash's commit is made when stashed)."""
     if git(repo, "rev-parse", "-q", "--verify", "refs/stash").returncode != 0:
-        return 0
-    return len(out(repo, "reflog", "show", "--format=%H", "refs/stash").split())
+        return []
+    return [int(x) for x in out(repo, "reflog", "show", "--format=%ct", "refs/stash").split() if x.isdigit()]
 
 
 def classify(stderr):
@@ -283,17 +305,105 @@ def scan_repo(root, path, args):
                 continue
             orphans.append(rel(root, e.path))
     br = branches(path)
+    stashed = stash_times(path)
     return {
+        "stashTimes": stashed,
         "repo": rel(root, path),
         "commonDir": cdir,
         "remotes": [{"name": r, "access": None} for r in remotes],
         "branches": br,
         # Distinct commits across ALL local branches; the per-branch counts overlap.
         "unpushedCommits": int(out(path, "rev-list", "--count", "--branches", "--not", "--remotes").strip() or 0) if br else 0,
-        "stashes": stash_count(path),
+        "stashes": len(stashed),
         "worktrees": wts,
         "orphanWorktreeDirs": orphans,
     }
+
+
+def default_exempt_path():
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    return os.environ.get("UNPUSHED_REPORT_EXEMPT") or os.path.join(base, "nix-config", "recovery-rpo-exempt.txt")
+
+
+def load_exempt(path):
+    """({repo: set of branch names / STASH_KEY, or None = the whole repo}, status).
+
+    status: absent (no file, no dangling link: nothing exempt) | ok | unreadable. A dangling
+    symlink or a read error is `unreadable`, never an empty list: under launchd a Drive
+    link that does not resolve would otherwise turn every exempt item stale."""
+    if not os.path.lexists(path):
+        return {}, "absent"
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    except (OSError, UnicodeDecodeError):
+        return {}, "unreadable"
+    entries = {}
+    for raw in text.splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        parts = line.split(None, 1)
+        repo = os.path.normpath(parts[0])
+        if len(parts) == 1:
+            entries[repo] = None
+        elif entries.get(repo, set()) is not None:
+            entries.setdefault(repo, set()).add(parts[1].strip())
+    return entries, "ok"
+
+
+def is_exempt(entries, repo, key):
+    if repo not in entries:
+        return False
+    keys = entries[repo]
+    return keys is None or key in keys
+
+
+def hours(now, epoch):
+    return None if epoch is None else round(max(0, now - epoch) / 3600, 1)
+
+
+def apply_rpo(repos, entries, status, now, stale_hours):
+    """Ages in hours on every unpushed branch and stash, and the stale / exempt verdicts.
+
+    Raw epochs are dropped from the output: hours only. An item whose age could not be read
+    is neither stale nor young; it is already a gitErrors count."""
+    rpo = {"staleHours": stale_hours, "exemptFile": status, "exemptEntries": len(entries),
+           "staleItems": 0, "staleBranches": 0, "staleStashes": 0, "exemptItems": 0,
+           "exemptUnmatched": 0}
+    matched = set()
+    for r in repos:
+        for b in r["branches"]:
+            epoch = b.pop("oldestUnpushedAt", None)
+            if not b["unpushed"]:
+                continue
+            b["oldestUnpushedAgeHours"] = hours(now, epoch)
+            b["exempt"] = is_exempt(entries, r["repo"], b["name"])
+            b["stale"] = (not b["exempt"] and b["oldestUnpushedAgeHours"] is not None
+                          and b["oldestUnpushedAgeHours"] >= stale_hours)
+            if b["exempt"]:
+                rpo["exemptItems"] += 1
+                matched.add((r["repo"], b["name"]))
+            elif b["stale"]:
+                rpo["staleItems"] += 1
+                rpo["staleBranches"] += 1
+        ages = [hours(now, t) for t in r.pop("stashTimes", [])]
+        r["stashAgesHours"] = ages
+        r["stashesExempt"] = bool(ages) and is_exempt(entries, r["repo"], STASH_KEY)
+        r["staleStashes"] = 0
+        if r["stashesExempt"]:
+            rpo["exemptItems"] += len(ages)
+            matched.add((r["repo"], STASH_KEY))
+        else:
+            r["staleStashes"] = sum(1 for a in ages if a >= stale_hours)
+            rpo["staleItems"] += r["staleStashes"]
+            rpo["staleStashes"] += r["staleStashes"]
+    for repo, keys in entries.items():
+        if keys is None:
+            rpo["exemptUnmatched"] += 0 if any(m[0] == repo for m in matched) else 1
+        else:
+            rpo["exemptUnmatched"] += sum(1 for k in keys if (repo, k) not in matched)
+    return rpo
 
 
 def summarize(repos, remote_checked):
@@ -351,7 +461,7 @@ def summarize(repos, remote_checked):
     return s
 
 
-def print_text(repos, s):
+def print_text(repos, s, rpo):
     def line(label, n, extra=""):
         print(f"  {label:<34} {n}{extra}")
 
@@ -364,6 +474,12 @@ def print_text(repos, s):
     line("branches without an upstream", s["branchesWithoutUpstream"])
     line("detached-HEAD unpushed commits", s["detachedUnpushedCommits"])
     line("stashes", s["stashes"], f"  (in {s['reposWithStashes']} repos)")
+    line(f"older than {rpo['staleHours']:g} h (RPO)", rpo["staleItems"],
+         f"  ({rpo['staleBranches']} branches, {rpo['staleStashes']} stashes; {rpo['exemptItems']} exempt)")
+    if rpo["exemptFile"] == "unreadable":
+        line("exempt file UNREADABLE", "nothing treated as exempt")
+    elif rpo["exemptUnmatched"]:
+        line("exempt entries matching nothing", rpo["exemptUnmatched"])
     line("dirty worktrees", s["dirtyWorktrees"],
          f"  ({s['modifiedFiles']} modified, {s['untrackedEntries']} untracked)")
     line("missing / orphan worktrees", f"{s['missingWorktrees']} / {s['orphanWorktreeDirs']}")
@@ -383,9 +499,11 @@ def print_text(repos, s):
         for b in r["branches"]:
             if b["unpushed"]:
                 up = "no upstream" if not b["hasUpstream"] else f"{b['aheadOfUpstream']} ahead of upstream"
-                rows.append(f"branch {b['name']}: {b['unpushed']} unpushed ({up})")
+                rows.append(f"branch {b['name']}: {b['unpushed']} unpushed ({up}), oldest "
+                            f"{b['oldestUnpushedAgeHours']} h{verdict(b['stale'], b['exempt'])}")
         if r["stashes"]:
-            rows.append(f"stashes: {r['stashes']}")
+            rows.append(f"stashes: {r['stashes']}, oldest {max(r['stashAgesHours'], default=None)} h"
+                        f"{verdict(r['staleStashes'] > 0, r['stashesExempt'])}")
         for w in r["worktrees"]:
             if w.get("missing"):
                 rows.append(f"worktree {w['path']}: MISSING (prunable)")
@@ -408,6 +526,10 @@ def print_text(repos, s):
           "deleted on the server still reads as pushed.")
 
 
+def verdict(stale, exempt):
+    return " EXEMPT" if exempt else (" STALE" if stale else "")
+
+
 def main():
     ap = argparse.ArgumentParser(
         prog="unpushed-report",
@@ -419,6 +541,11 @@ def main():
     ap.add_argument("--no-remote-check", action="store_true", help="skip the ls-remote access probe (offline)")
     ap.add_argument("--timeout", type=int, default=20, help="seconds per remote probe (default 20)")
     ap.add_argument("--jobs", type=int, default=8)
+    ap.add_argument("--stale-hours", type=float, default=24,
+                    help="an unpushed branch or stash older than this is stale (default 24, the RPO)")
+    ap.add_argument("--exempt-file", default=default_exempt_path(),
+                    help="exempt list (default $UNPUSHED_REPORT_EXEMPT, else "
+                         "$XDG_CONFIG_HOME/nix-config/recovery-rpo-exempt.txt); absent = nothing exempt")
     args = ap.parse_args()
     root = os.path.realpath(args.root)
     paths = discover(root, args.depth)
@@ -446,13 +573,15 @@ def main():
 
     for r in repos:
         r.pop("commonDir", None)
+    entries, status = load_exempt(args.exempt_file)
+    rpo = apply_rpo(repos, entries, status, time.time(), args.stale_hours)
     s = summarize(repos, not args.no_remote_check)
     if args.json:
-        json.dump({"root": "~/" + os.path.relpath(root, os.path.expanduser("~")), "summary": s, "repos": repos},
-                  sys.stdout, indent=2)
+        json.dump({"root": "~/" + os.path.relpath(root, os.path.expanduser("~")), "summary": s, "rpo": rpo,
+                   "repos": repos}, sys.stdout, indent=2)
         print()
     else:
-        print_text(repos, s)
+        print_text(repos, s, rpo)
 
 
 if __name__ == "__main__":

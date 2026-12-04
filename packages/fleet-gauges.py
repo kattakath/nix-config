@@ -59,6 +59,13 @@ source that errors is skipped and counted in fleet_gauges_source_errors, never f
       replaced. kind = the process's accounting name (ps ucomm), never argv, which can
       carry paths. Zeros included for every kind. PPID 1 alone proves nothing: every
       launchd job has it, hence the PID cross-check.
+  unpushed_stale_items, unpushed_exempt_items
+      The RPO (~one day): `unpushed-report --json --no-remote-check` (UNPUSHED_REPORT,
+      packages/unpushed-report.nix). Stale = local branches with a commit on no remote,
+      and stashes, older than 24 h and not in the hand-placed exempt file; exempt = the
+      ones that file lists, any age. NO labels: a repo or branch name is data. A failed
+      git read or an exempt file that exists but cannot be read is an `unpushed` source
+      error and no gauge, never a 0. Dirty files and detached-HEAD commits are not items.
   orphan_processes_streak{kind}, egress_proxy_down_streak{instance}
       How many runs IN A ROW found an orphan of that kind / found the proxy down; 0 on a
       good run. Kept in STREAKS (a state file) across runs, so "two consecutive samples"
@@ -98,7 +105,7 @@ exist), GRAFANA_URL and GRAFANA_EXPOSURE_ITEM (names, not secrets), and
 GH_TOKEN_<n> pairs, one fine-grained PAT per owner, named by GH_TOKEN_NAMES and owned
 by GH_TOKEN_OWNERS (same order; an owner without a token is not probed). Scope, from the Nix module (space-separated, unset = probe none): GCOM_REGIONS,
 GH_ORGS, GH_USERS, SD_RELEASE_REPO (owner/repo), LAUNCHD_DOCTOR (an executable path),
-DOCTOR_REPORT_DIR (the doctors' state dir), EGRESS_WIREPROXY (a JSON object, instance
+DOCTOR_REPORT_DIR (the doctors' state dir), UNPUSHED_REPORT (an executable path), EGRESS_WIREPROXY (a JSON object, instance
 -> wireproxy config path), EGRESS_MAIL_CLOAK_CONFIG (a path) and CURL (an executable).
 Prints counts only; never a token.
 """
@@ -121,7 +128,7 @@ SD_RELEASE_REPO = os.environ.get("SD_RELEASE_REPO", "")
 ALERT_KINDS = ["dependabot", "code-scanning", "secret-scanning"]
 # Every source family fail() can name; each gets a fleet_gauges_source_errors point.
 SOURCES = ["grafana", "grafana-exposure", "cloudflare", "github", "time-machine", "terranix-drift", "healthchecks", "launchd-doctor", "doctors",
-           "orphans", "egress"]
+           "orphans", "egress", "unpushed"]
 # A PR is "unarmed" only past the arming schedule: the shared arm-dependabot workflow
 # runs every 6 h, so 8 h leaves one missed tick of slack.
 UNARMED_AFTER_H = 8
@@ -570,6 +577,37 @@ def orphans():
         fail("orphans", e)
 
 
+def unpushed_points(report):
+    """`unpushed-report --json` -> [(metric, value)], or raise when the counts cannot be trusted.
+
+    No label at all: a repo or branch name is the operator's data. A git read that failed
+    or an exempt file that exists but cannot be read (a Drive link that does not resolve)
+    would make the counts wrong in opposite directions, so either is an error and no
+    gauge, never a value."""
+    rpo = report["rpo"]
+    if rpo["exemptFile"] == "unreadable":
+        raise RuntimeError("the RPO exempt file exists but cannot be read")
+    if report["summary"]["gitErrors"]:
+        raise RuntimeError(f"{report['summary']['gitErrors']} git read(s) failed")
+    return [("unpushed_stale_items", rpo["staleItems"]), ("unpushed_exempt_items", rpo["exemptItems"])]
+
+
+def unpushed():
+    exe = os.environ.get("UNPUSHED_REPORT")
+    if not exe:
+        return
+    try:
+        # No remote probe: the gauge needs local refs only, and an hourly ls-remote per
+        # remote would be network for nothing.
+        out = subprocess.run([exe, "--json", "--no-remote-check"], capture_output=True, text=True, timeout=600)
+        if out.returncode != 0:
+            raise RuntimeError(f"unpushed-report exited {out.returncode}")
+        for name, value in unpushed_points(json.loads(out.stdout)):
+            gauge(name, value)
+    except Exception as e:  # noqa: BLE001
+        fail("unpushed", e)
+
+
 # A neutral endpoint that answers 204 with no body: Google's connectivity check, the URL
 # Android and ChromeOS probe captive portals with. It returns no IP, so the probe never
 # learns the egress address. HTTPS, so a proxy cannot fake the 204.
@@ -758,6 +796,7 @@ def main():
     healthchecks()
     launchd_doctor()
     orphans()
+    unpushed()
     egress()
     save_streaks()
     doctors()

@@ -23,6 +23,8 @@ let
         agent: slug: lib.nameValuePair config.launchd.agents.${agent}.config.Label slug
       ) cfg.heartbeatAgents;
     };
+    # The RPO gauges: the same read-only scan the operator runs by hand.
+    unpushedReport = pkgs.callPackage ../../packages/unpushed-report.nix { };
     # Every enabled wireproxy instance is probed, so a new one is covered with no edit here.
     wireproxyConfigs = lib.mapAttrs (_: a: a.configFile) (
       lib.filterAttrs (_: a: a.enable) config.local.wireproxyAgents
