@@ -151,9 +151,8 @@ let
     ]
     ++ map appRow appNames;
 
-  # The ONE shared shape in this file. It was born for the per-host daemon checks
-  # (`nix-daemon-{macos,raspberry}` since 2026-11-27, `determinate-daemon-*` before),
-  # the same kind of check run against two hosts with different contracts. The bar for reaching for it: the check
+  # The ONE shared shape in this file, born for the per-host daemon checks
+  # (`nix-daemon-{macos,raspberry}`). The bar for reaching for it: the check
   # wants exactly this behaviour — report EVERY broken leg, not the first.
   mkHostContract =
     {
@@ -319,10 +318,9 @@ in
         # ALL SYSTEMS from here to `nix-daemon-macos`. These seven only READ text and
         # EVALUATE values (darwinConfigurations included: evaluating a darwin config
         # needs no darwin builder), so no aarch64-darwin derivation enters their build
-        # closure. They sat in the darwin block until 2026-12-02, which meant push CI
-        # (linux only; the darwin leg is PR-only and advisory) never built them:
-        # rule1d-guard-knows-the-pi went RED on main after a hook-regex change while
-        # push CI stayed green.
+        # closure. Never move them back under isDarwin: push CI is linux-only, so a
+        # darwin-gated check is never built on main (rule1d-guard-knows-the-pi went RED
+        # unseen that way, 2026-12-02).
         // {
           # ---- bootstrap.sh is the highest-stakes unwrapped script, not the ONLY one -
           #
@@ -339,17 +337,10 @@ in
           #     ./checks/ dir. It cannot be a derivation (its assertions need a login
           #     Keychain the build sandbox has not got), but "cannot be RUN" is not
           #     "cannot be CHECKED" — shellcheck needs no Keychain.
-          #   .claude/hooks/tests/*.sh DELIBERATELY NOT LINTED, and the only entry
-          #     here left that way on purpose. claude-config-lint.yml RUNS every one
-          #     under `gate`, so a failure blocks a merge — strictly stronger evidence
-          #     than a lint. Shellcheck adds nothing on top: its findings there are
-          #     SC2016 "expressions don't expand in single quotes" (plus an SC1003) in
-          #     the single-quoted `ck`/`nothrow` cases, and every one is a FALSE
-          #     POSITIVE by construction — those quotes hold the literal command text
-          #     the guard is asked to judge (`ck block 'echo $(secret
-          #     reveal K)'`), and expanding them would mean running it. Linting them
-          #     would cost a standing disable-directive tax on every new test case and
-          #     two more rows in `nix flake show` and the acceptance baseline.
+          #   .claude/hooks/tests/*.sh DELIBERATELY NOT LINTED: claude-config-lint.yml
+          #     RUNS them under `gate` (stronger than a lint), and shellcheck's only
+          #     findings there (SC2016/SC1003) are false positives by construction —
+          #     the single quotes hold the literal command text the guard judges.
           #
           # And there is no blanket fallback: treefmt.nix is REWRITE-only by design
           # and enables no shellcheck or shfmt, so the only shellcheck this tree has
@@ -369,22 +360,11 @@ in
           # through `curl … | bash` — and it runs as the user, calls sudo, and
           # deletes an APFS volume.
           #
-          # It carried a gate until 2026-09-15 (the `key-recovery-bootstrap`
-          # derivation, which went with packages/key-recovery.nix). This is that
-          # gate, standing on its own rather than riding a package that happened
-          # to also ship the script.
-          #
-          # Since 2026-09-16 it also asserts the ONE invariant bootstrap.sh shares
-          # with the flake. bootstrap.sh computes the clone directory from
-          # `--flake` (`$HOME/Developer/github.com/$FLAKE_OWNER/$FLAKE_REPO`)
-          # while modules/parts/hosts.nix's `operatorFlakeRelPath` computes the
-          # /etc/nix-darwin symlink target from config.fleet's orgName/repoName —
-          # two independent derivations of one path. hosts.nix's comment states the
-          # consequence itself: the symlink "silently dangles if they ever
-          # disagree", activation still SUCCEEDS, and `darwin-rebuild` then
-          # ignores the broken link. So `activate`, the documented everyday
-          # command, resolves its flake through a pointer at nothing and says
-          # nothing. Shellcheck cannot see that; a string comparison can.
+          # It also asserts the ONE invariant bootstrap.sh shares with the flake:
+          # its clone dir (`$HOME/Developer/github.com/$FLAKE_OWNER/$FLAKE_REPO`)
+          # must equal hosts.nix's `operatorFlakeRelPath`. If they disagree the
+          # /etc/nix-darwin symlink silently dangles, activation still SUCCEEDS, and
+          # `activate` builds through a pointer at nothing. A string compare sees it.
           bootstrap-lint =
             let
               expectedPrefix = "Developer/github.com/${config.fleet.orgName}/${config.fleet.repoName}";
@@ -431,22 +411,13 @@ in
           #     resolves from ~/.aws/config.
           #
           # Run the gate BEFORE the loader and it sees an UNSET variable and does
-          # nothing at all — the failure is silent, degrades Claude Code to a
-          # provider it cannot reach, and shows up as "no model responds", not as
-          # a broken shell. Nothing checked it: 1500 is implicit in `mkAfter`,
-          # 1600 is a bare literal in another file, and neither side type-checks
-          # the other. Absorbing keychain-secrets (ADR-002 wave 4) is what made
-          # this testable — the two halves are now in one evaluation.
+          # nothing — silently, surfacing only as "no model responds". 1500 is
+          # implicit in `mkAfter` and 1600 a bare literal in another file, so
+          # nothing else ties them together.
           #
-          # It reads the REAL macos config, not a fixture, for the same reason
-          # raspberry-firmware-names reads the real raspberry: a fixture would pin the
-          # numbers this check already knows and prove nothing about the host.
-          # Both halves are darwin-gated, but reading them is eval-only, so it runs
-          # on every system.
-          #
-          # The loader's marker is DERIVED from `loaderRelPath` rather than
-          # restated, so this cannot go stale if the default ever legitimately
-          # moves.
+          # It reads the REAL macos config, not a fixture (a fixture would prove
+          # nothing about the host); eval-only, so it runs on every system. The
+          # loader's marker is DERIVED from `loaderRelPath`, so it cannot go stale.
           bedrock-gate-after-loader =
             let
               hm = config.flake.darwinConfigurations.macos.config.home-manager.users.${loginName};
@@ -700,70 +671,30 @@ in
           # ---- The composition API, exercised AS A STRANGER WOULD -------------
           #
           # `lib.mkDarwin` / `lib.mkNixos` are published outputs (flakehub-publish
-          # ships this flake `visibility: public`), and both grew a consumer hole
-          # that nothing in the tree could see, because every in-tree caller is
-          # the operator and passes the fleet's own values.
+          # ships this flake `visibility: public`), and every in-tree caller is the
+          # operator, so consumer holes evaluate cleanly for the fleet (in 2026-09
+          # mkDarwin/mkNixos leaked the operator's account, runners, casks and SSH
+          # key to a stranger). This calls the builders the way
+          # templates/default/flake.nix does and FORCES the attributes that carried
+          # those failures. Eval-only, which is all it needs.
           #
-          #   2026-09-15  mkDarwin { hostname = "macos"; } gave a stranger the
-          #               operator's host: an admin account, two runner lanes,
-          #               34 casks.                                  (c4a522a)
-          #   2026-09-16  publicMcpPort was routed through identityArgs — the one
-          #               attrset a consumer REPLACES — so a template-shaped
-          #               four-field identity turned `local.mcpGateway.public`
-          #               into "attribute 'publicMcpPort' missing", and only once
-          #               they enabled the feature.
-          #   2026-09-16  mkNixos still handed out `users.users.<operator>` with
-          #               the operator's SSH key and trusted-users.
+          # Nothing else covers the template: the built-in templates schema never
+          # evaluates it, and the template pins PUBLISHED main, so evaluating it as
+          # a flake would test the release, not the working tree.
           #
-          # Every one of those EVALUATED cleanly for the fleet. So this check calls
-          # the builders the way templates/default/flake.nix does and FORCES the
-          # attributes that carry the failure. Eval-only, which is all it needs to
-          # be: each of the three was an eval error or an eval-visible value, and
-          # `nix flake check` is eval-only too.
+          # HOW: `import` the template's flake.nix and call `outputs` with a STUB
+          # engine whose `lib.mkDarwin` is the identity function, capturing the real
+          # argument set; feed it to THIS tree's `config.flake.lib.mkDarwin`. That is
+          # the only pure way to swap the engine (no getFlake, no --override-input).
+          # Parsing the file as TEXT was rejected: it never exercises a builder.
           #
-          # It READS the template rather than re-implementing its identity, because
-          # nothing else covers it:
-          #
-          #   · `nix flake check`'s built-in templates schema validates that
-          #     `templates.default.path` is a path and `description` is a string. It
-          #     never evaluates the scaffolded flake.
-          #   · templates/default/flake.nix pins `inputs.nix-config.url =
-          #     "github:kattakath/nix-config"`, i.e. PUBLISHED main. Evaluating it as
-          #     a flake would therefore test whatever is already released, not the
-          #     working tree — the one thing a merge gate must not do.
-          #
-          # Without it, a renamed identity field in the template ships green and the
-          # first to find out is a stranger running `nix flake init -t`.
-          #
-          # HOW IT READS IT. `import` the template's flake.nix (it is a plain Nix
-          # file) and call its `outputs` with a STUB engine whose `lib.mkDarwin` is
-          # the identity function. That CAPTURES the real argument attrset the
-          # template passes — system, hostname, identity, extraModules — from the
-          # file, with no regex and no second copy. The captured args then go into
-          # THIS tree's `config.flake.lib.mkDarwin`, which is what "override the pin
-          # to the working tree" means in a pure eval: the stub is the only way to
-          # swap the published engine for this one without `builtins.getFlake` (impure)
-          # or a CLI `--override-input` (unavailable inside a check).
-          #
-          # REJECTED: parsing the identity attrset out of the file as TEXT. It would
-          # answer the field-name question and nothing else — the values would still
-          # never reach a builder, so `hostname` and `extraModules` would stay
-          # unexercised, and a regex over Nix source is a parser this repo would then
-          # own. Importing the file reads it as what it is.
-          #
-          # THE FIELD-SET LEG IS A PRECONDITION, not just another leg, and the order
-          # is load-bearing. `identity` reaches the builders through `specialArgs`,
-          # which is outside the module type system by construction (identity.nix says
-          # so), so a renamed field does NOT fail as an option error — it fails as
-          # `attribute 'fullName' missing` from inside modules/home/default.nix, a
-          # trivial-builder stack trace with no mention of the template. So the field
-          # set is compared FIRST, against `lib.attrNames config.fleet.identityArgs` —
-          # authoritative because that submodule is CLOSED (a fifth field fails in
-          # identity.nix before it can reach a consumer) — and the deep legs are
-          # wrapped in `lib.optionals fieldsAgree`, which never forces them when the
-          # names already disagree. Measured 2026-10-02: renaming `fullName` to
-          # `fullname` in the template turns this check RED with a named message
-          # instead of that stack trace.
+          # THE FIELD-SET LEG IS A PRECONDITION; the order is load-bearing.
+          # `identity` travels via `specialArgs`, outside the type system, so a
+          # renamed field fails as `attribute 'fullName' missing` deep inside
+          # modules/home/default.nix with no mention of the template. So fields are
+          # compared FIRST against the CLOSED `config.fleet.identityArgs`, and the
+          # deep legs sit behind `lib.optionals fieldsAgree` (measured: a renamed
+          # field gives a named RED instead of that stack trace).
           #
           # Forcing the right leaf is load-bearing for the rest. `home.stateVersion`
           # and an agent's `.enable` both pass while an identityArg is missing;
@@ -987,9 +918,7 @@ in
 
           # ---- nix-darwin owns this daemon, and its settings must reach it ------
           #
-          # Since 2026-11-27 (ADR-018) every host runs upstream Nix; until then
-          # Determinate Nix owned the Mac's daemon and this check was
-          # `determinate-daemon-macos`. The settings that make the fleet work —
+          # Every host runs upstream Nix (ADR-018). The settings that make the fleet work —
           # the Cachix substituter + key, the operator's trusted-user grant (the
           # only escape from the raspberry narinfo negative-cache trap is a client-side
           # --narinfo-cache-negative-ttl that an untrusted daemon discards), and
@@ -1204,9 +1133,8 @@ in
 
           # ---- The raspberry Wi-Fi roster is DATA, read at provision time --------------
           #
-          # The SSIDs `raspberry-wifi-creds` ranks into `priority=` blocks were a list in
-          # identity.nix until 2026-11-02; the global no-data rule moved them to a
-          # hand-placed, Drive-backed file (packages/raspberry-provision.nix § THE ROSTER).
+          # The SSIDs `raspberry-wifi-creds` ranks into `priority=` blocks are operator
+          # data in a hand-placed file (packages/raspberry-provision.nix § THE ROSTER).
           # A check cannot grep for values it must not contain, so this pins the
           # MECHANISM, both halves:
           #   * STRUCTURE — no `config.fleet` binding and no argument of the provisioning
@@ -1373,10 +1301,8 @@ in
 
           # ---- raspberry's Nix must SUBSTITUTE, never build ------------------------
           #
-          # Since 2026-11-27 (ADR-018) raspberry runs nixpkgs' Nix; until then it was
-          # Determinate's (this check had a Determinate-specific name). The expensive
-          # failure guarded here is ONE substituter: nixpkgs' Nix comes from
-          # cache.nixos.org (narinfo verified 2026-11-27), and losing that default
+          # raspberry runs nixpkgs' Nix (ADR-018). The expensive failure guarded here
+          # is ONE substituter: nixpkgs' Nix comes from cache.nixos.org, and losing that default
           # substituter means raspberry's next generation compiles Nix from C++ source
           # on an SD card that CLAUDE.md says must never build.
           #
@@ -1813,14 +1739,9 @@ in
           # pins live with the tree: packages/hook-types-node-modules.nix, which the
           # devShell also links into the worktree for the editor (packages/link-hook-types.nix).
           #
-          # Why a flake check, not an `npx tsc` step in claude-config-lint.yml: the
-          # `actionlint` precedent below — the tool comes from this repo's pinned
-          # nixpkgs, one less supply-chain edge, and the gate runs locally in
-          # `nix flake check` instead of only in CI.
-          #
-          # The hook types are plain object types and resolve fully (proven 2026-11-07:
-          # a wrong `hook_event_name` literal, a number `command` and `decision: "allow"`
-          # each failed).
+          # A flake check, not an `npx tsc` CI step, for the `actionlint` reason below.
+          # The hook types resolve fully (negative controls 2026-11-07: a wrong
+          # `hook_event_name`, a number `command` and `decision: "allow"` each failed).
           hook-types =
             let
               hooks = lib.fileset.toSource {
@@ -2207,51 +2128,18 @@ in
           # scripts/drv-snapshot.sh is the second test suite (CLAUDE.md § Testing):
           # it captures `nix flake show --json` plus every host toplevel, package and
           # check drvPath, so a refactor can be accepted on an empty diff. It is
-          # deliberately NOT a flake package — that would add a `packages` row to the
-          # very output set it measures — and the cost of that was silence: its header
-          # told the operator to run `nix develop -c shellcheck` BY HAND, so the one
-          # script in this repo whose job is to catch unintended change was the one
-          # nothing checked.
+          # deliberately NOT a flake package (that would add a row to the set it
+          # measures), so this gates it as `bootstrap-lint` does: shellcheck over a
+          # SOURCE PATH LITERAL, a derivation that is not an output of anything.
           #
-          # A shellcheck gate does not need a package. This is `bootstrap-lint`'s
-          # shape with the string-comparison half removed: shellcheck over a SOURCE
-          # PATH LITERAL, which copies one file into the store and builds a
-          # derivation that is not an output of anything.
+          # It does not perturb the baseline: it takes ONE FILE, not `self`, so its
+          # drvPath moves only when drv-snapshot.sh moves (like `bootstrap-lint`).
+          # Do not add it to EXCLUDE_RE, which is for per-commit churn. Ungated:
+          # shellcheck's verdict on plain bash is platform-independent.
           #
-          # WHY THIS DOES NOT PERTURB THE BASELINE, which is the whole reason the
-          # script is unpackaged. The harness compares `outputs.tsv` by
-          # `<category>:<system>:<name>` -> drvPath, and keeps an explicit exclusion
-          # list for entries that "change on EVERY commit for reasons that have
-          # nothing to do with a wave" — formatting, ast-grep, pre-commit and the
-          # rest, all of which take `self` as a source input so their hash tracks the
-          # working tree. This check takes ONE FILE, not `self`: its drvPath moves
-          # only when drv-snapshot.sh itself moves. So it behaves exactly like
-          # `bootstrap-lint`, which has sat unexcluded in every baseline since the
-          # harness existed. Adding it is a one-time, named, two-row delta (one per
-          # system) — re-baseline once; do not add it to EXCLUDE_RE, which is for
-          # per-commit churn this is not.
-          #
-          # Ungated rather than darwin-only (bootstrap-lint is darwin-only because
-          # bootstrap.sh bootstraps a Mac): shellcheck's verdict on plain bash is
-          # platform-independent, and the harness is a dev tool either leg can run.
-          #
-          # NOT COVERED: that the harness WORKS. shellcheck is a syntax and
-          # quoting lint; it cannot tell whether `--compare` still diffs the right
-          # files.
-          #
-          # #768 IS THE MEASUREMENT. `--compare` walked a hand-maintained list of
-          # filenames, so once [redacted] was retired and the script stopped
-          # writing `personal.tsv`, every CLEAN run reported REJECTED — for weeks,
-          # shellcheck-clean the whole time, because a wrong list of filenames is
-          # perfectly valid bash. That exemplar is now HISTORY, not a standing
-          # defect: #768 derives the set from the capture it has just taken, and a
-          # clean run prints ACCEPTED with exit 0 again.
-          #
-          # The CLASS it proved is not fixed and cannot be, which is why this note
-          # stays. A `--compare` that compared ZERO files, or diffed the capture
-          # against itself, would be exactly as shellcheck-clean as the bug above.
-          # Running the harness on a change meant to move code without changing
-          # what the fleet builds is still the only test of that.
+          # NOT COVERED: that the harness WORKS. A `--compare` that compared ZERO
+          # files would be shellcheck-clean (it once reported REJECTED on every
+          # clean run for weeks; story: #768). Running the harness is the only test.
           drv-snapshot-lint =
             pkgs.runCommand "drv-snapshot-lint" { nativeBuildInputs = [ pkgs.shellcheck ]; }
               ''
@@ -2263,65 +2151,25 @@ in
           #
           # CLAUDE.md opens by calling itself "an index, not an encyclopedia" and
           # binds the author: "When you change repo shape, update the one-liner
-          # here AND the section there." Nothing enforced that, and both halves had
-          # already drifted when this was written (2026-09-21):
+          # here AND the section there." Both halves had drifted before this gate
+          # existed. Eval plus an echo on both systems, so ungated.
           #
-          #   · hosts/generic-darwin.nix and hosts/generic-linux.nix — load-bearing
-          #     (templates/default/flake.nix builds on them, and checks.template-consumer
-          #     is the gate that keeps a stranger's identity working) — appeared in
-          #     NEITHER CLAUDE.md nor docs/repo-map.md. Zero hits in both.
-          #   · docs/private-home-modules.md — 11 live references across .nix and
-          #     other docs — was linked from neither index.
-          #
-          # Both are readDir-vs-readFile, the same shape as capsule-registry, and
-          # both are identical and cheap on BOTH systems, so they sit in the
-          # ungated block for the reason secrets-sync gives: an eval plus an echo
-          # with nothing platform-specific in either half.
-          #
-          # SUBSTRING for hosts-documented, a RESOLVED LINK for docs-indexed —
-          # and that split is a 2026-10-02 correction, not the original design.
-          #
-          # The substring rule was written for both, and the reasoning still holds
-          # for hosts-documented: a parser over CLAUDE.md's prose would break on
-          # every table reflow and become the thing people delete, so the only
-          # question worth mechanising is "is this file NAMED anywhere the reader
-          # would look". A host profile is named in prose and in table cells, never
-          # linked, so there is no target to resolve and nothing better to test.
-          #
-          # For docs/*.md it was WRONG, and measurably so. A document is always
-          # referenced as a markdown LINK, and a substring test cannot tell a
-          # working link from a broken one. docs/repo-map.md carried 38 links
-          # written `](docs/<name>.md)` from INSIDE docs/, every one resolving to
-          # docs/docs/<name>.md — a directory that has never existed — and
-          # docs-indexed was GREEN on all 38, because `secrets-and-keychain.md` is
-          # a substring of `docs/secrets-and-keychain.md`. The gate proved the
-          # filename was MENTIONED somewhere in the index and was read as proving
-          # the document was reachable from it. Those are different claims, and
-          # only the second is worth a build failure.
-          #
-          # So docs-indexed now requires a link whose target RESOLVES to the file.
-          # That is strictly stronger and it is still not a prose parser: it reads
-          # link targets, which are syntax, and ignores every word around them.
-          # docs-links-resolve below is the companion gate — same resolution
-          # question asked of EVERY link in every tracked markdown file, rather
-          # than only of links pointing at docs/.
+          # SUBSTRING for hosts-documented: a host profile is named in prose and
+          # table cells, never linked, and a prose parser would break on every
+          # reflow. A RESOLVED LINK for docs-indexed: a substring test was GREEN on
+          # 38 links in docs/repo-map.md that all pointed at a nonexistent
+          # docs/docs/ — "mentioned" is not "reachable". docs-links-resolve below
+          # asks the same resolution question of EVERY markdown link.
           #
           # The substring test is `grep -F` IN THE BUILDER — NOT lib.hasInfix at
           # eval time. Do not "simplify" it back. hasInfix compiles to
-          # `builtins.match ".*<needle>.*"`, and a leading `.*` makes std::regex
-          # recurse once per input character: against docs/repo-map.md (175 KB)
-          # that is ~175k stack frames, which overflows the nix-eval-jobs worker
-          # and SIGSEGVs — reported as "possible infinite recursion", which it is
-          # not. It fails on aarch64-linux while PASSING on aarch64-darwin (the
-          # two std::regex implementations size their frames differently), so it
-          # reads as a one-platform mystery rather than an input-size ceiling.
-          # Measured 2026-09-21: docs-indexed shipped green on the Mac and was
-          # red on the Linux leg of every nix-ci run from the commit that added
-          # it. grep -F is a fixed-string scan — no stack growth, no regex
-          # metacharacters to escape — and a 175 KB search belongs in a builder
-          # anyway. hosts-documented only escaped the crash by short-circuiting
-          # on CLAUDE.md first; it is one unmentioned host away from the same
-          # SIGSEGV, so both moved.
+          # `builtins.match ".*<needle>.*"`; the leading `.*` makes std::regex
+          # recurse once per input character, and on docs/repo-map.md (~175 KB) that
+          # overflows the nix-eval-jobs worker: SIGSEGV, reported as "possible
+          # infinite recursion". It fails on aarch64-linux while PASSING on
+          # aarch64-darwin (different frame sizes) — measured 2026-09-21, green on
+          # the Mac and red on every Linux CI leg. hosts-documented was one
+          # unmentioned host away from the same crash, so both moved.
           #
           # NOT COVERED: that the mention is TRUE or current. A row naming a file
           # and describing it wrongly passes both checks. These catch absence, not
@@ -2830,53 +2678,21 @@ in
                 python3 -I ${../../scripts/near-duplicates.py} ${self} > "$out"
               '';
 
-          # SUBJECTS include docs/map/ since the 2026-10-02 split. `readDir
-          # ../../docs` filtered on `t == "regular"`, and `map` is a DIRECTORY —
-          # so the eleven domain files would have escaped this check entirely, by
-          # the very commit that created them. That is the capsule-registry
-          # lesson in reverse: not a gate that forgot a new file, but a gate whose
-          # scope a reorganisation silently shrank.
+          # ONE question: is every document under docs/ named by a link, in one of
+          # the indexes (CLAUDE.md, docs/repo-map.md, every docs/map/*.md), whose
+          # target RESOLVES to that document's own path. Subjects are docs/*.md
+          # (minus the root index) plus docs/map/*.md — both subject and index,
+          # deliberately: an unreachable domain file is exactly the rot to catch,
+          # and a file's breadcrumb points up at ../repo-map.md, never at itself.
           #
-          # docs/map/*.md are BOTH subjects and indexes, deliberately. Index,
-          # because the detail they now hold is what CLAUDE.md and repo-map.md
-          # used to carry — docs/map/docs-index.md is where every docs/*.md
-          # annotation lives, so excluding it would fail this check on a pure
-          # move. Subject, because an unreachable domain file is exactly the rot
-          # this check exists to catch, and nothing else would notice: the budget
-          # gate proves a file is *gated*, not that a reader can *find* it. There
-          # is no self-satisfaction loophole — a file's own breadcrumb points up
-          # at ../repo-map.md, never at itself.
-          #
-          # ---- SCOPE: what this gate answers, and what it does NOT -------------
-          #
-          # It answers exactly ONE question: is every document under docs/ named
-          # by a link, in one of the indexes, whose target RESOLVES to that
-          # document's own path. Subjects are the `.md` REGULAR files in docs/
-          # (minus docs/repo-map.md, the root index, which is not an entry) plus
-          # each docs/map/*.md. Indexes are CLAUDE.md, docs/repo-map.md and every
-          # docs/map/*.md. Measured on this tree 2026-10-02: 49 subjects, 13
-          # indexes, green.
-          #
-          # NOT in scope, and each omission is someone else's question:
-          #   · WHETHER THE TARGET EXISTS. `realpath -m` is purely lexical, so a
-          #     link to a deleted file still resolves to a path — it simply will
-          #     not equal any subject. Existence is docs-links-resolve's question,
-          #     over every link in every tracked .md rather than only the ones
-          #     aimed at docs/.
-          #   · FRAGMENT-ONLY LINKS (`#section`) and URL-SCHEMED targets (https:,
-          #     mailto:) are DROPPED before resolving — neither can name a file in
-          #     this repo. A heading that no longer exists is prose rot, not a
-          #     broken index entry.
-          #   · ANYTHING OUTSIDE docs/. A `.md` elsewhere in the tree (a capsule
-          #     README, .claude/**) is never a subject here.
-          #   · WHETHER THE LINK TEXT IS TRUE. A row that links a file correctly
-          #     and describes it wrongly passes. This catches absence, not rot —
-          #     the shared "NOT COVERED" note above applies unchanged.
+          # NOT in scope: whether the target EXISTS (`realpath -m` is lexical;
+          # that is docs-links-resolve's question), fragment-only and URL targets
+          # (dropped), anything outside docs/, and whether the link text is TRUE.
           #
           # NON-EMPTY, asserted: `readDir` filtered on `t == "regular"` drops
-          # directories, so re-nesting docs/map/ would empty `mapIndexNames` and
-          # shrink this gate's scope while it stayed green. The builder now fails
-          # on an empty subject list, an empty index list, or no docs/map/ entries.
+          # directories — the docs/map/ split would have escaped this check by the
+          # very commit that created it. So the builder fails on an empty subject
+          # list, an empty index list, or no docs/map/ entries.
           docs-indexed =
             let
               docFiles =
@@ -2952,44 +2768,19 @@ in
           # ---- every relative markdown link must RESOLVE on disk ----------------
           #
           # docs-indexed above answers "is this document reachable from an index".
-          # This answers the other half, for every link rather than only the ones
-          # pointing at docs/: does the target EXIST. Those came apart on
-          # 2026-10-02 — 38 links in docs/repo-map.md pointed at docs/docs/*, a
-          # directory that has never existed, and no gate in this file noticed,
-          # because the only one looking did a substring test on the filename.
-          # That is the second false-success shape in
-          # docs/false-success-signals.md: a check whose green means something
-          # weaker than what its name is read as promising.
+          # This answers the other half, for every link: does the target EXIST
+          # (38 docs/docs/* links once passed a substring gate — the second shape
+          # in docs/false-success-signals.md).
           #
-          # OFF THE SHELF: lychee --offline (nixpkgs lychee 0.24.2). Measured
-          # 2026-10-02: the aarch64-linux build SUBSTITUTES prebuilt — 7.4 MiB
-          # download, 23.7 MiB unpacked — so the Mac never compiles a Rust crate
-          # for the Linux leg, which was the one real objection to using a tool
-          # here instead of shell. Alternatives weighed and rejected: `mlc` and
-          # `linkchecker` are built around HTTP crawling with no equally direct
-          # local-only mode; `markdown-link-check` is an npm package whose offline
-          # behaviour is a per-file JSON config. Hand-rolled grep + `realpath` was
-          # the fourth option and lost on fragment and scheme handling, which
-          # lychee already gets right — docs-indexed keeps a small version of that
-          # shell only because it needs per-index resolution, which lychee does not
-          # expose.
+          # OFF THE SHELF: lychee --offline; its aarch64-linux build substitutes, so
+          # the Mac compiles no Rust. Rejected: mlc and linkchecker (HTTP crawlers),
+          # markdown-link-check (npm, per-file JSON config), hand-rolled
+          # grep + realpath (fragment/scheme handling lychee already gets right).
           #
-          # OUT OF SCOPE, deliberately:
-          #   · `#anchor` fragments — lychee reports a bare fragment OK because
-          #     --include-fragments is NOT passed. Whether a heading still exists
-          #     is prose rot; that is /hygiene's job and a reader's, not a link
-          #     resolver's.
-          #   · absolute URLs (http:, https:) and mailto: — --offline EXCLUDES
-          #     every scheme-bearing target without a network call, which is also
-          #     what makes this runnable in the build sandbox at all. 145 of the
-          #     400 links in the tree are excluded on this rule.
-          #
-          # `${self}` is the git-tracked tree, so the eval-time walk that builds
-          # mdFiles sees exactly what CI sees — the same reasoning ast-grep uses
-          # below. Scope is EVERY tracked .md, not a hand-listed pair of paths: a
-          # path list is one more thing to update when a document moves, and
-          # repo-wide was already green when this landed (77 files, 400 links, 0
-          # errors), so the wider net cost nothing to adopt.
+          # OUT OF SCOPE: `#anchor` fragments (no --include-fragments; heading rot is
+          # /hygiene's job) and scheme-bearing URLs (--offline excludes them, which
+          # is what lets this run in the sandbox). `${self}` is the git-tracked tree,
+          # so the walk sees what CI sees; scope is EVERY tracked .md.
           #
           # THE VACUITY GUARD IS LOAD-BEARING. `lychee` given an input that
           # matches no file prints "No files found for this input source" to
@@ -3038,12 +2829,9 @@ in
                 # the sandbox precisely so this surfaces, so the client must be
                 # handed real roots or lychee cannot start.
                 #
-                # Measured 2026-10-02, and it is a ONE-PLATFORM failure: this check
-                # built green on aarch64-darwin and failed on aarch64-linux at the
-                # first attempt, because the two targets reach for different TLS
-                # backends. Same asymmetry the hasInfix note above records, so the
-                # same conclusion applies — build every check on BOTH systems, not
-                # on the one the author happens to be sitting at.
+                # A ONE-PLATFORM failure (measured 2026-10-02): green on
+                # aarch64-darwin, red on aarch64-linux (different TLS backends).
+                # Build every check on BOTH systems.
                 SSL_CERT_FILE = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
               }
               ''
@@ -3111,27 +2899,13 @@ in
           # ---- no LINE NUMBERS into this repo's own files, in living text --------
           #
           # A `path:N` citation into a file this repo edits stops pointing at what
-          # it names the moment that file grows above line N, and nothing notices.
-          # Measured 2026-10-17 over the whole tree: of 146 citations that resolve
-          # to a tracked file, 75 no longer held the text they cited (54 moved, 21
-          # rewritten away) — including the global CLAUDE.md, which sent every
-          # session to the wrong lines of claude-guardrails.nix for the
-          # `--force-with-lease` carve-out. #839 and #840 re-pointed them at the
-          # construct each one names (an option, a binding, a block), which cannot
-          # drift by line. This gate keeps it that way.
+          # it names the moment that file grows above line N, and nothing notices
+          # (measured 2026-10-17: 75 of 146 had drifted; #839/#840 re-pointed them
+          # at constructs). This gate keeps it that way.
           #
-          # A FORBID lint, not a drift detector. Detecting drift needs the commit a
-          # citation was written at, and the build sandbox has no git history; the
-          # blame-based instrument that found the 75 also produced snapshot false
-          # positives (a reflowed line blames to a later commit). A lint needs only
-          # the tree and cannot cry wolf on a correct citation, because there are
-          # no correct ones left to make. Rejected too: ast-grep (it cannot resolve
-          # a path against the tree, and does not parse markdown), Semgrep (its
-          # generic mode matches comments, but it cannot resolve a path either and
-          # is not in this fleet), and docref, the
-          # one off-the-shelf tool found for this (it hashes symbols into a
-          # lockfile, has no Nix support, and is what naming the construct does by
-          # hand).
+          # A FORBID lint, not a drift detector: drift needs git history the sandbox
+          # lacks. Rejected: ast-grep and Semgrep (neither resolves a path against
+          # the tree), docref (symbol-hash lockfile, no Nix support).
           #
           # `P:N` is IN-REPO when P, as written, names a tracked file: from the
           # root, from the citing file's directory, or (no slash) as a basename
@@ -3341,10 +3115,8 @@ in
 
           # ---- The four names a reflash depends on, pinned ---------------------
           #
-          # ADR-002 wave 3 moved the Cloudflare Tunnel connector in-tree as a
-          # capsule. The dangerous edit there is not a behaviour change — it is a
-          # RENAME, because three separate modules agree on strings and nothing
-          # type-checks the agreement:
+          # The dangerous edit to the connector capsule is a RENAME: three modules
+          # agree on strings and nothing type-checks the agreement:
           #
           #   hosts/raspberry.nix orders the firmware-planted token
           #     `before`/`requiredBy` "cloudflared-connector.service", a name the
@@ -3364,9 +3136,8 @@ in
           # through that connector, that is a ~40-minute trip to the shelf and a full
           # verified re-flash (docs/raspberry-sd-flashing-runbook.md).
           #
-          # Values measured against the live config on 2026-09-12, before the
-          # capsule move. Ungated for the reason uplink-watchdog-paths-agree
-          # gives: the rename it catches is made on the Mac.
+          # Ungated for the reason uplink-watchdog-paths-agree gives: the rename it
+          # catches is made on the Mac.
           raspberry-firmware-names =
             let
               c = config.flake.nixosConfigurations.raspberry.config;
@@ -3559,34 +3330,17 @@ in
           # measured), and the rendered-ListenAddress leg is the one thing here
           # that forces extraConfig.
           #
-          # Ungated, like secrets-sync below and unlike nix-daemon-raspberry in
-          # the isLinux block above: this is an eval plus an echo, with nothing
-          # aarch64-linux about either half. Both legs are worth paying for
-          # because the edits it guards are made ON the Mac — Linux-gating it
-          # would let an operator relax core.nix, run `/eval` clean, and learn
-          # otherwise only from CI minutes later. Cost measured 2026-09-21: one
-          # extra raspberry module eval on the darwin leg (~1 s here; nothing else on
-          # that leg forces this config — rule1d-guard-knows-the-pi above reads
-          # only whether the ATTRIBUTE exists), and no aarch64-linux build,
-          # because only numbers and strings escape into the derivation.
+          # Ungated: an eval plus an echo, and the edits it guards are made ON the
+          # Mac, so Linux-gating it would let `/eval` pass clean. Cost: one extra
+          # raspberry module eval (~1 s, measured 2026-09-21), no aarch64-linux build.
           #
-          # NOT COVERED, and the 2026-10-01 outage is why this paragraph now comes
-          # with a warning rather than a footnote. THIS CHECK CANNOT TELL YOU THE
-          # PI IS UP. It is EVAL, not runtime — no `sshd -G`, no `iptables -S`, no
-          # TCP connect, no ping — and an already-flashed Pi keeps whatever its
-          # current generation has until the next deploy. On 2026-10-01 every leg
-          # here was GREEN while the host was unreachable by every route: the
-          # connector was dead, the site answered Cloudflare 1033, and SSH timed out
-          # at banner exchange. A green build means "the config still declares the
-          # posture it is supposed to", and nothing more. REACHABILITY IS NOT
-          # CHECKABLE FROM A DERIVATION: a fixed-output network probe would be
-          # cached, non-hermetic, and would make a router outage fail CI for every
-          # unrelated change. What IS checkable, and is the lesson that outage
-          # bought, is that the config still declares a SECOND ingress — so the next
-          # edit that quietly restores the single point of failure fails the build
-          # instead of waiting for the next outage to announce itself. Runtime
-          # health belongs to a monitor, not to `nix flake check`; there is none
-          # today, and that gap is real.
+          # NOT COVERED: THIS CHECK CANNOT TELL YOU THE PI IS UP. It is EVAL, not
+          # runtime — no `sshd -G`, no `iptables -S`, no TCP connect — and on
+          # 2026-10-01 every leg was GREEN while the host was unreachable by every
+          # route. A green build means "the config still declares the posture",
+          # nothing more. Reachability is not checkable from a derivation (a network
+          # probe would be cached and non-hermetic); what IS checked is that the
+          # config still declares a SECOND ingress. Runtime health is a monitor's job.
           #
           # Three further CONFIG paths are known and deliberately ungated:
           #
@@ -3607,23 +3361,15 @@ in
           #     pinned — but nothing above reads, say, a `Match` block that
           #     relaxes one of the auth settings.
           #
-          # It cannot see the MAC side either, so "raspberry must never BUILD" stays
-          # owned by .claude/hooks/pretooluse-bash-guard.js Rule 1d and
-          # deploy.nix's `remoteBuild = false`; note too that buildMachines ON
-          # raspberry would make it a build CLIENT dispatching work OUT, not a
-          # builder — the build legs here are about a leaf host growing outbound
-          # build trust (an SSH build key on an SD card, activation newly
-          # depending on a reachable builder) and about that stray
-          # /etc/nix/machines, NOT about the Pi compiling. Nothing here stops the
-          # Pi compiling locally either: nix.settings max-jobs is "auto" today,
-          # so a cache miss still grinds the SD card; `max-jobs = 0` in
-          # hosts/raspberry.nix is the change that would mechanise that, and it is
-          # deliberately not asserted from here. The Access application itself
-          # lives in Cloudflare's API (infra/cloudflare/raspberry-tunnel.nix) and its
-          # 2026-08-20 disappearance was invisible to eval then and still is. And
-          # it says nothing about nixos, which shares modules/nixos/core.nix.
-          #
-          # Values measured against the live config on 2026-09-21.
+          # It cannot see the MAC side either: "raspberry must never BUILD" stays
+          # owned by .claude/hooks/pretooluse-bash-guard.js Rule 1d and deploy.nix's
+          # `remoteBuild = false`. The build legs here are about the Pi growing
+          # OUTBOUND build trust (buildMachines makes it a build CLIENT) and a stray
+          # /etc/nix/machines, NOT about the Pi compiling: max-jobs is "auto", so a
+          # cache miss still grinds the SD card (`max-jobs = 0` would mechanise
+          # that; deliberately not asserted here). The Access application lives in
+          # Cloudflare's API (infra/cloudflare/raspberry-tunnel.nix), invisible to
+          # eval. And it says nothing about nixos, which shares core.nix.
           raspberry-security-posture =
             let
               pi = config.flake.nixosConfigurations.raspberry.config;
@@ -3989,9 +3735,8 @@ in
           # prompts under bypass), and the pinned kattakath-workspace plugin's write guard,
           # read from its generated references/guarded.json. Which tools NEED a guard is
           # decided HERE (outwardVerbs + editVerbs, on the bare upstream name), never from
-          # guarded.json: deriving it from the plugin would pass an unguarded new tool. It
-          # replaced two legs that forbade every outward tool and every write scope; the
-          # scope leg now forbids only what no enabled tool needs (send, settings, full
+          # guarded.json: deriving it from the plugin would pass an unguarded new tool. The
+          # scope leg forbids only what no enabled tool needs (send, settings, full
           # Drive/Calendar/Chat, Keep).
           #
           # NOT COVERED: anything live — a dashboard edit, a server's one-time admin
@@ -4381,48 +4126,27 @@ in
           # THERE IS NO `flake-inputs-follows` CHECK, and that is a finding, not
           # an omission. The job — prove the hand-maintained `follows` graph in
           # flake.lock is deduped — is owned upstream by `nix-auto-follow`
-          # (--check mode), and the Motto weights an off-the-shelf tool ~2x. But
-          # the PINNED nixpkgs does not package it: measured 2026-09-21 against
-          # rev dc5d91f8, `nix-auto-follow` is absent from
-          # legacyPackages.{aarch64-darwin,aarch64-linux}, and the only
-          # "auto-follow" string anywhere under pkgs/ belongs to an unrelated
-          # lean-modules update script.
+          # (--check mode), but the PINNED nixpkgs does not package it (measured
+          # 2026-09-21: absent from legacyPackages on both systems). Vendoring it,
+          # fetching it at eval time, or hand-rolling a lock-graph walker are all
+          # worse than not having it. Add the check the day nixpkgs packages the
+          # tool; until then a `follows` edit is shape-only (`nix flake lock`).
           #
-          # The three ways to have it anyway are all worse than not having it:
-          # vendoring the tool, fetching it at eval time (which makes an
-          # eval-only check reach the network), or hand-rolling a lock-graph
-          # walker — the last being exactly the reinvented wheel the Motto
-          # rejects, over a file format Nix may change under us. Add the check
-          # the day nixpkgs packages the tool; until then a `follows` edit stays
-          # what CLAUDE.md says it is — shape-only, `nix flake lock`, never a
-          # bare `nix flake update`.
-          #
-          # Note also that a naive dedupe checker would be WRONG here anyway:
+          # A naive dedupe checker would be WRONG here anyway:
           # `flake-parts` is a direct input whose `nixpkgs-lib` cannot be
           # `follows = ""` (that REBINDS to this flake rather than removing), so
           # any adopted tool must be shown to tolerate that case before it gates
           # anything.
 
-          # ---- the workflow YAML is linted by SOMETHING, finally -------------------
-          # 2,083 lines of `.github/workflows/*.yml` were covered by nothing: treefmt.nix
-          # enables no YAML tool (treefmt-nix ships actionlint/yamllint/yamlfmt, but its
-          # actionlint is `brokenPlatforms = darwin` and lints file-by-file, without the
-          # project root caller→callee checks need), sgconfig's rules are Nix and JS, and claude-config-lint
-          # only looks at .claude/. This class has already bitten twice IN THESE FILES
-          # — nix-ci.yml's errexit bug made a REQUIRED gate report green over a failing
-          # eval, and an `if:` made the same gate skip silently. Same shape as why
-          # .claude/hooks/tests exists.
+          # ---- the workflow YAML is linted by actionlint --------------------------
+          # Nothing else covers `.github/workflows/*.yml`: treefmt-nix's actionlint is
+          # `brokenPlatforms = darwin` and lints file-by-file, without the project root
+          # caller→callee checks need. A broken workflow once made the REQUIRED gate
+          # report green over a failing eval.
           #
-          # `-shellcheck` is the point, not a nicety: the real findings were all inside
-          # `run:` blocks, which plain YAML linting cannot see. It caught an actual
-          # quoting bug (SC2027: `'"$SO"'` inside a double-quoted echo unquotes the
-          # variable) plus two `'\''` sequences that are single-quote escaping used in a
-          # DOUBLE-quoted string, where they are simply wrong.
-          #
-          # Run as a flake CHECK rather than a third-party action, following
-          # .github/workflows/gitleaks.yml's precedent: the CLI comes from this repo's
-          # own pinned nixpkgs, which is one less supply-chain edge and makes the gate
-          # reproducible locally instead of only in CI.
+          # `-shellcheck` is the point: the real bugs live inside `run:` blocks, which
+          # YAML linting cannot see. A flake CHECK, not a third-party action: the CLI
+          # comes from the pinned nixpkgs and runs locally too.
           #
           # The SC2086 findings are disabled INLINE with their reason rather than fixed
           # or globally ignored: each relies on word-splitting deliberately (e.g. printf reusing
@@ -4478,9 +4202,8 @@ in
           # Same lane as actionlint — the CLI from the pinned nixpkgs (zizmor 1.31.0), run
           # as a check, not as a third-party action.
           #
-          # Triage of 2026-11-14 at the default (regular) persona: 37 findings (80 counting
-          # the 43 the persona suppresses). 9 were FIXED in the workflows, 28 are accepted
-          # in the repo-root zizmor.yml with a reason each, per FILE and never per line.
+          # Accepted findings live in the repo-root zizmor.yml with a reason each, per
+          # FILE and never per line.
           #
           # NOT COVERED: zizmor's ONLINE audits (impostor-commit, known-vulnerable-actions,
           # ref-confusion, stale-action-refs). They need the GitHub API; the sandbox has no
@@ -4540,9 +4263,7 @@ in
           # "Falling back to embedded checks" at ERROR level — expected, not a failure), so
           # the rules are whatever 0.76.0 shipped and move only with a nixpkgs bump.
           #
-          # Triage of 2026-11-14: 4 findings, all in gcp-foundation, accepted or marked
-          # false-positive in the repo-root .trivyignore.yaml, each scoped to the stack it
-          # was triaged on. cf-mcp-portals renders with none.
+          # Accepted findings live in the repo-root .trivyignore.yaml, each scoped to its stack.
           #
           # THE BLIND SPOT, measured 2026-11-14 and the reason this is not the MCP portal's
           # posture check: trivy reads NO NESTED BLOCK from Terraform JSON. A world-open
@@ -4642,13 +4363,8 @@ in
           # one the first time either message changed, and the thing being gated
           # (unbounded documentation growth) is identical for every row.
           #
-          # STILL NAMED `claude-md-budget`, though it now gates fourteen files.
-          # Checked before keeping it (2026-10-02): no workflow names it. The
-          # one required status check is nix-ci.yml's `gate`, whose linux leg
-          # enumerates `.#checks.<system>` from the FLAKE rather than listing
-          # attrs, so a rename would not break branch protection — but
-          # docs/monoflake-capsule-adr.md records this decision under this exact
-          # name, so renaming costs an ADR edit and buys nothing.
+          # STILL NAMED `claude-md-budget`, though it gates many files:
+          # docs/monoflake-capsule-adr.md records it under this name.
           #
           # CEILINGS are round numbers ~25-80% above today's bytes, widest on the
           # smallest files (where a few paragraphs are a large fraction). The gate
@@ -4848,24 +4564,14 @@ in
                 config = mac;
                 inherit loginName;
               };
-              # THE ROSTER ITSELF — because deduping removed the drift that used to
-              # prove it. Until modules/darwin/logging.nix was wired to that same
-              # file it carried a THIRD copy of the four sources, so dropping one
-              # made the module and this check disagree and `phantom` went red. With
-              # ONE enumeration and three readers a dropped source shrinks BOTH sides
-              # equally: measured on exactly that edit (remove the home-manager
-              # source, rebuild this check) the result was exit 0 — green over three
-              # sources. One source of truth is the right shape, but it moves the
-              # dropped-source failure from "detected by disagreement" to "not
-              # detected at all" unless the roster is asserted directly.
+              # THE ROSTER ITSELF: with ONE enumeration and three readers, a dropped
+              # source shrinks BOTH sides equally — measured: removing the
+              # home-manager source left this check green over three sources. So the
+              # roster is asserted directly.
               #
-              # NAMES ONLY, deliberately. The `units`/`key`/`domain` MAPPING is not
-              # restated here: that mapping is the part that drifts silently, which
-              # is the whole reason it lives in one file. A name roster cannot drift
-              # quietly — it is either right or red — the same distinction
-              # capsule-registry and docs-indexed draw between a tripwire and a
-              # second copy. Adding a fifth source is a deliberate act and must
-              # update this list; that friction is the point.
+              # NAMES ONLY, deliberately: the `units`/`key`/`domain` MAPPING stays in
+              # one file; a name roster is a tripwire, not a second copy. Adding a
+              # fifth source must update this list; that friction is the point.
               expectedSources = [
                 "home-manager launchd.agents"
                 "nix-darwin launchd.agents"
@@ -4947,14 +4653,10 @@ in
           # mechanism — nix-darwin's activation is diff-gated in both its lanes,
           # and launchd-reconcile.nix runs as root with no `gui/<uid>` to reach —
           # so a unit macOS has dropped simply stays down until a human notices.
-          # Five units sat there and ALL FIVE moved to home-manager's
-          # `launchd.agents` on 2026-10-02 — three into
-          # modules/home/macos-user-agents.nix (the Maccy opener among them,
-          # retired 2026-10-27), then the two tart-vms CI runners
-          # — so the stranded row is now EMPTY, which is what the first leg
-          # below asserts. Upstream owns the `launchctl print` probe. This gate
-          # is what stops them coming back, and the per-unit legs are keyed on
-          # the LABEL for two reasons.
+          # Every such unit moved to home-manager's `launchd.agents` (2026-10-02),
+          # so the stranded row is EMPTY, which the first leg below asserts.
+          # Upstream owns the `launchctl print` probe; this gate stops them coming
+          # back, and the per-unit legs are keyed on the LABEL for two reasons.
           #
           # THE LABEL IS THE UNIT'S ON-DISK IDENTITY, and the operator's
           # "Allow in the Background" approval in Background Task Management is
@@ -5006,8 +4708,7 @@ in
               labelsOf = src: map (unit: unit.${src.key}.Label) (lib.attrValues src.units);
               healing = lib.concatMap labelsOf (lib.filter (src: src.selfHeals) sources);
               stranded = lib.concatMap labelsOf (lib.filter (src: !src.selfHeals) sources);
-              # The tart-vms CI lanes, moved 2026-10-02 — the LAST units on the
-              # stranded row. Both are declared from a nix-darwin module
+              # The tart-vms CI lanes. Both are declared from a nix-darwin module
               # (modules/features/tart-vms/{github,gitlab}-runner.nix write
               # `home-manager.users.<primaryUser>.launchd.agents`, the shape
               # modules/darwin/logging.nix's `file-rotation-logs` established) because their plists
@@ -5050,10 +4751,9 @@ in
               badLauncher = lib.filter (n: hm.launchd.agents.${n}.launcher.name != "nix-${n}") present;
               # THE LANE ITSELF, not a roster. Every leg above names a unit, so
               # all of them stay green for a NEW unit declared on the stranded
-              # row — which is how five of them accumulated there in the first
-              # place. As of 2026-10-02 nix-darwin's `launchd.user.agents` is
-              # EMPTY on macos, so the strongest available assertion is
-              # emptiness, and it needs no maintenance.
+              # row, which is how units accumulated there. nix-darwin's
+              # `launchd.user.agents` is EMPTY on macos, so the strongest
+              # assertion is emptiness, and it needs no maintenance.
               strandedGui = lib.attrNames mac.launchd.user.agents;
               # Maccy starts through its OWN launch-at-login (one BTM item) since
               # 2026-10-27. A nix opener next to it is the two-launcher race of
@@ -5172,11 +4872,8 @@ in
           #   (c) exactly one kattakath plugin is seeded with `nix-mcp-<name>`, and that
           #       binary is in the composed home.packages.
           # Read at EVAL time — `builtins.readFile` over a realised flake input, so no
-          # import-from-derivation and no network.
-          #
-          # The previous version joined the seeded launchers against the built ones.
-          # Both came from `local.pluginMcp.servers`, so it compared Nix with itself and
-          # could not go red; it never opened the plugin a launcher was seeded into.
+          # import-from-derivation and no network. It opens the PLUGIN: joining seeded
+          # launchers against built ones compares Nix with itself and cannot go red.
           #
           # THE COST, stated rather than discovered: `kattakath-skills` is load-bearing
           # here, so renaming a plugin or its `launcher` key over there turns this check
