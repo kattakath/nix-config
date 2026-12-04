@@ -125,7 +125,7 @@ lives and how to reset it: [`docs/map/hosts.md`](docs/map/hosts.md).
   `macos` included, without building it.
 - **Publishing:** `warm-raspberry-cache` pushes the Pi's closure to Cachix, `build-devcontainer`
   publishes the image to GHCR, `build-installers` publishes the Pi's SD image, and
-  `flakehub-publish` releases each push to `main` to
+  `flakehub-publish` releases each `v*` tag to
   [FlakeHub](https://flakehub.com/flake/kattakath/nix-config) over OIDC.
 
 Every workflow, job and required check: [`docs/map/ci.md`](docs/map/ci.md).

@@ -1,6 +1,9 @@
 name: flakehub-publish
 
-# Publish this flake to FlakeHub on every push to main (rolling releases).
+# Publish this flake to FlakeHub when a `v<semver>` tag is pushed (tagged releases).
+# Until 2026-12-04 it published every push to main as a rolling release: 52 runs a day,
+# the second costliest workflow, with no consumer found besides the README badge (fleet
+# audit NIX-6). FlakeHub keeps the last rolling release, so the badge stays valid.
 #
 # FlakeHub follows a TRUSTED-PLATFORM model: flakes may be published ONLY from a
 # CI platform, never ad-hoc from a laptop or cloud box
@@ -11,16 +14,15 @@ name: flakehub-publish
 # short-lived token against FlakeHub. There is NO long-lived FlakeHub secret to
 # store (unlike CACHIX_AUTH_TOKEN); nothing to rotate, nothing in git.
 #
-# ROLLING versions are `0.1.<commit-count>+rev-<git-sha>` — derived from the
-# GitHub API commit count, so every push to main is a distinct release. No git
-# tags required.
-#
-# Runs on push-to-main only (never on PRs — OIDC publishing can't run on fork
-# PRs, and a PR must not cut a release) plus manual workflow_dispatch.
+# The version is the tag: flakehub-push's `tag` input must be `v` + SemVer (its
+# action.yml), so only `v*` tags trigger, and a manual workflow_dispatch publishes only
+# when run on such a tag (the job's `if:`). Cut a release: `git tag v0.2.0 && git push
+# origin v0.2.0`. Never on PRs: OIDC publishing can't run on fork PRs, and a PR must not
+# cut a release.
 
 on:
   push:
-    branches: [main]
+    tags: ["v*"]
   workflow_dispatch:
 
 concurrency:
@@ -34,6 +36,7 @@ permissions:
 
 jobs:
   flakehub-publish:
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -50,4 +53,4 @@ jobs:
         with:
           name: kattakath/nix-config
           visibility: public
-          rolling: true
+          tag: ${{ github.ref_name }}
