@@ -45,7 +45,7 @@ Two things outside this directory depend on it and must not drift:
   (`modules/parts/checks.nix`) asserts that order against the real `macos` config.
 
 The CLIs are also flake outputs on darwin — `nix run .#secret`, `.#set-secret`,
-`.#remove-secret`, plus the `secrets-*` backend commands — registered by this capsule's
+plus the `secrets-*` backend commands — registered by this capsule's
 `flake-module.nix`.
 
 ## Usage
@@ -66,7 +66,7 @@ secret load                        # re-load into the CURRENT shell
 printf %s "$v" | pb-conceal --clear 45
 ```
 
-`set-secret` / `remove-secret` remain as back-compat aliases. `set`/`rm`/`adopt`/`bind`/
+`set-secret` remains as a back-compat alias (`remove-secret` was retired 2026-12-04: use `secret rm`). `set`/`rm`/`adopt`/`bind`/
 `unbind`/`load` also update your *current* shell (a bare binary can't touch its parent's
 env, so those run as a shell function from the loader).
 
