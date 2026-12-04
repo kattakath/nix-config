@@ -22,15 +22,9 @@
 }:
 let
   # The ONE GitHub App both self-hosted runner lanes authenticate as —
-  # "ismailkattakath-ci", operator-owned and public. It was spelled twice, 68
-  # lines apart, in two `let` scopes that cannot see each other: once for the
-  # bare-metal lane and once inside `local.tart`'s `fleetApp`. Three comments in
-  # this file already say the two lanes share one App, and App rotation is
-  # already a documented multi-file ritual (secrets/secrets.nix) — 4689619,
-  # 4845230 and 4243998 were all retired on 2026-09-06 — so leaving the id
-  # duplicated added a fourth place to forget. `installationId` differs per
-  # ORG, not per lane: both dontsell-ai lanes share this one, and so do the org's
-  # login and installation id below.
+  # "ismailkattakath-ci", operator-owned and public — declared once so both lanes
+  # read one id (rotation story: secrets/secrets.nix). `installationId` differs per
+  # ORG, not per lane: both dontsell-ai lanes share the one below.
   fleetAppId = 4849830;
   dontsellOrg = "dontsell-ai";
   dontsellInstallationId = 159496676;
@@ -68,11 +62,9 @@ in
   local.claudeManagedSettings.enable = true;
 
   # The Linux builder's build space is the VM's RAM tmpfs. Measured 2026-11-27 on
-  # nixpkgs' darwin.linux-builder-vz (the builder since ADR-018): `/` and /tmp
-  # are one tmpfs of 1.5 GiB on the default 2.9 GiB VM, too small for a disk
-  # image: the retired UTM `nixos` guest's seed image hit "No space left on
-  # device" even on Determinate's 8 GiB VM, and raspberry's sdImage stages a whole
-  # closure the same way. 16 GiB is the size that worked (tmpfs gets half). upstream option nix-darwin `nix.linux-builder.config` →
+  # darwin.linux-builder-vz (ADR-018): `/` and /tmp are one 1.5 GiB tmpfs on the default
+  # VM, too small for a disk image (raspberry's sdImage stages a whole closure there);
+  # 16 GiB is the size that worked (tmpfs gets half). upstream option nix-darwin `nix.linux-builder.config` →
   # nixpkgs `virtualisation.darwin-builder.memorySize` exists (pinned
   # nixos/modules/profiles/nix-builder.nix, default 3 GiB) → using it. Apple
   # Virtualization backs guest RAM lazily, and the vz guest stops after 10 idle
@@ -104,12 +96,8 @@ in
   # Machine-wide CLIs — the mechanism for "shared by every account". A
   # systemPackages entry is ONE store path on PATH for every user, so no
   # profile has to declare it and none can drift to a different version.
-  #
-  # grok and Antigravity were per-user `curl … | bash` installs until
-  # 2026-09-15 and 2026-09-16 respectively. Both are nixpkgs' own builds
-  # (`grok-build`, `antigravity-cli`), each measured to keep its vendor's
-  # signature (modules/parts/packages.nix). Qwen Code is nixpkgs' `qwen-code`
-  # (Apache-2.0, built from source). Per-user state remains in ~/.grok,
+  # grok and Antigravity are nixpkgs' own builds, each measured to keep its vendor's
+  # signature (modules/parts/packages.nix). Per-user state stays in ~/.grok,
   # ~/.antigravity and ~/.qwen.
   environment.systemPackages = [
     pkgs.grok-build
@@ -156,31 +144,16 @@ in
   fonts.packages = [ pkgs.noto-fonts ];
 
   # ---- Self-hosted GitHub Actions runner(s) for dontsell-ai ------------------
-  # See modules/darwin/github-runner.nix for the full why/how. Org-level
-  # registration serves every dontsell-ai repo (app, idea, ...) from this one
-  # config, not just whichever repo happened to need it first. count = 2:
-  # dontsell-ai/app's ci.yml fans one push into 7 parallel jobs; two instances
-  # let two run at once instead of the whole backlog draining one job at a time
-  # through a single runner (12 cores / 36GB on this Mac — comfortable headroom).
+  # The why/how: modules/darwin/github-runner.nix. Org-level registration serves every
+  # dontsell-ai repo. count = 2: app's ci.yml fans one push into 7 parallel jobs.
+  # appId/installationId are the "ismailkattakath-ci" App (`fleetAppId`), the SAME App
+  # as the Tart lane below; neither value is secret.
   #
-  # appId/installationId: the "ismailkattakath-ci" App (`fleetAppId`) — the SAME App
-  # the Tart lane below uses. Neither value is secret on its own.
-  #
-  # One App for both lanes: a second, narrower dontsell-ai App (retired
-  # 2026-09-06) bought nothing, since ismailkattakath-ci already has repos=all there.
-  #
-  # WHY THERE ARE STILL TWO AGENIX SECRETS FOR ONE APP: an agenix secret has
-  # exactly one owner, and these two lanes run as different users —
-  # gh-app-dontsell-ai-key is owned by root (these launchd DAEMONS read it as
-  # root, then drop to `_github-runner-NN` — github-runner.nix § PRIVILEGE SPLIT)
-  # and gh-app-fleet-key by the login user (the Tart USER AGENTS, which need a
-  # GUI session). Same key material, two files, because of OS ownership rather
-  # than credential separation. Consolidating Apps does not consolidate these.
-  #
-  # Both .age files therefore have to be re-encrypted together when the App key
-  # rotates. Use `age -R` directly, NOT `agenix -e` (which silently encrypts
-  # empty stdin when non-interactive), and verify the recipient tags match the
-  # file being replaced.
+  # TWO agenix secrets for ONE App, on purpose: an agenix secret has one owner, and
+  # these daemons read it as root while the Tart agents read theirs as the login user.
+  # A key rotation re-encrypts BOTH, with `age -R` and a recipient-tag check — NEVER
+  # `agenix -e` (it silently encrypts empty stdin when non-interactive).
+  # Story: secrets/secrets.nix.
   local.macosGithubRunner = {
     enable = true;
     org = dontsellOrg;
@@ -190,38 +163,14 @@ in
   };
 
   # ---- Ephemeral Tart-VM CI runners (local.tart.githubRunners.*, the tart-vms capsule) --
-  # Every job gets a disposable macOS VM; the VM is the isolation boundary.
-  # All instances share ONE fleet GitHub App ("ismailkattakath-ci", public,
-  # `fleetAppId`, owned by the OPERATOR's personal account, not an org) and
-  # its single agenix-delivered key below; each scope has its own
-  # installationId.
-  #
-  # Consolidated 2026-09-06 from two Apps into this one. It replaced BOTH
-  # "kattakath-fleet-ci" (4845230, runners) and "kattakath-ci" (4243998, the
-  # Actions CI bot behind auto-merge and update-flake-lock), which is why its
-  # permission set is the UNION of the two roles:
-  #   Repository:   Contents RW, Pull requests RW, Actions RW, Metadata R
-  #   Organization: Self-hosted runners RW
-  # Deliberately NOT granted: Repository/Administration. The fleet App carried
-  # it, but it is only needed for REPO-scoped runner registration and every
-  # lane here is org-scoped — so it stayed off. Adding `scope.type = "repo"`
-  # later needs that grant first.
-  #
-  # THE COST, recorded so it is a decision and not a surprise: App permissions
-  # are App-GLOBAL, not per-installation (verified — all installations report
-  # an identical set). So any key for this App can push to every repo in every
-  # account it is installed on. Consolidating two Apps into one traded that
-  # away for a single rotation surface; the previous split kept the Actions key
-  # off this machine and the runner key unable to push code.
-  #
-  # Partly bought back 2026-09-06: agenix and the kattakath org secret
-  # CI_BOT_APP_PRIVATE_KEY now hold TWO DIFFERENT keys of this same App, so
-  # either is revocable alone (see secrets/secrets.nix for the fingerprints).
-  # That is independent REVOCATION only — the permission blast radius above is
-  # unchanged, because it is a property of the App, not of the key.
-  #
-  # The bare-metal dontsell lane above now uses this SAME App (`fleetAppId`); its
-  # own "dontsell-ai" App (4689619) was retired the same day — see that block.
+  # Every job gets a disposable macOS VM; the VM is the isolation boundary. All
+  # instances share ONE fleet App ("ismailkattakath-ci", `fleetAppId`, operator-owned)
+  # and its agenix key below; each scope has its own installationId.
+  # Repository/Administration is deliberately NOT granted: only repo-scoped runner
+  # registration needs it, so `scope.type = "repo"` needs that grant first.
+  # THE COST: App permissions are App-GLOBAL, so any key for this App can push to every
+  # repo it is installed on; two DIFFERENT keys (agenix vs CI_BOT_APP_PRIVATE_KEY) buy
+  # independent revocation only. Story (the 2026-09-06 consolidation): secrets/secrets.nix.
   #
   # The two bare-metal dontsell runners
   # above STAY for that org's nix/cachix/pgvector-heavy CI (the Cirrus guest
@@ -263,22 +212,11 @@ in
     in
     {
       githubRunners = {
-        # The `kattakath` org lane, disabled 2026-09-06 (a lane holds a guest slot
-        # for its whole long-poll wait, and no kattakath workflow targets a
-        # self-hosted runner), was DELETED 2026-11-02. Its scope + installationId are
-        # in git history; re-add only once the controller provisions on demand.
-        # Re-enabled 2026-09-06 after the label flip closed a real misroute.
-        # GitHub matching is case-insensitive and a runner matches on a SUPERSET,
-        # so this lane's {self-hosted, macOS, arm64, tart, dontsell-vm} answered
-        # dontsell-ai/app's jobs when they asked for only
-        # {self-hosted, macOS, ARM64} — and those jobs need nix/cachix/postgres
-        # from the HOST, which a stock Cirrus guest does not have.
-        #
-        # Closed in the only place it CAN be closed, consumer-side: app's 10
-        # `runs-on:` entries now require `nix` (dontsell-ai/app 1332beb), a label
-        # only the bare-metal lane carries. Adding `nix` to that lane made the
-        # flip possible; the consumer edit is what actually closed it.
-        #
+        # The `kattakath` org lane was deleted 2026-11-02 (a lane holds a guest slot for
+        # its whole long-poll wait); re-add only once the controller provisions on demand.
+        # Runner matching is case-insensitive and on a SUPERSET, so this lane once answered
+        # dontsell-ai/app jobs that need the HOST's nix; app's `runs-on:` now requires
+        # `nix` (dontsell-ai/app 1332beb), a label only the bare-metal lane carries.
         # KEEP BOTH SIDES POSITIVE. Do not "simplify" by dropping `tart` here or
         # `nix` there — GitHub has no negative selector, so a lane identified
         # only by the ABSENCE of a label is exactly how this collision happened.
@@ -357,16 +295,11 @@ in
   # signature: home-manager passes module args here (none read today).
   home-manager.users.${loginName} = _: {
     # The CREDENTIALED servers the gateway owned that no EXISTING plugin could carry.
-    # Launchers land on PATH as `nix-mcp-<name>`; `postgres` goes to the EXISTING `rag`
-    # plugin, whose own SKILL.md already said it "runs entirely local via the postgres
-    # MCP server". It completed a real MCP `initialize` through its launcher before
-    # being declared, because a plugin for a dead endpoint is worse than no plugin.
-    #
-    # `wordpress` is NOT declared since 2026-11-01: its plugin is not enabled, and an
-    # unused PROD-credentialed binary on PATH is cost without use. Re-enabling it is
-    # adding the name here (its Keychain handles and the server shape in
-    # modules/home/plugin-mcp.nix stay). `wordpress-adapter` must never be added: its
-    # route is gone (404 `rest_no_route`) — the failure that darked all 25 gateway servers.
+    # Launchers land on PATH as `nix-mcp-<name>`; `postgres` serves the `rag` plugin.
+    # A server is declared only after a real MCP `initialize` through its launcher.
+    # `wordpress` is NOT declared: its plugin is off, and an unused PROD-credentialed
+    # binary is cost without use (re-enable by adding the name). `wordpress-adapter` must
+    # never be added: its route is gone (404 `rest_no_route`).
     local.pluginMcp.servers = [
       "postgres"
     ];
@@ -462,12 +395,9 @@ in
   # 37.0.3 server on 5037 and dropped the phone — so there is exactly one, and any SDK
   # change switches every consumer in ONE activation.
   # MANUAL STEP after an activation that moved the SDK store path: `adb kill-server`
-  # once, then relaunch Escrcpy and the emulator. It is NOT an activation step on
-  # purpose: the kill strands every live client of the shared tcp:5037 server
-  # (Escrcpy's device list stayed dead until relaunch, 2026-11-07 — android-phone.nix's
-  # header), and the next new-adb call restarts a version-mismatched server by itself
-  # anyway (adb's "server version … doesn't match this client; killing…" check, the same
-  # one behind the measurement above); the step only spares that restart mid-task. The SDK root
+  # once, then relaunch Escrcpy and the emulator. NOT an activation step on purpose: the
+  # kill strands every live client of tcp:5037 (android-phone.nix's header), and adb
+  # restarts a version-mismatched server by itself anyway. The SDK root
   # is read from Home Manager's ANDROID_HOME, its one declaration. launchd.user.envVariables
   # carries ANDROID_HOME and ADB to Dock-launched apps; environment.systemPath puts
   # platform-tools on PATH for shells AND the GUI PATH (modules/darwin/core.nix) at once.
@@ -546,24 +476,15 @@ in
       "duf"
       "ffmpeg"
       "gettext"
-      # `git` is NOT brewed. Home Manager's programs.git already installs it AND
-      # owns its config (~/.config/git/config, the includeIf identities, signing).
-      # Both were git 2.55.0 on 2026-09-16, and `/opt/homebrew/bin` precedes the
-      # nix profile in the login shell — so the brewed copy shadowed the one this
-      # repo actually configures. Identical today; a silent divergence tomorrow.
+      # `git` is NOT brewed: Home Manager's programs.git installs AND configures it, and
+      # `/opt/homebrew/bin` precedes the nix profile, so a brewed copy shadows it.
       "git-cliff" # release stage — changelog / release notes (GitLab CI)
       "git-filter-repo"
-      # gitlab-runner moved OFF brew 2026-09-05: local.tart.gitlabRunner above runs
-      # pkgs.gitlab-runner as a launchd agent with a runtime-rendered config
-      # (the tart-vms capsule's gitlab-runner.nix).
+      # `gitlab-runner` is NOT brewed: local.tart.gitlabRunner above runs pkgs.gitlab-runner.
       "glab"
-      # GnuPG — BREWED, NOT nixpkgs, and that inverts this repo's usual instinct
-      # on purpose. It was first brewed (2026-10-06) because the `gpgfrontend`
-      # cask hard-depended on it; that cask is gone (see the tombstone in `casks`
-      # below), but brew's gnupg stays as the fleet's GnuPG on this host and the
-      # ONLY one: it is the stack that holds the operator's keyring in ~/.gnupg
-      # and that the pgp-ops plugin drives, and it is the current stable branch
-      # where nixpkgs' is past EOL (version gate below).
+      # GnuPG — BREWED, NOT nixpkgs, on purpose: it is the ONLY stack on this host, it
+      # holds the operator's keyring in ~/.gnupg, the pgp-ops plugin drives it, and it is
+      # the current stable branch where nixpkgs' is past EOL (version gate below).
       #
       # DO NOT ADD A SECOND ONE. No `pkgs.gnupg`, no `pkgs.pinentry_mac`, no
       # home-manager `programs.gpg` or `services.gpg-agent`. (Brew's pinentry-mac
@@ -576,11 +497,8 @@ in
       # `GNUPGHOME` isolation for that job, NOT a second stack sharing the
       # operator's home.
       #
-      # Version gate, 2026-10-06: `brew info gnupg` → stable **2.5.24**, not
-      # deprecated, not disabled; aliases gnupg@2.5/gpg/gpg2. That is the
-      # CURRENT branch — gnupg.org's own EOL table lists 2.2 as EOL 2024-12-31,
-      # 2.4 as EOL 2026-06-30, and 2.5/2.6 as "tba", and gnupg.org's current
-      # stable is 2.5.24 exactly. It also brings its own `pinentry`.
+      # Version gate, 2026-10-06: brew's gnupg was stable 2.5.24, the current branch on
+      # gnupg.org's EOL table (2.4 EOL 2026-06-30; 2.5/2.6 "tba"). It brings its own `pinentry`.
       "gnupg"
       "go"
       "graphviz"
@@ -601,12 +519,8 @@ in
       # the exact line brew's own caveat prints.
       "pinentry-mac"
       "pyenv"
-      # `scrcpy` is NOT brewed any more (2026-09-29): nixpkgs carries it (4.1,
-      # builds and substitutes on aarch64-darwin), so it moved to
-      # modules/home/default.nix for flake.lock pinning. `adb` is the SDK's own
-      # platform-tools copy since 2026-11-28 (ONE adb — see "Android: one adb" above).
-      # `shellcheck` is NOT brewed any more (2026-11-07): nixpkgs carries it, so it
-      # moved to modules/home/default.nix beside bash-language-server, which uses it.
+      # `scrcpy` and `shellcheck` are NOT brewed: nixpkgs carries both (modules/home/default.nix).
+      # `adb` is the SDK's own platform-tools copy (ONE adb — see "Android: one adb" above).
       # `starship` is NOT brewed either, for the same reason as `git` above:
       # programs.starship installs it and writes ~/.config/starship.toml, both
       # were 1.26.0, and the brewed one won the PATH.
@@ -657,76 +571,33 @@ in
       "capcut"
       # Claude Desktop — the chat GUI (distinct from the claude-code CLI, nixpkgs).
       "claude"
-      # `docker-desktop` is GONE (2026-09-16): its privileged helper bound the
-      # machine-wide socket to one username. The runtime is now per-user Colima —
-      # modules/home/containers.nix (`local.containers`), which also owns the
-      # client (nixpkgs' `docker-client`).
+      # NO `docker-desktop`: its privileged helper bound the socket to one username.
+      # The runtime is per-user Colima (modules/home/containers.nix).
       "dropbox"
-      # escrcpy — graphical frontend for scrcpy (nixpkgs now, see the note in the
-      # brews list above; escrcpy ships its own copy under Resources/extra), for
-      # driving a PHYSICAL Android phone by mouse instead of remembering flags.
-      # Complements, never replaces, `android-phone` (packages/android-phone.nix):
-      # that CLI still owns the adb pairing/connect footguns it exists to encode,
-      # and its header's refusal to VENDOR a third-party pairing tool is unaffected
-      # by installing one alongside. From upstream's tap (viarotel-org/escrcpy) — see
-      # the tap's comment in modules/darwin/homebrew.nix.
+      # escrcpy — graphical frontend for scrcpy, for driving a PHYSICAL Android phone by
+      # mouse. Complements, never replaces, `android-phone` (packages/android-phone.nix),
+      # which owns the adb pairing footguns. From upstream's tap (modules/darwin/homebrew.nix).
       #
-      # postinstall is LOAD-BEARING — without it the app installs but cannot be
-      # opened at all. Upstream ships Escrcpy.app with no _CodeSignature, only the
-      # linker's adhoc signature (measured 2026-08-31: `Sealed Resources=none`,
-      # `Identifier=Electron`, `Info.plist=not bound`). Unsigned + quarantined is
-      # what macOS reports as "damaged and can't be opened", and that variant is
-      # NOT clearable by right-click ▸ Open — the flag must actually be gone.
-      # Upstream's cask now strips it too (`postflight_steps`, homebrew-escrcpy#63);
-      # this stays because a cask regression there would be silent.
+      # postinstall is LOAD-BEARING: upstream ships the app adhoc-signed only, and
+      # unsigned + quarantined is "damaged and can't be opened", which right-click ▸ Open
+      # cannot clear (measured 2026-08-31). Upstream's cask strips it too
+      # (homebrew-escrcpy#63); this stays because a regression there would be silent.
+      # NOT `args.no_quarantine = true`: Homebrew removed `--no-quarantine`, and brew
+      # bundle then aborts activation with "invalid option". Do not switch back.
+      # Idempotent (`xattr -dr` exits 0 on an absent flag; brew fires postinstall only on a
+      # real install/upgrade). NOTHING STATICALLY VALIDATES THIS KEY: `brew bundle list`
+      # accepts a made-up cask key, so a typo is a SILENT no-op; check bundle/cask.rb.
+      # Gatekeeper never evaluates this app: scoped to this ONE cask, never generalise it.
       #
-      # Why postinstall and not `args.no_quarantine = true`: nix-darwin still
-      # offers that arg, but Homebrew 6.0.18 has REMOVED the flag — brew bundle
-      # turns it into `brew install --cask --no-quarantine`, which aborts with
-      # "Error: invalid option: --no-quarantine" and fails activation. Verified
-      # 2026-08-31 against this exact brew. Do not switch back to it.
-      #
-      # `xattr -dr` exits 0 when the attribute is already absent, so this is
-      # idempotent, and brew only fires postinstall on a real install/upgrade —
-      # not on every activation (bundle/cask.rb `preinstall!` returns false for an
-      # already-installed cask, and `install!` early-returns on that). No sudo:
-      # the .app is owned by the operator.
-      #
-      # NOTHING STATICALLY VALIDATES THIS KEY. Measured 2026-08-31: `brew bundle
-      # list` parses a Brewfile carrying a completely made-up cask key without any
-      # error, so a typo here is a SILENT no-op — the app installs, quarantine
-      # stays, and the only symptom is the "damaged" dialog again. Verify against
-      # brew's own source (bundle/cask.rb), never against a green bundle command.
-      #
-      # The tradeoff is deliberate: Gatekeeper never gets to evaluate this app, so
-      # the viarotel-org build is trusted directly. Scoped to this ONE cask — never
-      # generalise it to the whole casks list.
-      #
-      # FULLY-QUALIFIED on purpose (`<tap>/<cask>`, brew's own prescribed form). A
-      # bare `escrcpy` token aborted activation during a tap move (measured
-      # 2026-09-29): `cleanup` untaps the old tap only AFTER the bundle runs, so
-      # mid-bundle brew sees the cask in two taps and refuses — "Cask escrcpy exists
-      # in multiple taps … Please use the fully-qualified name". Qualifying it also
-      # keeps this unambiguous where someone taps a second escrcpy cask by hand. The
-      # tap prefix must match the `taps` entry at the top of this homebrew block.
-      #
-      # MOVING THIS CASK BETWEEN TAPS NEEDS A ONE-TIME MANUAL STEP, and qualifying the
-      # name is NOT it: brew keys an installed cask to the tap it came from, refuses to
-      # untap while it is installed, and under brew 7 could not even parse the old cask
-      # to uninstall it — so `brew uninstall --cask escrcpy` (bare token, resolves the
-      # INSTALLED record) then `brew untap` the old tap, and let the next
-      # activation reinstall from the new tap. Nothing declarative can do this; brew's
-      # `cleanup` untaps only AFTER the install that was already aborting.
-      # Auto Discover ("No connectable devices found") and QR pairing (spins forever) FAIL
-      # when Escrcpy is opened from the Dock/Spotlight, and WORK when its binary is run from
-      # a terminal. Its discovery is in-app mDNS (bonjour-service in the renderer), not adb.
-      # Measured 2026-11-07 on a pristine reinstall: the phone's announcements reach en0
-      # (tcpdump) and the renderer holds UDP 5353, yet it receives nothing — macOS drops the
-      # multicast per process, with no prompt, no logged denial, and NO Escrcpy entry under
-      # Privacy & Security > Local Network (so there is no toggle to flip). Re-signing per
-      # viarotel-org/escrcpy#642 and adding NSLocalNetworkUsageDescription/NSBonjourServices
-      # did not change it. Workarounds: pair with the 6-digit code (Escrcpy runs `adb pair`,
-      # no mDNS), or `android-phone pair`, or launch the binary from a terminal.
+      # FULLY-QUALIFIED on purpose: a bare `escrcpy` token aborted activation during a tap
+      # move (2026-09-29; brew saw the cask in two taps, since `cleanup` untaps only AFTER
+      # the bundle). The prefix must match the `taps` entry above. MOVING TAPS needs a
+      # one-time manual step: `brew uninstall --cask escrcpy`, `brew untap` the old tap,
+      # then activate.
+      # Auto Discover and QR pairing FAIL when Escrcpy opens from the Dock/Spotlight and WORK
+      # from a terminal: macOS silently drops its in-app mDNS multicast per process, with no
+      # Local Network toggle to flip (measured 2026-11-07; re-signing per escrcpy#642 did not
+      # help). Workarounds: the 6-digit code, `android-phone pair`, or launch from a terminal.
       {
         name = "viarotel-org/escrcpy/escrcpy";
         postinstall = "/usr/bin/xattr -dr com.apple.quarantine /Applications/Escrcpy.app";
@@ -735,19 +606,11 @@ in
       # (`local.defaultBrowser = "chrome"`, modules/home/default.nix). It is here for
       # exactly one reason, and it is not a preference: PASSKEYS.
       #
-      # Reaching a macOS Passwords.app passkey requires the RESTRICTED entitlement
-      # `com.apple.developer.web-browser.public-key-credential`, which Apple grants
-      # per-Team-ID to registered browser vendors on request. Verified 2026-09-15 with
-      # `codesign -d --entitlements` on the installed apps:
-      #
-      #   Chrome (EQHXZ8M8AV)    grant + com.google.common.folsom (iCloud Keychain)
-      #                                + com.google.Chrome.webauthn{,-uvk} (Touch ID)
-      #   Opera / Opera Air      same shape, Opera's own Team ID
-      #   Safari                 the WebKit equivalent
-      # Chrome is the only passkey-capable browser declared (Safari aside). ungoogled-chromium
-      # lacks the Touch ID passkey entitlement (seven entitlements, all hardware/sandbox, no
-      # `keychain-access-groups`), measured 2026-09-15; the plain `chromium` cask is out
-      # too: disabled in Homebrew and not Developer-ID notarized.
+      # A Passwords.app passkey needs the RESTRICTED entitlement
+      # `com.apple.developer.web-browser.public-key-credential`, granted per Team ID to
+      # browser vendors; `codesign -d --entitlements` (2026-09-15) found it on Chrome, Opera
+      # and Safari, and NOT on ungoogled-chromium. The `chromium` cask is disabled in
+      # Homebrew and not notarized.
       "google-chrome"
       # Google Drive for desktop — the File Provider client (a mounted volume under
       # ~/Library/CloudStorage/, NOT a plain folder).
@@ -783,43 +646,21 @@ in
       # not evaluate on aarch64-darwin; the cask ships the SAME version, arm64-only,
       # macOS >= 13. Same Homebrew-app/Nix-config split as the ghostty cask.
       #
-      # THE macOS BACKEND IS REAL, verified in upstream source (2026-10-06), not
-      # inferred from the download page: plugins/mousepad/CMakeLists.txt gates
-      # `macosremoteinput.mm` behind `if (APPLE)` and links CoreGraphics +
-      # ApplicationServices + Cocoa, and that file posts genuine system-wide events
-      # via `CGEventPost(kCGHIDEventTap, …)` — click, double-click, right/middle
-      # click, drag and pixel scroll. Upstream still calls non-Linux unsupported, so
-      # treat a regression here as expected-unsupported, not as our misconfiguration.
-      #
-      # CURSOR MOVEMENT NEEDED NO Accessibility GRANT — measured end-to-end
-      # 2026-10-06, and this comment first claimed the opposite. Paired, then swiped
-      # on the phone's Remote input panel: the Mac pointer moved 587 px / 312 px for
-      # a 550 / 300 swipe, with NOTHING granted on the Mac (the only consent given
-      # was Android's own notification permission, which the app's foreground
-      # service needs). So an unmoving cursor is NOT evidence of a missing grant —
-      # check pairing (`kdeconnect-cli -a` must say "paired and reachable") first.
-      #
-      # The grant may still gate the OTHER directions: the plugin does call
-      # `AXIsProcessTrustedWithOptions`, and clicks/keystrokes were deliberately
-      # NOT tested (a synthetic click lands on whatever is under the pointer). If
-      # those misbehave, System Settings > Privacy & Security > Accessibility is the
-      # place to look — TCC consent is not expressible in Nix either way.
-      #
-      # It takes NOTHING from escrcpy/scrcpy above: those drive the PHONE from this
-      # Mac, this drives this MAC from the phone. Opposite directions, and it rides
-      # its own port (1716), never adb — so `android-phone` pairing state is
-      # irrelevant to whether this works.
+      # The macOS backend is real (upstream's mousepad plugin posts system-wide events via
+      # `CGEventPost`), but upstream calls non-Linux unsupported: treat a regression as
+      # expected, not as our misconfiguration.
+      # CURSOR MOVEMENT NEEDED NO Accessibility GRANT (measured 2026-10-06), so an unmoving
+      # cursor is NOT a missing grant: check `kdeconnect-cli -a` says "paired and reachable"
+      # first. Clicks/keystrokes were not tested and may still need the TCC grant.
+      # It drives this MAC from the phone (port 1716, never adb), the opposite of escrcpy.
       #
       # IT CLAIMS THIS MAC'S `.local` NAME — the cause of LocalHostName `macos-2`.
       # On macOS, KDE Connect 26.08.x always runs its OWN mDNS responder (upstream
-      # core/backends/lan/lanlinkprovider.cpp:59-62, whose TODO is to use the system
-      # API instead) and publishes `<hostname>.local` A/AAAA beside mDNSResponder's
-      # (mdnsh_wrapper.cpp:645). When those differ, mDNSResponder loses its probe
-      # and renames `macos` -> `macos-2`. Its IPv4 snapshot goes stale on a network
-      # change it misses (it served 10.0.0.204 for days), and its AAAA is the first
-      # IPv6 it finds — utun0's link-local, even straight after a restart (both
-      # captured 2026-10-17). Measured: 12 of 12 activations renamed while it ran,
-      # 0 of 1 with it stopped. No setting or env var turns its mDNS off.
+      # core/backends/lan/lanlinkprovider.cpp:59-62) and publishes `<hostname>.local` beside
+      # mDNSResponder's, which then loses its probe and renames `macos` -> `macos-2`. Its
+      # IPv4 goes stale across network changes and its AAAA is utun0's link-local (captured
+      # 2026-10-17). Measured: 12 of 12 activations renamed while it ran, 0 of 1 with it
+      # stopped. No setting or env var turns its mDNS off.
       # `activate` is immune either way (packages/activate.nix).
       "kde-connect"
       # LibreOffice — provides the `soffice` CLI the docx/pptx/xlsx/pdf Claude Code
@@ -880,30 +721,12 @@ in
       # rockymadden/slack-cli webhook-poster, not this tool.
       "slack-cli"
       "telegram"
-      # Tor Browser — BARE STRING, no greedy, and that is the default
-      # shape here rather than an omission. `auto_updates true` + `depends_on
-      # :macos`, installed from ONE universal tor-browser-macos-<version>.dmg:
-      # native Apple Silicon, no Rosetta, no arch-split url. `google-chrome`
-      # above is the precedent for exactly this (a normal auto_updates cask,
-      # bare string). `greedy` in this repo is reserved for a DOCUMENTED
-      # PATHOLOGY — `open-design`'s in-app updater relaunching through a path
-      # that produced a measured version split (see its comment and
-      # docs/open-design.md) — and no such issue is known for Tor Browser.
-      #
-      # THAT ABSENCE IS ASSUMED, NOT VERIFIED. The check that would settle it:
-      # if the installed `Tor Browser.app`'s CFBundleShortVersionString ever
-      # drifts BELOW what `brew info --cask tor-browser` calls current, the
-      # in-app updater is winning and this needs `greedy = true`.
-      #
-      # `conflicts_with cask: "tor-browser@alpha"` — stable and alpha cannot
-      # coexist on this Mac, so do not add the alpha cask alongside.
-      #
-      # WHY A CASK AND NOT NIXPKGS: grepped the pinned nixpkgs for a Darwin
-      # route — none exists. nixpkgs' tor-browser package.nix has no darwin key
-      # in its `sources`, and `meta.platforms = lib.attrNames sources`, so there
-      # is no Darwin packaging at ANY arch at this pin. The cask is the off-the-shelf
-      # community mechanism; re-deriving dmg extraction and codesign handling in
-      # Nix is the hand-rolled path the motto weighs against.
+      # Tor Browser — BARE STRING, no greedy: `greedy` is reserved for a documented
+      # pathology (open-design's, docs/open-design.md). That none exists here is ASSUMED:
+      # if the app's CFBundleShortVersionString drifts BELOW `brew info --cask
+      # tor-browser`'s current, the in-app updater is winning and this needs greedy.
+      # Do not add `tor-browser@alpha` alongside (the cask conflicts_with it).
+      # A cask because the pinned nixpkgs tor-browser has no darwin `sources` at any arch.
       "tor-browser"
       # Vercel CLI (`vercel`) — deploy/manage Vercel projects. A CASK, not the
       # `vercel-cli` formula: Homebrew migrated it from homebrew/core to
@@ -912,29 +735,11 @@ in
       "vercel"
       "visual-studio-code"
       # NO DICTATION CASK HERE, ON PURPOSE — read this before adding one.
-      # `voiceink` was declared and reverted the same day (#550, #552). The trap
-      # is not that it is bad software; it is that the licence you can verify
-      # from a terminal is NOT the licence that governs the thing a cask
-      # installs:
-      #
-      #   VoiceInk    GPL-3.0 SOURCE, paywalled BINARY. First launch asks for
-      #               Microphone + Accessibility + Screen Recording, then shows
-      #               "Buy VoiceInk License" and transcribes nothing until you
-      #               pay or start a 7-day trial. `brew info` does not say so.
-      #   MacWhisper  paid Pro tier, same shape.
-      #   superwhisper  subscription.
-      #   aqua-voice  subscription AND cloud — audio leaves the Mac.
-      #   handy       genuinely free and open source; the only one of the five
-      #               that a cask actually delivers working.
-      #
-      # So "it is GPL" is not a reason to declare a cask. This repo declares
-      # BINARIES, and the question for a binary is whether it runs, not what
-      # its source is licensed as. Check the paywall before the licence.
-      #
-      # Separately, and independent of cost: any of these that offers Screen
-      # Recording for "transcript accuracy" is asking to read whatever is on
-      # screen — hostnames, paths, secret values. Decline it; a custom
-      # vocabulary buys the same jargon accuracy without the capability.
+      # `voiceink` was declared and reverted the same day (#550, #552): GPL-3.0 SOURCE but
+      # a paywalled BINARY that transcribes nothing until you pay, and `brew info` does not
+      # say so. MacWhisper, superwhisper and aqua-voice are paid too (aqua-voice also sends
+      # audio off the Mac); only `handy` is free and works. Check the paywall before the
+      # licence. Decline any Screen Recording ask "for accuracy": it reads secrets on screen.
       "whatsapp"
       # Wireshark — SHARED (plain /Applications). Its packet capture needs the
       # ChmodBPF privileged helper, which the cask installs as a system
@@ -964,17 +769,10 @@ in
       # (or on activation) ever starts a tunnel.
       WireGuard = 1451685025;
       # Display My IP — public IP + country in the menu bar, with a notification
-      # when it changes. The companion to masApps.WireGuard above: it keeps the
-      # real exit permanently visible. It is not the only signal. `scutil --nc
-      # status` reports only the app's own state, but the app's log is a file a
-      # shell can read: ~/Library/Group Containers/<team>.group.com.wireguard.macos/
-      # tunnel-log.bin (wireguard-apple Sources/Shared/FileManager+Extension.swift
-      # `logFileURL`; a ring log, format in Sources/Shared/Logging/ringlogger.c),
-      # which carries the handshake lines that the app's View Log and the tunnel's
-      # "Latest handshake" show (measured 2026-12-03 from an agent's shell: `strings`
-      # finds them; whether another terminal needs a TCC grant is unmeasured). A
-      # trace `curl` through the tunnel shows the exit. Free, and App Store–only
-      # like WireGuard itself.
+      # when it changes: it keeps the real exit visible (`scutil --nc status` shows only
+      # the app's state). The handshake lines are also readable from a shell, in
+      # ~/Library/Group Containers/<team>.group.com.wireguard.macos/tunnel-log.bin
+      # (a ring log; `strings` finds them, measured 2026-12-03). App Store–only.
       # https://apps.apple.com/ca/app/display-my-ip/id1493408723
       "Display My IP" = 1493408723;
       # Full Xcode IDE from the Mac App Store (not the CLI tools alone).
