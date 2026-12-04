@@ -2574,12 +2574,29 @@ in
               ];
             };
 
-          # docs/claude-desktop-instructions.md pastes the motto into claude.ai's account-level
-          # instructions by hand. Each § Motto sentence (claude/CLAUDE.md's `> ` block) must
-          # appear in its fenced block, after the two ASCII substitutions it is pasted with
-          # (`—` to `--`, emphasis dropped) and whitespace collapsed (the block wraps at 72).
+          # docs/claude-desktop-instructions.md holds the generic half of claude.ai's
+          # account-level instructions, pasted by hand. That block is a plain-language
+          # paraphrase, so it carries § Motto (claude/CLAUDE.md's `> ` block) in its own words.
+          # `pairs` pins each motto sentence (`—` as `--`, emphasis dropped, whitespace
+          # collapsed) to the block phrases that carry it, or to [ ] (not carried). It fails
+          # when the motto's sentences stop matching the keys (re-pair) or the block drops a
+          # pinned phrase (edit the block, re-paste the field).
           desktop-instructions-motto =
             let
+              pairs = {
+                "Off-the-shelf over hand-rolled -- and look before concluding nothing is off the shelf" = [
+                  "Prefer off-the-shelf over hand-rolled, but search before concluding nothing exists."
+                ];
+                "Proven patterns over reinvented wheels" = [ ];
+                "Community Legos over proprietary monoliths" = [ ];
+                "One source of truth; a second copy is a bug with a delayed fuse" = [ ];
+                "Every choice carries its evidence -- the math, the data, or the precedent -- checked at the source, and names the alternative it beat" =
+                  [
+                    "Back every non-trivial choice with math, data you measured, or a cited precedent. Name the alternative it beat."
+                    "Treat a summary or a memory as a lead, not a fact. Check at the source."
+                  ];
+              };
+              phrases = lib.concatLists (builtins.attrValues pairs);
               norm =
                 s:
                 lib.concatStringsSep " " (
@@ -2623,20 +2640,25 @@ in
             mkHostContract {
               inherit pkgs;
               name = "desktop-instructions-motto";
-              subject = "the Desktop instructions paste carries every motto sentence";
+              subject = "the Desktop instructions block carries its pinned motto phrases";
               expect = [
                 {
-                  name = "the motto has 5 sentences and the paste block is not empty (else this proves nothing)";
-                  ok = builtins.length sentences == 5 && block != "";
+                  name = "the motto's sentences are exactly the keys of pairs (else re-pair)";
+                  ok = lib.sort lib.lessThan sentences == builtins.attrNames pairs;
+                }
+                {
+                  name = "the block is not empty and some motto sentence is paired (else this proves nothing)";
+                  ok = block != "" && phrases != [ ];
                 }
               ]
-              ++ map (s: {
-                name = "in the paste: ${s}.";
-                ok = lib.hasInfix "${s}." block;
-              }) sentences;
+              ++ map (p: {
+                name = "in the block: ${p}";
+                ok = lib.hasInfix (norm p) block;
+              }) phrases;
               advice = [
-                "Edit the fenced block in docs/claude-desktop-instructions.md to carry the sentence,"
-                "then re-paste the block into Claude Desktop -> Settings -> Profile (it is account state)."
+                "Motto changed: re-pair its sentences in the pairs attrset (modules/parts/checks.nix)."
+                "Phrase missing: edit the fenced block in docs/claude-desktop-instructions.md, then"
+                "re-paste the field (Claude Desktop -> Settings -> Your Claude -> Instructions)."
               ];
             };
 
