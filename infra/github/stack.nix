@@ -37,10 +37,26 @@
 # NOT DECLARED, on purpose:
 #   - Actions SECRETS, the deploy environment's two included: the provider keeps a secret's
 #     value in state (ADR-012 § 3).
-#   - Pages and the vulnerability-alert settings (ADR-016 § 5): deleting either turns the
-#     feature off. `pages`, `security_and_analysis` and `vulnerability_alerts` stay unset, so
-#     the provider keeps reading them and never writes them.
+#   - Pages (ADR-016 § 5): deleting it turns the feature off. `pages` stays unset, so the
+#     provider keeps reading it and never writes it.
 #   - Private, archived and forked repos (no private name enters this public repo).
+#
+# SECURITY SETTINGS (operator decision 2026-12-04, fleet audit F2): this stack is the ONE
+# writer of the five that kattakath/.github's apply-ruleset.sh sets at repo creation, on
+# every repo in repo-settings.nix. Before this, nothing re-asserted them on an existing repo.
+#   - secret scanning + push protection: `security_and_analysis` on github_repository. Only
+#     those two blocks: provider 6.13.0 reads back nothing else but advanced_security
+#     (flattenSecurityAndAnalysis), and a public repo returns no advanced_security, so any
+#     other block would plan forever. The PATCH carries the block only when it changed.
+#   - vulnerability alerts: github_repository_vulnerability_alerts. Rejected: the repo
+#     resource's `vulnerability_alerts`, deprecated in 6.13.0 for this resource.
+#   - Dependabot security updates: github_repository_dependabot_security_updates,
+#     per repo from repo-settings.nix (default on).
+#   - private vulnerability reporting: provider 6.13.0 has no resource (upstream #2399,
+#     PR #2969 open), so github-apply PUTs it over REST and github-plan exits 2 while it is
+#     off (modules/parts/terranix.nix, pvrStep). Retire that step when the provider ships it.
+#   Both resources' delete DISABLES the feature, so they carry `lifecycle.destroy = false`
+#   (a dropped entry is forgotten, never switched off), like the repos.
 #
 # REPOSITORIES (ADR-016 § 5, superseding the old "never declare github_repository"): every
 # public repo in repo-settings.nix, with `lifecycle.destroy = false` (OpenTofu 1.12+; read at
@@ -81,16 +97,20 @@
 let
   repos = import ./repos.nix;
   # Archived (or made private) repos the stack has stopped managing (the `removed` blocks below).
+  # `securityResources = false` marks an entry that left before the security resources were
+  # declared (2026-12-04), so it has none in state; a new entry omits it.
   retiredRepos = [
     {
       owner = userOwner;
       repo = "dotfiles";
+      securityResources = false;
       # Its Actions variables (state addresses <slug>_<name>), forgotten with it.
       variables = [ "ci_bot_client_id" ];
     }
     {
       owner = userOwner;
       repo = "website";
+      securityResources = false;
       variables = [
         "ci_bot_client_id"
         "resume_json_gist"
@@ -102,6 +122,7 @@ let
     {
       owner = userOwner;
       repo = "listing-lens";
+      securityResources = false;
       variables = [ "ci_bot_client_id" ];
     }
   ];
@@ -114,6 +135,7 @@ let
       owner = userOwner;
       from = "workspace-studio";
       to = "free-rag";
+      securityResources = false;
       variables = [ "ci_bot_client_id" ];
     }
   ];
@@ -282,9 +304,16 @@ let
         id = repo;
         value =
           providerFor owner
-          // removeAttrs settings [ "default_branch" ]
+          // removeAttrs settings [
+            "default_branch"
+            "dependabot_security_updates"
+          ]
           // {
             name = repo;
+            security_and_analysis = {
+              secret_scanning.status = "enabled";
+              secret_scanning_push_protection.status = "enabled";
+            };
             lifecycle = {
               destroy = false;
               # `archived` defaults to false and the provider PATCHes it on any update, so
@@ -299,6 +328,21 @@ let
             if owner == orgOwner then "org" else "user"
           }_${slug repo}.name}";
           branch = settings.default_branch;
+          lifecycle.destroy = false;
+        };
+        # Security resources (header § SECURITY SETTINGS); both import by the bare repo name.
+        vulnerabilityAlerts = providerFor owner // {
+          repository = repo;
+          enabled = true;
+          lifecycle.destroy = false;
+        };
+        dependabotSecurityUpdates = providerFor owner // {
+          repository = repo;
+          enabled = settings.dependabot_security_updates or true;
+          # GitHub refuses Dependabot security updates while alerts are off.
+          depends_on = [
+            "github_repository_vulnerability_alerts.${if owner == orgOwner then "org" else "user"}_${slug repo}"
+          ];
           lifecycle.destroy = false;
         };
       }) byRepo
@@ -387,6 +431,8 @@ in
         [
           "github_repository"
           "github_branch_default"
+          "github_repository_vulnerability_alerts"
+          "github_repository_dependabot_security_updates"
         ]
     ) repositoryEntries
     ++ map (importOf "github_repository_ruleset") rulesetEntries
@@ -420,12 +466,21 @@ in
           "github_branch_default.${if r.owner == orgOwner then "org" else "user"}_${slug r.repo}"
           "github_repository_ruleset.${slug r.repo}"
         ]
+        # securityResources = false: retired or renamed before these were declared (never in state).
+        ++ lib.optionals (r.securityResources or true) (
+          map (t: "${t}.${if r.owner == orgOwner then "org" else "user"}_${slug r.repo}") [
+            "github_repository_vulnerability_alerts"
+            "github_repository_dependabot_security_updates"
+          ]
+        )
         ++ map (v: "github_actions_variable.${slug r.repo}_${v}") r.variables
       )
   ) retiredRepos;
 
   # RENAMED repos: each address that carries the slug moves to the new slug, so a rename is
-  # an in-place update, never a replace (which prevent_destroy refuses).
+  # an in-place update, never a replace (which prevent_destroy refuses). Except the two
+  # security resources: `repository` is ForceNew on both (6.13.0), so they plan a replace,
+  # which destroy = false makes forget + create (re-enable only; the plan lists FORGETS).
   moved = lib.concatMap (
     r:
     let
@@ -439,6 +494,10 @@ in
       (pair (s: "github_repository.${side}_${s}"))
       (pair (s: "github_branch_default.${side}_${s}"))
       (pair (s: "github_repository_ruleset.${s}"))
+    ]
+    ++ lib.optionals (r.securityResources or true) [
+      (pair (s: "github_repository_vulnerability_alerts.${side}_${s}"))
+      (pair (s: "github_repository_dependabot_security_updates.${side}_${s}"))
     ]
     ++ map (v: pair (s: "github_actions_variable.${s}_${v}")) r.variables
   ) renamedRepos;
@@ -473,6 +532,12 @@ in
     github_repository = byAddr repositoryEntries;
     github_branch_default = lib.listToAttrs (
       map (e: lib.nameValuePair e.addr e.branch) repositoryEntries
+    );
+    github_repository_vulnerability_alerts = lib.listToAttrs (
+      map (e: lib.nameValuePair e.addr e.vulnerabilityAlerts) repositoryEntries
+    );
+    github_repository_dependabot_security_updates = lib.listToAttrs (
+      map (e: lib.nameValuePair e.addr e.dependabotSecurityUpdates) repositoryEntries
     );
     github_repository_ruleset = byAddr rulesetEntries;
     github_actions_variable = byAddr variableEntries;
