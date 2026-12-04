@@ -249,59 +249,20 @@ declaration site, `infra/cloudflare/raspberry-tunnel.nix`.
 
 ### The `mcp-public` teardown — DELETED 2026-10-02, and the one object that refused to die
 
-`infra/cloudflare/mcp-public.nix` is **gone**, with its five `mcp-public-*` apps, its
-`packages.mcp-worker-probe` helper, its GCS state object and its
-`fleet.publicMcpServers`/`publicMcpPort` inputs. Kept for what the teardown measured; none of it
-is operable (its successor is `cf-mcp-portals`, above).
+`infra/cloudflare/mcp-public.nix` is **gone**, with its apps, `packages.mcp-worker-probe`, its GCS
+state object and its `fleet.publicMcpServers`/`publicMcpPort` inputs (successor: `cf-mcp-portals`,
+above). 65 objects were destroyed.
 
-**What it was.** The Cloudflare half of the published MCP gateway (the other: `mcp-proxy` in
-`modules/shared/mcp.nix`), live 2026-09-12 → 2026-10-02: a tunnel + connector to `:8097`, the
-proxied CNAME, an origin Access app with a `non_identity` service-token policy, and per server a
-portal registration plus an `mcp`-type Access app.
+**ONE object survived on purpose: never "finish it off".** The Access policy `mcp_allow_operator`
+refused to delete (`409 code 12132`) because it is **shared with the `raspberry.kattakath.com` SSH
+Access app**. Deleting it would lock the Pi out of its Access-gated ingress, the 2026-08-20 outage
+caused deliberately. So a stack's blast radius is what it declares PLUS what it shares. Also kept:
+**verify at the surface clients actually use, not the one easiest to curl.**
 
-**What the teardown measured**, via the Cloudflare API after two destroy runs — **65 objects
-destroyed**:
-
-| | Before | After |
-|---|---|---|
-| MCP server registrations | 27 | **0** |
-| portals | 1 | **0** |
-| `mcp-public` tunnel | 1 | **0** |
-| mcp/upstream Access applications | several | **0** |
-| `https://mcp.kattakath.com/mcp` | the one connector every client dialled | **403** |
-
-**The instructive part: ONE object survived, and Cloudflare was right to refuse.** The Access
-policy `mcp_allow_operator` would not delete —
-`409 code 12132 "policy is being used by at least one app"` — because it is **shared with the
-`raspberry.kattakath.com` SSH Access app**. That refusal **protected the Pi's only Access-gated
-ingress**: the same class of object that vanished on 2026-08-20 and took `ssh` plus both deploy
-legs with it. Read it that way round. It is not cleanup debt and must not be "finished off" — a
-destroy that had succeeded here would have been the 2026-08-20 outage, caused deliberately.
-The general lesson, which outlives this stack: a shared Access policy means **one stack's destroy
-can reach into another stack's blast radius**, and the API-level reference count is the only
-thing standing in the way. ADR-005 §4's "a stack is a blast radius" holds for *resources a stack
-declares*, not for objects it merely shares.
-
-**Design facts that outlived the stack**, because they are about Cloudflare's model rather than
-this fleet's wiring:
-
-- **Exactly two hostnames, and they did not grow per server.** `mcp.<domain>` was the portal
-  clients talked to — the only address handed out. `upstream.<domain>` was the origin, dialled
-  only by the portal with a service token; a browser got 403 because the policy was
-  `non_identity` with no login path. Remote Workers published as Worker **routes** under that
-  same origin (`/servers/<name>/*`), matched at the edge before the tunnel, so a Worker and a
-  laptop-local process shared one hostname and one `aud`.
-- **Three objects were required to publish one server, and missing any of them failed
-  SILENTLY**: the registration, its attachment to the portal, and its `mcp`-type Access
-  application. A registration could sit at `status = "ready"` with its tools discovered and still
-  be invisible to every client — and testing at the origin could not detect it, because the
-  origin answered `200` throughout. The verification rule that came out of this is general:
-  **verify at the surface clients actually use, not at the one that is easiest to curl.**
-
-Design-doc history, now wholly retrospective:
-[`mcp-public-exposure-design.md`](../mcp-public-exposure-design.md),
-[`mcp-portal-hardening-plan.md`](../mcp-portal-hardening-plan.md), and
-[`mcp-gateway.md`](../mcp-gateway.md) for the roster side.
+The measurements, the before/after table and the design facts that outlived the stack:
+[`mcp-public-exposure-design.md`](../mcp-public-exposure-design.md) §12 (plus
+[`mcp-portal-hardening-plan.md`](../mcp-portal-hardening-plan.md) and
+[`mcp-gateway.md`](../mcp-gateway.md) for the roster side).
 
 ## Binary cache (Cachix)
 
