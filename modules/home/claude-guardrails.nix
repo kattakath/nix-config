@@ -384,6 +384,13 @@ lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
       # `mcp__*__trash_*` needs `__trash_` in the name, so it does NOT match an
       # app-prefixed portal tool (`…__gmail_trash_thread`). Kattakath Workspace's writes
       # are listed by full name below. Reads stay unprompted, so read-only work is untouched.
+      #
+      # INSURANCE, dated 2026-12-04 (audit FOUND-DEAD-2): about 20 of these verbs match no
+      # tool a session loads today. They are the verbs of the retired claude.ai Google
+      # connectors (now in default.nix's `deniedMcpServers`) and the Google Home trial.
+      # Kept on purpose: they re-arm if a deny is lifted or a connector re-syncs, and
+      # checks.<system>.mcp-portal-posture uses the same list to classify portal tools.
+      # Several still match live tools (send_message, delete_*, submit_feedback).
     ]
     ++ map (verb: "mcp__*__${verb}") [
       "send_message"
@@ -469,6 +476,17 @@ lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
       "sheets_insert_dimension"
       "docs_update_doc"
       "slides_update_presentation"
+    ]
+    # ── Other outward connector writes by full name (audit 2026-12-04, operator-approved) ──
+    # The bare-verb globs above cannot match an app-prefixed name, so the claude.ai Slack
+    # connector's sends and canvas creation ran unprompted under bypass; the
+    # slack-etiquette hook adds a checklist and never asks. `delete` is the bare name
+    # (claude.ai Claude Docs' `delete`), which `delete_*` does not cover.
+    ++ map (tool: "mcp__*__${tool}") [
+      "slack_send_message"
+      "slack_schedule_message"
+      "slack_create_canvas"
+      "delete"
     ]
     # ── High-impact phone actions over ADB (security audit 2026-11-14, operator's pick) ──
     # A session with phone control can change what runs on the phone or move data off
