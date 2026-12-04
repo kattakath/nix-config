@@ -46,6 +46,7 @@ slice**, not the ceiling — §2 shows how much more is reachable.
 | --- | --- | --- |
 | `security.pam.services.sudo_local.touchIdAuth` | `true` | Touch ID for `sudo` (this is the *current* option name; older configs used the now-deprecated `security.pam.enableSudoTouchIdAuth`) |
 | `networking.applicationFirewall.enable` + `.enableStealthMode` | `true` | App firewall + stealth mode — reinforces the "no incoming traffic" posture |
+| `services.openssh.enable` + `.extraConfig` (`hosts/macos.nix`) | `false`; `PasswordAuthentication no`, `KbdInteractiveAuthentication no` | Remote Login pinned off (activation boots out `com.openssh.sshd`); the drop-in `/etc/ssh/sshd_config.d/100-nix-darwin.conf` keeps sshd keys-only if it is ever turned back on |
 | `environment.systemPackages` | `coreutils`, `curl` | system-wide packages |
 | `system.stateVersion` / `system.primaryUser` | `5` / `loginName` | migration tracking + who user-defaults apply to |
 | `programs.nix-plist-manager` (home-manager, from `core.nix`) | `menuBar.autoHideAndShowTheMenuBar = "In Full Screen Only"` | Menu bar shown on the desktop, hidden in full screen. The one UI choice writes three keys, and nix-darwin types only `_HIHideMenuBar`. **One owner per key:** never set a key here AND in `system.defaults` |

@@ -320,6 +320,21 @@ in
   networking.computerName = "macos";
   networking.localHostName = "ismail-macos";
 
+  # Remote Login pinned OFF: this Mac is an SSH CLIENT only (header). Unset (null) lets
+  # macOS own the toggle, so a stray tick in Sharing would start sshd with password auth
+  # (OpenSSH's default; Apple's 100-macos.conf and its crypto.conf set neither key).
+  # Upstream nix-darwin services.openssh: `enable = false` boots out and disables
+  # com.openssh.sshd at activation; `extraConfig` renders
+  # /etc/ssh/sshd_config.d/100-nix-darwin.conf. sshd takes the FIRST value it reads,
+  # and no earlier drop-in sets these two, so keys-only holds if it is ever re-enabled.
+  services.openssh = {
+    enable = false;
+    extraConfig = ''
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+    '';
+  };
+
   users.users.${loginName} = {
     name = loginName;
     home = "/Users/${loginName}";
