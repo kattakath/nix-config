@@ -377,8 +377,10 @@ and init settings; how other fleet repos consume it (`:1`, Compose for services)
 ### `scripts/drv-snapshot.sh`
 
 ADR-002's acceptance harness ("moved code, changed no build"),
-linted by `checks.<system>.drv-snapshot-lint`. What it captures, and why it is deliberately
-not a flake package: [CLAUDE.md](../../CLAUDE.md) § Testing. In CI: the `no-build-change` label ([ci.md](ci.md)).
+linted by `checks.<system>.drv-snapshot-lint`. It captures `nix flake show --json`, EVERY host
+toplevel (enumerated, not listed) and every package/check drvPath; `--out DIR` captures,
+`--compare DIR` diffs. It is deliberately **not** a flake package: that would add a
+`nix flake show` row and perturb the baseline it measures. In CI: the `no-build-change` label ([ci.md](ci.md)).
 
 ### `scripts/grafana-rollup.py`
 
