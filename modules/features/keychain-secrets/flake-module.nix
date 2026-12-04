@@ -2,12 +2,10 @@
 #
 # THE ONLY FILE ANYTHING OUTSIDE THIS DIRECTORY IMPORTS. Absorbed from the
 # standalone github:kattakath/nix-keychain-secrets flake by PLAIN COPY — history
-# stays in the archived origin repo, per the operator's decision.
+# stays in the archived origin repo, per the operator's decision. Story: docs/monoflake-capsule-adr.md.
 #
-# THIS ONE IS A SECURITY SURFACE, unlike the two capsules before it. It owns the
-# macOS login-Keychain `secret` CLI and the loader that exports every registered
-# secret into EVERY shell. Two things are therefore load-bearing here in a way
-# they were not for cloudflared-connector / firmware-secrets:
+# THIS ONE IS A SECURITY SURFACE: it owns the login-Keychain `secret` CLI and the loader
+# that exports every registered secret into EVERY shell. Two things are load-bearing:
 #
 #   * `local.keychainSecrets.loaderRelPath` is preserved BYTE-IDENTICAL
 #     (option name, type and default). modules/darwin/core.nix derives
@@ -18,59 +16,19 @@
 #     cannot move unnoticed.
 #   * The ORDERING contract with modules/home/claude-bedrock-gate.nix — this
 #     module's `lib.mkAfter` (= mkOrder 1500) vs. the gate's `lib.mkOrder 1600`
-#     on the same three shell-init options — now has a test. It could not live
-#     in here (a capsule may not reach outside itself, and the gate is engine
-#     code), so it is `checks.<system>.bedrock-gate-after-loader` in
-#     modules/parts/checks.nix, where the engine legitimately sees both halves.
+#     on the same three shell-init options — is tested by
+#     `checks.<system>.bedrock-gate-after-loader` in modules/parts/checks.nix (a capsule
+#     may not reach the engine's half).
 #
-# WHAT MOVED, AND WHAT DID NOT:
-#   modules/keychain-secrets.nix        -> ./module.nix       (byte-identical but
-#                                                              for `../packages/`
-#                                                              -> `./packages/`,
-#                                                              which the capsule
-#                                                              invariant forces)
-#   packages/{secret,set-secret,remove-secret,pb-conceal}.nix -> ./packages/
-#                                                              (byte-identical
-#                                                              but for one stale
-#                                                              in-comment path)
-#   flake.nix's `module-evaluates` check -> ./checks/module-evaluates.nix
-#   flake.nix's four PACKAGE checks      -> ./checks (folded into `-clis`, below)
-#   tests/grammar.sh                     -> ./tests/grammar.sh (verbatim but for
-#                                                              its own invocation
-#                                                              line; since
-#                                                              2026-10-02 also a
-#                                                              header block and a
-#                                                              file-wide SC2016
-#                                                              directive, for
-#                                                              ./checks/grammar-lint.nix)
-#   README.md                            -> ./README.md       (rehomed; Install
-#                                                              now describes
-#                                                              in-tree use)
-#   SECURITY.md                          -> MERGED into docs/secrets-and-keychain.md
-#     § The threat model — ambient by design, and what that costs. It was a
-#     repo-level policy file for
-#     strangers (half of it a GitHub "report a vulnerability" pointer); the half
-#     that is real — "any process in the tree, including an AI agent, can read
-#     every exported value via `env`" — belongs with this fleet's one secrets
-#     document, not in a second policy file nobody routes to.
-#   flake.nix's treefmt block + checks.treefmt -> DROPPED. This repo's own
-#     treefmt.nix / `checks.formatting` already covers this tree; a capsule
-#     carrying a second formatter config would be two sources of truth for one
-#     `nix fmt`.
-#   flake.nix's `apps`                   -> DROPPED AS DUPLICATES. nix-config has
-#     always declared its own `apps.{secret,set-secret,remove-secret}` with its
-#     own `meta.description` strings (modules/parts/packages.nix), pointing at
-#     `config.packages.<name>` — which is now what this capsule registers. Two
-#     app definitions for one binary is two descriptions to drift. `pb-conceal`
-#     had an app upstream and does not here; it never had one in this fleet.
+# The origin's SECURITY.md threat model now lives in docs/secrets-and-keychain.md
+# § The threat model. Its `apps` were DROPPED AS DUPLICATES: modules/parts/packages.nix
+# declares `apps.{secret,set-secret,remove-secret}` over `config.packages.<name>`, and two
+# app definitions for one binary is two descriptions to drift.
 #
-# THE CAPSULE INVARIANT is mechanical, not a convention: nothing in here may
-# reach OUTSIDE this directory by path, enforced by
-# ast-grep/rules/capsule-must-not-reach-out.yml (`files: modules/features/**`,
-# `kind: path_expression`, severity error) riding the existing
-# `checks.<system>.ast-grep` gate. That is why ./checks/module-evaluates.nix
-# takes `module` and `home-manager` as ARGUMENTS instead of importing
-# `../module.nix`.
+# THE CAPSULE INVARIANT is mechanical: nothing in here may reach OUTSIDE this directory by
+# path (ast-grep/rules/capsule-must-not-reach-out.yml, via `checks.<system>.ast-grep`).
+# That is why ./checks/module-evaluates.nix takes `module` and `home-manager` as ARGUMENTS
+# instead of importing `../module.nix`.
 #
 # UPSTREAM FIRST → ✅ `flake-parts.flakeModules.modules` exists → using it.
 # `flake.modules.<class>.<name>` (pinned flake-parts extras/modules.nix:32-73)

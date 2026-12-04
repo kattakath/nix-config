@@ -3,30 +3,11 @@
 # THE ONLY FILE ANYTHING OUTSIDE THIS DIRECTORY IMPORTS. Absorbed from the
 # standalone github:kattakath/nix-firmware-secrets flake by PLAIN COPY — history
 # stays in the archived origin repo, per the operator's decision.
+# ./module.nix is byte-identical to the origin's. Story: docs/monoflake-capsule-adr.md.
 #
-# WHAT MOVED, AND WHAT DID NOT:
-#   modules/firmware-provisioning.nix   -> ./module.nix        (byte-identical)
-#   flake.nix's `module-evaluates` check -> ./checks/module-evaluates.nix
-#   README.md                           -> ./README.md         (rehomed verbatim
-#                                                               but for Install /
-#                                                               Planting, which now
-#                                                               describe in-tree use)
-#   apps/firmware-plant.nix             -> DROPPED. It is a 61-line macOS
-#     `cp onto the mounted FAT volume` helper that DUPLICATES this repo's own
-#     `packages/raspberry-provision.nix` (the `raspberry-provision` flake app the flashing
-#     runbook actually tells the operator to run). Two copies of one procedure is
-#     two chances for the planted BASENAMES to drift apart, and the names are
-#     exactly what checks.raspberry-firmware-names exists to pin. The fleet has never
-#     invoked `#firmware-plant`; absorbing it would import a second, unused
-#     provisioning path.
-#   examples/pi-cloudflared.nix         -> DROPPED. It was a hand-maintained
-#     sketch of a raspberry for strangers; ../../../hosts/raspberry.nix is the real one,
-#     evaluated by `nix flake check` on every PR. A stale example in-tree is worse
-#     than no example — see the README's "How it is wired here".
-#   flake.nix's treefmt block + checks.treefmt -> DROPPED. This repo's own
-#     treefmt.nix / `checks.formatting` already covers this tree; a capsule
-#     carrying a second formatter config would be two sources of truth for one
-#     `nix fmt`.
+# The origin's `firmware-plant` app was DROPPED: it duplicated packages/raspberry-provision.nix
+# (the app the flashing runbook uses), and two copies of one procedure let the planted
+# BASENAMES drift — the names checks.raspberry-firmware-names pins.
 #
 # THE CAPSULE INVARIANT is mechanical, not a convention: nothing in here may
 # reach OUTSIDE this directory by path, enforced by

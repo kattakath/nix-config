@@ -8,10 +8,9 @@
 # that worktree is clean and not current. This wrapper adds only what gh-poi does
 # not do: refuse a dirty tree, switch to the default branch, fast-forward it.
 #
-# Why a wrapper at all, and why `set -e` matters: it replaced a hand-typed one-liner
-# whose clean-tree guard was joined by `&&` but whose branch sweep came after a `;`.
-# With the tree dirty, the guard failed and the sweep ran anyway (2026-10-30). Here
-# every step is fatal, so nothing past a failed guard runs.
+# Why a wrapper, with `set -e`: the hand-typed one-liner it replaced ran its branch sweep
+# after a `;`, so a failed clean-tree guard did not stop it (2026-10-30). Here every step
+# is fatal.
 #
 # Fast-forward ONLY: if the default branch has diverged (a history rewrite upstream,
 # or local commits), it stops and says so rather than resetting anything.
@@ -19,9 +18,8 @@
 # Usage: git-tidy [gh-poi flags]   e.g. `git-tidy --dry-run`, `git-tidy --state closed`
 #
 # `--dry-run` is dry for the WHOLE run, not just gh-poi: it reports the switch and
-# fast-forward it would make and changes no branch. Before 2026-10-30 the flag
-# reached gh-poi only, so a "dry" run still switched branches and fast-forwarded.
-# `git fetch --prune` still runs — the report would be stale without it.
+# fast-forward it would make and changes no branch. `git fetch --prune` still runs —
+# the report would be stale without it.
 # gh-poi takes its GitHub auth from the `gh` on PATH (programs.gh).
 #
 # Direct-push LANDED worktrees are swept too (global CLAUDE.md § Landing): gh-poi keys on a

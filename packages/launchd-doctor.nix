@@ -7,39 +7,18 @@
 #   (b) loaded but not declared — a plist no current generation ships. THE INVERSE
 #       of (a), and it needs its own check: nix-darwin's removal loop is
 #       single-transition, so an orphan it misses once is orphaned permanently
-#   (c) log growth — rotation IS live, and it is two mechanisms, not one
-#       (modules/darwin/logging.nix, 2026-09-22): `system.newsyslog` rename+create
-#       for the jobs that re-exec, and an hourly `logrotate --copytruncate` tick
-#       for the long-lived KeepAlive ones, which newsyslog BY DESIGN can never
-#       reclaim — launchd's fd survives the rename. So a log over the threshold
-#       here means a BROKEN rotator (tick out of its domain, unwritable state
-#       file, wrong tier), not an absent one
+#   (c) log growth — rotation is two mechanisms (modules/darwin/logging.nix: newsyslog
+#       for jobs that re-exec, an hourly `logrotate --copytruncate` for KeepAlive ones),
+#       so a log over the threshold means a BROKEN rotator, not an absent one
 #   (d) a fleet label launchd has DISABLED — it refuses to bootstrap with error
-#       119 until `launchctl enable`. ONLY `disabled` is reported: launchd has no
-#       operation to DELETE a key (`enable` on an enabled key is a no-op, and the
-#       only removal is hand-editing disabled.<uid>.plist), so an `enabled`
-#       leftover is untouchable and printing it is noise wearing a remedy
-#   (e) fleet-shaped logs in ~/Library/Logs that no installed plist writes (any
-#       plist in the scanned dirs, not only fleet ones, claims its own logs)
-#   (f) UNBOUNDED power assertions — a `caffeinate` holding one with no release
-#       condition at all. Not a launchd unit, and the one section here that is
-#       not; it is here because a leaked wake assertion has exactly the shape
-#       this doctor exists for (invisible to `nix flake check`, visible only on
-#       the running machine) and because this fleet now TAKES such assertions:
-#       modules/darwin/github-runner.nix holds one per CI job, since a Mac with
-#       `pmset sleep 1` was killing long jobs mid-flight. A fleet that asserts
-#       needs somewhere a leak shows up, and the alternative — a second doctor
-#       for one grep — is surface for its own sake.
-#
-# (d) AND (e) SHARE A ROOT, and it is worth naming: this doctor knows what the
-# fleet DECLARES AS LAUNCHD UNITS, not everything that lives in the same
-# namespace. Unscoped, (d) reported every leftover key as if it were actionable
-# and (e) reported macOS's own fsck_hfs.log as fleet litter. Both are now scoped
-# to what the check can actually prove — (e) twice over: lowercase-kebab names
-# only (Apple and third-party logs are CamelCase, spaced, or snake_case), and
-# never a basename that still resolves to a /nix/store command, which is what
-# keeps android-emu.log off the list while packages/spotlight-launchers.nix
-# still launches it.
+#       119 until `launchctl enable`. ONLY `disabled` is reported: launchd cannot
+#       DELETE a key, so an `enabled` leftover is untouchable and printing it is noise
+#   (e) fleet-shaped logs in ~/Library/Logs that no installed plist writes, scoped to
+#       lowercase-kebab names that resolve to no /nix/store command (unscoped, it reported
+#       macOS's own fsck_hfs.log)
+#   (f) UNBOUNDED power assertions — a `caffeinate` with no release condition. Not a
+#       launchd unit, but the same shape (visible only on the running machine), and the
+#       fleet takes such assertions: modules/darwin/github-runner.nix holds one per CI job.
 # `nix flake check` proves what the config SAYS. Only this proves what launchd DID.
 #
 # NO NIX-TIME THREADING, deliberately — same contract as claude-otel-doctor.nix.
@@ -55,11 +34,9 @@
 # `--json`: the same findings, machine-readable, one array per section, plus the
 # exit code — `{"scope":N,"sections":{"loaded":[…],…},"heartbeatCovered":[…],"units":[…],"rc":N}`
 # on stdout, exit code unchanged. `units` is every LOADED fleet unit's raw `runs`,
-# `last exit code` and `state` (not findings; fleet-gauges reads it).
-# The human report is the default and is not touched: in JSON mode it is still
-# produced, line for line, and sent to /dev/null, while each finding ALSO records
-# an object through `note`. One code path, two renderings — a separate JSON pass
-# would be a second copy of every test, and the two would drift.
+# `last exit code` and `state` (not findings; fleet-gauges reads it). The human report is
+# still produced and sent to /dev/null while each finding ALSO records an object through
+# `note`: one code path, two renderings, so the two cannot drift.
 #
 # READ-ONLY. It prints remedies; it never runs them. Bootstrapping a daemon needs
 # root and is the operator's call.

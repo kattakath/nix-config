@@ -2,95 +2,44 @@
 #
 # THE ONLY FILE ANYTHING OUTSIDE THIS DIRECTORY IMPORTS. Absorbed from the
 # standalone github:kattakath/nix-media-cli flake by PLAIN COPY — history stays
-# in the archived origin repo, per the operator's decision.
-#
-# The LARGEST capsule and the last
-# of the seven satellites but one. Its live surface is narrow in nix-config's
-# terms — one option set in modules/home/default.nix — and was zero in the
-# since-retired [redacted]'s, which is why a tree this big could move in one
-# wave without moving a host drv.
+# in the archived origin repo, per the operator's decision. Its live surface is one
+# option set in modules/home/default.nix. Story: docs/monoflake-capsule-adr.md.
 #
 # ---- THE THREE THINGS THAT ARE LOAD-BEARING HERE ----------------------------
 #
-# 1. `package-graph.nix` IS ONE COPY, CALLED TWICE. It is imported by this file
-#    (for the checks) and by ./module.nix (for `home.packages`), and that is the
-#    whole reason the file exists: before it, the flake and the module each
-#    spelled the 11-node graph out, `defaultModel` existed on the module side
-#    alone, and the two `media-describe` derivations were quietly different. Its
-#    own header records that. Do not re-inline it into either caller.
+# 1. `package-graph.nix` IS ONE COPY, CALLED TWICE — by this file (checks) and by
+#    ./module.nix (`home.packages`). Before it, the two spelled the graph out separately
+#    and their `media-describe` drvs quietly differed. Do not re-inline it into either caller.
 #
 # 2. THE INNER `nix-<name>-run` WRAPPER STAYS — why, and how it nests under the
 #    engine launcher's `nix-<name>`, is in ./module.nix's header (`mkAgentProgram`).
 #
-# 3. THE launchd COMMENT BLOCK IN ./module.nix IS THE ARGUMENT, NOT DECORATION.
-#    The `QueueDirectories` / `ProcessType` / `KeepAlive` / `RunAtLoad` /
-#    `StartInterval` table at the top of that file is the record that EVERY queue
-#    mechanism here is launchd's own — there is no scheduler, no polling loop and
-#    no supervision daemon of ours anywhere in the queue. It is the
-#    motto's "Community Legos" half, measured and written down, and it is what
-#    answers "why did you hand-roll a job queue" with "we did not". It is carried
-#    over VERBATIM and must stay that way.
+# 3. THE launchd COMMENT BLOCK IN ./module.nix IS THE ARGUMENT, NOT DECORATION. Its
+#    `QueueDirectories` / `ProcessType` / `KeepAlive` / `RunAtLoad` / `StartInterval`
+#    table records that EVERY queue mechanism here is launchd's own — no scheduler, no
+#    polling loop, no supervision daemon of ours. It must stay VERBATIM.
 #
-# ---- WHAT MOVED, AND WHAT DID NOT -------------------------------------------
-#   modules/media-cli.nix  -> ./module.nix   (byte-identical but for the
-#                                             `../lib/packages.nix` ->
-#                                             `./package-graph.nix` import the
-#                                             capsule invariant forces)
-#   lib/packages.nix       -> ./package-graph.nix — moved to the capsule ROOT,
-#     NOT kept under `lib/`. A capsule may not use a parent-directory path
-#     literal anywhere, even one that stays inside the capsule
-#     (ast-grep/rules/capsule-must-not-reach-out.yml, severity error), so from
-#     `lib/` every `callPackage` line would have had to be `../packages/`.
-#     The flattening is what makes them `./packages/` — same functions, same
-#     store paths, same drvs. tart-vms flattened its four modules for the same
-#     reason.
-#   packages/*.nix (11)    -> ./packages/ VERBATIM. Not one byte: every one of
-#     them is a `writeShellApplication`/`writeShellScriptBin` whose script text
-#     IS the derivation, so an edit here is a changed drv, a changed
-#     `home.packages`, and a changed `darwin-system` — which is precisely what
-#     this wave's acceptance test forbids.
-#   checks/queue-state-machine.nix -> ./checks/ verbatim but for its signature:
-#     `../packages/media-queue.nix` became a `queueSrc` ARGUMENT this file
-#     supplies. Same capsule invariant, same fix the other capsules used for
-#     their `module` argument.
-#   flake.nix's 3 inline EVAL checks -> ./checks/module-evaluations.nix, bodies
-#     and comments verbatim, + a fourth: the kill-switch `inert` gate, which the
-#     satellite did not need and this repo does (see that file).
-#   flake.nix's `packages` + `apps`  -> NOT re-published. See the next block.
-#   flake.nix's `formatter` + nixConfig -> DROPPED. This repo's treefmt.nix and
-#     modules/nixos/nix-cache.nix already own both, once.
-#   .github/, CODE_OF_CONDUCT.md, CONTRIBUTING.md, SECURITY.md, LICENSE ->
-#     NOT copied. Collapsing seven CI pipelines into one is the point of
-#     ADR-002; this repo has its own governance files and its own MIT LICENSE.
-#   README.md -> ./README.md, rehomed next to the code it describes.
+# Layout traps: a capsule may not use a parent-directory path literal at all
+# (ast-grep/rules/capsule-must-not-reach-out.yml), hence package-graph.nix at the ROOT
+# and checks/queue-state-machine.nix taking `queueSrc` as an ARGUMENT. ./packages/*.nix
+# are `writeShellApplication`s whose script text IS the drv: any edit there moves
+# `home.packages` and `darwin-system`.
 #
-# ---- THE UN-PUBLISHING IS A DECISION, AND HERE IT IS (ADR-002 §7.3) ---------
-# The satellite exported all 11 packages and 9 apps. This capsule exports
-# NEITHER, and that is a deliberate narrowing rather than an oversight:
-#
-#   * nix-config has NEVER carried a media package or app. Every one of these
-#     CLIs reaches the Mac through ./module.nix's `home.packages`, built with
-#     the HOST's pkgs — publishing a second, perSystem-pkgs copy would add one
-#     `nix flake show` row per package that nothing in the fleet consumes.
-#   * The shellcheck coverage the satellite's CI got from BUILDING them is NOT
-#     lost — `media-cli-packages` below builds all of them in one derivation.
-#     That is the same call keychain-secrets made, for the reason ADR-002 §7.4
-#     names "the highest-cost silent loss available": nix-config's darwin CI leg
-#     builds `.#checks.<system>` and none of its packages.
-#   * The path back is one line each (`packages = lib.optionalAttrs isDarwin
-#     graph;`), if a `nix run .#media-describe` ever has a caller.
+# ---- THE UN-PUBLISHING IS A DECISION (ADR-002 §7.3) -------------------------
+# This capsule exports NO packages and NO apps: every CLI reaches the Mac through
+# ./module.nix's `home.packages` with the HOST's pkgs, so a perSystem copy would be
+# `nix flake show` rows nothing consumes. Shellcheck coverage is NOT lost:
+# `media-cli-packages` below builds all of them (ADR-002 §7.4: the darwin CI leg builds
+# `.#checks.<system>`, none of the packages). The path back is one line each
+# (`packages = lib.optionalAttrs isDarwin graph;`).
 #
 # UPSTREAM FIRST → grepped the pinned home-manager for a launchd `arg0` seam
 # (`ProgramArguments|waitForNixStore|wait4path` over modules/launchd/):
-# `waitForNixStore`, whose own description in modules/launchd/default.nix
-# documents the trade "appear[s] under its own name, rather than as
-# 'sh' … but the agent will fail to start if launchd runs it before the Nix store
-# is mounted" — i.e. it drops wait4path entirely. Nothing CAN "still wait"
-# from inside a store-resident wrapper (launchd must exec it out of /nix first).
-# The `nix-` PREFIX and a store-bash interpreter — the two the TCC measurement
-# was made with — are upstream's `launchd.agents.<name>.launcher.name` and
-# `.launcher.shell`; modules/home/launchd-launcher.nix sets both on the ENGINE
-# side. ./module.nix still builds its own wrapper (see its header).
+# `waitForNixStore` names the process but "the agent will fail to start if launchd runs
+# it before the Nix store is mounted" — it drops wait4path entirely. The `nix-` PREFIX and
+# store-bash interpreter are upstream's `launchd.agents.<name>.launcher.{name,shell}`,
+# set on the ENGINE side by modules/home/launchd-launcher.nix; ./module.nix still builds
+# its own wrapper (see its header).
 # UPSTREAM FIRST → ✅ `flake-parts.flakeModules.modules` exists and is already
 # adopted by modules/parts/capsules.nix → using its shape.
 { inputs, lib, ... }:

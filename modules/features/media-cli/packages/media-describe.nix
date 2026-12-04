@@ -3,156 +3,63 @@
 #   media-describe [--dry-run] [--overwrite] [--no-caption]
 #                  [--model NAME] [--min-score N] <file-or-dir>...
 #
-# Why this exists: choosing which shot to post is a RETRIEVAL problem, and a
-# photo library answers no questions about itself. Finder can sort by date and
-# nothing else; `IMG_7454.jpg` tells you nothing. This writes what the image is
-# INTO the image, so Spotlight, Finder, Lightroom and Bridge can all answer
-# "which one was the hillside shot?" without a database in between.
+# Choosing which shot to post is a RETRIEVAL problem; this writes what the image is
+# INTO the image, so Spotlight, Finder, Lightroom and Bridge can answer it with no database.
 #
-# THE DURABILITY RULE, which is the whole design: words go in the FILE, vectors
-# go in an INDEX. A caption survives every model upgrade and every move between
-# machines; an embedding is invalidated the day you change embedding models. So
-# the expensive, irreplaceable artifact (the sentence) is embedded, and the
-# cheap, regenerable one (the vector) is left to `rclip`, which keeps its own
-# SQLite index, rebuildable at any time by RE-SCANNING THE PHOTOS. Note rclip
-# embeds the PIXELS, not these captions — which is exactly why it finds things no
-# caption mentions, and why a description could never reconstruct its index.
-# Nothing here writes a vector into a photo.
+# THE DURABILITY RULE, the whole design: words go in the FILE, vectors in an INDEX. A
+# caption survives model upgrades and moves; an embedding does not. `rclip` keeps its own
+# rebuildable index of the PIXELS (not these captions). Nothing here writes a vector into a photo.
 #
-# What gets written, and why these tags:
+# Tags written:
+#   XMP:Description   the sentence. VERIFIED: Spotlight indexes it as kMDItemDescription.
+#   XMP:Subject       the labels; verified to land in kMDItemKeywords.
+#   XMP:Rating        from the aesthetics score, for Lightroom/Bridge. NOT indexed by
+#                     Spotlight (kMDItemStarRating stays null — measured).
+#   IPTC:Keywords     the legacy IIM twin of dc:subject, for older tools.
 #
-#   XMP:Description   the sentence. VERIFIED on this Mac: Spotlight indexes it
-#                     as kMDItemDescription, so `mdfind` and Finder's search
-#                     bar find it. This is the one that pays for the run.
-#   XMP:Subject       the labels, as keywords. Also verified: it lands in
-#                     kMDItemKeywords.
-#   XMP:Rating        derived from the aesthetics score, for Lightroom/Bridge.
-#                     NOT indexed by Spotlight (kMDItemStarRating stays null —
-#                     measured), so it is a bonus for other tools, never the
-#                     reason to run this.
-#   IPTC:Keywords     the legacy IIM twin of dc:subject, for the older tools
-#                     and indexers that read only that one.
+# DELIBERATELY NOT WRITTEN: XMP-iptcCore:AltTextAccessibility. IPTC 2025.1 says alt text
+# "should not be confused with" Description, and the HTML Standard (§4.8.4.4.14) tells
+# generators to write NO alt text rather than a phony one; this tool sees pixels, not
+# context. If these photos are published, their alt text wants a human. (For whoever adds
+# it back: the family is `iptcCore`, NOT `iptcExt` — an `-XMP-iptcExt:` write silently fails.)
 #
-# WHAT IS DELIBERATELY *NOT* WRITTEN: XMP-iptcCore:AltTextAccessibility. An
-# earlier version put this same sentence there too, and that was wrong twice
-# over. IPTC 2025.1 defines Alt Text as something that "should not be confused
-# with" Description/Caption — the caption is the who/what/why and may name
-# people, while alt text is replacement text for assistive technology — so one
-# string cannot correctly be both. More seriously, the HTML Living Standard's
-# "Guidance for markup generators" (§4.8.4.4.14) tells generators to obtain alt
-# text FROM THE USER and, failing that, to write nothing, precisely so that the
-# error of a missing alt attribute is not replaced by "the even more egregious
-# error of providing phony alternative text". Alt text is defined by an image's
-# purpose IN CONTEXT; this tool sees pixels and no context, so anything it wrote
-# there would be an unreviewed guess sitting in the field WCAG conformance
-# depends on. Nothing reads that field today, so writing it bought nothing and
-# risked exactly that. If these photos are ever published, their alt text wants
-# a human.
+# THE WALK IS NOT REIMPLEMENTED: stage one is `media-fix-extension --only image --print0`,
+# which brings the package refusal, the dataless-iCloud / in-flight / AppleDouble guards, and
+# the lying-extension rename (`auge` and `exiftool` dispatch on the extension).
 #
-# (Kept for whoever adds it back: the family is `iptcCore`, NOT `iptcExt` —
-# the tags live under "new IPTC Core 1.3 properties" in exiftool's XMP.pm, and
-# an `-XMP-iptcExt:AltTextAccessibility=` write silently fails.)
+# THREE TARGETED `auge` CALLS, NEVER `--all`. Measured (auge 1.9.0, one 18 MP JPEG):
+# --classify 0.07s, --aesthetics 0.12s, --face-quality 0.14s; --all 10.4s AND its stdout is
+# not parseable JSON (Vision framework noise). Combining flags does NOT work either: `auge
+# --classify --aesthetics` silently reports only the LAST mode.
 #
-# THE WALK IS NOT REIMPLEMENTED. Stage one is `media-fix-extension --only image
-# --print0`, whose `--print0` seam exists for exactly this kind of caller. That
-# buys, for free and already tested, the recursive walk, the refusal to enter a
-# macOS package (`.photoslibrary`), and the three read-before-you-read guards:
-# dataless iCloud files (sniffing one materialises it, so a folder sweep would
-# quietly pull gigabytes down), in-flight `.crdownload`/`.part` files, and
-# `._name` AppleDouble siblings. It also RENAMES a lying extension first, which
-# matters here: `auge` and `exiftool` both dispatch on the extension, so a JPEG
-# named `.png` would be analysed and tagged as the wrong format. Reusing it
-# means those guards can never drift out of sync between the two tools.
+# `is_utility` (screenshot/receipt/document) gets labels but never a caption: the VLM call is
+# three orders of magnitude dearer than Vision, and a caption of a screenshot is worthless.
 #
-# THREE TARGETED `auge` CALLS, NEVER `--all`. Measured on this Mac (macOS
-# 26.6.2, auge 1.9.0), on one 18-megapixel JPEG:
+# THE CAPTION GOES THROUGH OLLAMA'S HTTP API, NOT `ollama run`: the CLI parses image paths
+# out of the prompt string and breaks on spaces. Ollama is a soft dependency: without it the
+# run still writes labels and rating, and says so.
 #
-#   --classify      0.07s     --aesthetics  0.12s     --face-quality  0.14s
-#   --all          10.4s      AND its stdout is not parseable JSON — Vision
-#                             writes framework noise (`FBBA: creating
-#                             VNFaceBBoxAligner…`, a missing smudgenet bundle)
-#                             into the stream, so `jq` fails on it.
+# `temperature: 0` AND A FIXED SEED ARE LOAD-BEARING: at default sampling the same photo got
+# a different caption on each of two runs (measured), so an index built from captions could
+# never be rebuilt identically. The prompt asks for NOUNS, not mood: measured on three photos,
+# noun-first recovered a camera, a wristwatch and a dispenser that mood-first dropped.
 #
-# So `--all` is ~30x slower AND unusable from a script. The three calls are
-# clean JSON and total ~0.33s. Combining flags does NOT work either — `auge
-# --classify --aesthetics` silently reports only the LAST mode given, so each
-# analysis genuinely needs its own invocation.
+# HEIC is converted to a TEMPORARY JPEG for the caption step only; the original is only read.
+# Idempotent: a file with an XMP:Description is skipped; `--overwrite` forces a re-describe.
 #
-# `is_utility` SHORT-CIRCUITS THE EXPENSIVE HALF. Apple's aesthetics pass
-# returns a flag meaning "this is a screenshot/receipt/document, not a
-# photograph". Those still get labels, but never a caption: the VLM call is
-# three orders of magnitude more expensive than the Vision calls, and a
-# generated sentence about a screenshot is worth nothing for choosing a post.
+# Output grammar (`done:` / `skip:` / `OK:` / `error:`, file in single quotes) is a CONTRACT
+# shared with the other media CLIs (see media-fix-extension.nix): media-queue's worker counts
+# `done:` lines, so invented vocabulary is reported as having done nothing.
 #
-# THE CAPTION GOES THROUGH OLLAMA'S HTTP API, NOT `ollama run`. The CLI finds
-# images by parsing file paths out of the prompt STRING, which breaks on the
-# spaces that fill every real photo library ("Screenshot 2026-08-30 at 6.14.18
-# AM.png"). The API takes the image as base64 in a JSON field, where a filename
-# cannot be misread as prose. Ollama is a soft dependency, deliberately: with
-# it absent or the model unpulled, the run still writes labels and rating and
-# says so, rather than failing and leaving the library half-tagged.
+# `-overwrite_original_in_place -P` is deliberate: plain `-overwrite_original` renames a new
+# file over the original, dropping xattrs (Finder tags, kMDItemWhereFroms) and stamping a fresh
+# mtime on every photo. No `_original` copies are left; only metadata segments are rewritten.
 #
-# `temperature: 0` AND A FIXED SEED ARE LOAD-BEARING, not tuning. At Ollama's
-# default sampling the same photo gets a DIFFERENT caption on every run —
-# measured, twice in a row on one image:
-#
-#   "…hillside path, holding cameras, with trees and steps…"
-#   "…hillside with stone steps, enjoying a casual outdoor adventure."
-#
-# That makes re-describing a library non-reproducible and quietly shifts every
-# downstream embedding, so an index built from these captions can never be
-# rebuilt identically. At temperature 0 with a seed, two runs are byte-identical.
-# Note what else that first sample shows: the model DOES see the cameras. An
-# object missing from a caption is usually the sampler, not the model's sight.
-#
-# THE PROMPT ASKS FOR NOUNS, NOT MOOD, for the same retrieval reason. "Conveying
-# casual, friendly camaraderie" spends a third of a 25-word budget on words
-# nothing will ever search for. Measured against the older mood-first wording on
-# the same three photos, the noun-first prompt recovered a camera, a wristwatch
-# and a wall dispenser that the mood-first one had dropped — and lost nothing.
-#
-# HEIC is converted to a TEMPORARY JPEG for the caption step only. Every iPhone
-# photo is HEIC and vision models generally reject it; the original is never
-# rewritten by that conversion, only read.
-#
-# Idempotent by default: a file that already carries an XMP:Description is
-# skipped, so re-running over a library only fills the gaps. `--overwrite`
-# forces a re-describe when you change models.
-#
-# Output grammar (`done:` / `skip:` / `OK:` / `error:`, each naming the file in
-# single quotes) is the one shared with the other media CLIs — see
-# media-fix-extension.nix. It is a CONTRACT, not a style: media-queue's worker counts
-# `done:` lines to report what changed and lifts the first `skip:`/`OK:` line as
-# the reason a batch changed nothing, so a CLI that invents its own vocabulary
-# is silently reported as having done nothing at all.
-#
-# `-overwrite_original_in_place -P` is deliberate. Plain `-overwrite_original`
-# writes a NEW file and renames it over the original, which drops every extended
-# attribute (Finder tags, `kMDItemWhereFroms` download provenance) and stamps a
-# fresh mtime on every photo — reordering the library by Date Modified and making
-# backups re-upload everything. In-place keeps the inode and `-P` keeps the date.
-# Neither form leaves a full
-# `IMG_1234.jpg_original` copy beside every file, which in a photo library
-# means doubling it on disk and showing the operator two of everything in
-# Finder. The writes are metadata-segment-only — the compressed image data is
-# preserved byte-for-byte, so there is nothing to roll back to.
-#
-# `-P` MAKES MTIME A LIVENESS TRAP — MEASURED, incident 2026-09-05. Because
-# `-P` deliberately preserves the original modification time, a SUCCESSFUL
-# write never bumps it. `ls -lt`, `find -newermt`, and any other mtime-based
-# "is this tool doing anything?" check is a GUARANTEED FALSE NEGATIVE against
-# this file, no matter how many photos it has actually described. That false
-# reading, stacked with the worker's own end-of-job-only log flush (see
-# packages/media-queue.nix's `tail -f "$scratch"` comment), is what turned a
-# perfectly healthy ~4-hour describe batch into a "hung job" diagnosis. The
-# real liveness probes, also in docs/photo-system.md:
-#
-#   # authoritative: how many are actually described right now
-#   exiftool -q -q -m -if '$XMP:Description' -p '1' "<folder>" | wc -l
-#
-#   # is a model call in flight right now
-#   pgrep -afl curl | grep 11434
-#
+# `-P` MAKES MTIME A LIVENESS TRAP (incident 2026-09-05): a successful write never bumps mtime,
+# so `ls -lt` / `find -newermt` read as "hung" on a healthy batch. Real probes:
+#   exiftool -q -q -m -if '$XMP:Description' -p '1' "<folder>" | wc -l   # described so far
+#   pgrep -afl curl | grep 11434                                          # model call in flight
+# Story: docs/photo-system.md § Is a describe job actually running?
 {
   lib,
   writeShellApplication,

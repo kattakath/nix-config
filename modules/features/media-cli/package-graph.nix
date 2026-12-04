@@ -1,35 +1,15 @@
 # THE PACKAGE GRAPH, ONCE.
 #
 # This capsule's `flake-module.nix` and its `module.nix` both need every package
-# here, wired to each other in exactly one way. They used to each spell the
-# whole graph out — 11 `callPackage`s apiece, differing only in `./` vs `../`
-# and in one line the module had and the flake did not.
+# here, wired to each other in exactly one way. When each spelled the graph out,
+# `defaultModel = cfg.visionModel` existed on the module side alone, so the two
+# `media-describe` drvs quietly differed: a copy of a graph is a place for an option
+# to go missing. It sits at the capsule ROOT because a capsule may not use a `../`
+# path literal at all (ast-grep/rules/capsule-must-not-reach-out.yml).
 #
-# ABSORBED NAME: this was `lib/packages.nix` in the satellite. It moved to the
-# capsule ROOT rather than staying under `lib/` because a capsule may not use a
-# parent-directory path literal ANYWHERE — even one that stays inside the
-# capsule (ast-grep/rules/capsule-must-not-reach-out.yml, severity error). From
-# `lib/` every one of the callPackage lines below would have had to be `../packages/`;
-# from the root they are `./packages/`, which is the same store path, the same
-# derivation, and the reason the flattening is a re-home and not a rewrite. Same
-# move tart-vms made with its four modules.
-#
-# That one line is the whole argument for this file. `defaultModel =
-# cfg.visionModel` existed on the module side alone, so the flake's
-# `packages.media-describe` and the module's were quietly different
-# derivations; and when `defaultHost` was added for the launchd worker (see
-# packages/media-describe.nix), there was a second knob that had to be
-# remembered in two places or silently apply in one. A copy of a graph is not
-# DRY debt in the abstract — it is a place for an option to go missing.
-#
-# The flake's own warning already said this about ONE file:
-#
-#   Named so siblings can be threaded in explicitly rather than
-#   re-instantiated: callPackage's defaults would otherwise build a SECOND
-#   media-fix-extension for media-fix and a third for media-describe, and the
-#   three could drift.
-#
-# Same hazard, one level up. This is that fix applied BETWEEN the two callers.
+# Siblings are threaded in explicitly rather than re-instantiated: callPackage's
+# defaults would otherwise build a SECOND media-fix-extension for media-fix and a
+# third for media-describe, and the three could drift.
 {
   pkgs,
   # Both default to the underlying package's own default, so a caller that

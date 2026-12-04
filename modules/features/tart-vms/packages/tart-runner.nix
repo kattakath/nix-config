@@ -15,13 +15,9 @@
 #      mix of controllers shares the hard Apple Virtualization budget of
 #      TWO concurrent macOS guests per host.
 #
-# THE WAIT FOR WORK HAPPENS ON THE HOST, NOT IN A GUEST (2026-09-06).
-# Until this change the controller booted an 8 GB guest and ran `./run.sh`
-# inside it, so the guest long-polled GitHub while idle — a lane held one of
-# Apple's two guest slots, and 8 GB of RAM, with no job to show for it. The
-# GitLab lane never had this problem: gitlab-runner is a small host-side
-# listener and the guest exists only for the duration of a job. The shape is
-# now the same on both lanes:
+# THE WAIT FOR WORK HAPPENS ON THE HOST, NOT IN A GUEST (2026-09-06): an idle guest
+# long-polling GitHub held one of Apple's two guest slots and 8 GB of RAM with no job.
+# Like the GitLab lane, a guest now exists only for the duration of a job:
 #
 #   job queued at the forge (free, up to 24h)
 #     -> tart-runner-poll (host, cheap REST) sees queued work for THESE labels
