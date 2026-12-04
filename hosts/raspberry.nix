@@ -53,15 +53,9 @@
     # mkForce-overrides anyway. Its one useful line is populateRootCommands, copied
     # below.
     "${modulesPath}/installer/sd-card/sd-image.nix"
-    # Both of these are IN-TREE CAPSULES
-    # (modules/features/cloudflared-connector/ and modules/features/firmware-secrets/),
-    # absorbed from standalone flakes by ADR-002 waves 3 and 4. Each arrives
-    # already resolved to a MODULE, through the flake's own `flake.modules.nixos`
-    # registry and mkNixos's specialArgs — a capsule is only ever entered through
-    # its flake-module.nix, never imported by path from here. That is also why
-    # neither name ends in `-secrets`/`-connector`: a leftover
-    # `firmware-secrets.nixosModules.default` fails loudly rather than
-    # half-resolving.
+    # IN-TREE CAPSULES (ADR-002), each arriving already resolved to a MODULE through
+    # `flake.modules.nixos` and mkNixos's specialArgs: a capsule is entered only via its
+    # flake-module.nix, never imported by path from here.
     cloudflaredConnectorModule
     firmwareSecretsModule
     # Imported by PATH, unlike the two capsules above, because both are plain
@@ -81,14 +75,10 @@
   # the upstream-first grep that justifies it being ours.
   local.uplinkWatchdog.enable = true;
 
-  # SECOND INGRESS. The watchdog above can only ever hand the tunnel a working
-  # uplink; it is powerless when the CONNECTOR itself dies, which is what happened
-  # on 2026-10-01 (Access healthy and still issuing a login URL, zone healthy, the
-  # site answering Cloudflare 1033 and SSH timing out at banner exchange). With
-  # sshd loopback-bound that was a total loss of the host and a ~40-minute physical
-  # reflash. This opens sshd's port on the two LAN interfaces — keys-only, not
-  # internet-reachable — so the LAN becomes a real recovery path. The module header
-  # carries the exposure analysis and the upstream-first grep; the interface list
+  # SECOND INGRESS. The watchdog cannot help when the CONNECTOR itself dies, which on
+  # 2026-10-01 cost a total loss of the host and a ~40-minute physical reflash. This
+  # opens sshd's port on the two LAN interfaces (keys-only, not internet-reachable).
+  # The module header carries the exposure analysis and the upstream-first grep; the interface list
   # is cross-checked by `raspberry-security-posture` against the two places these two
   # names are independently spelled, so a rename cannot leave this list stale.
   #
@@ -130,8 +120,6 @@
 
   networking.hostName = "raspberry";
   # avahi publishes `raspberry.local` (its host-name defaults to networking.hostName).
-  # The rename (2026-12) pinned it to the previous name for one step; `raspberry.local` was probed
-  # free from the Pi before the pin was dropped (`avahi-resolve` timed out).
 
   # ── BOOT CHAIN (nixos-hardware, since the raspberry-pi-nix exit) ─────────────
   # GPU firmware -> U-Boot (u-boot.bin on FIRMWARE) -> extlinux.conf on the ROOT
@@ -191,10 +179,9 @@
   #     All 10 multi-hour stalls in the journal predate it.
   #   * feature_disable=0x2000000: turns off SAE_EXT (the bit map in brcmfmac feature.h), close
   #     to what Raspberry Pi OS ships. A cheap A/B: unproven for the plain WPA-PSK reject.
-  # Correction: feature_disable IS available on this kernel. modinfo lists it, but it is
-  # declared with sysfs permission 0, so /sys/module hides it. An earlier note here said
-  # otherwise. iwd was evaluated (2026-12-03) and set aside for now: it sends the same
-  # nl80211 connect to the same firmware, so it cannot change this reject.
+  # feature_disable IS available on this kernel: modinfo lists it, but sysfs permission 0
+  # hides it from /sys/module. iwd was set aside (2026-12-03): it sends the same nl80211
+  # connect to the same firmware, so it cannot change this reject.
   boot.extraModprobeConfig = "options brcmfmac roamoff=1 feature_disable=0x2000000";
   # wpa_cli's client socket directory. nixpkgs patches wpa_cli to bind
   # /run/wpa_supplicant/client, which only the networking.wireless module creates (its
@@ -217,10 +204,8 @@
     "dmask=0077"
   ];
 
-  # TPM2: no workaround here any more. nixos-hardware raspberry-pi/4/default.nix
-  # sets `boot.initrd.systemd.tpm2.enable = false` itself ("Allow building kernel")
-  # — the same tpm-tis/tpm-crb modules-shrunk failure this file used to mkForce
-  # away on the old kernel. One copy, upstream's.
+  # TPM2: no workaround here; nixos-hardware raspberry-pi/4 sets
+  # `boot.initrd.systemd.tpm2.enable = false` itself.
 
   # systemd stage-1.
   # It replaced a forced scripted initrd on 2026-11-07, after the 6.6.51 kernel whose
@@ -228,10 +213,7 @@
   # initrd and its option, so nothing can switch back. If a boot ever hangs in stage-1, pick the previous extlinux entry at the
   # U-Boot menu (HDMI/serial) — every older generation boots the scripted initrd.
 
-  # The libbpf C23 patch (`kernelPatches.libbpf_C23_compat`) is GONE with the
-  # 6.6.51 kernel: nixos-hardware's linux-rpi tag stable_20260911 already declares
-  # `const char *next_path` in tools/lib/bpf/libbpf.c (fetched and read
-  # 2026-10-21), which is exactly the line that patch changes.
+  # No libbpf C23 patch: linux-rpi stable_20260911 already carries its one-line fix.
 
   # NO IPv6 TEMPORARY ADDRESSES. Privacy extensions (RFC 4941) hide a CLIENT from
   # tracking; a server named in DNS gains nothing from them — and here they piled up.
@@ -239,11 +221,9 @@
   # temporaries from it — on every re-add and on every pre-expiry regeneration — and
   # a temporary outlives its base being deleted unless the delete carries
   # IFA_F_MANAGETEMPADDR (Linux v6.6 addrconf.c:2583, :4594, :3063). So link churn
-  # piles them up for their full valid lifetime (up to 7 days). Measured 2026-10-17:
-  # wlan0 held 371 IPv6 addresses (369 temporary, 275 deprecated). Distinct new ones
-  # per day tracked the churn: 10-15, 109 base re-adds -> 111; 10-16, 72 re-adds and
-  # 1,073 carrier losses -> 181. That was during a watchdog storm that bounced wlan0
-  # 2,417 times in two days, and every one of them was also an avahi record.
+  # piles them up for their full valid lifetime (up to 7 days). Measured 2026-10-17,
+  # after a watchdog storm: wlan0 held 371 IPv6 addresses (369 temporary), each also
+  # an avahi record.
   #
   # The off switch is exact: ipv6_create_tempaddr() refuses when use_tempaddr <= 0
   # (addrconf.c:1349), and all three creation paths go through it.
@@ -284,31 +264,18 @@
   local.cloudflaredConnector.tokenFile =
     config.local.firmwareProvisioning.files.cloudflared-token.target;
 
-  # raspberry runs exactly ONE connector — the primary, above. dontsell.ai's second,
-  # independent connector was hand-written HERE, then moved to the private
-  # [redacted] composition, and is now RETIRED on both sides: the app formerly
-  # at app.dontsell.ai moved to the dontsell.ai apex, which Cloudflare proxies
-  # straight to Vercel, so the Pi serves nothing for that zone. Recorded because
-  # the constraint recurs: a `cfargotunnel.com` CNAME only resolves inside the
-  # SAME Cloudflare account as the tunnel it names, and dontsell.ai's zone lives
-  # in a different account from the fleet's primary — so such a zone can never
-  # share this host's tunnel; it needs its own connector again. See
-  # docs/private-home-modules.md.
+  # raspberry runs exactly ONE connector. The recurring constraint: a
+  # `cfargotunnel.com` CNAME resolves only inside the SAME Cloudflare account as its
+  # tunnel, so a zone in another account (dontsell.ai's) needs its own connector.
+  # Story: docs/private-home-modules.md.
 
   local.firmwareProvisioning.files = {
     # Connector token (`TUNNEL_TOKEN=<token>`). REQUIRED — the connector cannot start
     # without it, so the install unit fails (and blocks the connector) when there is
-    # genuinely no token to install. That is still true and still correct.
-    #
-    # WHAT CHANGED, and why the old wording here was dangerously wrong: it read
-    # "fails (and blocks the connector) if it is absent" as if absence were the only
-    # way to fail. An UNREADABLE firmware partition failed it too — via
-    # RequiresMountsFor, as a DEPENDENCY failure, which no Restart= can retry — and
-    # `requiredBy` then turned that into a PERMANENT loss of the only REMOTE route in. The
-    # connector's own module is explicitly built to survive a missing token
-    # (Restart=on-failure, so a late plant self-heals without a rebuild); a hard
-    # Requires= on a non-restarting oneshot silently overrode that design.
-    #
+    # genuinely no token to install.
+    # TRAP: an UNREADABLE firmware partition fails it too, as a DEPENDENCY failure no
+    # Restart= retries, and `requiredBy` then makes that a PERMANENT loss of the only
+    # remote route in.
     # `cache = true` is what makes `required = true` safe to keep: the last token that
     # installed cleanly is kept OFF this partition, so a FAT mount that stops working
     # degrades to "install from cache" instead of "no way in". The unit still fails
@@ -335,30 +302,14 @@
       before = [ "supplicant-wlan0.service" ];
       postInstall = "${pkgs.util-linux}/bin/rfkill unblock wifi || true";
     };
-    # The heartbeat monitor's PROJECT PING KEY (healthchecks.io) — one line, no
-    # trailing newline needed. It was a complete ping URL (`heartbeat-url`) until the
-    # fleet heartbeat registry; one key now serves every check, and the slug lives in
-    # this repo (`local.serviceHeartbeat.slug`) instead of in a planted file. A card
-    # still carrying the old `heartbeat-url` is simply ignored: re-plant under the
-    # new name.
-    #
-    # OPTIONAL (`required = false`, the default) ON PURPOSE, and this is the whole
-    # argument: aborting would brick a live server over a MONITORING credential,
-    # which is the inverse of the failure the heartbeat exists to prevent. A Pi
-    # flashed without it boots, serves, and does not heartbeat — which reads as "not
-    # verified healthy", not "down". A fresh flash therefore alerts until the key is
-    # planted, and that is correct rather than a bug. Plant it in the same step as
-    # the connector token if you want them to arrive together.
-    #
-    # NOT cached (`cache = false`, the default). The connector token caches because
-    # losing it makes the host UNREACHABLE; losing this one merely stops the
-    # heartbeat, and the capsule's own guidance is to leave caching off for a file
-    # whose absence only degrades a feature. A second copy of a credential on disk
-    # has to earn itself.
-    #
-    # No `before`/`requiredBy`: the consumer is a TIMER, not a boot-critical service,
-    # so ordering buys nothing and `requiredBy` is precisely the mistake the
-    # connector-token comment above records.
+    # The heartbeat monitor's PROJECT PING KEY (healthchecks.io), one line; the slug
+    # lives in this repo (`local.serviceHeartbeat.slug`). An old `heartbeat-url` file
+    # is ignored: re-plant under the new name.
+    # OPTIONAL ON PURPOSE: aborting would brick a live server over a MONITORING
+    # credential. A fresh flash alerts until the key is planted, which is correct.
+    # NOT cached: losing it only stops the heartbeat, so a second on-disk copy does not
+    # earn itself. No `before`/`requiredBy`: the consumer is a TIMER, and `requiredBy`
+    # is the trap the connector-token comment above records.
     heartbeat-ping-key = {
       source = "heartbeat-ping-key";
       target = "/run/heartbeat-ping-key";
@@ -432,15 +383,8 @@
   # (nixos/modules/services/networking/supplicant.nix — `configFile.path` at
   # :108, the generated unit at :63-90, instantiation `supplicant-<iface>` at
   # :250, and a udev rule at :263 that adds SYSTEMD_WANTS when the interface
-  # appears). This replaced a hand-written systemd unit whose ExecStart spelled
-  # out `wpa_supplicant -c … -i wlan0` itself.
-  #
-  # WHAT UPSTREAM ADDS that the hand-rolled unit did not have: `bindsTo` + `after`
-  # on the wlan0 DEVICE unit (sys-subsystem-net-devices-wlan0.device, :36-44 and
-  # :68-70). The old unit had no device relationship at all — it raced the
-  # brcmfmac probe and relied on Restart=on-failure to eventually win. It also
-  # gets `-s` (syslog), `before = network.target`, and the dbus/systemPackages
-  # wiring (:246-248) for free.
+  # appears). Upstream also binds the unit to the wlan0 DEVICE (:36-44), so it no
+  # longer races the brcmfmac probe.
   #
   # THREE OVERRIDES ARE LOAD-BEARING, not preference:
   #   1. ConditionPathExists — upstream is UNCONDITIONALLY `wantedBy
@@ -466,46 +410,17 @@
   };
 
   # ── Make a corrupt rootfs FAIL LOUD, and actually get checked ───────────────
-  # WRITTEN AFTER IT HAPPENED, 2026-10-02. This host served for 23 HOURS on an
-  # ext4 rootfs that was corrupt from its FIRST MOUNT, and nothing in this repo
-  # noticed. What the card reported once someone finally looked:
-  #
-  #   Filesystem state:      clean with errors
-  #   Last checked:          Tue Jan  1 00:00:00 1980     <- NEVER fsck'd, not once
-  #   FS Error count:        82
-  #   First error time:      Thu Jan  1 00:00:05 1970     <- epoch+5s = FIRST BOOT
-  #   First error function:  ext4_validate_block_bitmap   EFSCORRUPTED
-  #   Errors behavior:       Continue
-  #
-  # TWO INDEPENDENT KNOBS WERE WRONG, and each defeated the other's protection.
-  #
-  # 1. `fsck.repair=yes` WAS ALREADY SET AND INERT. It arrived from
-  #    raspberry-pi-nix's sd-image module (declared below since that input left)
-  #    and says what to do IF a check runs — it
-  #    cannot cause one. systemd only fsck's a filesystem it believes is dirty, and
-  #    this one marks itself `clean with errors`, so the check was skipped on every
-  #    boot for the card's entire life. A knob that looks like protection and is
-  #    not. `fsck.mode=force` is what makes it run.
-  #
-  #    It costs a check on every boot — slower, and worth it on a host whose only
-  #    recovery path is a 40-minute reflash with hands on the hardware.
-  #
-  # 2. `Errors behavior: Continue` let 82 errors accumulate SILENTLY. ext4's
-  #    default is to carry on and log, which is why a damaged filesystem kept
-  #    serving a website while `/mnt` was already unreadable. `errors=remount-ro`
-  #    makes the next error LOUD: the filesystem goes read-only, Caddy fails,
-  #    `local.serviceHeartbeat`'s rootfs-writable test stops pinging, and the
-  #    absence of that ping is the alert. Minutes instead of a day.
-  #
-  #    Chosen over `errors=panic` deliberately: a panic reboots into a host with no
-  #    console, which is the state this fleet cannot recover from remotely.
-  #    Read-only keeps SSH and the LAN path alive so the host can still be reached
-  #    and read.
-  #
-  # Both are DECLARATIVE here on purpose. `boot.kernelParams` is what
-  # generic-extlinux-compatible renders into each generation's extlinux.conf
-  # APPEND line (raspberry-pi-nix rendered it into cmdline.txt), so this survives
-  # a reflash — unlike the hand-edit that was needed to recover this incident.
+  # On 2026-10-02 this host had served 23 HOURS on an ext4 rootfs corrupt from its
+  # FIRST MOUNT (82 errors, never fsck'd), and nothing noticed. Two knobs were wrong:
+  # 1. `fsck.repair=yes` alone is INERT: systemd fsck's only a filesystem it thinks is
+  #    dirty, and this one said `clean with errors`. `fsck.mode=force` makes it run,
+  #    at a per-boot cost worth paying against a 40-minute reflash.
+  # 2. ext4's `errors=continue` let errors pile up SILENTLY. `errors=remount-ro` makes
+  #    the next one LOUD: read-only rootfs -> the heartbeat stops -> the alert.
+  #    NOT `errors=panic`: a panic reboots a console-less host out of remote reach;
+  #    read-only keeps SSH and the LAN path alive.
+  # Declarative on purpose: extlinux.conf's APPEND line carries these, so they
+  # survive a reflash.
   #
   # fsck.repair=yes and the two consoles were raspberry-pi-nix DEFAULTS (its
   # sd-image/default.nix and rpi/default.nix); nixos-hardware's raspberry-pi/4

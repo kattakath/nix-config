@@ -20,10 +20,7 @@
 # the aarch64-linux guest closure builds on the native Linux builder or is
 # substituted from Cachix.
 #
-# THE DESKTOP IS RDP (2026-11-27). XFCE under xrdp, in the vmVariant below; it
-# replaces the UTM `nixos` VM. The earlier in-window XFCE stack (`local.desktopVm`,
-# deleted 2026-10-17; `git log --diff-filter=D -- modules/nixos/desktop-vm.nix`)
-# drew on QEMU's Cocoa display; this one draws in xrdp and needs no window.
+# THE DESKTOP IS RDP: XFCE under xrdp, in the vmVariant below (story: docs/map/hosts.md).
 # Args hold only what THIS level uses — `nix fmt` runs `deadnix --edit`, which prunes the
 # rest — so take `pkgs`/`lib` in the inner vmVariant function, not here.
 {
@@ -106,32 +103,14 @@
         graphics = true; # open a QEMU display window instead of serial-only
         cores = 4;
         memorySize = 4096; # MiB of guest RAM
-        # MiB ceiling for the ROOT filesystem (/home, /var) - not scratch, and not
-        # the store: qemu-vm.nix creates nixos.qcow2 only if ABSENT, so what lands
-        # in /home persists. Size it generously ONCE, because raising this later
-        # cannot resize an existing image and deleting the image to adopt a new
-        # size is exactly what discards the state the headroom was for. Near-free:
-        # a qcow2 is lazily allocated (measured 5.7 MiB of real host disk at 8192,
-        # 6.9 MiB at 24576).
+        # MiB ceiling for the ROOT filesystem (/home, /var). Sized generously ONCE: raising
+        # it later cannot resize an existing qcow2, and deleting the image discards the
+        # state. Near-free: a qcow2 is lazily allocated (6.9 MiB on disk at 24576).
         diskSize = 24576;
-        # THE GUEST CARRIES ITS OWN STORE IMAGE.
-        #
-        # Host shares DO work on this macOS host — pinned nixpkgs qemu-vm.nix sets
-        # `useVirtiofs = hostPkgs.stdenv.hostPlatform.isLinux`, so they fall back to 9p
-        # (virtio-9p-pci, measured) — but none is configured, by the operator's choice
-        # (no conf provisioning into this VM). Never claim shares are impossible here.
-        #
-        # So this setting stays, for a narrower and honest reason: it is the
-        # configuration this VM is measured booting with, and it also flips
-        # `mountHostNixStore`'s default (`!useNixStoreImage && !useBootLoader`) to
-        # false. Mounting a macOS host's /nix/store into an aarch64-linux guest
-        # over 9p has never been tried here — this is an untested alternative left
-        # unadopted, NOT a claim that it cannot work.
-        #
-        # Cost: the image holds the closure rather than borrowing the host's, so
-        # `nix run .#nixos` builds more. It builds on the native Linux builder or
-        # substitutes from Cachix — the right trade for a hand-booted dev VM. This
-        # store image is the ONLY per-boot filesystem here; the root qcow2 is not.
+        # THE GUEST CARRIES ITS OWN STORE IMAGE: the configuration this VM is measured
+        # booting with. Host shares DO work here (9p, measured), so never claim they are
+        # impossible; a 9p host /nix/store is simply untried. Cost: `nix run .#nixos`
+        # builds (or substitutes) more. This store image is the ONLY per-boot filesystem.
         useNixStoreImage = true;
 
         # ---- WRITABLE STORE. WITHOUT THIS, NIX IS ENTIRELY BROKEN IN THE GUEST --
@@ -140,40 +119,14 @@
         # chose:
         #   `writableStore`      default = cfg.mountHostNixStore   (qemu-vm.nix)
         #   `mountHostNixStore`  default = !useNixStoreImage && !useBootLoader
-        # So `useNixStoreImage = true` forces mountHostNixStore false, which drags
-        # writableStore to FALSE by inheritance. Confirmed by evaluating this very
-        # config before the fix: writableStore = false, mountHostNixStore = false.
-        #
-        # WHAT THAT COSTS. With writableStore false, /nix/store is a BIND of
-        # /nix/.ro-store, an erofs mounted `ro` (qemu-vm.nix's
-        # `virtualisation.fileSystems`) — and
-        # `findmnt /nix/store` in the guest confirmed `erofs ro,relatime`. The
-        # nix-daemon then dies on its first write:
-        #   unexpected Nix daemon error: error: creating directory
-        #   "/nix/store/.links": Read-only file system
-        # With it true, the SAME stanza switches to overlayfs —
-        # lowerdir=/nix/.ro-store, upperdir=/nix/.rw-store/upper,
-        # workdir=/nix/.rw-store/work — and /nix/.rw-store is a tmpfs
-        # (writableStoreUseTmpfs defaults true). So the
-        # per-boot-fresh-store design SURVIVES: the upper layer is RAM and is
-        # discarded every boot. Nothing durable changes.
-        #
-        # THIS VM WAS UPSTREAM'S OWN DOCUMENTED FAILING CASE, which is the
-        # strongest argument against ever "simplifying" this line away.
-        # nixos/tests/qemu-vm-store.nix declares a node
-        #   imageReadOnly = { useNixStoreImage = true; writableStore = false; }  (:26-28)
-        # and asserts `imageReadOnly.fail(build_derivation)` (:56), against
-        #   imageWritable = { useNixStoreImage = true; writableStore = true; }   (:21-23)
-        # asserted `imageWritable.succeed(build_derivation)` (:51). We had
-        # imageReadOnly's exact pair.
-        #
-        # THE FULL CAUSAL CHAIN, measured over SSH in a clean guest 2026-10-06:
-        #   read-only store -> every nix operation fails -> home-manager-ismail
-        #   .service fails on EVERY boot ("cannot open connection to remote store
-        #   'daemon'") -> ~/.zshrc and ~/.zshenv are never written -> an
-        #   interactive zsh finds no startup files -> zsh-newuser-install.
-        # The wizard was never a zsh or home-manager bug. It was this line.
-        #
+        # So `useNixStoreImage = true` drags writableStore to FALSE by inheritance.
+        # Then /nix/store is a read-only erofs bind and the nix-daemon dies on its first
+        # write ("/nix/store/.links": Read-only file system). With it true the stanza
+        # switches to an overlay whose upper layer is a tmpfs, so the store stays
+        # per-boot fresh. This exact pair is upstream's own FAILING test node
+        # (nixos/tests/qemu-vm-store.nix `imageReadOnly`): never "simplify" this line away.
+        # Symptom when wrong (measured 2026-10-06): home-manager fails every boot, so zsh
+        # finds no startup files and shows zsh-newuser-install.
         # RULED OUT, so nobody retries them:
         #   * `useNixStoreImage = false` + a 9p host store — loses the fresh-store
         #     design AND exposes every store path to the macOS case-insensitive
@@ -197,28 +150,12 @@
         # nixpkgs' own escape hatch (types.listOf types.str, additive).
         #
         # ---- USB PASSTHROUGH: NOT AVAILABLE — decided 2026-10-06, do not re-attempt
-        # NO `qemu.options` LINE FIXES THIS. That is the whole point of the note:
-        # `usb-host` IS compiled in (the binary links libusb-1.0.30 and carries
-        # host-libusb.c strings — a real backend, not a stub), but libusb on macOS
-        # can only capture a WHOLE device and needs an Apple CAPTURE ENTITLEMENT to
-        # detach a kernel driver. Apple's class drivers claim mass storage, HID,
-        # audio, video and CDC-serial, i.e. everything worth forwarding.
-        # QEMU's one FIDO-specific escape hatch is absent in this build, measured:
-        # `-device u2f-passthru,help` -> "Device 'u2f-passthru' not found".
-        # USB/IP is structurally impossible host-side: `usbipd-mac`'s DriverKit
-        # USB-transport entitlement was DENIED by Apple 2026-02-25 (redirected to
-        # the *import* entitlement, the opposite capability), and nixpkgs' `usbip`
-        # is the Linux CLIENT half only, built from kernel.src.
-        # VirtualHere ($49) is the obvious-looking cheap fix and does NOT work: its
-        # macOS server excludes HID, audio, video and Bluetooth by Apple policy
-        # post-10.15, and a YubiKey's HID interface — the device that prompted the
-        # ask — specifically fails.
-        # The only working routes LEAVE QEMU: Parallels (~$100, field-proven
-        # YubiKey->Linux on Apple Silicon) or UTM (free; PR #7877 merged
-        # 2026-09-18 on macOS 27's VZUSBPassthroughDevice, but issue #7914
-        # `VZErrorDomain error -6` on any device assign was open at writing).
-        # A move keeps the NixOS guest, sshd, the HM profile and the PGP stack, and
-        # LOSES `nix run .#nixos` and the declarative `vmVariant` round-trip.
+        # NO `qemu.options` LINE FIXES THIS: `usb-host` is compiled in, but libusb on
+        # macOS needs an Apple CAPTURE ENTITLEMENT to detach the class drivers that claim
+        # everything worth forwarding; `u2f-passthru` is absent from this build (measured);
+        # USB/IP has no macOS server (usbipd-mac's entitlement was denied); VirtualHere's
+        # macOS server excludes HID, so a YubiKey fails. Only leaving QEMU works
+        # (Parallels, or UTM), which loses `nix run .#nixos`.
         # OPERATOR'S DECISION 2026-10-06: keep nixos as it is, accept no USB.
         # (GPG and SSH specifically need no passthrough.)
         # THE GPU DEVICE IS LOAD-BEARING HEADLESS.
@@ -253,26 +190,14 @@
       #   3. The open port alone forwards nothing — there is no listener on the
       #      Mac without the hostfwd.
       #
-      # WHY HERE AND NOT IN core.nix: that module's default is what keeps nixos's
-      # BASE toplevel — the thing `nix flake check` builds, and the thing every
-      # `lib.mkNixos` consumer inherits — loopback-only. Its own comment says "do
-      # not relax it HERE" for exactly that reason. `virtualisation.vmVariant`
-      # applies only to `system.build.vm`, so this reaches the hand-booted QEMU
-      # runner and nothing else: not the base config, not `raspberry`, not a consumer.
+      # WHY HERE AND NOT IN core.nix: its loopback default protects the BASE toplevel
+      # and every `lib.mkNixos` consumer; vmVariant reaches only `system.build.vm`.
       #
-      # EXPOSURE IS THE MAC'S LOOPBACK ONLY. `host.address = "127.0.0.1"` is
-      # emitted verbatim into the qemu arg (`hostfwd=${proto}:${host.address}:…`,
-      # qemu-vm.nix), so SLiRP binds that address alone — nothing on the LAN
-      # can reach the forwarded port. Leaving `host.address` at its `""` default would bind
-      # every Mac interface, which is NOT what was approved. The widened guest
-      # bind is harmless on its own merits too: the guest's only NIC is a SLiRP
-      # user-mode device with no route in except this one forward.
+      # EXPOSURE IS THE MAC'S LOOPBACK ONLY: `host.address = "127.0.0.1"` goes verbatim
+      # into the hostfwd arg. Its `""` default would bind EVERY Mac interface.
       #
-      # KNOWN ANNOYANCE — deleting the qcow2 regenerates the guest host key, so
-      # the next `ssh -p <host.port> localhost` warns REMOTE HOST IDENTIFICATION HAS
-      # CHANGED. Fix: `ssh-keygen -R "[localhost]:<host.port>"` to drop the stale entry
-      # from ~/.ssh/known_hosts. Deliberately NO Mac-side ~/.ssh/config entry for
-      # this host — that is a different layer and was not asked for.
+      # Deleting the qcow2 regenerates the guest host key: `ssh-keygen -R
+      # "[localhost]:<host.port>"` clears the REMOTE HOST IDENTIFICATION warning.
       #
       # upstream option virtualisation.forwardPorts exists -> using it
       # (qemu-vm.nix, with `host.address`). No hand-rolled -netdev/hostfwd.
@@ -307,11 +232,7 @@
       # xrdp.ini and sesman.ini, runs xorgxrdp sessions and declares the
       # `xrdp-sesman` PAM service. No display manager: xrdp-sesman starts each
       # session itself. `openFirewall` opens 3389 in the guest; the guest's only
-      # NIC is SLiRP, so the hostfwd above is the only way in.
-      #
-      # What the UTM `nixos` VM had that this does not: GNOME, a GPU-accelerated
-      # display (virgl/Venus), and a long-lived UTM bundle. xrdp draws in
-      # software and sends the screen as a bitmap stream.
+      # NIC is SLiRP, so the hostfwd above is the only way in. xrdp draws in software.
       services.xserver = {
         enable = true;
         desktopManager.xfce = {
@@ -324,10 +245,7 @@
 
       # ---- THE CREDENTIAL-PROMPT CLASS ----------------------------------------
       # The account has NO PASSWORD, so any component that asks for one is a dead
-      # end. The retired XFCE stack (git show 35f4e565^:modules/nixos/desktop-vm.nix)
-      # learned three instances; all three are back with XFCE, and the first was
-      # hit again on 2026-11-27 (power-off from the XFCE menu: "Authentication is
-      # required to power off the system").
+      # end. Three known instances come with XFCE:
       #   1. polkit (polkit_gnome, which XFCE installs): privileged desktop actions.
       #      An xrdp session is REMOTE to logind, so even power-off needs admin
       #      auth. Fix: a rule returning YES for wheel, which mirrors
@@ -370,18 +288,10 @@
         ];
       };
 
-      # mkForce on BOTH, because core.nix ASSIGNS both (not mkDefault) — a plain
-      # definition here would be a conflict, not an override. `openFirewall` is
-      # the upstream knob core.nix itself names as the supported way to control
-      # this (its `services.openssh.openFirewall` comment), so it is preferred
-      # over hand-adding
-      # `networking.firewall.allowedTCPPorts = [ 22 ]`: sshd's own module derives
-      # the port list from `cfg.ports`, which stays correct if the port ever moves.
-      # IPv4 wildcard ONLY, and deliberately not the `0.0.0.0` + `::` pair raspberry
-      # uses: QEMU's SLiRP forwards IPv4 exclusively ("Currently QEMU supports
-      # only IPv4 forwarding", qemu-vm.nix forwardPorts description), so a v6
-      # bind here would listen for traffic that cannot arrive. Nothing in this
-      # guest dials localhost:22 over v6 either. `port` is omitted on purpose —
+      # mkForce on BOTH, because core.nix ASSIGNS both (not mkDefault). `openFirewall`
+      # over a hand-added allowedTCPPorts: sshd derives the port from `cfg.ports`.
+      # IPv4 wildcard ONLY: QEMU's SLiRP forwards IPv4 exclusively (qemu-vm.nix
+      # forwardPorts), so a v6 bind would wait for nothing. `port` is omitted on purpose —
       # see core.nix's `listenAddresses` comment for the `ListenAddress ::1:22`
       # parse trap that costs.
       services.openssh.listenAddresses = lib.mkForce [
