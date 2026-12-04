@@ -168,6 +168,52 @@ else
   echo "  skip  no nix-instantiate on PATH"
 fi
 
+echo "== green-run stamp: skip checks 2-3 only while the WHOLE tree is unchanged =="
+# Shims stand in for nix, so this runs in CI (no nix) and costs no eval. NIX_OK
+# picks the outcome; every `nix flake check` call appends a line to $CALLS.
+mkdir -p "$TMP/nixshim" "$TMP/xdg"
+CALLS="$TMP/calls"
+cat > "$TMP/nixshim/nix" <<SHIM
+#!/usr/bin/env bash
+case "\$1" in
+  --version) echo "nix (shim) 0.0" ;;
+  flake) echo x >> "$CALLS"; [ "\${NIX_OK:-1}" = 1 ] || { echo "error: shim says no" >&2; exit 1; } ;;
+esac
+SHIM
+printf '#!/usr/bin/env bash\nexit 0\n' > "$TMP/nixshim/nix-instantiate"
+chmod +x "$TMP/nixshim/nix" "$TMP/nixshim/nix-instantiate"
+mkdir -p "$TMP/stamp"
+( cd "$TMP/stamp" && "$REAL_GIT" init -q . && printf '{ }\n' > a.nix && printf '{}\n' > flake.lock \
+  && printf 'x\n' > notes.txt && "$REAL_GIT" add -A \
+  && "$REAL_GIT" -c user.name=t -c user.email=t@t commit -qm init ) 2>/dev/null
+stamp_run() { # stamp_run <NIX_OK> -> prints decision; counts flake-check calls in $CALLS
+  printf '{}' \
+    | NIX_OK="$1" PATH="$TMP/nixshim:$PATH" XDG_STATE_HOME="$TMP/xdg" CLAUDE_PROJECT_DIR="$TMP/stamp" \
+      GIT_CONFIG_GLOBAL=/dev/null node "$H" 2>/dev/null \
+    | python3 -c 'import json,sys;print(json.load(sys.stdin).get("decision","?"))' 2>/dev/null
+}
+calls() { grep -c '' "$CALLS" 2>/dev/null || true; } # grep -c prints 0 itself on an empty file
+ck_stamp() { # ck_stamp <want-decision> <want-calls> <label> <NIX_OK>
+  : > "$CALLS"
+  got="$(stamp_run "$4")"; n="$(calls)"
+  if [ "$got" = "$1" ] && [ "$n" = "$2" ]; then printf '  ok    %-8s calls=%s %s\n' "$got" "$n" "$3"; pass=$((pass+1))
+  else printf '  FAIL  want=%s/%s got=%s/%s  %s\n' "$1" "$2" "$got" "$n" "$3"; fail=$((fail+1)); fi
+}
+ck_stamp block   1 "failing check on a fresh tree blocks"            0
+n=$(find "$TMP/xdg" -name '*.key' 2>/dev/null | grep -c '')
+if [ "$n" = "0" ]; then printf '  ok    no stamp after a failed run\n'; pass=$((pass+1))
+else printf '  FAIL  a failed run wrote %s stamp(s)\n' "$n"; fail=$((fail+1)); fi
+ck_stamp approve 1 "green run checks and stamps"                     1
+ck_stamp approve 0 "unchanged tree skips (a failing check is not run)" 0
+printf 'y\n' >> "$TMP/stamp/notes.txt"
+ck_stamp block   1 "edit to a tracked NON-.nix file re-runs"          0
+ck_stamp approve 1 "  ...green again"                                1
+printf '{"v":2}\n' > "$TMP/stamp/flake.lock"
+ck_stamp block   1 "edit to flake.lock re-runs"                       0
+ck_stamp approve 1 "  ...green again"                                1
+printf 'z\n' > "$TMP/stamp/new.txt"
+ck_stamp block   1 "a new untracked file re-runs"                     0
+
 echo
 echo "pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]

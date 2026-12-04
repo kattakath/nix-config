@@ -8,6 +8,8 @@
  *   2. Syntax validity — every tracked `.nix` file parses.
  *   3. Flake evaluation — `nix flake check --no-build` evaluates (runs no check derivation; host system only) if `nix` is available;
  *      otherwise the gate degrades to syntax-only and says so explicitly.
+ * Checks 2 and 3 are skipped when a whole-tree key matches the stamp of the last
+ * green host run (`$XDG_STATE_HOME/nix-config/stop-gate/`, one file per checkout).
  *
  * Protocol: reads the Stop hook event JSON from stdin, prints a decision
  * object to stdout, exits 0. `{"decision":"block","reason":...}` keeps the
@@ -224,6 +226,79 @@ if (untracked) {
   );
 }
 
+// Green-run stamp: checks 2 and 3 cost ~30 s (measured 2026-12-04: p50 26.5 s over
+// 955 Stops in 15 sessions, ~6 h) and re-prove an unchanged tree on every Stop.
+// The key is the WHOLE tree: HEAD, the content hash of `git diff HEAD --binary`
+// (every tracked file, staged or not — `--stat` was rejected, two different
+// one-line edits share a stat), the untracked-file list, flake.lock, the nix
+// version and this gate's own source. A `.nix`-only key was REJECTED: it misses
+// flake.lock and the non-`.nix` files the checks read, so it could go silent-green.
+// The key is computed BEFORE the checks and that same value is stamped after a
+// green host run, so an edit made during the run is never stamped. Any failure to
+// compute the key means "run the checks", never skip and never block.
+/** @returns {string} */
+const treeKey = () => {
+  try {
+    const crypto = require("node:crypto");
+    const h = crypto.createHash("sha256");
+    /** @param {string} label @param {string | Buffer} v */
+    const add = (label, v) => h.update(`\0${label}\0`).update(v);
+    add("head", run("git rev-parse HEAD"));
+    add(
+      "diff",
+      execSync("git diff HEAD --binary", { cwd: projectDir, stdio: ["ignore", "pipe", "pipe"], maxBuffer: BIG_BUF }),
+    );
+    add("untracked", run("git ls-files --others --exclude-standard"));
+    try {
+      add("lock", fs.readFileSync(require("node:path").join(projectDir, "flake.lock")));
+    } catch {
+      add("lock", "absent");
+    }
+    add("nix", run("nix --version"));
+    add("gate", fs.readFileSync(__filename));
+    return h.digest("hex");
+  } catch {
+    return "";
+  }
+};
+const stampFile = (() => {
+  const path = require("node:path");
+  const os = require("node:os");
+  const dir = path.join(process.env.XDG_STATE_HOME || path.join(os.homedir(), ".local", "state"), "nix-config", "stop-gate");
+  let real = projectDir;
+  try {
+    real = fs.realpathSync(projectDir);
+  } catch {
+    /* keep the raw path */
+  }
+  return path.join(dir, `${require("node:crypto").createHash("sha256").update(real).digest("hex").slice(0, 16)}.key`);
+})();
+/** @param {string} key */
+const stampGreen = (key) => {
+  if (!key) return;
+  try {
+    fs.mkdirSync(require("node:path").dirname(stampFile), { recursive: true });
+    fs.writeFileSync(stampFile, `${key}\n`);
+  } catch {
+    /* a missing stamp only costs the next Stop a full run */
+  }
+};
+const greenKey = has("nix") ? treeKey() : "";
+if (greenKey) {
+  let last = "";
+  try {
+    last = fs.readFileSync(stampFile, "utf8").trim();
+  } catch {
+    /* no stamp yet */
+  }
+  if (last === greenKey) {
+    finishOk(
+      "✔︎ stop-gate: tree unchanged since the last green `nix flake check --no-build` " +
+        "(HEAD, diff, untracked list, flake.lock, nix version) — syntax and flake check skipped.",
+    );
+  }
+}
+
 // 2. Syntax — every tracked .nix file must parse.
 let nixFiles = "";
 try {
@@ -266,6 +341,7 @@ if (nixFiles && has("nix")) {
         `${detail}`,
     );
   }
+  stampGreen(greenKey);
   finishOk(
     "✔︎ stop-gate: `nix flake check --no-build` passed on host " +
       "(other systems deferred to CI when omitted as incompatible).",
