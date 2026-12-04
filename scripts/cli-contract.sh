@@ -53,7 +53,7 @@ n_viol=$(grep -c . "$out.viol" || true)
 [ "$n_apps" -gt 0 ] || { echo "cli-contract: VACUOUS - no apps read" >&2; exit 1; }
 rc=0
 if [ -n "$new" ]; then
-  echo "cli-contract: NEW violations (fix them, or add to the baseline with a reason):" >&2
+  echo "cli-contract: NEW violations (fix them; the baseline only shrinks):" >&2
   printf "%s\n" "$new" | sed "s/^/  /" >&2; rc=1
 fi
 if [ -n "$stale" ]; then
