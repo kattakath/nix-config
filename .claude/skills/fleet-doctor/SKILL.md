@@ -686,6 +686,8 @@ set -u
 command -v sysadminctl >/dev/null || { echo "skipped: no sysadminctl (not macOS)"; exit 0; }
 # ControlCenter (lsof truncates it to ControlCe) on AirPlay's *:5000 / *:7000; any other
 # owner (a dev server on 5000) is not this finding. Own-user processes only, which ControlCenter is.
+l=$(/usr/sbin/lsof -nP -iTCP -sTCP:LISTEN -Fc 2>/dev/null) || l=""
+echo "listeners examined: $(printf '%s\n' "$l" | grep -c '^c')"   # 0 = VACUOUS for the AirPlay rule
 /usr/sbin/lsof -nP -iTCP:5000 -iTCP:7000 -sTCP:LISTEN -Fc 2>/dev/null \
   | sed -n 's/^c//p' | grep -q '^ControlCe' && echo "AIRPLAY-LISTENER"
 grace=$(sysadminctl -screenLock status 2>&1 | sed -n 's/.*screenLock //p')
@@ -728,7 +730,7 @@ model leaves the consumer failing at request time. This step compares the declar
 (read at the subject SHA) with the daemon's own `/api/tags`. Report only:
 
 ```bash
-set -u
+set -u -o pipefail   # else jq's exit masks a down daemon and every tag reads MISSING
 want=$(nix eval --json "$snap#darwinConfigurations.macos.config.local.ollamaDaemon.models" | jq -r '.[]') \
   || { echo "skipped: could not evaluate the declared models"; exit 0; }
 port=$(nix eval "$snap#darwinConfigurations.macos.config.local.ollamaDaemon.port")
