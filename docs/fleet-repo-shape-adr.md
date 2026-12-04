@@ -78,8 +78,12 @@ and which community standards measure it?
   repository itself is not handled via terraform"); `github_branch_default` beside it.
 - **Import-only first apply**, every attribute pinned at its live value (an unset attribute is
   sent as false or the provider default). The re-plan must read **No changes**.
-- **Out:** Pages and the vulnerability-alert resources (their delete turns the feature off),
-  archived repos, forks, and every private repo (no private name enters this public repo).
+- **Out:** Pages (its delete turns the feature off), archived repos, forks, and every private
+  repo (no private name enters this public repo).
+- **Security settings, in since 2026-12-04** (fleet audit F2): the five that `apply-ruleset.sh`
+  sets at creation, owned here after it. The vulnerability-alert and Dependabot resources carry
+  `lifecycle.destroy = false`, so a dropped entry is forgotten, never switched off. Detail:
+  `infra/github/stack.nix` § SECURITY SETTINGS.
 - **Rejected:** `archive_on_destroy` (never read back, so every imported repo plans an update and
   import-only fails); a wide `ignore_changes` (declares nothing).
 
