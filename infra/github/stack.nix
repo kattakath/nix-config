@@ -56,6 +56,7 @@
 #     2026-11-25: org Settings > Packages allows Public + Private, and the
 #     `devcontainer` container package is PUBLIC (irreversible; it bakes nothing
 #     non-redistributable since then, which ci-closures-redistributable keeps true).
+#     /fleet-doctor § E17 reads the visibility (FD-E17-ghcr-visibility).
 #
 # VARIABLE VALUES: derivable ones are declared (QUEUE_ENABLED, GRAFANA_URL, ROLLUP_WRITER_SA,
 # the org-level OPERATOR_ID).

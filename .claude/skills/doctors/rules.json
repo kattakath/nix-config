@@ -773,6 +773,17 @@
       "vacuousWhen": "sysadminctl is absent or its status is unread"
     },
     {
+      "id": "FD-E17-ghcr-visibility",
+      "doctor": "fleet-doctor",
+      "section": "fleet-doctor § E17",
+      "shortDescription": "The kattakath devcontainer container package on GHCR is not public (set by hand 2026-11-25; no REST endpoint sets it, so no stack declares it)",
+      "statusOnFinding": "warn",
+      "checkKey": "github:ghcr-visibility",
+      "detect": "gh api /orgs/kattakath/packages/container/devcontainer, its visibility field",
+      "evidence": ["the visibility read (NOT-PUBLIC)"],
+      "vacuousWhen": "the package read fails (auth, network, or the package is gone; skipped)"
+    },
+    {
       "id": "FD-F-main-behind",
       "doctor": "fleet-doctor",
       "section": "fleet-doctor § F",
