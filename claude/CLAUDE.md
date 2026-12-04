@@ -433,6 +433,9 @@ agentic-jobseek's career evidence store.
 - **The watcher misses some pushes.** It doesn't see a push he types (`! git push`), one
   outside the session, or a commit that only a PR ever ran. For those, run
   `ci-watch.js --sha <sha>` by hand in the background.
+- **Not pushed = doesn't exist** (every repo under `~/Developer`, Ismail 2026-12-03). A commit,
+  stash, dirty file or no-remote repo is lost with the disk. `unpushed-report` lists them
+  (read-only, names + counts, `--json`).
 
 ## CI waits — never poll inside a turn (every repo)
 
