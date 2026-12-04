@@ -235,14 +235,16 @@
               "${secrets-resolve}/bin/secrets-resolve"
             ];
           };
-          # RUNS secrets-status / secrets-rehydrate against stub gcloud + security, so
-          # every DRIFT verdict (remote-missing, local-missing, in-sync, DRIFT) is tested.
-          # Not darwin-gated for the same reason as grammar-parse above.
-          keychain-secrets-backend-status = import ./checks/backend-status.nix {
+          # RUNS secrets-status / secrets-rehydrate / secrets-push against stub gcloud +
+          # security, so every DRIFT verdict (remote-missing, local-missing, in-sync, DRIFT)
+          # and the push cap (refuse over it with no write, --allow-billable, a rotation
+          # counted on what remains) are tested. Not darwin-gated, as grammar-parse above.
+          keychain-secrets-backend-cli = import ./checks/backend-cli.nix {
             inherit
               pkgs
               secrets-status
               secrets-rehydrate
+              secrets-push
               indexService
               ;
           };

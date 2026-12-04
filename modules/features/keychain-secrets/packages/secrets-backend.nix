@@ -5,7 +5,8 @@
 #
 #   secrets-status     table: in Keychain? ref? mode? drift vs. latest remote version (hashes)
 #   secrets-rehydrate  pull every prefixed secret from Secret Manager into the Keychain
-#   secrets-push       push ONE Keychain item to Secret Manager (never bulk); capped, keeps 1 version
+#   secrets-push       push ONE Keychain item to Secret Manager (never bulk); capped, keeps 1 version;
+#                      --count prints the billable-version count the cap reads, writes nothing
 #   secrets-resolve    print ONE value to stdout — the `mode = "reference"` runtime helper
 #
 # CONFIG IS READ AT RUNTIME, NOT BAKED. These derivations carry no project id, prefix or
@@ -290,31 +291,63 @@ in
   secrets-push = mk "secrets-push" ''
     usage() {
       printf '%s\n' \
-        "usage: secrets-push <SERVICE> [<ACCOUNT>] [--mode cached|reference] [--ref REF] [--force]" \
+        "usage: secrets-push <SERVICE> [<ACCOUNT>] [--mode cached|reference] [--ref REF] [--allow-billable]" \
+        "       secrets-push --count" \
         "  Push ONE Keychain item to Secret Manager (create the secret if needed, add a version" \
         "  only when the value changed, then DESTROY every older version so only the latest bills)." \
         "  There is NO rollback: the previous value is gone once a changed value is pushed." \
-        "  Refuses when the push would take the project past \$SECRETS_BACKEND_MAX_VERSIONS" \
-        "  billable versions (default 6, the free tier); --force overrides. Records SERVICE / ENV binding / ACCOUNT / MODE as" \
+        "  Always prints 'active versions: N/MAX', N being the billable (enabled + disabled)" \
+        "  versions across the WHOLE project once this push is done. Refuses when N would pass" \
+        "  \$SECRETS_BACKEND_MAX_VERSIONS (default 6, the free tier); --allow-billable accepts" \
+        "  the charge. --count prints that line for the project as it stands and writes nothing." \
+        "  Records SERVICE / ENV binding / ACCOUNT / MODE as" \
         "  annotations so rehydrate can map it back, and caches the ref in the local manifest." \
         "  --mode reference also unbinds the item so the value stops being ambient; consumers" \
         "  then read \$<ENV>_REF and call secrets-resolve. Never bulk. Never run by activation." >&2
     }
-    mode=""; ref=""; svc=""; acct=""; force=0
+    mode=""; ref=""; svc=""; acct=""; allow=0; count_only=0
     while [ "$#" -gt 0 ]; do
       case "$1" in
         -h|--help) usage; exit 0 ;;
         --mode) mode="''${2:-}"; shift 2 ;;
         --ref) ref="''${2:-}"; shift 2 ;;
-        --force) force=1; shift ;;
+        --allow-billable) allow=1; shift ;;
+        --count) count_only=1; shift ;;
         --*) usage; exit 64 ;;
         *) if [ -z "$svc" ]; then svc="$1"; elif [ -z "$acct" ]; then acct="$1"; else usage; exit 64; fi; shift ;;
       esac
     done
-    [ -n "$svc" ] || { usage; exit 64; }
-    acct="''${acct:-$account}"
+    if [ "$count_only" = 1 ]; then
+      if [ -n "$svc$mode$ref" ] || [ "$allow" = 1 ]; then usage; exit 64; fi
+    elif [ -z "$svc" ]; then usage; exit 64; fi
     require_backend; require_session
     proj="$(project)"
+    maxv="''${SECRETS_BACKEND_MAX_VERSIONS:-6}"
+    # Billable = enabled + disabled; destroyed versions are free (cloud.google.com/
+    # secret-manager/pricing). Every listing is captured before counting, so a failed
+    # gcloud dies instead of counting as 0.
+    live_versions() { # ID or full name -> one version number per line
+      gcloud --quiet secrets versions list "$1" --project="$proj" \
+        --filter='state=ENABLED OR state=DISABLED' --format='value(name.basename())'
+    }
+    # Every secret in the project, not just this store's prefix: the free tier is per
+    # BILLING ACCOUNT, so a secret another tool owns spends it too.
+    project_total() {
+      local all s v t=0
+      all="$(gcloud --quiet secrets list --project="$proj" --format='value(name)')" || die "cannot list secrets in project $proj."
+      while IFS= read -r s; do
+        [ -n "$s" ] || continue
+        v="$(live_versions "$s")" || die "cannot list versions of $s."
+        t=$((t + $(printf '%s' "$v" | grep -c . || true)))
+      done <<<"$all"
+      printf '%s' "$t"
+    }
+    if [ "$count_only" = 1 ]; then
+      total="$(project_total)" || exit 1
+      echo "$me: active versions: $total/$maxv"
+      exit 0
+    fi
+    acct="''${acct:-$account}"
     env="$(bound_env "$svc")"
     mode="''${mode:-$(mode_for "$svc")}"
     case "$mode" in cached|reference) ;; *) die "--mode must be cached or reference" ;; esac
@@ -324,38 +357,25 @@ in
       die "no Keychain item '$svc' for account '$acct'."
     fi
     ann="service=$svc,account=$acct,mode=$mode''${env:+,env=$env}"
-    # Billable = enabled + disabled; destroyed versions are free. Every listing is
-    # captured before counting, so a failed gcloud dies instead of counting as 0.
-    live_versions() { # ID -> one version number per line
-      gcloud --quiet secrets versions list "$1" --project="$proj" \
-        --filter='state=ENABLED OR state=DISABLED' --format='value(name.basename())'
-    }
     exists=0
     if gcloud --quiet secrets describe "$id" --project="$proj" >/dev/null 2>&1; then exists=1; fi
     changed=1
     if [ "$exists" = 1 ] && [ "$(printf '%s' "$value" | tr -d '\n' | sha)" = "$(remote_sha "$id")" ]; then changed=0; fi
-    # THE CAP. A changed value on a secret that already bills nets zero (add one, destroy
-    # the rest), so only a secret with no live version can raise the count.
-    if [ "$changed" = 1 ]; then
-      own=0
-      if [ "$exists" = 1 ]; then
-        v="$(live_versions "$id")" || die "cannot list versions of $id."
-        own="$(printf '%s' "$v" | grep -c . || true)"
-      fi
-      if [ "$own" = 0 ]; then
-        maxv="''${SECRETS_BACKEND_MAX_VERSIONS:-6}"
-        all="$(gcloud --quiet secrets list --project="$proj" --format='value(name)')" || die "cannot list secrets in project $proj."
-        total=0
-        while IFS= read -r s; do
-          [ -n "$s" ] || continue
-          v="$(live_versions "$s")" || die "cannot list versions of $s."
-          total=$((total + $(printf '%s' "$v" | grep -c . || true)))
-        done <<<"$all"
-        if [ $((total + 1)) -gt "$maxv" ] && [ "$force" = 0 ]; then
-          value=""
-          die "refusing: project $proj already has $total billable version(s); this push makes $((total + 1)), over the cap of $maxv (local.keychainSecrets.backend.maxVersions — the free tier is 6 per billing account). Push only what cannot be re-issued, delete a secret you no longer need, or pass --force to accept the charge."
-        fi
-      fi
+    # THE CAP, counted on what REMAINS: a changed value adds one version and the KEEP ONE
+    # loop below destroys this secret's others, so it nets to total - own + 1. Only a
+    # secret with no live version can raise the count; a rotation never does.
+    own=0
+    if [ "$exists" = 1 ]; then
+      v="$(live_versions "$id")" || die "cannot list versions of $id."
+      own="$(printf '%s' "$v" | grep -c . || true)"
+    fi
+    total="$(project_total)" || exit 1
+    if [ "$changed" = 1 ]; then after=$((total - own + 1)); else after="$total"; fi
+    if [ "$after" = "$total" ]; then echo "$me: active versions: $after/$maxv"
+    else echo "$me: active versions: $after/$maxv (now $total)"; fi
+    if [ "$after" -gt "$maxv" ] && [ "$allow" = 0 ]; then
+      value=""
+      die "refusing: this push leaves project $proj with $after billable version(s), over the cap of $maxv (local.keychainSecrets.backend.maxVersions — the free tier is 6 per billing account). Push only what cannot be re-issued, delete a secret you no longer need, or pass --allow-billable to accept the charge."
     fi
     if [ "$exists" = 1 ]; then
       gcloud --quiet secrets update "$id" --project="$proj" --update-annotations="$ann" >/dev/null
