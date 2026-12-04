@@ -142,6 +142,13 @@ Findings: any local branch that isn't the default and has no unique commits
 ahead of its remote counterpart → auto-fix (delete). Any branch/worktree
 with unique unmerged commits, or any dirty `git status`, → report only.
 
+**Beyond the manifest:** this step covers fleet repos only. For EVERY repo under
+`~/Developer` (no-remote repos, unpushed commits per branch and detached worktree, stashes,
+dirty worktrees, remotes that refuse access) run `unpushed-report --json`
+(`packages/unpushed-report.nix`). It never fetches and trusts the remote-tracking refs, so
+run it AFTER the `fetch --prune` above: before it, a branch deleted on the server still
+reads as pushed. Its logic is not restated here.
+
 ### B. Per-repo: open PRs — `FD-B-*`
 
 ```bash
