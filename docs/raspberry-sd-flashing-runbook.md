@@ -331,7 +331,7 @@ nix run .#raspberry-provision -- --wifi       # just refresh Wi-Fi
   `cf-tunnel-apply` prints the tunnel's CURRENT token (a data source; no new token; a real
   rotation means replacing the tunnel resource) → `agenix -e cloudflared-token.age` re-encrypts it into
   the vault ([`secrets-and-keychain.md`](secrets-and-keychain.md) § 1) → re-plant.
-  This deliberately does NOT use agenix: agenix binds the token to `raspberry`'s SSH host
+  This deliberately does NOT host-decrypt with agenix (the vault is operator-only): agenix binds the token to `raspberry`'s SSH host
   key, but a fresh flash mints a new host key, so the ciphertext would stop
   decrypting and the tunnel would die — and the tunnel is the only remote path in,
   so unrecoverably. A file on the macOS-writable FAT partition is immune.
