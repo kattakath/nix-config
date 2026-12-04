@@ -4471,8 +4471,8 @@ in
                 };
                 # The GLOBAL memory file every session on the Mac loads (~/.claude/CLAUDE.md).
                 # Same 40,000 ceiling as the project file, and for the same reason: the
-                # context-lint limit, a hard external line rather than a headroom pick. That is
-                # why it sits only ~17% above today's 34,156 bytes, below the 25% floor above.
+                # context-lint limit, a hard external line rather than a headroom pick. Its
+                # dated narratives live in docs/global-claude-md-history.md, unbudgeted.
                 "claude/CLAUDE.md" = {
                   path = ../../claude/CLAUDE.md;
                   limit = 40000;
