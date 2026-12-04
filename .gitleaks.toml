@@ -1,0 +1,24 @@
+# gitleaks config, read automatically from the repo root by BOTH gates: ci-land's pre-push
+# scan (`gitleaks git` run from the root) and CI's gitleaks job (`detect --source .`).
+#
+# The DEFAULT ruleset stays whole: `useDefault` extends it. The only change is ONE allowlist,
+# for age PUBLIC recipients (`age1` + 58 bech32 chars). A recipient is public by design: it
+# encrypts and cannot decrypt. secrets/secrets.nix lists them, and the default
+# generic-api-key rule trips on them when the binding name looks like a credential word
+# (2026-12-04: `icloudPasswords = "age1…"`, the Apple Passwords recovery recipient).
+#
+# The allow is as narrow as gitleaks allows. It applies to the extracted SECRET (the rule's
+# captured value), so a finding passes only when that value IS exactly one recipient. A line
+# merely containing one does not pass, and neither does a longer value around one. The
+# private form, `AGE-SECRET-KEY-1…`, cannot match (uppercase, other prefix), so it stays
+# blocked. Measured when this landed (gitleaks 8.30.1, `gitleaks dir --config`):
+#   recipient line: default rules FLAGGED, this config PASS;
+#   throwaway AGE-SECRET-KEY line: default rules FLAGGED, this config FLAGGED.
+# Re-run that pair after any gitleaks bump.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "age PUBLIC recipients (age1 + 58 bech32 chars): encrypt-only, public by design"
+regexTarget = "secret"
+regexes = ['''^age1[02-9ac-hj-np-z]{58}$''']
