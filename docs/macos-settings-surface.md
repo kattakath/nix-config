@@ -32,15 +32,16 @@ slice**, not the ceiling — §2 shows how much more is reachable.
 
 | Domain | Keys set today |
 | --- | --- |
-| `dock` | `autohide`, `orientation="right"`, `show-recents=false`, `tilesize=24`, `mru-spaces=false`, `minimize-to-application`, `show-process-indicators`, `static-only` |
+| `dock` | `autohide`, `orientation="right"`, `show-recents=false`, `tilesize=24`, `mru-spaces=false`, `minimize-to-application`, `show-process-indicators`, `static-only`, `wvous-br-corner=1` (bottom-right hot corner disabled; the rest unset) |
 | `finder` | `AppleShowAllExtensions`, `FXPreferredViewStyle="Nlsv"` (list), `ShowPathbar`, `ShowStatusBar`, `_FXShowPosixPathInTitle`, `_FXSortFoldersFirst`, `FXDefaultSearchScope="SCcf"`, `FXEnableExtensionChangeWarning=false`, `FXRemoveOldTrashItems=true` (Trash self-purges at 30d — the second half of the Downloads rotation) |
-| `NSGlobalDomain` | `AppleInterfaceStyle="Dark"`, `KeyRepeat=2`, `InitialKeyRepeat=15`, `ApplePressAndHoldEnabled=false`, `AppleKeyboardUIMode=3`, the five `NSAutomatic*Substitution/Capitalization/Spelling` toggles off, `NSNavPanelExpandedStateForSaveMode{,2}` |
+| `NSGlobalDomain` | `AppleInterfaceStyle="Dark"`, `AppleIconAppearanceTheme="RegularDark"`, `AppleReduceDesktopTinting=true`, `KeyRepeat=2`, `InitialKeyRepeat=15`, `ApplePressAndHoldEnabled=false`, `AppleKeyboardUIMode=3`, the five `NSAutomatic*Substitution/Capitalization/Spelling` toggles off, `NSNavPanelExpandedStateForSaveMode{,2}` |
 | `trackpad` | `Clicking` (tap-to-click) |
 | `controlcenter` | `FocusModes=true` (ByHost `FocusModes = 18`: Focus always shown in the menu bar) |
 | `screensaver` | **nothing** — the lock grace is `sysadminctl -screenLock`, not these keys (§7 item 4) |
 | `loginwindow` | `GuestEnabled=false` |
 | `SoftwareUpdate` | `AutomaticallyInstallMacOSUpdates=true` (the only typed key) |
 | `CustomSystemPreferences` | `/Library/Preferences/com.apple.SoftwareUpdate`: `AutomaticCheckEnabled`, `AutomaticDownload`, `CriticalUpdateInstall`, `ConfigDataInstall` all `true`; `/Library/Preferences/com.apple.commerce` `AutoUpdate=true` (App Store) |
+| `CustomUserPreferences` (`NSGlobalDomain`, `com.apple.dock`) | `AppleAccentColor=3` (green) + `AppleAquaColorVariant=1`, `AppleIconAppearanceTintColor="Green"`, `NSGlassTintAmount=0.0` (Liquid Glass clear); `wvous-br-modifier=0` |
 | `CustomUserPreferences` (ByHost `com.apple.controlcenter`) | `AirplayRecieverEnabled=false` (Apple's spelling): AirPlay Receiver off, so nothing listens on `*:5000`/`*:7000` |
 | `screencapture` | `location` unset everywhere, so captures take macOS's own `~/Desktop` default (rotated daily). The key also governs ⇧⌘5 screen **recordings**. `type="png"`, `disable-shadow` everywhere |
 
@@ -118,7 +119,7 @@ Option names below are verified against the pinned nix-darwin source
 `showLaunchpadGestureEnabled` · `showMissionControlGestureEnabled` · `show-process-indicators ✓` ·
 `showhidden` · `show-recents ✓` · `slow-motion-allowed` · `static-only ✓` · `tilesize ✓` ·
 `magnification` · `largesize` · **hot corners:** `wvous-tl-corner` · `wvous-tr-corner` ·
-`wvous-bl-corner` · `wvous-br-corner`
+`wvous-bl-corner` · `wvous-br-corner ✓`
 
 > `persistent-apps` / `persistent-others` let you pin the *exact* Dock contents
 > declaratively. Hot-corner values are integer codes (1 = disabled, 2 = Mission
@@ -134,7 +135,7 @@ Option names below are verified against the pinned nix-darwin source
 
 ### `system.defaults.NSGlobalDomain` (system-wide UI + keyboard — the biggest domain)
 `AppleShowAllFiles` · `AppleEnableMouseSwipeNavigateWithScrolls` · `AppleEnableSwipeNavigateWithScrolls` ·
-`AppleFontSmoothing` · `AppleInterfaceStyle ✓` · `AppleIconAppearanceTheme` ·
+`AppleFontSmoothing` · `AppleInterfaceStyle ✓` · `AppleIconAppearanceTheme ✓` ·
 `AppleInterfaceStyleSwitchesAutomatically` · `AppleKeyboardUIMode ✓` · `ApplePressAndHoldEnabled ✓` ·
 `AppleShowAllExtensions` · `AppleShowScrollBars` · `AppleScrollerPagingBehavior` ·
 `AppleSpacesSwitchOnActivate` · `NSAutomaticCapitalizationEnabled ✓` · `NSAutomaticInlinePredictionEnabled` ·

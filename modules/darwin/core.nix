@@ -168,9 +168,12 @@ in
         # Show ONLY running apps — the Dock rebuilds from the running set, so
         # nothing is pinned (launch via Spotlight instead).
         static-only = true;
-        # Hot corners are all left unset (null = system default). To assign one,
-        # set the relevant wvous-<pos>-corner (e.g. wvous-bl-corner = 1; disables
-        # the bottom-left corner; 2 = Mission Control, 4 = Desktop, 5 = screensaver).
+        # Hot corners: only bottom-right is set, to 1 (disabled). That turns off
+        # macOS's default Quick Note corner; it matches the hand-set live value
+        # (audit 2026-12-03). The other three stay unset (null = system default,
+        # no action). Codes: 1 = disabled, 2 = Mission Control, 4 = Desktop,
+        # 5 = screensaver. The modifier has no typed option: CustomUserPreferences below.
+        wvous-br-corner = 1;
       };
 
       finder = {
@@ -193,6 +196,11 @@ in
 
       NSGlobalDomain = {
         AppleInterfaceStyle = "Dark";
+        # Appearance choices set by hand, declared at their live values (audit
+        # 2026-12-03) so a reset Mac converges. Accent colour, icon tint and the
+        # Liquid Glass amount have no typed option: CustomUserPreferences below.
+        AppleIconAppearanceTheme = "RegularDark"; # icon & widget style; needs a re-login
+        AppleReduceDesktopTinting = true; # no wallpaper tint in window backgrounds
         KeyRepeat = 2;
         InitialKeyRepeat = 15;
         # Key REPEAT on press-and-hold instead of the accent picker — needed for
@@ -280,6 +288,22 @@ in
         FXArrangeGroupViewBy = "Date Modified";
         FK_StandardViewSettings = finderStandardViewSettings;
         StandardViewSettings = finderLegacyViewSettings;
+      };
+
+      # The untyped halves of the hot-corner and appearance choices above, at their
+      # live values. Encodings are nix-plist-manager's (appearance.nix, verified on
+      # 26A428): AppleAccentColor 3 = Green, with AppleAquaColorVariant 1 (non-Graphite);
+      # NSGlassTintAmount 0 = Liquid Glass fully clear (System Settings default 0.5).
+      # The tint colour shows only under a Clear/Tinted icon style; it is kept so a
+      # switch to one of those stays green. CustomUserPreferences, not that module's
+      # `accentColor`, keeps these keys in nix-darwin's one defaults script beside
+      # the typed ones (one owner per key; see the nix-plist-manager section).
+      CustomUserPreferences."com.apple.dock"."wvous-br-modifier" = 0;
+      CustomUserPreferences.NSGlobalDomain = {
+        AppleAccentColor = 3;
+        AppleAquaColorVariant = 1;
+        AppleIconAppearanceTintColor = "Green";
+        NSGlassTintAmount = 0.0;
       };
 
       # AirPlay Receiver OFF: while on (macOS's default, key absent), ControlCenter
