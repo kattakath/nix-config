@@ -37,7 +37,18 @@
   indexService,
 }:
 let
-  security = pkgs.writeShellScript "security-stub" ''
+  # Each stub is a writeShellApplication (shellchecked when it builds) used by its file
+  # path. bashOptions = [ ]: they ran with no errexit/nounset before, and an unset
+  # STUB_* variable is part of their contract.
+  stubScript =
+    name: text:
+    pkgs.lib.getExe (
+      pkgs.writeShellApplication {
+        inherit name text;
+        bashOptions = [ ];
+      }
+    );
+  security = stubScript "security-stub" ''
     # find-generic-password -a tester -s SERVICE -w   (no keychain argument)
     [ "$#" = 6 ] && [ "$1" = find-generic-password ] && [ "$2" = -a ] && [ "$3" = tester ] \
       && [ "$4" = -s ] && [ "$6" = -w ] || { echo "security stub: unexpected args: $*" >&2; exit 99; }
@@ -46,66 +57,70 @@ let
     [ -f "$f" ] || { echo "security: The specified item could not be found in the keychain." >&2; exit 44; }
     printf '%s\n' "$(cat "$f")"
   '';
-  id = pkgs.writeShellScript "id-stub" ''
+  id = stubScript "id-stub" ''
     [ "$*" = -un ] || { echo "id stub: unexpected args: $*" >&2; exit 99; }
     echo tester
   '';
   # State per secret: $STUB_DIR/gcp/<id>/{ann,value,versions}; `versions` holds the
   # live (enabled/disabled) version numbers, one per line.
-  gcloud = pkgs.writeShellScriptBin "gcloud" ''
-    p=--project=stub-project a="$*" g="$STUB_DIR/gcp"
-    live='--filter=state=ENABLED OR state=DISABLED --format=value(name.basename())'
-    case "$*" in
-      "auth print-access-token") echo stub-token ;;
-      # The prefix filter is HONOURED, as real gcloud does: a secret outside it must not
-      # reach rehydrate in the stub when it would not in life.
-      "--quiet secrets list $p --filter=name~/secrets/fleet- --format=value(name)")
-        for d in "$g"/fleet-*/; do [ -d "$d" ] || continue; d="''${d%/}"; printf 'projects/stub-project/secrets/%s\n' "''${d##*/}"; done ;;
-      "--quiet secrets list $p --format=value(name)")
-        for d in "$g"/*/; do [ -d "$d" ] || continue; d="''${d%/}"; printf 'projects/stub-project/secrets/%s\n' "''${d##*/}"; done ;;
-      # secrets-status: the whole project, name;service;mode;keychain (empty when unset).
-      # STUB_LIST_FAIL makes it fail the way a missing permission does.
-      "--quiet secrets list $p --format=value[separator=\";\"](name,annotations.service,annotations.mode,annotations.keychain)")
-        if [ -n "''${STUB_LIST_FAIL:-}" ]; then echo "ERROR: (gcloud.secrets.list) PERMISSION_DENIED: Permission denied on resource project stub-project." >&2; exit 1; fi
-        for d in "$g"/*/; do
-          [ -d "$d" ] || continue; d="''${d%/}"
-          printf 'projects/stub-project/secrets/%s;%s;%s;%s\n' "''${d##*/}" \
-            "$(cut -d';' -f1 "$d/ann")" "$(cut -d';' -f3 "$d/ann")" "$(cat "$d/keychain" 2>/dev/null || true)"
-        done ;;
-      "--quiet secrets versions access latest --secret="*" $p")
-        s="''${a#*--secret=}"; s="''${s%% *}"
-        [ -f "$g/$s/value" ] || { echo "ERROR: (gcloud.secrets.versions.access) NOT_FOUND: Secret [$s] not found or has no versions." >&2; exit 1; }
-        cat "$g/$s/value" ;;
-      "--quiet secrets versions list "*" $p $live")
-        s="''${a#--quiet secrets versions list }"; s="''${s%% *}"; s="''${s##*/}"
-        [ -d "$g/$s" ] || { echo "ERROR: NOT_FOUND: Secret [$s]" >&2; exit 1; }
-        cat "$g/$s/versions" 2>/dev/null || true ;;
-      "--quiet secrets describe "*" $p")
-        s="''${a#--quiet secrets describe }"; s="''${s%% *}"
-        [ -d "$g/$s" ] || { echo "ERROR: NOT_FOUND: Secret [$s]" >&2; exit 1; }
-        echo "name: projects/stub-project/secrets/$s" ;;
-      "--quiet secrets describe "*" $p --format=value[separator=\";\"](annotations.service,annotations.env,annotations.mode)")
-        s="''${a#--quiet secrets describe }"; s="''${s%% *}"
-        cat "$g/$s/ann" ;;
-      # ---- write verbs: never real; each one is LOGGED so a scenario can assert on it ----
-      "--quiet secrets create "*" $p --replication-policy=automatic --set-annotations="*)
-        s="''${a#--quiet secrets create }"; s="''${s%% *}"
-        mkdir -p "$g/$s"; : > "$g/$s/versions"; echo create >> "$STUB_DIR/writes" ;;
-      "--quiet secrets update "*" $p --update-annotations="*)
-        echo update >> "$STUB_DIR/writes" ;;
-      "--quiet secrets versions add "*" $p --data-file=- --format=value(name.basename())")
-        s="''${a#--quiet secrets versions add }"; s="''${s%% *}"
-        cat > "$g/$s/value"   # the (fake) value lands in state, never in the log
-        n=$(( $(sort -n "$g/$s/versions" | tail -1) + 1 ))
-        echo "$n" >> "$g/$s/versions"; echo "add $n" >> "$STUB_DIR/writes"; echo "$n" ;;
-      "--quiet secrets versions destroy "*" --secret="*" $p")
-        n="''${a#--quiet secrets versions destroy }"; n="''${n%% *}"
-        s="''${a#*--secret=}"; s="''${s%% *}"
-        grep -vx "$n" "$g/$s/versions" > "$g/$s/versions.new" || true
-        mv "$g/$s/versions.new" "$g/$s/versions"; echo "destroy $n" >> "$STUB_DIR/writes" ;;
-      *) echo "$*" >> "$STUB_DIR/unexpected"; echo "gcloud stub: unexpected args: $*" >&2; exit 99 ;;
-    esac
-  '';
+  gcloud = pkgs.writeShellApplication {
+    name = "gcloud";
+    bashOptions = [ ];
+    text = ''
+      p=--project=stub-project a="$*" g="$STUB_DIR/gcp"
+      live='--filter=state=ENABLED OR state=DISABLED --format=value(name.basename())'
+      case "$*" in
+        "auth print-access-token") echo stub-token ;;
+        # The prefix filter is HONOURED, as real gcloud does: a secret outside it must not
+        # reach rehydrate in the stub when it would not in life.
+        "--quiet secrets list $p --filter=name~/secrets/fleet- --format=value(name)")
+          for d in "$g"/fleet-*/; do [ -d "$d" ] || continue; d="''${d%/}"; printf 'projects/stub-project/secrets/%s\n' "''${d##*/}"; done ;;
+        "--quiet secrets list $p --format=value(name)")
+          for d in "$g"/*/; do [ -d "$d" ] || continue; d="''${d%/}"; printf 'projects/stub-project/secrets/%s\n' "''${d##*/}"; done ;;
+        # secrets-status: the whole project, name;service;mode;keychain (empty when unset).
+        # STUB_LIST_FAIL makes it fail the way a missing permission does.
+        "--quiet secrets list $p --format=value[separator=\";\"](name,annotations.service,annotations.mode,annotations.keychain)")
+          if [ -n "''${STUB_LIST_FAIL:-}" ]; then echo "ERROR: (gcloud.secrets.list) PERMISSION_DENIED: Permission denied on resource project stub-project." >&2; exit 1; fi
+          for d in "$g"/*/; do
+            [ -d "$d" ] || continue; d="''${d%/}"
+            printf 'projects/stub-project/secrets/%s;%s;%s;%s\n' "''${d##*/}" \
+              "$(cut -d';' -f1 "$d/ann")" "$(cut -d';' -f3 "$d/ann")" "$(cat "$d/keychain" 2>/dev/null || true)"
+          done ;;
+        "--quiet secrets versions access latest --secret="*" $p")
+          s="''${a#*--secret=}"; s="''${s%% *}"
+          [ -f "$g/$s/value" ] || { echo "ERROR: (gcloud.secrets.versions.access) NOT_FOUND: Secret [$s] not found or has no versions." >&2; exit 1; }
+          cat "$g/$s/value" ;;
+        "--quiet secrets versions list "*" $p $live")
+          s="''${a#--quiet secrets versions list }"; s="''${s%% *}"; s="''${s##*/}"
+          [ -d "$g/$s" ] || { echo "ERROR: NOT_FOUND: Secret [$s]" >&2; exit 1; }
+          cat "$g/$s/versions" 2>/dev/null || true ;;
+        "--quiet secrets describe "*" $p")
+          s="''${a#--quiet secrets describe }"; s="''${s%% *}"
+          [ -d "$g/$s" ] || { echo "ERROR: NOT_FOUND: Secret [$s]" >&2; exit 1; }
+          echo "name: projects/stub-project/secrets/$s" ;;
+        "--quiet secrets describe "*" $p --format=value[separator=\";\"](annotations.service,annotations.env,annotations.mode)")
+          s="''${a#--quiet secrets describe }"; s="''${s%% *}"
+          cat "$g/$s/ann" ;;
+        # ---- write verbs: never real; each one is LOGGED so a scenario can assert on it ----
+        "--quiet secrets create "*" $p --replication-policy=automatic --set-annotations="*)
+          s="''${a#--quiet secrets create }"; s="''${s%% *}"
+          mkdir -p "$g/$s"; : > "$g/$s/versions"; echo create >> "$STUB_DIR/writes" ;;
+        "--quiet secrets update "*" $p --update-annotations="*)
+          echo update >> "$STUB_DIR/writes" ;;
+        "--quiet secrets versions add "*" $p --data-file=- --format=value(name.basename())")
+          s="''${a#--quiet secrets versions add }"; s="''${s%% *}"
+          cat > "$g/$s/value"   # the (fake) value lands in state, never in the log
+          n=$(( $(sort -n "$g/$s/versions" | tail -1) + 1 ))
+          echo "$n" >> "$g/$s/versions"; echo "add $n" >> "$STUB_DIR/writes"; echo "$n" ;;
+        "--quiet secrets versions destroy "*" --secret="*" $p")
+          n="''${a#--quiet secrets versions destroy }"; n="''${n%% *}"
+          s="''${a#*--secret=}"; s="''${s%% *}"
+          grep -vx "$n" "$g/$s/versions" > "$g/$s/versions.new" || true
+          mv "$g/$s/versions.new" "$g/$s/versions"; echo "destroy $n" >> "$STUB_DIR/writes" ;;
+        *) echo "$*" >> "$STUB_DIR/unexpected"; echo "gcloud stub: unexpected args: $*" >&2; exit 99 ;;
+      esac
+    '';
+  };
   test = pkgs.writeText "backend-cli-test.sh" ''
     set -euo pipefail
     : "''${ROOT:?}"
@@ -297,7 +312,7 @@ let
   '';
 in
 pkgs.runCommand "keychain-secrets-backend-cli" { nativeBuildInputs = [ pkgs.shellcheck ]; } ''
-  shellcheck --shell=bash ${test} ${security} ${id} ${gcloud}/bin/gcloud
+  shellcheck --shell=bash ${test}
   ROOT="$TMPDIR/stub" bash ${test}
   echo "secrets-status verdicts, exceptions-only default (exit 0/2/1), --all, keychain=none; rehydrate skips; secrets-push cap: under, over (refused, no writes), --allow-billable, rotation counted on what remains, unchanged, --count" > "$out"
 ''

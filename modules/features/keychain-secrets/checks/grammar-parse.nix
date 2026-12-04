@@ -23,8 +23,19 @@
   indexService,
 }:
 let
+  # Each stub is a writeShellApplication (shellchecked when it builds) used by its file
+  # path. bashOptions = [ ]: they ran with no errexit/nounset before, and an unset
+  # STUB_* variable is part of their contract.
+  stubScript =
+    name: text:
+    pkgs.lib.getExe (
+      pkgs.writeShellApplication {
+        inherit name text;
+        bashOptions = [ ];
+      }
+    );
   # The loader calls /usr/bin/{id,security} by absolute path; point both at stubs.
-  loaderStub = pkgs.writeShellScript "security-loader-stub" ''
+  loaderStub = stubScript "security-loader-stub" ''
     case "$*" in
       "find-generic-password -a me -s ${indexService} -w")
         printf '%s' 'LEGACY GITLAB_TOKEN=glab:gitlab.com:token =gh:github.com:pat A=b=c' ;;
@@ -32,7 +43,7 @@ let
       *) echo "loader stub: unexpected args: $*" >&2; exit 99 ;;
     esac
   '';
-  idStub = pkgs.writeShellScript "id-stub" "echo me";
+  idStub = stubScript "id-stub" "echo me";
   loaderFile = pkgs.writeText "loader.sh" (
     builtins.replaceStrings [ "/usr/bin/security" "/usr/bin/id" ] [ "${loaderStub}" "${idStub}" ] loader
   );
@@ -47,7 +58,7 @@ let
   '';
   grammar = pkgs.writeText "index-grammar.sh" indexGrammar;
   # Answers ONLY the exact index read the helpers issue; anything else is a test failure.
-  stub = pkgs.writeShellScript "security-stub" ''
+  stub = stubScript "security-stub" ''
     [ "''${STUB_FAIL:-0}" = 1 ] && exit 44
     want=(find-generic-password -a me -s __idx__ -w ''${STUB_KC:+"$STUB_KC"})
     [ "$*" = "''${want[*]}" ] || { echo "stub: unexpected args: $*" >&2; exit 99; }
@@ -94,7 +105,7 @@ pkgs.runCommand "keychain-secrets-grammar-parse" { nativeBuildInputs = [ pkgs.sh
       [ "$n" = 1 ] || { echo "$bin defines $fn() $n times; the only copy is index-grammar.nix" >&2; exit 1; }
     done
   done
-  shellcheck --shell=bash --external-sources ${test} ${stub}
+  shellcheck --shell=bash --external-sources ${test}
   bash ${test}
   HOME=$TMPDIR bash ${loaderTest}
   HOME=$TMPDIR ${pkgs.zsh}/bin/zsh -f ${loaderTest}
