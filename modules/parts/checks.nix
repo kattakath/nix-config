@@ -3975,7 +3975,16 @@ in
                 "open_url"
                 "launch_app"
               ];
-              missingAsk = lib.filter (r: !(lib.elem r ask)) (map (v: "mcp__*__${v}") outwardVerbs ++ phoneTools);
+              # Full app-prefixed names no bare verb reaches (claude-guardrails.nix, 2026-12-04).
+              fullNameAsks = map (t: "mcp__*__${t}") [
+                "slack_send_message"
+                "slack_schedule_message"
+                "slack_create_canvas"
+                "delete"
+              ];
+              missingAsk = lib.filter (r: !(lib.elem r ask)) (
+                map (v: "mcp__*__${v}") outwardVerbs ++ phoneTools ++ fullNameAsks
+              );
               # ---- the write leg: every enabled outward/edit tool carries BOTH guards ----
               # Edits that no outward verb names but that change or hide the user's data.
               editVerbs = [
