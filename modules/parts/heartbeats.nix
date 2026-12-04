@@ -18,26 +18,15 @@
 # ping KEY (the project secret in `https://hc-ping.com/<ping-key>/<slug>`) is
 # planted per host and never appears in this repo — modules/nixos/heartbeat.nix.
 #
-# PROVIDER, and why the slug is the identity: healthchecks.io free plan, one
-# project ping key + a per-check slug. The slug is an explicit attribute of the
-# pinned provider's `healthchecksio_check` (kristofferahl/healthchecksio 2.3.0,
-# resource_check.go: `slug`, validated `^[a-z0-9_-]+$`), so the attribute name here
-# IS the URL path segment and the resource label — renaming an entry is a
-# destroy+create at the monitor, which is also what it means for the pinger.
-# `?create=1` (auto-create on first ping) is deliberately NOT used: a typo'd slug
-# would silently mint a stray check instead of failing, and the registry would stop
-# being the source of truth.
+# The attribute name IS the healthchecks.io slug, URL path segment and resource
+# label, so renaming an entry is a destroy+create at the monitor. `?create=1` is
+# deliberately NOT used: a typo'd slug would silently mint a stray check.
 #
-# DECLARED ≠ WIRED, for any FUTURE entry. An entry here makes the check EXIST at
-# the monitor, but its clock starts at the FIRST PING: a never-pinged check stays
-# `new` and never alerts (healthchecks hc/api/models.py `Check.get_status`, read
-# 2026-11-02). So the alarm arms when the pinger lands, not when the entry does.
+# DECLARED ≠ WIRED: a never-pinged check stays `new` and NEVER alerts
+# (healthchecks `Check.get_status`), so the alarm arms when the pinger lands.
 #
-# Typed in its own file rather than in identity.nix: `options.fleet` is a freeform
-# submodule there, and a second declaration of the same option merges at the
-# submodule level (nixpkgs `lib/options.nix` `mergeOptionDecls` + the submodule
-# type's `typeMerge`) — so this file adds `fleet.heartbeats` without touching the
-# file that owns the identity.
+# Typed here, not in identity.nix: a second declaration of `options.fleet` merges at
+# the submodule level, so this file need not touch the identity's owner.
 { lib, ... }:
 let
   inherit (lib) types mkOption;

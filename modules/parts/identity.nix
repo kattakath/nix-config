@@ -136,19 +136,15 @@ let
   # `cfTunnelConfig` maps the SAME shape to tunnel ingress + DNS
   # (modules/parts/terranix.nix). Shape: { domain; zoneId ? null; root;
   # www ? true; ownTunnel ? false } (root = a path Caddy file_servers).
-  # Formerly supplied by the private [redacted] composition flake; folded in
-  # here when that flake was retired (2026-09-15) — see docs/map/engine.md.
+  # Story: docs/map/engine.md.
   hostedSites = [
     {
       domain = "snoringirl.com";
       zoneId = "21de2a6be1b268b2b151ae0b3592e562";
       root = ../../sites/snoringirl;
     }
-    # ismail.kattakath.com moved OFF raspberry/Caddy to GitHub Pages 2026-09-16 (raspberry
-    # was down; decoupled from the Pi). Now served by the kattakath/ismail-landing
-    # repo; DNS is a plain CNAME -> kattakath.github.io (DNS-only), no longer a
-    # tunnel CNAME here. That repo is the source: the in-tree copy was deleted
-    # 2026-10-21 with its last reader (the übersicht widget's fonts).
+    # ismail.kattakath.com is NOT here: GitHub Pages serves it from
+    # kattakath/ismail-landing (a plain DNS-only CNAME), decoupled from the Pi.
   ];
 
   # ---- GCP billing -----------------------------------------------------------
@@ -228,23 +224,11 @@ let
   # Note `name` is "Family" and is NOT `orgName` ("kattakath", the GitHub org) —
   # two different namespaces that happen to describe the same person.
   #
-  # WHY THE BRANDING MATTERS AT ALL (it fronts raspberry's SSH Access login and, again
-  # since 2026-11-14, the Workspace MCP portal's): the login page is the ONLY surface
-  # in the connector flow that carries the operator's mark. Claude renders a generic
-  # globe for every custom connector — `serverInfo.icons` exists in MCP spec
-  # 2025-11-25 but Claude does not read it (anthropics/claude-ai-mcp#152, open
-  # since 2026-04-06), and Cloudflare's portal object has no icon field to put one
-  # in either. Measured 2026-09-22.
-  #
-  # `logoUrl` must be a URL Cloudflare can FETCH, not a file: the login page is
-  # rendered by Cloudflare, so the asset is hosted rather than committed here.
-  # Points at the canonical kattakath.com path, not the raw.githubusercontent.com
-  # one the file happens to live at — the domain is the stable published surface;
-  # raw.githubusercontent.com bakes in which repo/branch backs it today.
-  #
-  # It is the WORDMARK (512x132) and not the square icon, deliberately — the login
-  # header is wide and the mark that fills it is the horizontal one. Verified
-  # byte-identical to ~/Pictures/logo.svg.
+  # The branding matters because the Access login page (raspberry's SSH gate, the
+  # Workspace MCP portal) is the ONLY surface in the connector flow carrying the
+  # operator's mark: Claude ignores MCP `serverInfo.icons` (anthropics/claude-ai-mcp#152).
+  # `logoUrl` must be a URL Cloudflare can FETCH, on the stable kattakath.com path, not
+  # raw.githubusercontent.com. The WORDMARK (512x132), because the header is wide.
   #
   # NOT a duplicate of `logoUrl` above: that one is a DIFFERENT lockup
   # (1080x426, from the resume gist) consumed by the email-signature package.
