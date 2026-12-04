@@ -2,6 +2,11 @@
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "attribution": { "commit": "", "pr": "", "sessionUrl": false },
   "parallelTasksCount": 4,
+  "skillOverrides": {
+    "mcp-scout": "name-only",
+    "raspberry-firmware-provision": "name-only",
+    "userscript-author": "name-only"
+  },
   "permissions": {
     "defaultMode": "default",
     "allow": [
