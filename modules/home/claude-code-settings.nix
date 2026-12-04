@@ -22,36 +22,23 @@
 # activation on a corrupt file where this module backs it up and resets to {}.
 # Retire this module when upstream takes extra merge inputs, or the overlay moves.
 #
-# The operator hits this as: they cannot change the Bedrock model.
-# claude-bedrock-gate.nix already records the chicken-and-egg — the agent
-# needed to diagnose it is the one that just lost its model, and settings.json is
-# read-only under /nix so it cannot be hand-repaired.
+# The operator hits this as "cannot change the Bedrock model": settings.json is read-only
+# under /nix, so it cannot be hand-repaired either (claude-bedrock-gate.nix's trap).
 #
-# WHY A MERGE AND NOT `mkOutOfStoreSymlink`. Out-of-store would hand the operator
-# the WHOLE file, floor included. That is only safe if the user layer holds
-# nothing that must be protected, and it does:
-#   · There is exactly ONE user-scope settings file. claude-code 2.1.260's own
-#     source identifiers are userSettings / projectSettings / localSettings /
-#     managedSettings / policySettings / flagSettings, and `settings.local.json`
-#     is PROJECT scope (its strings name `.claude/settings.local.json`, workspace
-#     trust, per-project MCP choices). So the floor and the model picker cannot be
-#     split across two user-scope files — there is no second file.
-#   · The floor cannot move up to managed either. modules/darwin/
-#     claude-managed-settings.nix § SCOPE RULE admits only "never print a secret
-#     value" / "never sign work as an AI" and explicitly not rules that "merely
-#     narrow a workflow", which most of the user floor does; and its § COVERAGE
-#     LIMIT records that managed settings do NOT reach an Anthropic-hosted cloud
-#     session, which is why "the user- and project-scope layers stay put rather
-#     than being replaced by this one".
-# So the floor stays at user scope and Nix re-asserts it: merge only your own keys
-# into a file the app also writes (the pattern the retired claude-desktop.nix used).
+# WHY A MERGE AND NOT `mkOutOfStoreSymlink`: out-of-store would hand over the WHOLE file,
+# floor included, and the floor has nowhere else to live:
+#   · There is exactly ONE user-scope settings file (claude-code 2.1.260's scopes are
+#     userSettings / projectSettings / localSettings / managedSettings / policySettings /
+#     flagSettings; `settings.local.json` is PROJECT scope).
+#   · It cannot move up to managed: modules/darwin/claude-managed-settings.nix § SCOPE
+#     RULE excludes rules that "merely narrow a workflow", and its § COVERAGE LIMIT
+#     records that managed settings do not reach an Anthropic-hosted cloud session.
+# So Nix merges only its own keys into a file the app also writes.
 #
 # THE FILE-OWNERSHIP TEST this follows:
 #   Does the tool also WRITE this file?  -> merge only your keys      <- THIS
 #   Does the tool REJECT a symlink?      -> copy at activation        (grok)
 #   Otherwise                            -> store symlink            (the default)
-# settings.json answers YES to the first question and, until now, got the third.
-# That mismatch is the whole defect, in one line.
 #
 # LOCAL AND UNBACKED, ON PURPOSE — the fourth member of ADR-004 phase 3's class
 # (~/.aws/config, ~/.config/git/*.inc, allowed_signers), not an exception to it. If

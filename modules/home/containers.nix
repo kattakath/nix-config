@@ -1,94 +1,48 @@
 # The per-user container runtime (darwin only): Colima, declared through
 # home-manager's own `services.colima`, replacing the Docker Desktop cask.
 #
-# WHY Docker Desktop had to go — it is a per-user GUI monolith with a MACHINE-WIDE
-# privileged helper bound to ONE username. Measured on `macos`, 2026-09-16:
+# WHY: Docker Desktop's privileged helper binds the system socket to ONE account's home,
+# so it cannot be owned declaratively. Story: docs/map/modules-home.md § containers.nix.
 #
-#   /Library/LaunchDaemons/com.docker.socket.plist
-#     ProgramArguments = [ /Library/PrivilegedHelperTools/com.docker.socket "ismail" ]
-#   /var/run/docker.sock -> $HOME_OF_THAT_ONE_USER/.docker/run/docker.sock  (srwxr-xr-x)
-#
-# The helper hardcodes the account that first launched the app, and the system
-# socket is a symlink INTO that account's home. Any other account on the machine
-# therefore gets EACCES on every `docker` call — and were it to launch the app
-# itself, the helper would re-bind to it and break the first account instead. One
-# runtime per machine, owned by whoever clicked first, is not a runtime a
-# declarative config can own.
-#
-# WHAT OFF-THE-SHELF OPTION THIS USES (upstream-first, pinned home-manager
-# `modules/services/colima.nix`):
-#
+# Upstream-first (pinned home-manager `modules/services/colima.nix`):
 #   services.colima.enable                          :17
 #   services.colima.profiles.<name>.isService       :121   one launchd agent per profile (`launchd.agents`)
 #   services.colima.profiles.<name>.isActive        :130   `colima start --activate=true`
 #   services.colima.profiles.<name>.setDockerHost   :143   exports DOCKER_HOST=unix://$COLIMA_HOME/<p>/docker.sock (`dockerHostProfile`)
 #   services.colima.profiles.<name>.settings               rendered to $COLIMA_HOME/<p>/colima.yaml (`yamlFormat.generate`)
 #   services.colima.colimaHomeDir                   :19    default `.colima` for stateVersion < 26.05, also sets $COLIMA_HOME
+# `nix-darwin` has NO `virtualisation.*` namespace (grepped the pinned input's modules/ for
+# `docker|colima|podman|virtualisation`), so the home-manager one is the whole surface.
+# Per-user by construction: agent, $COLIMA_HOME and socket all live in the user's domain.
+# The agent's arg0 is `nix-colima-default` via ./launchd-launcher.nix. Genuinely custom
+# here: the `local.containers.enable` switch, the profile's `settings`, the docker client.
 #
-# Everything is per-user by construction: the agent is a `launchd.agents` entry
-# in the user's own gui domain, `$COLIMA_HOME` is under the user's home, and the
-# docker socket lives there too. Two accounts → two VMs → no shared helper, no
-# shared socket, nothing to be "bound" to one name. The agent's arg0 is
-# `nix-colima-default`, because `./launchd-launcher.nix` renames every
-# home-manager agent (.claude/rules/launchd-naming.md) — nothing to do here.
+# `setDockerHost` and the profile flags are spelled out because the module's
+# `setDockerHost` default is `versionAtLeast home.stateVersion "26.05"` (:74); on this
+# fleet's 24.05 the `docker` CLI would otherwise look for Docker Desktop's socket.
+# `isActive` also runs `docker context use colima` (DOCKER_HOST still wins; docker's
+# one-line notice about it is expected).
 #
-# `nix-darwin` has NO `virtualisation.*` namespace (grepped the pinned input's
-# modules/ for `docker|colima|podman|virtualisation` — no container-runtime option), so a system-
-# level answer does not exist; the home-manager one is the whole surface.
+# `runtime` in `settings` must NEVER be dropped: colima treats a colima.yaml with
+# `Runtime == ""` as NO config (colima 0.10.3 `config/config.go:143`, `cmd/start.go:474`)
+# and silently ignores every other key. `vmType = vz` is Apple's Virtualization framework
+# (no qemu, native virtiofs mounts). `arch`, `vmType`, `mountType` and `runtime` are FIXED
+# once the VM exists (`cmd/start.go` setFixedConfigs); changing them means `colima delete`.
 #
-# WHAT IS GENUINELY CUSTOM HERE: the `local.containers.enable` switch, the
-# profile's `settings` values, and the docker client package. No script, no wrapper.
+# The docker CLI is nixpkgs' `docker-client`, whose wrapper already carries buildx and
+# compose via `DOCKER_CLI_PLUGIN_DIRS` (pinned nixpkgs `pkgs/applications/virtualization/
+# docker/default.nix`), so no ~/.docker/cli-plugins links. It is also colima's
+# `dockerPackage`. Nothing in this repo consumes the socket.
 #
-# WHY `setDockerHost` and the three profile flags are spelled out even though the
-# option has a default: the module's default profile is only used when NOTHING
-# defines `profiles`, and its `setDockerHost` default is
-# `versionAtLeast home.stateVersion "26.05"` (:74) — this fleet is on 24.05, so
-# without the explicit `true` the `docker` CLI would still look for the Docker
-# Desktop socket. `isActive` also has colima run `docker context use colima`,
-# so the CLI works with or without the DOCKER_HOST export (the env var wins and
-# docker prints a one-line notice saying so — expected, not a conflict).
+# NOT `programs.docker-cli` (pinned home-manager `modules/programs/docker-cli.nix`): it
+# links `config.json` READ-ONLY from the store, while `--activate` writes `currentContext`
+# and `docker login` writes `auths` into it — both would fail.
 #
-# WHY `runtime` is in `settings` and must never be dropped: colima decides
-# whether a colima.yaml is "empty" by `Runtime == ""` (colima 0.10.3
-# `config/config.go:143`, checked at `cmd/start.go:474`). A partial YAML without
-# `runtime` is treated as NO config and every other key in it is silently
-# ignored. The other keys are colima's own (`embedded/defaults/colima.yaml`,
-# also `colima template`): `vmType` (:162, default qemu) and `mountType` (:195,
-# "virtiofs (for vz), sshfs (for qemu)"). `vz` is Apple's Virtualization
-# framework — the same one the tart-vms capsule already runs on — so no qemu
-# binary is needed and virtiofs mounts are the native, fast path. `arch`,
-# `vmType`, `mountType` and `runtime` are FIXED after the VM is first created
-# (`cmd/start.go` setFixedConfigs); changing them later means `colima delete`.
+# COST: one VM per LOGGED-IN account, started at login, holding `cpu`/`memory` below.
+# `disk` is a sparse image and can only ever be INCREASED after creation.
 #
-# THE DOCKER CLI IS NIXPKGS' `docker-client` (off brew since 2026-11-02), and it
-# already carries buildx and compose: the pinned nixpkgs
-# `pkgs/applications/virtualization/docker/default.nix` builds the client with
-# `buildxSupport ? true` / `composeSupport ? true` and wraps `docker` with
-# `--prefix DOCKER_CLI_PLUGIN_DIRS` pointing at both plugins' `libexec/docker/
-# cli-plugins` (its `cli-system-plugin-dir-from-env` patch). So `docker-buildx`
-# and `docker-compose` need no install of their own and no ~/.docker/cli-plugins
-# links — the forced out-of-store links this module carried for the brew client
-# went with it. The SAME package is colima's `dockerPackage`, so the agent's
-# `docker context use` and the shell's `docker` are one binary. Nothing in this
-# repo consumes the socket: tart-vms is Apple Virtualization, gitlab-runner is
-# the Tart custom executor, local-rag is native postgres, and the devcontainer
-# image is a CI/Codespaces artifact (brew's `devcontainer` CLI only calls
-# `docker` on PATH).
-#
-# NOT `programs.docker-cli` (pinned home-manager `modules/programs/docker-cli.nix`):
-# it installs no package, and it links `config.json` READ-ONLY from the store,
-# while colima's `--activate` writes `currentContext` into that file and
-# `docker login` writes `auths` — both would fail. The client config stays mutable.
-#
-# COST: one VM per LOGGED-IN account, started at login (`RunAtLoad`), holding
-# `cpu`/`memory` below while it runs. Tune `memory` (GiB) here; `disk` is a
-# sparse image and can only ever be INCREASED after creation.
-#
-# The option defaults OFF and is enabled per account, because a second account's
-# agents cannot be bootstrapped before its first login (`gui/<uid>` does not
-# exist until then, and bootstrapping into it aborts activation).
-#
-# Docker Desktop's one-time teardown recipe (done on `macos`) left this header 2026-11-02; git history keeps it.
+# Defaults OFF, enabled per account: a second account's agents cannot be bootstrapped
+# before its first login (`gui/<uid>` does not exist; bootstrapping aborts activation).
 #
 # First start downloads the ~200 MB Ubuntu guest image into $COLIMA_HOME; the
 # agent logs to $XDG_STATE_HOME/colima/default.log (module default, :155).
