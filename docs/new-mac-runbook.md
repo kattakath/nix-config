@@ -57,9 +57,19 @@ activate                 # from anywhere; self-elevates, prompts Touch ID
 Key custody is a personal choice, and this fleet's posture is that **a lost
 machine's keypair stays lost**. There is no recovery kit, no key transport, no
 passphrase-encrypted blob in iCloud. (There used to be — `key-backup`/`key-recover`,
-removed 2026-09-15 as early-days scaffolding.) The agenix secrets survive a lost keypair
-anyway: since 2026-11-28 every one also has the operator's YubiKey as a recipient
-([`secrets-and-keychain.md` § Recovery](secrets-and-keychain.md#recovery--the-yubikey-recipient)).
+removed 2026-09-15 as early-days scaffolding. Its iCloud Drive leftovers,
+`nix-key-recovery/` and two `*.keychain-db` files, outlived it until 2026-12-04, when
+they went to the Trash.) The agenix secrets survive a lost keypair anyway. Every one has
+two recovery recipients besides the SSH key:
+- the operator's **YubiKey** (since 2026-11-28,
+  [`secrets-and-keychain.md` § Recovery](secrets-and-keychain.md#recovery--the-yubikey-recipient));
+- a plain **age identity kept only in Apple Passwords**, in iCloud Keychain (since
+  2026-12-04; `secrets/secrets.nix`). This one survives losing the Mac AND the YubiKey,
+  and needs only the Apple ID.
+
+**The iCloud bootstrap kit holds NO secrets:** a README, the bootstrap one-liner, and where
+each layer restores from. Secret material lives only in Apple Passwords (that identity), on
+the YubiKey, and in GCP Secret Manager. Never put it in iCloud Drive.
 
 Nothing is unrecoverable, because nothing here is a *key to enter*. Every agenix
 secret is re-issuable by the vendor that minted it:
