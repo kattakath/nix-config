@@ -1,64 +1,25 @@
 # ---- LAN recovery path: a SECOND ingress, so the tunnel is not the only one --
 #
-# THE FAILURE THIS EXISTS FOR, measured 2026-10-01. The Cloudflare connector on
-# raspberry died; Access stayed healthy (the gate still issued a login URL) and the
-# zone was fine, but `snoringirl.com` answered HTTP 530 / Cloudflare 1033 and the
-# SSH session timed out "during banner exchange". With sshd bound to loopback
-# only and no port but Caddy's 80 open, a dead connector means the host is
-# unreachable by EVERY route. Recovery was a physical SD reflash, ~40 minutes,
-# with hands on the hardware — the one thing the remotely-managed design exists
-# to avoid. uplink-watchdog.nix had already written this gap down from the
-# other side ("sshd is loopback-bound and the Cloudflare tunnel needs working
-# internet, so a dead uplink means no LAN path either" — reworded 2026-10-17 once
-# this module existed); this module closes it.
+# WHY: on 2026-10-01 the Cloudflare connector died and, with sshd loopback-only, the
+# host was unreachable by EVERY route; recovery was a ~40-minute physical SD reflash.
+# Story, the rejected alternatives and the exposure statement:
+# docs/map/modules-nixos.md § lan-recovery.nix.
 #
-# WHY THE SCOPE IS AN INTERFACE AND NOT A SUBNET. raspberry is dual-homed onto one
-# router (end0 wired, wlan0 on its SSID) and fails over to a PHONE HOTSPOT when
-# that router loses its uplink — a different subnet, assigned by DHCP, unknown
-# until it happens. A rule written against 10.0.0.0/24 is therefore dead in the
-# state where it is needed most. Interface NAMES are stable across both states
-# (end0 is the Pi 4's wired port; wlan0 is the radio the supplicant owns), so
-# the firewall is scoped per interface — upstream's own
-# `networking.firewall.interfaces.<iface>.allowedTCPPorts`, which
-# firewall-iptables.nix:160-165 renders as `-i <iface>` while the `default`
-# pseudo-interface renders with no `-i` at all. Nothing here names an address.
-# The entry point is mDNS (`ssh ismail@raspberry.local`), already published by
-# avahi, which opens UDP 5353 itself (core.nix) — so the recovery path needs no
-# address written down anywhere, on either side. The NAME is published from the
-# wired interface only (hosts/raspberry.nix, since 2026-10-17 — two interfaces on one
-# LAN made avahi rename itself with a -3 suffix), so with the cable out the port still
-# opens on wlan0 but is reached by its DHCP address, not by name.
+# The scope is an INTERFACE, never a subnet: on hotspot failover the subnet is
+# DHCP-assigned and unknown, so a 10.0.0.0/24 rule is dead exactly when needed. Upstream's
+# `networking.firewall.interfaces.<iface>.allowedTCPPorts` renders `-i <iface>`. Entry
+# point is mDNS (`ssh ismail@raspberry.local`), published from the wired interface only
+# (avahi#117), so with the cable out wlan0 is reached by its DHCP address.
 #
-# UPSTREAM FIRST (grepped the pinned nixpkgs 2026-10-01). OpenSSH has no
-# bind-to-interface keyword, so the per-interface scope cannot live in sshd_config
-# at all: sshd binds the wildcard and the kernel's packet filter is the gate.
-# `systemd.sockets.sshd.socketConfig.BindToDevice` WAS considered and REJECTED —
-# SO_BINDTODEVICE is a stronger scope than a filter rule, but one socket unit
-# takes one device, so two interfaces mean forking sshd onto
-# `startWhenNeeded` socket activation plus a second hand-written unit. That is a
-# bigger change to the host's SSH lifecycle than the thing it protects, and the
-# per-interface firewall option is upstream-supported for exactly this.
-# `extraInputRules` (an RFC1918 source match) was also rejected: it exists only
-# in firewall-nftables.nix and raspberry is on the iptables backend, so the only
-# iptables route to a source match is `extraCommands` — raw shell, invisible to
-# every leg of `raspberry-security-posture`. Both candidate segments are private
-# already, so the interface IS the RFC1918 scope.
+# UPSTREAM FIRST (pinned nixpkgs, 2026-10-01): OpenSSH has no bind-to-interface keyword;
+# `BindToDevice` takes one device per socket unit (REJECTED: forks sshd's lifecycle);
+# `extraInputRules` is nftables-only and raspberry is on iptables (REJECTED:
+# `extraCommands` would be raw shell, invisible to `raspberry-security-posture`).
 #
-# WHAT THE EXPOSURE BECOMES. TCP 22 answers on the two LAN interfaces, keys-only
-# (core.nix pins PasswordAuthentication/KbdInteractiveAuthentication off and
-# PermitRootLogin no), to one operator ed25519 key. It is NOT internet-reachable:
-# there is no port-forward and no public IP, and the tunnel is outbound-only. The
-# real cost is honest and deliberate: a LAN connection does not traverse
-# Cloudflare Access, so it is neither gated by the operator's identity nor
-# logged there. That is accepted because the segment was never zero-exposure —
-# `allowedTCPPorts = [ 80 ]` is the `default` pseudo-interface, i.e. no `-i`, so
-# Caddy has always answered on the LAN. This adds a pubkey-gated service beside
-# an already-LAN-reachable web server, and buys back the 40-minute reflash.
-#
-# WHAT IT DOES NOT DO. It cannot reach a host that is off, whose SD card is
-# corrupt, or whose radio and wired port are both down — and it is no help from
-# anywhere but the segment the Pi is actually on. The physical console (getty)
-# stays the last break-glass path.
+# EXPOSURE: TCP 22 on the two LAN interfaces, keys-only, one operator key, NOT
+# internet-reachable. A LAN connection bypasses Cloudflare Access (no identity gate, no
+# log) — accepted, because Caddy's :80 already answers on the LAN. It cannot help a host
+# that is off, corrupt, or off-segment; the physical console is the last break-glass path.
 {
   config,
   lib,
