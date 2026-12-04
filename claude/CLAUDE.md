@@ -158,67 +158,22 @@ adversarial.
 
 ## Diagrams — render as ASCII, never print diagram code
 
-**Show the rendered diagram, never its source.** A ```mermaid``` block does not render in
-the terminal, so it is a non-answer.
-
-- Write **Mermaid `graph`/flowchart** and render it with the **`mermaid-ascii`** CLI (on PATH,
-  `packages/mermaid-ascii.nix`); print **only** its output. Always these flags:
-
-  ```bash
-  printf 'graph TD\n  A["step one"] --> B["step two"]\n' | mermaid-ascii -p 0 -x 1 -y 2
-  ```
-
-  `-p 0` no padding · `-x 1` minimal horizontal gap · `-y 2` the minimum that keeps an arrow
-  stem. Never ship the unflagged output (~2x the lines, ~3x the width).
-- **Never pass `-a`/`--ascii`:** it downgrades the box-drawing glyphs to `+---+ | v`.
-- **`graph TD` is the default.** `LR` only for **2–3** nodes; a 4+ node `LR` chain wraps.
-- **Measure the width — a hard ≤80 col budget:**
-
-  ```bash
-  … | mermaid-ascii -p 0 -x 1 -y 2 | LC_ALL=C.UTF-8 wc -mL   # LAST number = display columns
-  ```
-
-  Same recipe as `brain-signals`. Keep `-m` (BSD `wc -L` alone counts bytes) and `LC_ALL`
-  (with no locale, box glyphs count as 0 and a too-wide diagram passes). Over 80: shorten
-  labels, switch to `TD`, or split it. Never widen the terminal in your head.
-- **Keep troubleshooting until it renders** (flowchart only — recast sequence/class/gantt/state
-  ideas). Only if it genuinely cannot, hand-draw ASCII — **never** paste raw mermaid.
-- **Dotted/thick edges (`-.->`, `==>`) do not render** — the line becomes a literal label.
-  Use plain `-->`; say "optional"/"absent" in the node text.
-- Check the output is well-formed (boxes closed, arrows connected, no clipped labels); keep
-  each diagram small.
-- **The diagram must carry the actual, verified flow** — an unverified diagram is worse than none.
+- **Show the rendered diagram, never its source:** Mermaid `graph TD` piped through
+  `mermaid-ascii -p 0 -x 1 -y 2` (never `-a`), printing only its output. A raw ```mermaid```
+  block does not render in the terminal.
+- **Hard ≤80 columns, measured:** `… | LC_ALL=C.UTF-8 wc -mL` (last number). A diagram must
+  carry verified flow; full recipe in the output style below.
 
 ## Answer shape — ADHD/dyslexia-friendly is MANDATORY, not a style preference
 
-**Assume the user is ADHD/dyslexic.** An answer that buries the point in prose is a **failed
-answer** however correct it is. Apply this in every reply, without being asked.
+**Assume the user is ADHD/dyslexic:** an answer that buries the point in prose is a **failed
+answer** however correct it is. The full rules are the **`brain-signals:Brain Signals`**
+output style, set for every main session; subagents do not get it, so this core is theirs:
 
-- **Bullets by default.** Prose only when a bullet cannot carry the idea, and then **max 2–3
-  lines**.
-- **Short sentences.** One idea each.
-- **Verdict first**, then the detail.
-- **Tables for anything comparative** — before/after, this vs that, options, per-file findings.
-- **Condensed vertical diagrams** for flow/architecture (§ Diagrams) — verified, narrow, accurate.
-- **Small explicit headers** (**Why / Why not**, **Now / Next**, **Worked / Broke**) are
-  **re-entry points**: attention lapses, and a heading is where he restarts. Head every
-  section a distracted reader might have to re-enter.
-- **Bold the keywords** he scans for, and never bury an alarm word (down, failed, false,
-  unreachable) mid-sentence.
-- **Active voice** — the passive buries the actor, the one thing he scans for.
-- **Expand an abbreviation on first use** — `TCC (Transparency, Consent and Control)`. Jargon
-  is welcome; an unexplained acronym is not.
-- **Reach for an ANECDOTE when a mechanism is counter-intuitive** — a one-line analogy from
-  ordinary life ("a NO ENTRY sign on the wrong door") lands where a precise sentence does not.
-  - **After the verdict and the facts, never instead of them**; the `file:line` stays.
-  - **Name where it breaks down** — 90% right and silent on the rest teaches the rest wrong.
-  - **Take his** when he offers one: affirm it, sharpen it, say which case it fits best; do
-    not substitute your own.
-- Trim ruthlessly: no preamble, no recap, no narrating what you're about to do.
-
-**This is evidence, not taste**, and not negotiable on the grounds that it looks like taste:
-nix-config's [`docs/answer-shape-evidence.md`](https://github.com/kattakath/nix-config/blob/main/docs/answer-shape-evidence.md).
-A diagram or chart that does **not** carry data measurably *hurts* comprehension.
+- **Verdict first**, then the detail. **Bullets by default**; prose max 2–3 lines, one idea per sentence.
+- **Tables** for anything comparative. **Bold** the scan keywords; never bury an alarm word.
+- **Active voice.** **Expand an abbreviation on first use.**
+- Evidence, not taste: nix-config's [`docs/answer-shape-evidence.md`](https://github.com/kattakath/nix-config/blob/main/docs/answer-shape-evidence.md).
 
 ## Document house style (Google Docs and PDF) — apply on CREATE, not after being asked
 
