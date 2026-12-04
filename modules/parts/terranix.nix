@@ -1996,8 +1996,8 @@ let
       ];
     };
 
-  # PIN LAG: apply-ruleset.sh writes the templates at that repo's HEAD, this render reads
-  # the locked rev. Applying a stale pin would roll every ruleset back with a plain in-place
+  # PIN LAG: apply-ruleset.sh bootstraps a NEW repo's ruleset from the templates at that
+  # repo's HEAD (it refuses one that has a ruleset), while this render reads the locked rev. Applying a stale pin would roll every ruleset back with a plain in-place
   # update, which neither prevent_destroy nor the drop guard sees. So github-apply refuses
   # while the pin's rulesets/ differs from main's. It compares the rulesets/ TREE (one git
   # tree sha per side, from the same API), not the commit: a push to that repo's workflows,
@@ -2469,8 +2469,8 @@ let
       # require_extra_approval_for_unattributed_changes to true (measured 2026-11-26). The
       # plan cannot show it, so after every apply each rendered ruleset is read back and any
       # of those fields that differs from the pinned template is PUT back; an unchanged
-      # ruleset gets no write. Not apply-ruleset.sh --apply: it also PATCHes repo settings
-      # and QUEUE_ENABLED, which this stack pins. Retire this when the provider models the
+      # ruleset gets no write. Not apply-ruleset.sh: it creates only, and refuses a repo
+      # that already has a ruleset (bootstrap-only since kattakath/.github 8369364d). Retire this when the provider models the
       # fields (integrations/terraform-provider-github#3664).
       postApply = ''
         rs_want=$(jq -c '[.rules[] | select(.type == "pull_request") | .parameters
