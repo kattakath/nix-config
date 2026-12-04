@@ -274,8 +274,10 @@ the only human, and a PR adds a wait plus noise in the career evidence store.
 - **Land with `ci-land`** (the ci-watch plugin's `scripts/ci-land`, never on PATH). Its **leak
   gates are the only mandatory pre-push step, and no flag skips them** (these repos are public).
 - **Never force-push the default branch.** A red build gets a fix-forward commit.
-- **Don't wait.** `ci-watch` wakes the session: **`GREEN` is a one-line FYI**; `RED`,
-  `NO_RUNS`, `STILL_RUNNING`, `WATCH_FAILED` need action. `activate` runs straight away; a
+- **Don't wait.** `ci-watch` wakes the session: **`GREEN` and `SUPERSEDED` (a cancel a
+  newer push caused) are one-line FYIs**; `QUOTA_EXHAUSTED` means wait for the reset it
+  names, then resume, not a broken watch; `RED`, `NO_RUNS`, `STILL_RUNNING`, `WATCH_FAILED`
+  need action. `activate` runs straight away; a
   `raspberry` deploy waits for `warm-raspberry-cache`, so the Pi never builds.
 - **Clean up after landing:** `git-tidy` from the main checkout (`--dry-run` lists first).
 - **PR only when:** Ismail asks for one; the author is a bot, Dependabot or a fork (the merge
