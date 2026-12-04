@@ -193,7 +193,19 @@ Smaller, single-purpose CLIs:
   run by `local.fleetGauges`; its docstring is the one list of gauge families.
   ADR-011 step 7: [`observability-hub-adr.md`](../observability-hub-adr.md). It also re-sends the
   drift check's summary as `terranix_drift_*` gauges and runs `launchd-doctor --json` and
-  `unpushed-report --json` (the RPO gauges; rule `fleet-unpushed-stale`).
+  `unpushed-report --json` (the RPO gauges; rule `fleet-unpushed-stale`), and re-sends the
+  Claude archive's `status.json` (rules `fleet-claude-archive-stale` > 36 h,
+  `fleet-claude-archive-pool` > 30 GiB).
+- **`claude-state-archive.nix`** (+ `.py`, `-test.py`) — the recovery study's § 3: per Claude
+  profile, a SEALED archive per finished month (catch-up seals any missing one, never
+  rewrites one) and one month-to-date archive rewritten daily, `tar | zstd | age` streamed to
+  `<dest>/<profile>/<name>.tmp` then renamed. Allowlist keep set (projects, plans, skills,
+  `history.jsonl`, `.claude.json`, the `gcp-foundation` tfstate); memory only in the
+  month-to-date. Destination = the hand-placed link `~/.config/nix-config/claude-state-archive-dest`,
+  absent = exit 2. Refuses to run without `--config` (the module renders it).
+  `--dry-run-roundtrip` proves the real recipients with the YubiKey.
+  `checks.<system>.claude-state-archive-fixture` runs it on synthetic trees. Restore:
+  [`new-mac-runbook.md`](../new-mac-runbook.md) § Restoring Claude state.
 - **`terranix-drift.nix`** — the daily drift check over every `*-plan` app (ADR-012 § 5 step 1),
   built in `modules/parts/terranix.nix` and run by `local.terranixDrift`. Runbook:
   [`infra.md`](infra.md) § Drift detection.
