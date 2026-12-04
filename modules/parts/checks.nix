@@ -2503,6 +2503,143 @@ in
                 echo "values-once: ${lib.concatMapStringsSep ", " (e: e.name) entries} each written once" > "$out"
               '';
 
+          # ---- Hand-kept mirrors a human pastes or reads, held to their source ------
+          #
+          # Both docs exist to be read or pasted by hand, so neither is generated; each is
+          # checked against its source at eval instead (ADR-014 § 4's row-set form).
+
+          # docs/macos-settings-surface.md's "Keys set today" table: per typed domain, the
+          # backticked key names in its row EQUAL the keys macos sets (non-null) in
+          # system.defaults.<domain>. Names only; the values are prose.
+          macos-defaults-documented =
+            let
+              defaults = self.darwinConfigurations.macos.config.system.defaults;
+              domains = [
+                "dock"
+                "finder"
+                "NSGlobalDomain"
+                "trackpad"
+                "screensaver"
+                "loginwindow"
+                "SoftwareUpdate"
+                "screencapture"
+              ];
+              # tryEval: a removed option throws when read.
+              setKeys =
+                d:
+                builtins.filter (
+                  k:
+                  let
+                    r = builtins.tryEval defaults.${d}.${k};
+                  in
+                  r.success && r.value != null
+                ) (builtins.attrNames defaults.${d});
+              lines = lib.splitString "\n" (builtins.readFile ../../docs/macos-settings-surface.md);
+              row =
+                d:
+                let
+                  prefix = "| `${d}` | ";
+                  hits = builtins.filter (lib.hasPrefix prefix) lines;
+                in
+                if hits == [ ] then null else lib.removePrefix prefix (builtins.head hits);
+              docKeys =
+                d:
+                lib.unique (
+                  builtins.filter (k: builtins.match "[A-Za-z_][A-Za-z0-9_-]*" k != null) (
+                    map (m: builtins.head (lib.splitString "=" (builtins.head m))) (
+                      builtins.filter builtins.isList (builtins.split "`([^`]+)`" (row d))
+                    )
+                  )
+                );
+              sorted = l: lib.sort (a: b: a < b) l;
+            in
+            mkHostContract {
+              inherit pkgs;
+              name = "macos-defaults-documented";
+              subject = "docs/macos-settings-surface.md's Keys set today table matches system.defaults";
+              expect = map (
+                d:
+                let
+                  want = setKeys d;
+                  have = if row d == null then [ ] else docKeys d;
+                in
+                {
+                  name = "${d}: set but not in the doc [${toString (lib.subtractLists have want)}], in the doc but not set [${toString (lib.subtractLists want have)}]";
+                  ok = row d != null && sorted want == sorted have;
+                }
+              ) domains;
+              advice = [
+                "Update the domain's row in docs/macos-settings-surface.md: backtick every key macos sets,"
+                "and only those (write an unset key without backticks)."
+              ];
+            };
+
+          # docs/claude-desktop-instructions.md pastes the motto into claude.ai's account-level
+          # instructions by hand. Each § Motto sentence (claude/CLAUDE.md's `> ` block) must
+          # appear in its fenced block, after the two ASCII substitutions it is pasted with
+          # (`—` to `--`, emphasis dropped) and whitespace collapsed (the block wraps at 72).
+          desktop-instructions-motto =
+            let
+              norm =
+                s:
+                lib.concatStringsSep " " (
+                  builtins.filter (x: builtins.isString x && x != "") (
+                    builtins.split "[[:space:]]+" (
+                      builtins.replaceStrings
+                        [
+                          "—"
+                          "**"
+                          "*"
+                        ]
+                        [
+                          "--"
+                          ""
+                          ""
+                        ]
+                        s
+                    )
+                  )
+                );
+              mottoText = norm (
+                lib.concatMapStringsSep " " (lib.removePrefix "> ") (
+                  builtins.filter (lib.hasPrefix "> ") (
+                    lib.splitString "\n" (builtins.readFile ../../claude/CLAUDE.md)
+                  )
+                )
+              );
+              sentences = builtins.filter (x: builtins.isString x && x != "") (
+                builtins.split "\\. " (lib.removeSuffix "." mottoText)
+              );
+              pasteLines = lib.splitString "\n" (builtins.readFile ../../docs/claude-desktop-instructions.md);
+              afterOpen = lib.drop (
+                1 + lib.lists.findFirstIndex (l: l == "```text") (builtins.length pasteLines) pasteLines
+              ) pasteLines;
+              block = norm (
+                lib.concatStringsSep "\n" (
+                  lib.take (lib.lists.findFirstIndex (l: l == "```") (builtins.length afterOpen) afterOpen) afterOpen
+                )
+              );
+            in
+            mkHostContract {
+              inherit pkgs;
+              name = "desktop-instructions-motto";
+              subject = "the Desktop instructions paste carries every motto sentence";
+              expect = [
+                {
+                  name = "the motto has 5 sentences and the paste block is not empty (else this proves nothing)";
+                  ok = builtins.length sentences == 5 && block != "";
+                }
+              ]
+              ++ map (s: {
+                name = "in the paste: ${s}.";
+                ok = lib.hasInfix "${s}." block;
+              }) sentences;
+              advice = [
+                "Edit the fenced block in docs/claude-desktop-instructions.md to carry the sentence,"
+                "then re-paste the block into Claude Desktop -> Settings -> Profile (it is account state)."
+              ];
+            };
+
           # Every closure CI publishes (the NixOS hosts: public Cachix, raspberry's public
           # Release SD image; the devcontainer image: public GHCR) must carry no package whose nixpkgs license says
           # `redistributable = false`. One source: the license metadata, never a
