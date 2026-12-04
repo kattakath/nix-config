@@ -193,17 +193,8 @@ output style, set for every main session; subagents do not get it, so this core 
   route summary goes stale.
 - **Kattakath Workspace's apps:** Gmail, Drive, Docs, Sheets, Slides, Chat, Calendar, Tasks,
   Forms, Contacts. The other claude.ai Google connectors are denied (`deniedMcpServers`).
-- **One definition feeds every output.** The `house-style` plugin's `style.json` holds the
-  fonts and colours. **Change the look there, never in a prompt**, and restate its values nowhere.
-- **Identity is not in the plugin:** nix-config's `modules/home/house-style.nix` writes
-  `~/.config/house-style/config.json` (author, owning account) from the fleet identity.
-- **PDFs:** `$HOUSE_STYLE_PYTHON pdf.py in.md out.pdf`, a tagged PDF/UA-1 (that module's
-  interpreter).
-- **Docs API traps**, which native writes hit too: **no request inserts a page-number field**;
-  a font family set without a weight **erases bold**; a blank line inserted before a list
-  **inherits the bullet**.
-- **Check the rendered result, not the API reply:** export to PDF, confirm every diagram
-  character comes from the one monospace font at one width (`font_probe.py`), then look.
+- **Load the `house-style:house-style` skill before creating any Doc or PDF.** It holds the
+  rest: `style.json`, the identity config, the PDF route, the Docs API traps and the checks.
 - **Résumés, CVs and cover letters:** `agentic-jobseek`'s layout, rendered as a PDF that
   **MUST** be made with the `ats-safe-pdf` plugin (`kattakath/skills`).
 
