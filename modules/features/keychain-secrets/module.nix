@@ -45,6 +45,7 @@ let
   indexService = import ./index-service.nix;
   # The CLIs' index parser, one copy (./index-grammar.nix), passed down the same way.
   indexGrammar = import ./index-grammar.nix;
+  freeTierVersions = import ./free-tier-versions.nix;
   setSecret = pkgs.callPackage ./packages/set-secret.nix { inherit indexService indexGrammar; };
   # The pasteboard half `secret copy` pipes to. Installed alongside the CLI so
   # it is usable on its own with any value on stdin, not only via the Keychain.
@@ -61,7 +62,7 @@ let
   backendCmds = pkgs.callPackage ./packages/secrets-backend.nix {
     set-secret = setSecret;
     secret = secretCmd;
-    inherit indexService indexGrammar;
+    inherit indexService indexGrammar freeTierVersions;
   };
   refsPath = "${config.home.homeDirectory}/${cfg.refsRelPath}";
   loaderPath = "${config.home.homeDirectory}/${cfg.loaderRelPath}";
@@ -384,7 +385,7 @@ in
       };
       maxVersions = lib.mkOption {
         type = lib.types.ints.unsigned;
-        default = 6;
+        default = freeTierVersions;
         description = ''
           Hard cap on billable (enabled + disabled) secret versions in the project.
           secrets-push refuses a push that would exceed it unless given --allow-billable,

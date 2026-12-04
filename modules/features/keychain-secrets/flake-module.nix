@@ -124,6 +124,8 @@
       indexService = import ./index-service.nix;
       # The CLIs' index parser, one copy (./index-grammar.nix), shared the same way.
       indexGrammar = import ./index-grammar.nix;
+      # Secret Manager's free tier (./free-tier-versions.nix), shared the same way.
+      freeTierVersions = import ./free-tier-versions.nix;
       set-secret = pkgs.callPackage ./packages/set-secret.nix { inherit indexService indexGrammar; };
       pb-conceal = pkgs.callPackage ./packages/pb-conceal.nix { };
       secret = pkgs.callPackage ./packages/secret.nix {
@@ -143,6 +145,7 @@
           secret
           indexService
           indexGrammar
+          freeTierVersions
           ;
       };
       inherit (backend)
