@@ -185,6 +185,12 @@ writeShellApplication {
         # 2. launchd agents  3. ~/.config  4. the operator's extra dirs (Drive configs)
         [ -d "$HOME/Library/LaunchAgents" ] && grep_dir plist "$HOME/Library/LaunchAgents"
         [ -d "$HOME/.config" ] && grep_dir config "$HOME/.config"
+        # The env var wins; unset, the hand-placed file (one dir per line, `#` comments) is read,
+        # so new shells and non-interactive agents get the same list. No path lives in the repo.
+        rdfile="''${XDG_CONFIG_HOME:-$HOME/.config}/secret/reader-dirs"
+        if [ -z "''${SECRET_READER_DIRS:-}" ] && [ -r "$rdfile" ]; then
+          SECRET_READER_DIRS="$(grep -v -E '^[[:space:]]*(#|$)' "$rdfile" | paste -s -d: -)"
+        fi
         if [ -n "''${SECRET_READER_DIRS:-}" ]; then
           IFS=: read -r -a extra <<<"$SECRET_READER_DIRS"
           for d in "''${extra[@]}"; do
@@ -192,7 +198,7 @@ writeShellApplication {
             if [ -d "$d" ]; then grep_dir dir "$d"; else echo "set-secret: NOT scanned (missing): $d" >&2; fi
           done
         else
-          echo "set-secret: NOT scanned: Drive project configs (SECRET_READER_DIRS is unset; docs/secrets-and-keychain.md)" >&2
+          echo "set-secret: NOT scanned: Drive project configs (SECRET_READER_DIRS is unset and ~/.config/secret/reader-dirs is absent; docs/secrets-and-keychain.md)" >&2
         fi
         return 0
       }

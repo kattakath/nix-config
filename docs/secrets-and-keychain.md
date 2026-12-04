@@ -221,10 +221,13 @@ it to, across:
 1. every repo under `~/Developer`, at its committed `HEAD` (`git grep`; worktrees skipped);
 2. `~/Library/LaunchAgents`, and the item's own `secret bind` env binding;
 3. `~/.config` (the backup manifest `refs.tsv` excepted: it names every backed-up item);
-4. **every directory in `SECRET_READER_DIRS`**, a colon-separated list the operator sets in his
-   own shell. Point it at the Drive projects' config dirs (e.g. each `05 Projects/<p>/config`
-   folder, reached through a symlink or variable). The repo carries no default path. Unset,
-   the scan says `NOT scanned`, and so does a listed dir that is missing.
+4. **every directory in `SECRET_READER_DIRS`** (colon-separated) or, when that is unset, in the
+   hand-placed file `~/.config/secret/reader-dirs` (one directory per line, `#` comments, 0600).
+   The file lets new shells and non-interactive agents share one list. Point it at the Drive
+   folders holding configs that name Keychain items, such as a project's `config` folder and
+   Machine Config. The repo carries no path. With neither set, the scan says `NOT scanned`,
+   and so does a listed dir that is missing. (2026-12-04: an earlier manual "no reader" check
+   skipped the Drive configs and cleared two live items for removal; this closes that gap.)
 
 It prints LOCATIONS only, `path:line`, never the matching line (a line can hold a value). With
 any reader it exits 3 and deletes nothing; `secret rm <KEY> --force` deletes anyway, after the
