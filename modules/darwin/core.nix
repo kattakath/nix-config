@@ -221,15 +221,6 @@ in
 
       trackpad.Clicking = true;
 
-      # Focus in the menu bar: Always Show, so a Focus left on (a manual Do Not
-      # Disturb sat on unnoticed for 13 days, audit 2026-12-03) is visible. Upstream's
-      # typed option writes ByHost com.apple.controlcenter FocusModes = 18 (true) / 24.
-      # nix-plist-manager's `menuBar.focusModes` maps the same key the same way,
-      # verified on macOS 26A428: 18 = Always Show, 2 = Show When Active, 24 = Don't
-      # Show (8, the live value before, is the hidden bit alone). nix-darwin does not
-      # restart ControlCenter afterwards, so the icon may appear only after a re-login.
-      controlcenter.FocusModes = true;
-
       # Screen-lock password grace: deliberately NOT declared here. nix-darwin's
       # `screensaver.askForPassword` / `askForPasswordDelay` write the legacy
       # com.apple.screensaver keys, which current macOS ignores (measured
@@ -324,6 +315,15 @@ in
         {
           AirplayReceiverEnabled = false;
           AirplayRecieverEnabled = false;
+          # Focus in the menu bar: Show When Active, so a Focus left on is visible
+          # (the audit flagged a Do Not Disturb that may have run for days unseen).
+          # The operator's UI toggle wrote exactly this key, here, on macOS 27
+          # (2026-12-03), and no user-domain `NSStatusItem VisibleCC` key. Encoding
+          # (nix-plist-manager `menuBar.focusModes`, verified on 26A428): 2 = Show
+          # When Active, 18 = Always Show, 24 = Don't Show. Not upstream's typed
+          # `controlcenter.FocusModes`: it is a bool that writes only 18 or 24.
+          # nix-darwin does not restart ControlCenter, so a change shows after re-login.
+          FocusModes = 2;
         };
     };
 
