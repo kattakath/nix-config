@@ -308,9 +308,14 @@ in
   # "NO incoming traffic" posture (hosts/macos.nix): drop unsolicited inbound
   # connections and stay silent to port scans / ICMP probes. (nix-darwin retired
   # the old `system.defaults.alf.*` in favour of `networking.applicationFirewall.*`.)
+  # allowSignedApp = false: a DOWNLOADED signed app no longer gets inbound access
+  # automatically (socketfilterfw setallowsignedapp); macOS asks per app instead. The
+  # 2026-12-03 audit found the default (on) had let rules pile up, incl. 9 for paths that
+  # were gone. allowSigned (Apple's built-in software) stays at the macOS default.
   networking.applicationFirewall = {
     enable = true;
     enableStealthMode = true;
+    allowSignedApp = false;
   };
 
   # ---- GUI PATH: let launchd-started apps see the Nix profiles ---------------
