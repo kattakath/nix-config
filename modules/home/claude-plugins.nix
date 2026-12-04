@@ -381,6 +381,9 @@ in
         # programs.claude-code.package is null (no bare `claude`), so use the shared one.
         claude="${lib.getExe config.local.claudeProfiles.package}"
         known_mps="${config.home.homeDirectory}/.claude/plugins/known_marketplaces.json"
+        # A failed add must not fail activation (the session-start reconcile still
+        # re-points it), but it must not vanish into the log either: ONE summary line.
+        mp_failed=""
         if [ -x "$claude" ]; then
           ${lib.concatStringsSep "\n\n  " (
             lib.mapAttrsToList (
@@ -391,10 +394,14 @@ in
                 # known_marketplaces.json (settings.json is not what the CLI reads), and
                 # re-point in place: `add` on a registered name with a new path succeeds.
                 mp_src=${lib.escapeShellArg mp.source}
-                grep -qF "$mp_src" "$known_mps" 2>/dev/null || "$claude" plugin marketplace add "$mp_src" 2>&1 || true
+                grep -qF "$mp_src" "$known_mps" 2>/dev/null || "$claude" plugin marketplace add "$mp_src" 2>&1 ||
+                  mp_failed="$mp_failed "${lib.escapeShellArg name}
               ''
             ) storePathMarketplaces
           )}
+        fi
+        if [ -n "$mp_failed" ]; then
+          echo "WARNING: claude plugin marketplace add failed for:$mp_failed (the first session serves the previous content; see the output above)" >&2
         fi
       ''
     );
