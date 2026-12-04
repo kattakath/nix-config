@@ -249,7 +249,17 @@ let
           # says which env var this secret was exported as.
           __ss_fn_pre=""
           case "''${1:-}" in
-            --remove | -r) __ss_fn_pre="$(__secrets_bound_env "''${2:-}" || true)" ;;
+            --remove | -r)
+              # KEY may sit on either side of --force. A refused removal (the
+              # reader scan) exits non-zero below, so the var stays set.
+              for __ss_a in "$@"; do
+                case "$__ss_a" in
+                  --remove | -r | --force | -f) ;;
+                  *) __ss_fn_pre="$(__secrets_bound_env "$__ss_a" || true)" ;;
+                esac
+              done
+              unset __ss_a
+              ;;
           esac
           command set-secret "$@" || {
             unset __ss_fn_pre
