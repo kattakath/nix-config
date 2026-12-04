@@ -289,8 +289,13 @@ lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
     # IS THE CORE." The claude.ai-synced anthropic-skills `google-workspace` (Drive/Docs via
     # the non-Kattakath connectors) and `docx` (.docx files) are the two skills that route
     # around it, so they are denied outright (operator's choice, 2026-11-28). The
-    # `Skill(<plugin>:<name>)` spelling is NOT yet measured to match (00cd73c left it "to be
-    # measured"); both skills still appeared in a session's skill list on 2026-12-04.
+    # MEASURED 2026-12-04, Claude Code 2.1.332: the `Skill(<plugin>:<name>)` spelling BLOCKS.
+    # Method: headless `claude -p` in a fresh dir, `--setting-sources user`, empty
+    # `--strict-mcp-config`, `--tools Skill`, bypassPermissions (so only a deny rule can
+    # refuse), stream-json. Both skills: the Skill call is made and returns "Skill execution
+    # blocked by permission rules" (a permission_denials entry); no file is written. Control:
+    # `anthropic-skills:pdf` launches in the same setup, and is blocked once a `--settings`
+    # deny names it. A deny blocks the CALL only: the skill still shows in the skill list.
     "Skill(anthropic-skills:google-workspace)"
     "Skill(anthropic-skills:docx)"
   ];
