@@ -191,7 +191,7 @@ the ten docs CLAUDE.md alone used to name. Add a new `docs/*.md` row HERE.
 - [`docs/claude-hook-messages.md`](../claude-hook-messages.md) — decoder for this repo's hook
   messages (why DENYs read as "errors", how to read a prompt-hook denial).
 - [`docs/claude-desktop-instructions.md`](../claude-desktop-instructions.md) — the one Claude
-  behaviour this repo can't manage declaratively + the canonical "diagrams as ASCII" wording.
+  behaviour this repo can't manage declaratively: the generic half of the account-level field.
 - [`docs/answer-shape-evidence.md`](../answer-shape-evidence.md) — the published standards
   (COGA, ISO 24495-1, BDA) and effect sizes behind § Answer shape, so the rules stop being
   re-litigated as taste. **A diagram that carries no data measurably HURTS** (g ≈ −0.4).
