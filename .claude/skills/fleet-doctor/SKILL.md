@@ -39,7 +39,7 @@ re-add it.
 this repo (`hosts/macos.nix`, `modules/parts/identity.nix`). The cross-repo pin-bump step
 existed only to serve it and collapsed with it; the letter it held is now **D. Nix-config's
 own hygiene**, and there is no step G. **Host re-activation did NOT collapse** — it is step
-F below. The checklist runs A, B, C, D, E, E2–E16, F.
+F below. The checklist runs A, B, C, D, E, E2–E17, F.
 
 `activate` did NOT go with it. The CLI that was retired was [redacted]'s
 freshness-gated one; this repo grew its own the same day (`packages/activate.nix`,
@@ -696,6 +696,25 @@ AirDrop & Handoff → AirPlay Receiver), which also notifies ControlCenter. `SCR
 any state but immediate (a delay, or off); the remedy is `sysadminctl -screenLock immediate
 -password -`, run in his terminal (it takes his password). `screenLock: unread` is VACUOUS for
 the grace rule. **Scope:** the AirPlay probe sees listeners now, not the declared key.
+
+### E17. GHCR package visibility — `FD-E17-ghcr-visibility`
+
+The `devcontainer` container package must stay PUBLIC: consumers pull it without a token.
+GitHub has no REST endpoint to SET package visibility, so the `github` terranix stack cannot
+declare it (`infra/github/stack.nix`, the REPOSITORIES comment); it was set by hand on
+2026-11-25. This step reads it. Report only:
+
+```bash
+set -u
+v=$(gh api /orgs/kattakath/packages/container/devcontainer --jq '.visibility // empty' 2>/dev/null) \
+  || { echo "skipped: package read failed (auth, network, or the package is gone)"; exit 0; }
+echo "devcontainer: ${v:-unread}"
+[ "$v" = public ] || echo "NOT-PUBLIC: ${v:-unread}"
+```
+
+`skipped:` is VACUOUS. `NOT-PUBLIC` is the finding; the remedy is the operator's, in the
+package's settings on github.com (public is irreversible, so private is the only other state).
+**Scope:** this one package, not every package the org holds.
 
 ### F. Host re-activation — `FD-F-*`
 
