@@ -71,6 +71,17 @@ two recovery recipients besides the SSH key:
 each layer restores from. Secret material lives only in Apple Passwords (that identity), on
 the YubiKey, and in GCP Secret Manager. Never put it in iCloud Drive.
 
+**Rotating the Passwords identity: keep it off the clipboard.** macOS's "Allow Handoff" switch
+turned itself back ON within minutes, twice, on 2026-12-04, with no click. Each time it had
+been verified OFF. So "Handoff off" does not keep a clipboard secret on this Mac: Universal
+Clipboard can copy it to the operator's other devices. Type the identity into the Passwords
+entry by hand, or accept that brief copy. Pause Maccy either way
+(`defaults write org.p0deje.Maccy ignoreEvents -bool true`, then `false`).
+
+**Checking the entry without decrypting:** derive the public key from the copied note and
+compare it with `icloudPasswords` in `secrets/secrets.nix`, printing only match or mismatch
+(`age-keygen -y`). Done 2026-12-04: MATCH.
+
 Nothing is unrecoverable, because nothing here is a *key to enter*. Every agenix
 secret is re-issuable by the vendor that minted it:
 
