@@ -178,8 +178,8 @@ copy self-updates). Why:
 [`docs/agent-resource-externalization.md`](docs/agent-resource-externalization.md).
 
 **Commands** (`.claude/commands/`): `/eval`, `/hygiene`, `/update-input`,
-`/pretooluse-review`, `/remember-nix`, `/routing-review`, `/mcp-scout`,
-`/fleet-doctor`, `/userscript`. (`/superhook-review`: `superhook` plugin.) **Browser rails:**
+`/pretooluse-review`, `/remember-nix`, `/routing-review`, `/userscript`; skills
+`/fleet-doctor`, `/mcp-scout`. (`/superhook-review`: `superhook` plugin.) **Browser rails:**
 Claude in Chrome first, else `page-tools` (Playwright: real Chrome; chrome-devtools: CfT).
 
 **Project skills** (`.claude/skills/`): `nix-hygiene`, `raspberry-firmware-provision`,

@@ -4,22 +4,17 @@
  *
  * Mirrors routing-review-digest.js's shape, but deliberately does NO network
  * or cross-repo work (no `git fetch`, no `gh`) — SessionStart hooks run on
- * every session and must stay fast/quiet. This only reads a local timestamp
- * written by the /fleet-doctor command (see .claude/commands/fleet-doctor.md
- * step 6) and nudges if it's been longer than NUDGE_DAYS since the last run.
+ * every session and must stay fast/quiet. It nudges when the last PUBLISHED
+ * fleet-doctor run is older than NUDGE_DAYS.
  *
- * NUDGE_DAYS is a provisional placeholder (2026-08-27, no usage data yet) —
- * retune once real session cadence shows how often drift actually occurs.
+ * ONE SOURCE (2026-12-04): the run time is read from doctor-report's own store,
+ * `${DOCTOR_REPORT_DIR:-${XDG_STATE_HOME:-~/.local/state}/nix-config-doctors}/fleet-doctor/latest`
+ * (packages/doctor-report.nix, `publish`). Its target is named `<UTC>.json`, and
+ * that name IS the run time — the same parse `doctor-report weekly` does, since a
+ * symlink's or a copy's mtime moves. The old second store, a `fleet-doctor-state.json`
+ * stamped by a retired command step, drifted: it said 17 d while `latest` was 5 d old.
  *
- * STATE IS PER USER, NOT PER CHECKOUT (2026-10-30). A fleet sweep covers every
- * repo whichever checkout ran it, but the timestamp used to live in
- * `.claude/hooks/.fleet-doctor-state.json` of the checkout that ran it — so every
- * worktree session (this fleet starts them in `.claude/worktrees/*` constantly)
- * read no file and got a false "never run" nudge. It now lives at
- * `${XDG_STATE_HOME:-~/.local/state}/nix-config/fleet-doctor-state.json`, the
- * path the /fleet-doctor command's step 6 writes. The old per-checkout file is
- * still READ (never written) when the new one is absent, so a sweep stamped
- * before the move is not forgotten.
+ * NUDGE_DAYS is a provisional placeholder (2026-08-27, no usage data yet).
  *
  * This is a read-only reporter: it NEVER throws, NEVER blocks, and always
  * exits 0. Stdout from SessionStart is shown to the user and added to context.
@@ -34,36 +29,35 @@ const path = require("node:path");
 const NUDGE_DAYS = 3;
 
 try {
-  const stateDir = path.join(process.env.XDG_STATE_HOME || path.join(os.homedir(), ".local", "state"), "nix-config");
-  const legacyPath = path.join(process.env.CLAUDE_PROJECT_DIR || process.cwd(), ".claude", "hooks", ".fleet-doctor-state.json");
-  /** @param {string} f @returns {any} */
-  const readState = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
+  const root =
+    process.env.DOCTOR_REPORT_DIR ||
+    path.join(process.env.XDG_STATE_HOME || path.join(os.homedir(), ".local", "state"), "nix-config-doctors");
+  const latest = path.join(root, "fleet-doctor", "latest");
 
-  /** @type {{ lastRunAt?: unknown } | null} */
-  let state = null;
+  let runAt = NaN;
+  let base = "";
   try {
-    try {
-      state = readState(path.join(stateDir, "fleet-doctor-state.json"));
-    } catch {
-      state = readState(legacyPath);
-    }
+    base = path.basename(fs.realpathSync(latest));
+    const m = base.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z\.json$/);
+    if (m) runAt = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
   } catch {
-    // Never run before — nudge once so the tool gets discovered.
+    /* missing or dangling `latest` */
+  }
+
+  if (!Number.isFinite(runAt)) {
+    // No readable published run — nudge once so the tool gets discovered.
     process.stdout.write(
-      "fleet-doctor: never run — run /fleet-doctor to sweep branches/PRs/CI/GC/drift/heartbeats/hosts across the fleet.\n",
+      "fleet-doctor: no published run — run /fleet-doctor to sweep branches/PRs/CI/GC/drift/heartbeats/hosts across the fleet.\n",
     );
     process.exit(0);
   }
 
-  const lastRunAt = state && typeof state.lastRunAt === "string" ? state.lastRunAt : null;
-  if (!lastRunAt) process.exit(0);
-
-  const ageMs = Date.now() - new Date(lastRunAt).getTime();
-  if (!Number.isFinite(ageMs) || ageMs < NUDGE_DAYS * 24 * 60 * 60 * 1000) process.exit(0);
+  const ageMs = Date.now() - runAt;
+  if (ageMs < NUDGE_DAYS * 24 * 60 * 60 * 1000) process.exit(0);
 
   const ageDays = Math.floor(ageMs / (24 * 60 * 60 * 1000));
   process.stdout.write(
-    `fleet-doctor: last full sweep was ${ageDays}d ago (${lastRunAt}) — run /fleet-doctor when convenient.\n`,
+    `fleet-doctor: last published sweep was ${ageDays}d ago (${new Date(runAt).toISOString()}) — run /fleet-doctor when convenient.\n`,
   );
   process.exit(0);
 } catch {

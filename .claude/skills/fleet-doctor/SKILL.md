@@ -10,6 +10,7 @@ description: >
   that needs to land and propagate everywhere. Composes git-purity,
   pr-title, nix-hygiene (for nix-config itself), and the existing
   activate/GC tooling — not a replacement for any of them.
+argument-hint: "[fix] [repo|host]  # e.g. (nothing) | fix | fix macos"
 ---
 
 # fleet-doctor
@@ -56,6 +57,26 @@ branch@rev before it builds. Step F below already runs it.
    confirm** table.
 3. **`scope <repo|host>`** — explicit narrowing only: one manifest entry (repo name) or one
    host (`macos`). Every check outside it reports `status: warn`, `output: "skipped: scope"`.
+
+### Arguments
+
+Parse the invocation's arguments loosely: $ARGUMENTS
+
+| Token | Meaning |
+|---|---|
+| (nothing) or `audit` | **Default.** Read-only, every `FD-*` rule over the whole manifest |
+| `fix` | Audit, then the auto-fix table below |
+| anything else | Scope: a manifest repo name (any line of `fleet-repos.txt`) or a host (`macos`). Checks outside it report `skipped: scope` |
+
+Publish the run with `doctor-report publish fleet-doctor <file>` (below): its `latest` symlink is
+the only "last run" record, and `.claude/hooks/fleet-doctor-digest.js` reads it.
+
+### Do not
+
+- Merge any PR, ever, in any mode. It is always a reported finding.
+- Auto-fix CI failures. Diagnosis is repo- and workflow-specific: offer to investigate.
+- Touch `raspberry` beyond its read-only reports (disk usage, E8's unit status) without an explicit ask.
+- Run any `*-apply`, or re-run a workflow, to clear an E6–E9 finding. Those steps are report-only.
 
 ## Subject, rules and output
 
