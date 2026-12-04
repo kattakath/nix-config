@@ -213,11 +213,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796298695,
-        "narHash": "sha256-sM8z0gImTfnuT93QwcGg6yvgBBl5z1ZvSTqRNBnLhjs=",
+        "lastModified": 1796371803,
+        "narHash": "sha256-dZK9JquUFbmY7OzsMF+Mb5KVHZK1RQ2wXxWWqw9YU3A=",
         "owner": "kattakath",
         "repo": "ircc-whatsapp-bot",
-        "rev": "7c212b8e2eef913b08e02c5aee9596938f764902",
+        "rev": "1464cdaad9173362461c8828bc86a825ecccfc48",
         "type": "github"
       },
       "original": {
