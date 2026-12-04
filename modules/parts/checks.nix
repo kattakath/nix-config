@@ -1909,6 +1909,52 @@ in
               ];
             };
 
+          # ---- The fleet manifest is a subset of the shared-gate rulesets ------------
+          #
+          # A fleet repo lands by direct push, so the shared `gate` ruleset is what keeps
+          # bots and forks in their lane there. A manifest line with no ruleset entry runs
+          # under fleet rules with no gate, silently. infra/github/repos.nix is the wider
+          # set (its header says why the manifest cannot be its source), so this is ⊆, not =.
+          fleet-manifest-rulesets =
+            let
+              rulesets = import ../../infra/github/repos.nix;
+              manifest = builtins.filter (l: l != "" && !lib.hasPrefix "#" l) (
+                map lib.trim (
+                  lib.splitString "\n" (builtins.readFile ../../.claude/skills/fleet-doctor/fleet-repos.txt)
+                )
+              );
+              inRulesets =
+                line:
+                let
+                  parts = lib.splitString "/" line;
+                  owner = builtins.elemAt parts 1;
+                  repo = builtins.elemAt parts 2;
+                in
+                builtins.length parts == 3
+                && builtins.head parts == "github.com"
+                && rulesets ? ${owner}
+                && rulesets.${owner} ? ${repo};
+            in
+            mkHostContract {
+              inherit pkgs;
+              name = "fleet-manifest-rulesets";
+              subject = "every fleet-repos.txt repo has a shared-gate ruleset in infra/github/repos.nix";
+              expect = [
+                {
+                  name = "the manifest lists at least one repo (else this proves nothing)";
+                  ok = manifest != [ ];
+                }
+              ]
+              ++ map (line: {
+                name = "${line} has a ruleset entry";
+                ok = inRulesets line;
+              }) manifest;
+              advice = [
+                "Create the repo's ruleset (apply-ruleset.sh), add it to infra/github/repos.nix,"
+                "then run github-plan; or drop the line from .claude/skills/fleet-doctor/fleet-repos.txt."
+              ];
+            };
+
           # ---- Workflow literals that restate a fleet fact -----------------------
           #
           # GitHub Actions YAML cannot import Nix, so two fleet facts are RE-TYPED in
