@@ -263,6 +263,9 @@ check("claude archive: one timestamp per profile (label = profile name only) + t
       pts == [("claude_state_archive_last_success_timestamp_seconds", 1800000000.0, {"profile": "personal"}),
               ("claude_state_archive_last_success_timestamp_seconds", 1800000100.0, {"profile": "work"}),
               ("claude_state_archive_total_bytes", 12345, {})])
+pts = fg.claude_archive_points(dict(ARCH, destOnDiskBytes=4096))
+check("claude archive: destOnDiskBytes, when present, is the on-disk gauge",
+      pts[-1] == ("claude_state_archive_on_disk_bytes", 4096, {}))
 never = {"profiles": {"personal": {"lastSuccess": None}}, "destTotalBytes": 0}
 check("claude archive: a profile that never succeeded is an error, never a missing series",
       raises_runtime(fg.claude_archive_points, never))
