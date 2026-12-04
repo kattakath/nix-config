@@ -117,7 +117,7 @@
       # The CLIs. Built here rather than inside module.nix's `let` so the flake
       # `packages` and the home-manager module install the SAME derivations —
       # the satellite had exactly this split, and the argument wiring (secret
-      # needs set-secret + pb-conceal; remove-secret needs set-secret) is
+      # needs set-secret + pb-conceal) is
       # carried over unchanged so the drv paths do not move.
       # The index item's Keychain service name, ONE binding (./index-service.nix)
       # shared with ./module.nix, so both install byte-identical CLIs.
@@ -136,7 +136,6 @@
           indexGrammar
           ;
       };
-      remove-secret = pkgs.callPackage ./packages/remove-secret.nix { inherit set-secret; };
       # ADR-004 Phase 2. Config-free by design (see the package header), so the
       # module installs these exact derivations.
       backend = pkgs.callPackage ./packages/secrets-backend.nix {
@@ -165,7 +164,6 @@
       packages = lib.optionalAttrs isDarwin {
         inherit
           set-secret
-          remove-secret
           secret
           secrets-status
           secrets-rehydrate
@@ -195,7 +193,7 @@
           # calls that "the highest-cost silent loss available" and refuses it.
           keychain-secrets-clis = pkgs.runCommand "keychain-secrets-clis" { } ''
             for bin in ${secret}/bin/secret ${set-secret}/bin/set-secret \
-                       ${remove-secret}/bin/remove-secret ${pb-conceal}/bin/pb-conceal \
+                       ${pb-conceal}/bin/pb-conceal \
                        ${secrets-status}/bin/secrets-status ${secrets-rehydrate}/bin/secrets-rehydrate \
                        ${secrets-push}/bin/secrets-push ${secrets-resolve}/bin/secrets-resolve; do
               test -x "$bin"

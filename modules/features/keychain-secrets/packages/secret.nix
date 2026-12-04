@@ -11,7 +11,7 @@
 # managed set path — which also puts this CLI on the item's ACL, silencing the
 # per-read auth prompt GUI-created items carry.
 #
-# `set-secret` / `remove-secret` remain as thin back-compat aliases. The MUTATING
+# `set-secret` remains as a thin back-compat alias (`remove-secret` was retired 2026-12-04; use `secret rm`). The MUTATING
 # verbs (set/rm/adopt) forward to `set-secret`; `rebind()` is the one other
 # index writer. reveal/list are simple reads done here. macOS-ONLY (the Keychain is
 # macOS-only). A companion shell FUNCTION the home-manager module wraps this so
@@ -65,7 +65,7 @@ writeShellApplication {
         "SERVICE is the canonical id, conventionally <tool>:<host>:<kind>" \
         "(e.g. glab:gitlab.com:token). ENV is the shell variable it is exported" \
         "as; a secret with no ENV binding is stored but never made ambient." \
-        "aliases: set-secret == 'secret set'  -  remove-secret == 'secret rm'" >&2
+        "alias: set-secret == 'secret set'" >&2
     }
 
     ${indexGrammar}

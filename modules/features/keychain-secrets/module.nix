@@ -50,7 +50,6 @@ let
   # The pasteboard half `secret copy` pipes to. Installed alongside the CLI so
   # it is usable on its own with any value on stdin, not only via the Keychain.
   pbConceal = pkgs.callPackage ./packages/pb-conceal.nix { };
-  removeSecret = pkgs.callPackage ./packages/remove-secret.nix { set-secret = setSecret; };
   secretCmd = pkgs.callPackage ./packages/secret.nix {
     set-secret = setSecret;
     pb-conceal = pbConceal;
@@ -68,7 +67,7 @@ let
   loaderPath = "${config.home.homeDirectory}/${cfg.loaderRelPath}";
 
   # The loader.sh body: a one-time-per-process-tree Keychain load + the
-  # set-secret/remove-secret/secret shell functions (which also mutate the
+  # set-secret/secret shell functions (which also mutate the
   # current shell, something a bare binary cannot do).
   loaderBody = ''
         # -- one-time-per-tree Keychain load ------------------------------------
@@ -269,14 +268,9 @@ let
           unset __ss_fn_pre
           return 0
         }
-        # Inverse of set-secret: delete + unregister, and unset it from THIS shell.
-        # Delegates to the set-secret function so the --remove/unset path is shared.
-        remove-secret() {
-          set-secret --remove "$@"
-        }
         # Primary noun-verb interface: `secret <set|rm|ls|adopt|bind|unbind|load|…>`. The
         # mutating verbs update THIS shell (set/adopt→export, rm→unset) by delegating
-        # to the set-secret/remove-secret functions above (adopt runs in the binary,
+        # to the set-secret function above (adopt runs in the binary,
         # then exports here); `load` re-reads the whole store into the current shell
         # (the fix for a manually-unset var — see the sentinel caveat above);
         # ls/help and everything else fall through to the `secret` binary.
@@ -288,7 +282,7 @@ let
               ;;
             rm | remove | unset)
               shift
-              remove-secret "$@"
+              set-secret --remove "$@"
               ;;
             adopt)
               shift
@@ -339,7 +333,7 @@ let
 in
 {
   options.local.keychainSecrets = {
-    enable = lib.mkEnableOption "macOS login-Keychain secret store + every-shell loader (secret/set-secret/remove-secret)";
+    enable = lib.mkEnableOption "macOS login-Keychain secret store + every-shell loader (secret/set-secret)";
     loaderRelPath = lib.mkOption {
       type = lib.types.str;
       default = ".config/secrets/loader.sh";
@@ -413,7 +407,6 @@ in
     home.packages = [
       secretCmd
       setSecret
-      removeSecret
       pbConceal
     ]
     # ADR-004: the four backend CLIs arrive ONLY when a backend is declared. With
