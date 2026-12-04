@@ -362,79 +362,25 @@ in
   # to loopback by default. raspberry's LAN path (modules/nixos/lan-recovery.nix) is the
   # deliberate exception: it reaches sshd WITHOUT this gate.
   #
-  # ---- (e2) The ONE policy that gates it, declared HERE as of 2026-10-02 -------
-  # It was declared in infra/cloudflare/mcp-public.nix and referenced from here by
-  # LITERAL ID, because one tofu stack cannot reference another's resource. That
-  # file was deleted 2026-10-02 with the rest of the dead MCP gateway, which left
-  # this policy live at Cloudflare and declared nowhere — the Pi's only gate, back
-  # to being clicked rather than declared, which is exactly what the 2026-08-20
-  # vanishing cost. So it moves into the stack that actually needs it.
-  #
-  # IT SURVIVED THE TEARDOWN. Measured against the API 2026-10-02, not assumed —
-  # `GET /accounts/<accountId>/access/policies/b3bd8c38-…` returned every settable
-  # field this resource declares and nothing else:
-  #   name "mcp-allow-operator" · decision "allow"
-  #   include [ { email_domain = { domain = "kattakath.com" } } ]
-  #   exclude [] · require [] · NO session_duration
-  #   reusable true · app_count 1 · updated_at 2026-09-22T15:53:39Z
-  # and `GET …/access/apps/d1fd740e-…` confirmed the Pi's SSH hostname carries
-  # exactly this one policy at precedence 1. The teardown DID destroy the three
-  # mcp tier policies and the service-token policy; two reusable policies survive
-  # account-wide and this is one of them.
-  #
-  # THE NAME STILL READS `mcp-allow-operator`, DELIBERATELY. It is an API
-  # attribute, so renaming is an in-place update and its own plan line — never
-  # bundled into the adoption below, where a diff must mean something went wrong.
-  # The Terraform resource name is local to state, so that one describes the job.
-  #
-  # OMITTED ON PURPOSE, verified against the provider's own schema docs rather
-  # than guessed: `reusable` is READ-ONLY (computed), so declaring it is an error,
-  # not a tightening. `exclude`, `require` and `session_duration` are Optional and
-  # are left out to match what mcp-public.nix declared — the configuration this
-  # account has already imported and applied once, which is better evidence than
-  # an untested variant of it. Consequence, stated rather than discovered: an
-  # omitted Optional whose state holds `[]` can print a `-> null` line. The
-  # 2026-09-22 apply recorded exactly that for `session_duration` and called it
-  # API noise. Expect up to three such lines; see step 3.
+  # ---- (e2) The ONE policy that gates it, declared HERE since 2026-10-02 -------
+  # Its old home, infra/cloudflare/mcp-public.nix, was deleted with the MCP gateway; the live
+  # policy survived (measured via the API that day: `b3bd8c38-…`, the Pi's app's only policy
+  # at precedence 1), so it moved into the stack that needs it rather than go undeclared.
+  # THE NAME STILL READS `mcp-allow-operator`, DELIBERATELY: renaming is an API update and
+  # its own plan line, never bundled into the adoption, where a diff must mean trouble.
+  # `reusable` is READ-ONLY (computed) so it is not declared; `exclude`, `require` and
+  # `session_duration` are omitted to match what was applied before, so up to three
+  # `[] -> null` lines are expected API noise.
   #
   # ============== ADOPTION IS IMPORT-FIRST. AN APPLY ALONE IS NOT SAFE. =========
   # A bare apply plans `+ create`, mints a SECOND policy, and leaves raspberry_ssh
-  # pinned to the old one. No wrapper guard catches it: mkCfTunnelTofu compares
-  # state-minus-render and empty-state, and a create is in neither set.
-  #
-  #   1-2. nix develop -c secret exec CLOUDFLARE_API_TOKEN=cf:cloudflare.com:api -- \
-  #          nix run .#cf-tunnel-import
-  #      The broad `:api` handle, as cf-tunnel-import's own error says: `:raspberry-tunnel`
-  #      was MEASURED 403ing on this policy (2026-10-02) until it gains the Access scope.
-  #      One app, not a hand-run `tofu import`: it cd's into the pinned state dir
-  #      (`nix-config-cf-tunnel` — do NOT run tofu elsewhere, state has been lost
-  #      twice that way) and reconstructs TF_ENCRYPTION from the Keychain itself.
-  #      Doing it by hand needs that passphrase in an interactive shell, i.e. in
-  #      the operator's history — the one regression every wrapper here avoids.
-  #      The import id is `<account_id>/<policy_id>`; the app renders the account
-  #      id from `cloudflareAccountId` and carries the policy id as the literal
-  #      it has to be (state does not know it yet — that is what an import is for).
-  #
-  #   3. nix develop -c secret exec CLOUDFLARE_API_TOKEN=cf:cloudflare.com:api -- \
-  #        nix run .#cf-tunnel-plan   (same handle, same reason)
-  #      ACCEPTABLE: "No changes", or `~ update in-place` on the POLICY ONLY whose
-  #        every line is `exclude`/`require`/`session_duration` going `[] -> null`.
-  #      STOP on any of these:
-  #        `+ create` on the policy        -> the import did not happen; applying
-  #                                           mints a duplicate
-  #        `-/+ replace` or `- destroy`    -> would DELETE the object raspberry_ssh
-  #                                           references and lock the Pi out
-  #        any change to `include`         -> the render disagrees with the live
-  #                                           rule; who can SSH would change
-  #        any change to raspberry_ssh itself  -> expected BEFORE the import (the
-  #                                           policy id is then unknown), and a
-  #                                           bug AFTER it
-  #
-  # NOT RUN HERE: a plan needs the Cloudflare token, the GCS backend and the state
-  # passphrase, and the operator has not authorised an Access apply. The expected
-  # output above is derived from the provider's Optional/Computed split plus this
-  # repo's own recorded 2026-09-22 plan — predicted, not measured today. That is
-  # the weakest claim on this block; step 3 is where it gets checked.
+  # pinned to the old one; no wrapper guard catches a create. Run `nix run
+  # .#cf-tunnel-import` (with the broad `cf:cloudflare.com:api` handle — `:raspberry-tunnel`
+  # was MEASURED 403ing on this policy), then `cf-tunnel-plan`. STOP on `+ create` on the
+  # policy, `-/+ replace` / `- destroy` (locks the Pi out), any `include` change, or any
+  # change to raspberry_ssh after the import. Never a hand-run `tofu import`: that puts the
+  # state passphrase in shell history. Procedure: docs/map/infra.md § cf-tunnel-import.
+  # The expected plan is PREDICTED (provider schema + the 2026-09-22 plan), not measured.
   resource.cloudflare_zero_trust_access_policy.raspberry_ssh_operator = {
     account_id = accountId;
     # A DOMAIN rule, not a mailbox: every account on the Workspace domain, through
@@ -504,20 +450,13 @@ in
   };
 
   # ---- (f) Tunnel health notification ----------------------------------------
-  # CLOUDFLARE OBSERVES THE TUNNEL, NOT THE PI. That is the entire point. The
-  # 2026-09-23 -> 10-01 outage ran EIGHT DAYS while `checks.*.raspberry-security-posture`
-  # was green 18/18, because every in-tree check evaluates Nix and none of them can
-  # see reachability — the check now says so itself: "THIS CHECK CANNOT TELL YOU THE
-  # PI IS UP". This alert fires from the edge, so it survives a dead userspace, a
-  # dead uplink and a dead host alike.
+  # CLOUDFLARE OBSERVES THE TUNNEL, NOT THE PI. The 2026-09-23 -> 10-01 outage ran EIGHT
+  # DAYS under a green `raspberry-security-posture` check, because no Nix check can see
+  # reachability. This alert fires from the edge, surviving a dead userspace, uplink or host.
   #
-  # SCHEMA VERIFIED AGAINST THE PROVIDER, NOT THE DOCS, and that distinction is
-  # load-bearing: this stack is on provider v5 and the v4 docs describe an
-  # INCOMPATIBLE shape. v4 had `email_integration` as a BLOCK SET and `filters` as a
-  # BLOCK LIST; terranix renders a block as a JSON ARRAY, which is the wrong type for
-  # both in v5. Confirmed identical at v5.0.0, 5.5.0, 5.8.0 and 5.26.0, so no
-  # `tofu init -upgrade` is needed — which matters, because an upgrade would rewrite
-  # the lock for the whole stack.
+  # SCHEMA VERIFIED AGAINST THE PROVIDER, NOT THE DOCS: this stack is on provider v5, and
+  # the v4 docs' BLOCK shapes render as JSON arrays, the wrong type in v5. Identical at
+  # v5.0.0, 5.5.0, 5.8.0 and 5.26.0, so no `tofu init -upgrade` (which rewrites the lock).
   #   mechanisms        SingleNestedAttribute, REQUIRED      (schema.go:128-131)
   #   mechanisms.email  SetNestedAttribute; `id` IS the address (schema.go:132-143)
   #   filters           SingleNestedAttribute, Optional      (schema.go:178-181)
@@ -525,29 +464,19 @@ in
   #   alert_type enum carries "tunnel_health_event"          (schema.go:116)
   #
   # NO `new_status` FILTER, AND THAT IS DELIBERATE — DO NOT "TIDY IT UP".
-  # Two reasons, both measured:
-  #   1. v5 gives `filters` NO VALIDATOR (schema.go:297-301 declares only `Optional`
-  #      and `ElementType`). A mistyped status is ACCEPTED, applies clean, and then
-  #      never matches — an alert that exists, reports configured, and is dead. That
-  #      is the exact failure class this change was written to end.
-  #   2. The v4 docs compound it: they label `status` "Status to alert on", but
-  #      `status` belongs to HEALTH CHECKS. Tunnels use `new_status`. A plan written
-  #      against `status` applies cleanly and NEVER FIRES.
-  # Omitting the filter alerts on every health transition for this one tunnel, which
-  # fails LOUD instead of silent and yields a recovery notice too. One tunnel, so the
-  # ceiling is one email per real transition. Narrow it only after reading the live
-  # object back from the API.
+  #   1. v5 gives `filters` NO VALIDATOR (schema.go:297-301): a mistyped status applies
+  #      clean and never matches — an alert that reports configured and is dead.
+  #   2. The v4 docs label `status` "Status to alert on", but that is for HEALTH CHECKS;
+  #      tunnels use `new_status`. A plan using `status` applies cleanly and NEVER FIRES.
+  # Unfiltered, it alerts on every transition of this one tunnel (recovery included) and
+  # fails LOUD. Narrow it only after reading the live object back from the API.
   #
-  # `enabled` is Optional+Computed with a provider default of true
-  # (schema.go:419-423), so omitting it would still be true. Declared anyway: "the
-  # alert was silently off" is this resource's one catastrophic failure mode, and it
-  # should be visible in the file rather than inherited.
+  # `enabled` defaults to true (schema.go:419-423) but is declared anyway: "silently off"
+  # is this resource's one catastrophic failure mode.
   #
-  # REJECTED ALTERNATIVE, with the price as the reason: a standalone Cloudflare
-  # Health Check probing a Caddy health path would need no credential on the Pi at
-  # all — strictly less machinery. It is PAID. Cloudflare's own availability table
-  # gives Free **0 checks**, Pro 10. `tunnel_health_event` is included on all Zero
-  # Trust plans. Measured 2026-10-02.
+  # REJECTED: a standalone Cloudflare Health Check on a Caddy path (no credential on the Pi)
+  # is PAID — Free gets 0 checks (measured 2026-10-02); `tunnel_health_event` is on all
+  # Zero Trust plans.
   resource.cloudflare_notification_policy.raspberry_tunnel_health = {
     account_id = accountId;
     name = "${tunnelName} tunnel health";
