@@ -11,7 +11,8 @@
 let
   retention = import ../_lib/store-retention.nix;
   # True once the pinned nixpkgs' run-builder roots its keys share itself, which
-  # retires the gcroot prepend below (read from pkgs.path, so a bump flips it).
+  # makes the gcroot prepend below a candidate to delete (read from pkgs.path, so a
+  # bump flips it; it only warns).
   upstreamRootsBuilderKeys = lib.hasInfix "--add-root" (
     builtins.readFile "${pkgs.path}/nixos/modules/profiles/nix-builder.nix"
   );
@@ -103,23 +104,22 @@ in
     # to nix-darwin's own script (modules/nix/linux-builder.nix).
     # grepped nix-darwin modules/nix/linux-builder.nix for gcroot/keys/
     # add-root — no option exists → this prepend.
-    # Retires itself once mkRunBuilder passes --add-root (upstreamRootsBuilderKeys),
-    # and warns at eval; then delete this block. A change that stops storing the
-    # keys instead is not detected.
+    # Warns at eval once mkRunBuilder passes --add-root (upstreamRootsBuilderKeys);
+    # then delete this block. It stays ON until then: a second root is harmless, and
+    # a false match must not bring the 2026-12-03 failure back. A change that stops
+    # storing the keys instead is not detected.
     warnings = lib.optional upstreamRootsBuilderKeys "modules/darwin/nix.nix: nixpkgs' run-builder now roots its keys share; delete the linux-builder gcroot prepend.";
-    launchd.daemons.linux-builder.script =
-      lib.mkIf (config.local.linuxBuilder.enable && !upstreamRootsBuilderKeys)
-        (
-          lib.mkBefore ''
-            if [ -r keys/builder_ed25519.pub ]; then
-              keysTmp=$(${pkgs.coreutils}/bin/mktemp -d)
-              ${pkgs.coreutils}/bin/install -Dm444 keys/builder_ed25519.pub "$keysTmp/keys/builder_ed25519.pub"
-              ${config.nix.package}/bin/nix-store --add-root /nix/var/nix/gcroots/linux-builder-keys \
-                --realise "$(${config.nix.package}/bin/nix-store --add "$keysTmp/keys")" >/dev/null \
-                || echo "linux-builder: could not root the keys share" >&2
-              ${pkgs.coreutils}/bin/rm -rf "$keysTmp"
-            fi
-          ''
-        );
+    launchd.daemons.linux-builder.script = lib.mkIf config.local.linuxBuilder.enable (
+      lib.mkBefore ''
+        if [ -r keys/builder_ed25519.pub ]; then
+          keysTmp=$(${pkgs.coreutils}/bin/mktemp -d)
+          ${pkgs.coreutils}/bin/install -Dm444 keys/builder_ed25519.pub "$keysTmp/keys/builder_ed25519.pub"
+          ${config.nix.package}/bin/nix-store --add-root /nix/var/nix/gcroots/linux-builder-keys \
+            --realise "$(${config.nix.package}/bin/nix-store --add "$keysTmp/keys")" >/dev/null \
+            || echo "linux-builder: could not root the keys share" >&2
+          ${pkgs.coreutils}/bin/rm -rf "$keysTmp"
+        fi
+      ''
+    );
   };
 }
