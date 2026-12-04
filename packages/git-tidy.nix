@@ -23,16 +23,30 @@
 # reached gh-poi only, so a "dry" run still switched branches and fast-forwarded.
 # `git fetch --prune` still runs — the report would be stale without it.
 # gh-poi takes its GitHub auth from the `gh` on PATH (programs.gh).
+#
+# Direct-push LANDED worktrees are swept too (global CLAUDE.md § Landing): gh-poi keys on a
+# merged PR, and a direct push has none, so it listed every landed worktree as "not deleted"
+# (measured 2026-12-04). The sweep's guards are in the script, beside the loop.
 {
   writeShellApplication,
   git,
   gh-poi,
+  coreutils,
+  gawk,
+  gnused,
+  gnugrep,
+  lsof,
 }:
 writeShellApplication {
   name = "git-tidy";
   runtimeInputs = [
     git
     gh-poi
+    coreutils # GNU `stat -c %W` (birth time); BSD stat spells it -f %B
+    gawk
+    gnused
+    gnugrep
+    lsof
   ];
   text = ''
     if [ -n "$(git status --porcelain)" ]; then
@@ -73,6 +87,26 @@ writeShellApplication {
 
     gh-poi "$@"
     [ "$dry" = 1 ] || git worktree prune
+
+    # LANDED worktrees: a direct push has no PR, so gh-poi never sees its branch. A linked
+    # worktree goes when its branch has 0 commits not on the default branch, its tree is
+    # clean, no process has its cwd inside, and it is older than GIT_TIDY_MIN_AGE_HOURS (3):
+    # a worktree an agent just created is also 0-ahead and clean. `branch -d`, never -D.
+    min=$(( ''${GIT_TIDY_MIN_AGE_HOURS:-3} * 3600 )); now=$(date +%s); top=$(git rev-parse --show-toplevel)
+    cwds=$(lsof -w -d cwd -Fn </dev/null 2>/dev/null | sed -n 's/^n//p' || true)
+    git worktree list --porcelain | awk '/^worktree /{p=substr($0,10)} /^branch refs\/heads\//{print p "\t" substr($0,19)}' \
+      | while IFS=$'\t' read -r wt br; do
+        [ "$wt" != "$top" ] && [ "$br" != "$branch" ] || continue
+        [ "$(git rev-list --count "$def..$br")" = 0 ] || continue
+        [ -z "$(git -C "$wt" status --porcelain)" ] || continue
+        adm=$(git -C "$wt" rev-parse --absolute-git-dir)
+        born=$(stat -c %W "$adm"); [ "$born" -gt 0 ] || born=$(stat -c %Y "$adm")
+        [ $(( now - born )) -ge "$min" ] || continue
+        if printf '%s\n' "$cwds" | grep -q -x -F -e "$wt"; then continue; fi
+        if printf '%s\n' "$cwds" | grep -q -F -e "$wt/"; then continue; fi
+        if [ "$dry" = 1 ]; then echo "git-tidy (dry run): would remove landed worktree $wt ($br)"; continue; fi
+        { git worktree remove "$wt" && git branch -d "$br"; } || echo "git-tidy: kept $wt ($br)" >&2
+      done
 
     git branch -vv
     git worktree list
