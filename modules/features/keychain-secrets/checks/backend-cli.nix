@@ -5,7 +5,10 @@
 # Why it exists: `remote_sha` / `local_sha` used to pipe a FAILED read straight into `sha`,
 # which hashed empty input to sha256("") — never empty — so `remote-missing`,
 # `local-missing` and rehydrate's "no accessible version" skip could not fire, and every
-# never-pushed secret read DRIFT (2026-12-03). Each status row below pins one verdict.
+# never-pushed secret read DRIFT (2026-12-03). Each status row below pins one verdict, and
+# the status scenarios pin the EXCEPTIONS-ONLY default: its rows, its summary line and its
+# exit code (0 clean, 2 exceptions, 1 could not check), with the silent-by-design cases
+# (Keychain-only, reference-mode, a keychain=none secret) proven silent.
 # The push scenarios pin the cap: under it a new secret is added, over it the push
 # REFUSES and writes nothing, --allow-billable proceeds, and a rotation is counted on what
 # REMAINS after the keep-one destroy (a naive total + 1 refuses it).
@@ -54,8 +57,21 @@ let
     live='--filter=state=ENABLED OR state=DISABLED --format=value(name.basename())'
     case "$*" in
       "auth print-access-token") echo stub-token ;;
-      "--quiet secrets list $p --filter=name~/secrets/fleet- --format=value(name)" | "--quiet secrets list $p --format=value(name)")
+      # The prefix filter is HONOURED, as real gcloud does: a secret outside it must not
+      # reach rehydrate in the stub when it would not in life.
+      "--quiet secrets list $p --filter=name~/secrets/fleet- --format=value(name)")
+        for d in "$g"/fleet-*/; do [ -d "$d" ] || continue; d="''${d%/}"; printf 'projects/stub-project/secrets/%s\n' "''${d##*/}"; done ;;
+      "--quiet secrets list $p --format=value(name)")
         for d in "$g"/*/; do [ -d "$d" ] || continue; d="''${d%/}"; printf 'projects/stub-project/secrets/%s\n' "''${d##*/}"; done ;;
+      # secrets-status: the whole project, name;service;mode;keychain (empty when unset).
+      # STUB_LIST_FAIL makes it fail the way a missing permission does.
+      "--quiet secrets list $p --format=value[separator=\";\"](name,annotations.service,annotations.mode,annotations.keychain)")
+        if [ -n "''${STUB_LIST_FAIL:-}" ]; then echo "ERROR: (gcloud.secrets.list) PERMISSION_DENIED: Permission denied on resource project stub-project." >&2; exit 1; fi
+        for d in "$g"/*/; do
+          [ -d "$d" ] || continue; d="''${d%/}"
+          printf 'projects/stub-project/secrets/%s;%s;%s;%s\n' "''${d##*/}" \
+            "$(cut -d';' -f1 "$d/ann")" "$(cut -d';' -f3 "$d/ann")" "$(cat "$d/keychain" 2>/dev/null || true)"
+        done ;;
       "--quiet secrets versions access latest --secret="*" $p")
         s="''${a#*--secret=}"; s="''${s%% *}"
         [ -f "$g/$s/value" ] || { echo "ERROR: (gcloud.secrets.versions.access) NOT_FOUND: Secret [$s] not found or has no versions." >&2; exit 1; }
@@ -68,9 +84,6 @@ let
         s="''${a#--quiet secrets describe }"; s="''${s%% *}"
         [ -d "$g/$s" ] || { echo "ERROR: NOT_FOUND: Secret [$s]" >&2; exit 1; }
         echo "name: projects/stub-project/secrets/$s" ;;
-      "--quiet secrets describe "*" $p --format=value(annotations.service)")
-        s="''${a#--quiet secrets describe }"; s="''${s%% *}"
-        cut -d';' -f1 "$g/$s/ann" ;;
       "--quiet secrets describe "*" $p --format=value[separator=\";\"](annotations.service,annotations.env,annotations.mode)")
         s="''${a#--quiet secrets describe }"; s="''${s%% *}"
         cat "$g/$s/ann" ;;
@@ -132,6 +145,10 @@ let
         seq 1 "''${4:-1}" > "$d/versions"
       fi
     }
+    # nokc ID — the secret's own opt-out (annotation keychain=none, set by its terranix stack)
+    nokc() { printf none > "$STUB_DIR/gcp/$1/keychain"; }
+    # refmode ID SERVICE — a reference-mode secret: never cached, so never indexed on a fresh Mac
+    refmode() { printf '%s;;reference' "$2" > "$STUB_DIR/gcp/$1/ann"; }
     fail=0
     no() { echo "FAIL $*" >&2; fail=1; }
     # writes SCENARIO EXPECTED: the exact write log (newline-joined), and nothing unexpected.
@@ -141,32 +158,44 @@ let
     }
     has() { grep -qF -- "$2" <<<"$3" || no "$1: missing '$2' in: $3"; }
 
-    # ---- secrets-status / rehydrate: the DRIFT verdicts ---------------------------------
+    # ---- secrets-status / rehydrate: the verdicts ------------------------------------------
+    # Default = exceptions only, exit 2 when any; --all = every row; 1 = could not check.
     fresh status
-    kc rm:x 'fake-rm'                                   # pushed never      -> remote-missing
+    kc rm:x 'fake-rm'                                   # never pushed      -> keychain-only (silent)
     gcp lm:x 'fake-lm'                                  # Keychain lost it  -> local-missing
-    : both:x                                            # neither side      -> remote-missing
+    : both:x                                            # neither side      -> keychain-only (silent)
     kc sync:x 'fake-sync'; gcp sync:x 'fake-sync'       # LF on the Keychain side only
     kc drift:x 'fake-a'; gcp drift:x 'fake-b'           #                   -> DRIFT
     kc nl:x 'fake-nl'; gcp nl:x 'fake-nl\n\n'           # extra LFs remote  -> in-sync
     kc ml:x 'fake-l1\nfake-l2'; gcp ml:x 'fake-l1\nfake-l2' # multi-line (a PGP key) -> in-sync
-    gcp gone:x                                          # listed, no version, not indexed
+    gcp gone:x                                          # listed, no version, not indexed -> remote-only
+    gcpid tasks-mcp-jwt-signing-key "" 'fake-jwt'; nokc tasks-mcp-jwt-signing-key # marked -> no-keychain (silent)
     export STUB_INDEX='rm:x lm:x both:x sync:x drift:x nl:x ml:x'
 
-    out="$("$bin/secrets-status")"
+    rc=0; out="$("$bin/secrets-status")" || rc=$?
     printf '%s\n' "$out"
-    want() { # SERVICE KEYCHAIN DRIFT
+    [ "$rc" = 2 ] || no "status default: exit $rc, want 2"
+    rows="$(sed '1d;$d' <<<"$out" | awk '{print $1, $5}' | sort | tr '\n' ' ')"
+    [ "$rows" = 'drift:x DRIFT gone:x remote-only lm:x local-missing ' ] || no "status default: rows '$rows'"
+    [ "$(tail -1 <<<"$out")" = 'secrets-status: 3 exceptions, 5 backed up' ] || no "status default: summary '$(tail -1 <<<"$out")'"
+
+    rc=0; out="$("$bin/secrets-status" --all)" || rc=$?
+    printf '%s\n' "$out"
+    [ "$rc" = 2 ] || no "status --all: exit $rc, want 2"
+    want() { # SERVICE KEYCHAIN STATE
       got="$(awk -v s="$1" '$1==s {print $3, $5}' <<<"$out")"
       [ "$got" = "$2 $3" ] || no "$1: want '$2 $3', got '$got'"
     }
-    want rm:x present remote-missing
+    want rm:x present keychain-only
     want lm:x MISSING local-missing
-    want both:x MISSING remote-missing
+    want both:x MISSING keychain-only
     want sync:x present in-sync
     want drift:x present DRIFT
     want nl:x present in-sync
     want ml:x present in-sync
     want gone:x - remote-only
+    [ "$(awk '$5=="no-keychain" {print $6}' <<<"$out")" = projects/stub-project/secrets/tasks-mcp-jwt-signing-key ] \
+      || no "status --all: the marked secret is not a no-keychain row"
 
     rh="$("$bin/secrets-rehydrate" --dry-run 2>&1)"
     printf '%s\n' "$rh"
@@ -178,6 +207,42 @@ let
       grep -qxF -- "$line" <<<"$rh" || no "rehydrate: missing line: $line"
     done
     writes status ""
+
+    # all in sync, plus everything that is silent by design: exit 0 and the summary alone
+    fresh clean
+    kc sync:x 'fake-sync'; gcp sync:x 'fake-sync'       # backed up, in sync
+    kc only:x 'fake-only'                               # Keychain-only: normal
+    gcpid tasks-mcp-jwt-signing-key "" 'fake-jwt'; nokc tasks-mcp-jwt-signing-key
+    gcp ref:x 'fake-ref'; refmode fleet-ref_x ref:x     # reference-mode, never indexed
+    export STUB_INDEX='sync:x only:x'
+    rc=0; out="$("$bin/secrets-status")" || rc=$?
+    printf '%s\n' "$out"
+    [ "$rc" = 0 ] || no "clean: exit $rc, want 0"
+    [ "$out" = 'secrets-status: 2 backed up, all in sync' ] || no "clean: got '$out'"
+    writes clean ""
+
+    # a backed-up item gcloud cannot read is an ERROR (exit 1), never "Keychain-only";
+    # a manifest ref whose secret is gone is remote-missing
+    fresh unread
+    kc ur:x 'fake-ur'; gcp ur:x                         # listed, no readable version
+    kc mf:x 'fake-mf'
+    printf 'mf:x\tprojects/stub-project/secrets/fleet-mf_x\tcached\t\n' > "$SECRETS_REFS_FILE"
+    export STUB_INDEX='ur:x mf:x'
+    rc=0; out="$("$bin/secrets-status")" || rc=$?
+    printf '%s\n' "$out"
+    [ "$rc" = 1 ] || no "unread: exit $rc, want 1"
+    rows="$(sed '1d;$d' <<<"$out" | awk '{print $1, $5}' | sort | tr '\n' ' ')"
+    [ "$rows" = 'mf:x remote-missing ur:x unreadable ' ] || no "unread: rows '$rows'"
+    [ "$(tail -1 <<<"$out")" = 'secrets-status: 2 exceptions, 1 backed up' ] || no "unread: summary '$(tail -1 <<<"$out")'"
+
+    # the listing itself fails: exit 1 with gcloud's own error, no table, no summary
+    fresh listfail
+    kc sync:x 'fake-sync'; gcp sync:x 'fake-sync'
+    export STUB_INDEX='sync:x'
+    rc=0; out="$(STUB_LIST_FAIL=1 "$bin/secrets-status" 2>&1)" || rc=$?
+    printf '%s\n' "$out"
+    [ "$rc" = 1 ] || no "listfail: exit $rc, want 1"
+    has listfail 'secrets-status: cannot list secrets in project stub-project: ERROR: (gcloud.secrets.list) PERMISSION_DENIED' "$out"
 
     # ---- secrets-push: the cap ------------------------------------------------------------
     export STUB_INDEX='new:x rot:x same:x'
@@ -234,5 +299,5 @@ in
 pkgs.runCommand "keychain-secrets-backend-cli" { nativeBuildInputs = [ pkgs.shellcheck ]; } ''
   shellcheck --shell=bash ${test} ${security} ${id} ${gcloud}/bin/gcloud
   ROOT="$TMPDIR/stub" bash ${test}
-  echo "secrets-status verdicts; rehydrate skips; secrets-push cap: under, over (refused, no writes), --allow-billable, rotation counted on what remains, unchanged, --count" > "$out"
+  echo "secrets-status verdicts, exceptions-only default (exit 0/2/1), --all, keychain=none; rehydrate skips; secrets-push cap: under, over (refused, no writes), --allow-billable, rotation counted on what remains, unchanged, --count" > "$out"
 ''
