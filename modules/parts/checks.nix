@@ -1541,6 +1541,29 @@ in
                 cat "$out"
               '';
 
+          # ---- claude-state-archive, on synthetic Claude trees -----------------------------
+          #
+          # Runs the BUILT tool against fixture profiles with a throwaway age identity made in
+          # the sandbox: refusals (no config, missing or dangling destination), catch-up
+          # sealing of a missing past month, a sealed file never rewritten, every archive
+          # decrypting, the excluded trees absent, memory only in the month-to-date archive,
+          # and --dry-run-roundtrip OK/FAIL. All systems, for the push lane.
+          claude-state-archive-fixture =
+            pkgs.runCommand "claude-state-archive-fixture"
+              {
+                nativeBuildInputs = [
+                  pkgs.python3
+                  pkgs.age
+                  pkgs.zstd
+                  pkgs.gnutar
+                ];
+              }
+              ''
+                python3 -I ${../../packages/claude-state-archive-test.py} \
+                  ${lib.getExe self'.packages.claude-state-archive} > "$out" || { cat "$out"; exit 1; }
+                cat "$out"
+              '';
+
           # ---- fleet-gauges' pure parsers, on synthetic fixtures -------------------------
           #
           # The script is otherwise only exercised live, hourly, on the Mac. This imports it
