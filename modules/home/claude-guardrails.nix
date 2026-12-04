@@ -298,7 +298,7 @@ lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
   # These families stop an action that is RECOVERABLE and that the operator may
   # legitimately want; a hard deny only pushed the agent into workarounds or a
   # handed-over command. They now raise Claude Code's permission prompt instead.
-  # `ask` rules prompt in EVERY mode, bypassPermissions included (documented:
+  # `ask` RULES (not hook asks: see "the bypass floor" below) prompt in EVERY mode, bypassPermissions included (documented:
   # "actions no mode auto-approves … tools matched by an explicit ask rule"), and
   # in an unattended run (`-p`, cloud routine, dontAsk) an ask becomes a DENY, so
   # nothing here runs unseen. Measured 2026-11-02 on 2.1.296 in a canary repo: a
@@ -412,10 +412,20 @@ lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
       "submit_feedback"
     ]
     # ── High-risk Kattakath Workspace writes: the bypass floor (2026-11-19) ──
-    # The kattakath-workspace plugin's PreToolUse write guard returns `ask`, and under
-    # bypassPermissions Claude Code approves a hook `ask` SILENTLY (spike S1, measured
-    # 2026-11-19 on CLI 2.1.323; headless `-p` turns it into a refusal instead). An
-    # explicit ask RULE still prompts in bypass, so the operator's pick (D6) puts one on
+    # THE ONE RECORD of how a hook `ask` behaves under bypassPermissions (other comments
+    # point here; re-measure on a CLI bump, then edit only this paragraph):
+    #   - Interactive bypass, CLI 2.1.323 (spike S1, 2026-11-19): a hook `ask` was approved
+    #     SILENTLY. Not re-measured since; the 2026-12-04 canary did not test interactive.
+    #   - Headless `-p`, CLI 2.1.332 (canary 2026-12-04, isolated `--settings`, bypass): a
+    #     hook `ask` is HONORED as a refusal, its reason sent back to the model. An
+    #     explicit ask RULE also stopped the call. Both agree with S1's headless result.
+    #   - Exception, same canary: a write whose target is inside the background session's
+    #     own scratch dir (`~/.claude/jobs/<id>/tmp/`) ran silently despite the ask hook.
+    #     That matches the documented `.claude` protection exception for that dir; that
+    #     it overrides a hook is INFERRED, not documented.
+    # So a hook `ask` is a floor only where nobody can answer it (`-p`, cloud). In an
+    # interactive bypass session, assume it is not, and back an outward tool with an
+    # explicit ask RULE. An ask RULE still prompts in bypass, so the operator's pick (D6) puts one on
     # the high-risk guard rules only: C3 batch contact changes, C5 publishing a form, C7
     # restoring mail Google filtered, C9 toggling a portal server. The rest (task and
     # single-contact writes, form edits, labels, Drive saves) keep the hook's prompt in

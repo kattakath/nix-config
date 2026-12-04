@@ -793,9 +793,11 @@ function noObjection(systemMessage) {
 }
 
 // ASK, not block: the operator gets Claude Code's permission prompt with `reason`
-// and decides. Measured 2026-11-02 on 2.1.296 (bypassPermissions, headless canary):
-// an `ask` is never silently allowed, a declined or unattended ask reaches Claude as
-// this same reason, and `additionalContext` beside it does NOT reach Claude, so the
+// and decides. Headless (`-p`) a declined or unattended ask reaches Claude as this
+// same reason. Whether a hook ask PROMPTS in an interactive bypass session is NOT
+// settled (it was silent on 2.1.323): the one record is "the bypass floor" comment in
+// modules/home/claude-guardrails.nix. Measured 2026-11-02 on 2.1.296:
+// `additionalContext` beside an ask does NOT reach Claude, so the
 // one line must serve both readers. Stays-deny rules keep `emit("block")`: superhook's
 // loop breaker only counts that shape.
 /** @param {string} reason @returns {never} */
