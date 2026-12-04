@@ -77,9 +77,10 @@ branch protection do). Anything moved into the org needs its secrets re-set.
 
 ### 2. The `main` ruleset — the gate auto-merge waits on
 
-Ruleset `18461567` (named `protect-main` until 2026-11-02), applied from the shared
-[`kattakath/.github`](https://github.com/kattakath/.github) `rulesets/*.json` by its
-`scripts/apply-ruleset.sh` — read the live rules with `gh api repos/kattakath/nix-config/rulesets/18461567`.
+Ruleset `18461567` (named `protect-main` until 2026-11-02), built from the shared
+[`kattakath/.github`](https://github.com/kattakath/.github) `rulesets/*.json`: bootstrapped by
+its `scripts/apply-ruleset.sh` (create-only), then owned by the terranix `github` stack
+(`infra/github/stack.nix`, the sole updater) — read the live rules with `gh api repos/kattakath/nix-config/rulesets/18461567`.
 The one required context is **`gate`** (`nix-ci.yml`, from GitHub Actions only), plus
 squash-only `pull_request` rules and the `merge_queue` rule. What `gate` needs, and how a
 direct push mirrors it locally: `.claude/rules/landing-changes.md` § 2.
@@ -101,7 +102,7 @@ ejected unmerged. In this repo, #1036 (the first queued PR after the swap) measu
 **1m57s** in `merge_group` against 1m27s on #1034's PR run, which still pushed to Cachix. That
 is one run each on hosted runners, so the +30 s is not yet attributable to withholding the token. The same system now runs fleet-wide — the shared `gate` action, the
 reusable `auto-merge`/`arm-dependabot`/`status-labels` workflows, and the ruleset JSON with
-`scripts/apply-ruleset.sh`, all in [`kattakath/.github`](https://github.com/kattakath/.github)
+its bootstrap-only `scripts/apply-ruleset.sh`, all in [`kattakath/.github`](https://github.com/kattakath/.github)
 (14 consumer repos on 2026-11-02, counted from their workflow files). This repo keeps its LOCAL `auto-merge.yml`, which arms
 only the operator's PRs.
 

@@ -10,9 +10,10 @@
 # empty-state run where the import count and the resource count differ.
 #
 # ONE SOURCE FOR THE RULESET SHAPE: `kattakath/.github`'s rulesets/{main,merge-queue}.json,
-# read from the pinned `kattakath-dotgithub` input. Its scripts/apply-ruleset.sh writes the
-# same files, so the two writers converge instead of fighting. On 2026-11-03 all 15 default-
-# branch rulesets matched those files exactly (apply-ruleset.sh's own normalisation).
+# read from the pinned `kattakath-dotgithub` input. Its scripts/apply-ruleset.sh CREATES only
+# (bootstrap-only since kattakath/.github 8369364d: it refuses a repo whose default branch
+# already has a ruleset); this stack is the SOLE updater. On 2026-11-03 all 15 default-
+# branch rulesets matched those files exactly.
 # Provider 6.13.0 does not model three pull_request fields the API returns
 # (required_reviewers, dismissal_restriction, require_extra_approval_for_unattributed_changes;
 # `-generate-config-out` omits them), so a drift in those three is invisible here.
