@@ -38,6 +38,8 @@ slice**, not the ceiling — §2 shows how much more is reachable.
 | `trackpad` | `Clicking` (tap-to-click) |
 | `screensaver` | **nothing** — the lock grace is `sysadminctl -screenLock`, not these keys (§7 item 4) |
 | `loginwindow` | `GuestEnabled=false` |
+| `SoftwareUpdate` | `AutomaticallyInstallMacOSUpdates=true` (the only typed key) |
+| `CustomSystemPreferences` | `/Library/Preferences/com.apple.SoftwareUpdate`: `AutomaticCheckEnabled`, `AutomaticDownload`, `CriticalUpdateInstall`, `ConfigDataInstall` all `true`; `/Library/Preferences/com.apple.commerce` `AutoUpdate=true` (App Store) |
 | `CustomUserPreferences` (ByHost `com.apple.controlcenter`) | `AirplayRecieverEnabled=false` (Apple's spelling): AirPlay Receiver off, so nothing listens on `*:5000`/`*:7000` |
 | `screencapture` | `location` unset everywhere, so captures take macOS's own `~/Desktop` default (rotated daily). The key also governs ⇧⌘5 screen **recordings**. `type="png"`, `disable-shadow` everywhere |
 
@@ -156,7 +158,7 @@ Option names below are verified against the pinned nix-darwin source
 - **`controlcenter`** (Sonoma+) — `BatteryShowPercentage`, `Sound`, `Bluetooth`, `AirDrop`, `Display`, `FocusModes`, `NowPlaying` (menu-bar toggles)
 - **`WindowManager`** (Stage Manager) — `GloballyEnabled`, `AutoHide`, `StandardHideDesktopIcons`, `HideDesktop`, `EnableTilingByEdgeDrag`, `EnableTiledWindowMargins`, …
 - **`spaces`** — `spans-displays`
-- **`SoftwareUpdate`** — `AutomaticallyInstallMacOSUpdates`
+- **`SoftwareUpdate`** — `AutomaticallyInstallMacOSUpdates` ✓
 - **`LaunchServices`** — `LSQuarantine` (the "app downloaded from the internet" prompt — a safety guard; left ON deliberately). NB nix-darwin models **no** default-*handler* option: the default browser is not a `defaults` key at all but a LaunchServices binding, done from Home Manager instead — see `local.defaultBrowser` (`modules/home/default-browser.nix`, which holds `chrome`) and § 7 below.
 - **`smb`** · **`magicmouse`** · **`universalaccess`** · **`ActivityMonitor`** · **`hitoolbox`** · **`iCal`** — present, niche
 
