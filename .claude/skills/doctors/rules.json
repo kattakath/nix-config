@@ -740,6 +740,17 @@
       "vacuousWhen": "no transcript file was scanned (scanned: 0); skipped when no transcript location exists"
     },
     {
+      "id": "FD-E15-qbittorrent-unbound",
+      "doctor": "fleet-doctor",
+      "section": "fleet-doctor § E15",
+      "shortDescription": "qBittorrent is not bound to the WireGuard tunnel (operator decision 2026-12-03): its [BitTorrent] Session\\Interface and Session\\InterfaceAddress are both empty, or the interface names a non-utun (physical) interface",
+      "statusOnFinding": "warn",
+      "checkKey": "macos:qbittorrent-binding",
+      "detect": "awk over the [BitTorrent] section of QBITTORRENT_INI (else ~/.config/qBittorrent/qBittorrent.ini) for Session\\Interface and Session\\InterfaceAddress; prints the interface name and only set/empty for the address, never the address",
+      "evidence": ["UNBOUND when both keys are empty", "the non-utun interface name (NOT-TUNNEL)"],
+      "vacuousWhen": "the ini is absent or unreadable (skipped)"
+    },
+    {
       "id": "FD-F-main-behind",
       "doctor": "fleet-doctor",
       "section": "fleet-doctor § F",
