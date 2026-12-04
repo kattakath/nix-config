@@ -2,7 +2,7 @@
 # Consumed ONLY by the `agenix` CLI (agenix -e/-r), never imported into a system
 # config. Recipients are SSH public keys directly (age's SSH support, no
 # ssh-to-age step), plus the operator's YubiKeys (age-plugin-yubikey PIV recipients,
-# `yubikeys` below) on every file. TWO MODELS live here and the split is 1/4 — assume neither:
+# `yubikeys` in ./operator-recipients.nix) on every file. TWO MODELS live here and the split is 1/4 — assume neither:
 # `cloudflared-token.age` ALONE is OPERATOR-ONLY (the operator's keys, never
 # decrypted on any host). The other FOUR — both `gh-app-*-key` files,
 # `gitlab-runner-token.age` and `chrome-enrollment-token.age` — are
@@ -14,34 +14,11 @@
 # Edit / re-key: docs/secrets-and-keychain.md § agenix (the AGENIX_RULES form,
 # inside `nix develop`; a bare `agenix -e secrets/<name>.age` fails).
 let
-  # operator (ismail) — ~/.ssh/id_ed25519.pub; NOT backed up (a lost keypair stays lost,
-  # docs/new-mac-runbook.md; the YubiKey below is the recovery recipient), kept
-  # editable. Single-sourced in ./operator-key.nix (also the fleet's authorizedKeys;
-  # that file's header lists every consumer), so a key rotation is one edit there.
-  operator = import ./operator-key.nix;
-  # The operator's YubiKeys (age-plugin-yubikey, PIV), so a LOST ~/.ssh/id_ed25519 no longer
-  # costs these secrets: decrypt with the key instead (docs/secrets-and-keychain.md § Recovery).
-  # PUBLIC recipients; the per-device identity STUB (a slot pointer, not a key) stays out of
-  # the repo at ~/.config/age/yubikey-agenix-<name>.txt. A spare key is one more entry here,
-  # then `agenix -r`. Encrypting to one needs only the plugin on PATH, never the device.
-  yubikeys = {
-    # PIV retired slot 1, pin-policy once, touch-policy cached (2026-11-28).
-    primary = "age1yubikey1qgsdjkq9fm6yvuh3rxxu43dymdr8d03euuscvucglczxk0fpgdz6kjr284a";
-  };
-  # The SECOND recovery root (2026-12-04): a plain age identity whose secret lives ONLY in the
-  # operator's Apple Passwords (iCloud Keychain), entry "age identity: icloudPasswords". It
-  # survives the loss of this Mac AND the YubiKey together, needing only the Apple ID. It was
-  # generated straight to the clipboard (never printed or written to disk) and pasted there.
-  # The AGE-SECRET-KEY line sits in the entry's PASSWORD field; Notes holds the 2 comment lines.
-  # To use it: docs/new-mac-runbook.md § "Using the Passwords identity".
-  icloudPasswords = "age1c5u3g366rs5eyaln3mchtpreqnt4qp9h0v9w20gmtessdyslwursrtrhga";
-  # On EVERY secret, the host-decrypted ones too: it costs nothing (activation still decrypts
-  # with the host key; the YubiKey is never attached to it) and lets the operator recover them.
-  operatorKeys = [
-    operator
-    icloudPasswords
-  ]
-  ++ builtins.attrValues yubikeys;
+  # The operator's recipients (the ssh key, the YubiKeys, the Apple Passwords identity) live
+  # in ./operator-recipients.nix, which the Claude state archive reads too. On EVERY secret,
+  # the host-decrypted ones too: it costs nothing (activation still decrypts with the host
+  # key; the YubiKey is never attached to it) and lets the operator recover them.
+  inherit (import ./operator-recipients.nix) operatorKeys;
   # macos host key (/etc/ssh/ssh_host_ed25519_key.pub) — re-checked 2026-08-23
   # (revived github-runner module) since the last pinned value here predated a
   # host-key rotation; verify against the live file before reusing this again.
