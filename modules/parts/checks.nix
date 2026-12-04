@@ -2587,9 +2587,15 @@ in
                 "Off-the-shelf over hand-rolled -- and look before concluding nothing is off the shelf" = [
                   "Prefer off-the-shelf over hand-rolled, but search before concluding nothing exists."
                 ];
-                "Proven patterns over reinvented wheels" = [ ];
-                "Community Legos over proprietary monoliths" = [ ];
-                "One source of truth; a second copy is a bug with a delayed fuse" = [ ];
+                "Proven patterns over reinvented wheels" = [
+                  "Prefer proven patterns over reinvented wheels"
+                ];
+                "Community Legos over proprietary monoliths" = [
+                  "community building blocks over proprietary monoliths"
+                ];
+                "One source of truth; a second copy is a bug with a delayed fuse" = [
+                  "Keep one source of truth. A second copy is a bug with a delayed fuse."
+                ];
                 "Every choice carries its evidence -- the math, the data, or the precedent -- checked at the source, and names the alternative it beat" =
                   [
                     "Back every non-trivial choice with math, data you measured, or a cited precedent. Name the alternative it beat."
