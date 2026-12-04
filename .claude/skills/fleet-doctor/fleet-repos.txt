@@ -20,7 +20,8 @@
 # can merge. Retirement history lives in git log, not in this file.
 #
 # Maintenance: when a new fleet repo appears (extracted or greenfield), add one
-# line here. Nothing else needs to change — the skill iterates this file.
+# line here. The skill iterates this file; checks.<system>.fleet-manifest-rulesets
+# fails until the repo also has its shared-gate ruleset in infra/github/repos.nix.
 
 github.com/kattakath/nix-config
 # orbit: the `kattakath-skills` flake input + the auto-updating public marketplace
