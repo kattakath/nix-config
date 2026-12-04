@@ -140,9 +140,9 @@ file's `paths:` frontmatter is the source of truth.
   `claude/CLAUDE.md` § Landing on the fleet. Evidence:
   [`pr-wait-research.md`](../pr-wait-research.md).
 - [`launchd-naming.md`](../../.claude/rules/launchd-naming.md) — every launchd unit this repo
-  authors must expose a `nix-<kebab>` `arg0` basename (never a bare `sh`/`python3`); documents
-  the known upstream `/bin/sh` exceptions (nix-darwin's, agenix's and the Nix installer's
-  daemons) that are NOT ours and must not be renamed.
+  authors must expose a `nix-<kebab>` `arg0` basename (never a bare `sh`/`python3`). The why,
+  the measurements and the upstream `/bin/sh` exceptions are in
+  [`launchd-naming-rationale.md`](../launchd-naming-rationale.md).
 - [`upstream-first.md`](../../.claude/rules/upstream-first.md) — grep the PINNED input's option
   surface before writing custom Nix, and cite the result; for a CLI or wrapper, also check whether
   a community TOOL already owns it (an option grep cannot see a package).
