@@ -38,6 +38,9 @@ when a workflow changed.
 
 ## Repo-specific traps
 
+- **Landed worktrees pile up** (44, 264 MB on 2026-12-04): run `git-tidy` from the main checkout
+  after landing (global rule step 6). It sweeps direct-push worktrees, which gh-poi alone misses.
+
 - **The main checkout's branch is what `activate` builds.** Push from a worktree, then
   `git -C <main checkout> merge --ff-only origin/main` before `activate`. Otherwise the
   activation builds the old commit and the fix reads as FAILED.

@@ -426,6 +426,8 @@ agentic-jobseek's career evidence store.
    the plugin's skill and fix forward.
 5. **Follow-ups don't wait either.** `activate` runs straight away. A `raspberry` deploy is the one
    exception: it waits for `warm-raspberry-cache`, so the Pi never builds.
+6. **Clean up after landing:** `git-tidy` (from the main checkout) removes each clean worktree
+   whose branch has 0 commits off the default branch, is older than 3 h, and has no process in it.
 
 - **PR only when:** Ismail asks for one; the author is a bot, Dependabot or a fork (the merge
   queue and auto-merge stay for them); a third-party pin bump (§ Motto, **look first**); or
