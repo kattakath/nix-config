@@ -1,55 +1,22 @@
 # Keep the Tor Browser profile out of Time Machine.
 #
-# ---- upstream-first: NO OPTION EXISTS, and I grepped both inputs -------------
-# grepped nix-darwin/modules AND home-manager/modules for
+# Upstream-first: grepped nix-darwin/modules and home-manager/modules for
 #   tmutil | TimeMachine | time-machine | SkipPaths | ExcludeByPath | addexclusion
-# — ZERO hits in either, and nothing under nix-darwin's
-# modules/system/defaults/ models backups → custom, because neither input
-# models Time Machine exclusions at all. Apple's own `tmutil` is the mechanism;
-# this is not a setting either module could have owned.
+# — zero hits; neither input models Time Machine exclusions. Apple's `tmutil` is the
+# off-the-shelf tool; this module only calls it.
 #
-# no community tool owns this (searched: the above terms plus the fleet's own
-# modules/home, hosts and modules/darwin trees — `grep -rn tmutil` is empty).
-# `tmutil` IS the off-the-shelf tool; this module only calls it.
+# PRE-EMPTIVE, not a fix: on 2026-10-06 the Mac had no Time Machine destination, so
+# nothing had leaked. A destination added later would capture the profile on its first
+# backup. Story: docs/map/modules-home.md § tor-browser-backup-exclusion.nix.
 #
-# ---- WHY, AND IT IS PRE-EMPTIVE. NOTHING WAS LEAKING. -----------------------
-# Measured on this Mac, 2026-10-06, before the change:
-#   /usr/bin/tmutil destinationinfo  →  "tmutil: No destinations configured."
-#   /usr/bin/tmutil isexcluded <profile>  →  "[Included]"
-# So there is no Time Machine destination today and nothing has ever been backed
-# up. A future reader should not think this fixed a live leak — it did not.
+# NOT COVERED, by operator decision that day: Spotlight content-indexes ~/Downloads,
+# and the unified log records the launch (~23.5 h retention). This narrows backups only.
 #
-# It is still worth doing: attaching a TM destination later is a one-click action
-# in System Settings that nobody would re-audit this path for, and by then the
-# profile — browsing history, bookmarks, Tor consensus/state — would be captured
-# on the very first backup. Excluding it now costs nothing and is irreversible in
-# the useful direction.
-#
-# ---- WHAT THIS DOES *NOT* COVER. Do not over-trust it. ----------------------
-# Two other traces were measured on 2026-10-06 and the operator DECLINED fixing
-# them that day — a decision, not an oversight:
-#   * `~/Downloads` is CONTENT-indexed by Spotlight — `mdfind` returned a match
-#     from INSIDE a file, not just a filename. A Spotlight exclusion was offered
-#     and declined, as was moving the download directory.
-#   * The unified log recorded the app launch at millisecond precision, with
-#     roughly 23.5 h of retention. Nothing here touches that.
-# So this module narrows ONE channel (backups) and leaves those two open.
-#
-# ---- MECHANICS ---------------------------------------------------------------
-# `tmutil addexclusion` on a PATH sets a sticky xattr and needs NO privilege —
-# verified on a throwaway directory: add exited 0, the path then reported
-# "[Excluded]", and removeexclusion exited 0, all as the login user. There is
-# deliberately no sudo here; if a future macOS requires elevation this should
-# start FAILING VISIBLY rather than silently acquiring privilege.
-#
-# `/usr/bin/tmutil` by ABSOLUTE PATH. Bare binary names are a measured hazard on
-# this machine — Nix's coreutils shadow the BSD ones on PATH, which is how
-# `stat -f` silently returned filesystem instead of file info once.
-#
-# Idempotent and NON-FATAL by construction: re-excluding an excluded path is a
-# no-op, and the profile directory does not exist until Tor Browser has been run
-# once, so a missing directory logs and skips. Activation must never break
-# because a browser has not been launched yet.
+# `tmutil addexclusion` on a path needs NO privilege (verified as the login user), so
+# there is deliberately no sudo: if macOS ever needs elevation, this must FAIL VISIBLY.
+# `/usr/bin/tmutil` by absolute path: Nix's coreutils shadow BSD tools on PATH.
+# Idempotent and non-fatal: the profile dir does not exist until Tor Browser first runs,
+# and activation must never break on that.
 {
   config,
   lib,
