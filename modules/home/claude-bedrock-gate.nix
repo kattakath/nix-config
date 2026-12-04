@@ -4,67 +4,37 @@
   ...
 }:
 # Claude Code's Bedrock routing: the runtime gate that makes selecting Bedrock
-# safe when the AWS identity is absent. The identity itself is NOT declared
-# here (or anywhere in Nix) any more — see WHERE THE IDENTITY LIVES NOW below.
+# safe when the AWS identity is absent. This module declares NO options.
 #
-# WHY CLAUDE_CODE_USE_BEDROCK IS NOT DECLARED HERE — or anywhere in Nix.
-#
-#   CLAUDE_CODE_USE_BEDROCK is deliberately excluded from this module. Claude
-#   Code applies settings.json's `env` block to every session, which would
-#   shadow/override whatever the shell already exported — so declaring the
-#   flag here would make it permanently "on" (or permanently "off") regardless
-#   of shell state, defeating the point of a runtime toggle. It must survive
-#   every `nix-config#macos` reactivation without being reset, which rules out
-#   anything Nix-managed (activation regenerates
-#   settings.json every time). Instead it lives purely in the macOS Keychain,
-#   outside any store path, toggled with:
+# CLAUDE_CODE_USE_BEDROCK is deliberately NOT declared in Nix: settings.json's `env`
+# applies to every session and is regenerated on each activation, so it would pin the
+# flag on or off regardless of shell state. It lives in the macOS Keychain instead:
 #     secret set CLAUDE_CODE_USE_BEDROCK 1   # enable
 #     secret set CLAUDE_CODE_USE_BEDROCK 0   # disable (`secret rm … --force` also works: this file names it, so the reader scan refuses a bare rm)
+# `0` is a real off-switch since Claude Code 1.0.124 (anthropics/claude-code#8063), and
+# keeps the handle visible in `secret ls`. (`secret` comes from `local.keychainSecrets`,
+# wired in modules/home/default.nix.)
 #
-#   `0` IS a real off-switch since Claude Code 1.0.124 fixed
-#   anthropics/claude-code#8063, where every string evaluated truthy. Setting it
-#   is nicer than removing it: the handle stays in `secret ls`, so the toggle's
-#   existence — and its current state — remain visible.
-#   (`local.keychainSecrets` — the loader providing `secret` — is wired in
-#   modules/home/default.nix.)
-#
-# This module therefore declares NO options at all: not the toggle (above), and
-# since 2026-09-15 not the identity either (below).
-#
-# THE TRAP this gate exists to close. The Keychain flag survives every
-# activation and every reboot. The AWS identity it needs does NOT — it is
-# ordinary runtime state on disk:
-#
+# THE TRAP this gate closes: the Keychain flag survives every activation and reboot, the
+# AWS identity does NOT — it is runtime state on disk:
 #   AWS_PROFILE          ← the shell, or the Keychain (`secret set AWS_PROFILE …`)
 #   [profile …] / [sso-session …] + that profile's `region`  ← ~/.aws/config
 #   the SSO token itself ← ~/.aws/sso/cache, expiring every few hours
+# With any of those missing, Bedrock stays selected, Claude Code reaches no model, and the
+# agent needed to diagnose it is the thing that lost its model (hit repeatedly).
+# `.claude/hooks/pretooluse-bash-guard.js` covers activations the AI runs; this covers a
+# hand-typed switch: Bedrock is on iff the variable exists AND an identity resolves.
+# Otherwise the variable is unset for that shell and Claude Code KEEPS WORKING on its
+# default provider — erroring out would just reproduce the outage.
 #
-# Any of those can be missing — a fresh Mac before `aws configure sso`, an
-# expired session, a profile renamed — while the Keychain flag sits there
-# saying "use Bedrock". Bedrock then stays selected with no usable identity,
-# Claude Code can reach no model. The agent needed to diagnose it is the thing that
-# just lost its model: chicken-and-egg, and the operator has hit it repeatedly.
+# In the PUBLIC repo because a gate shipped from a private overlay would be dropped by
+# the very activation it defends against.
 #
-# The `.claude/hooks/pretooluse-bash-guard.js` block only covers activations the
-# AI runs. This module covers the other half — a switch typed by hand in a normal
-# terminal — by replacing "Bedrock is on iff the variable exists" with "Bedrock is
-# on iff the variable exists AND an AWS identity resolves". When it does not, the
-# variable is unset for that shell, so Claude Code falls back to its default
-# provider and KEEPS WORKING. Degrading to a working provider is the whole point;
-# erroring out would just reproduce the outage.
-#
-# Why this lives in the PUBLIC repo: a gate shipped from a private overlay would
-# be dropped by the very activation it defends against. Same reasoning as
-# `local.keychainSecrets` being wired here.
-#
-# WHERE THE IDENTITY LIVES NOW: ~/.aws/config, owned by the `aws` CLI, in NO repo.
-# The identity is therefore RUNTIME state — exactly like the SSO tokens in
-# ~/.aws/sso/cache always were: `aws configure sso` writes the profile, the gate
-# reads it, and the shell hook exports that profile's `region`, because Claude
-# Code takes the region from the ENVIRONMENT only (anthropics/claude-code#18962).
-# Select a non-default profile with `secret set AWS_PROFILE <name>`.
-# This is ADR-003's split (docs/externalization-boundary-adr.md): identity is
-# content and may live outside every repo; the gate is governance and stays here.
+# The identity lives in ~/.aws/config, owned by the `aws` CLI, in NO repo: `aws configure
+# sso` writes the profile, the gate reads it, and the shell hook exports that profile's
+# `region`, because Claude Code takes the region from the ENVIRONMENT only
+# (anthropics/claude-code#18962). ADR-003's split (docs/externalization-boundary-adr.md):
+# identity is content and may live outside every repo; the gate is governance.
 let
   # Offline and CLI-free on purpose: `aws` is not reliably on PATH during shell
   # init, and a network call (`aws sts get-caller-identity`) would tax every new
