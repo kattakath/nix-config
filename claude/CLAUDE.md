@@ -269,49 +269,28 @@ I OWN THE REPO — MINE IS THE BIGGEST STAKE.
 **The fleet** is the repo list in nix-config's `.claude/skills/fleet-doctor/fleet-repos.txt`.
 There, a change lands by a **direct push to the default branch**, with **no PR**: Ismail is
 the only human, and a PR adds a wait plus noise in the career evidence store.
+**Procedure: the `ci-watch:ci-watch` skill** (worktree, local checks, `ci-land`, wake-ups).
 
-1. **Work in a worktree** off `origin/<default>`. Never branch the main checkout.
-2. **Check only what you touched.** For `.nix`, stage it, then `nix fmt` and build the
-   output you changed. The full suite runs in CI on the push.
-3. **Land with `ci-land`** (the `ci-watch` plugin's `scripts/ci-land`; `ci-land --help`).
-   It is never on PATH (a plugin bin/ would make ci-watch uninstallable on claude.ai and
-   Cowork): the ci-watch skill gives its path, and the steps by hand where it cannot run. It refuses a dirty tree, rebases onto
-   `origin/<default>`, runs the repo's `.ci-land/check`, then the **leak gates — the only
-   mandatory pre-push step, and no flag skips them** (gitleaks + the client-literal
-   patterns; these repos are public), and pushes the exact sha it scanned, over SSH when
-   `.github/workflows` changed (the gh token has no `workflow` scope). **Never force-push the
-   default branch:** the ruleset's `non_fast_forward` stays, and ci-land never force-pushes.
-4. **Don't wait — carry on with the next task.** The **`ci-watch`** hook watches every run
-   the pushed sha triggered and wakes the session ("Stop hook blocking error"). **`GREEN` is
-   a one-line FYI.** `RED`, `NO_RUNS`, `STILL_RUNNING` or `WATCH_FAILED` need action: use
-   the plugin's skill and fix forward.
-5. **Follow-ups don't wait either.** `activate` runs straight away. A `raspberry` deploy is the one
-   exception: it waits for `warm-raspberry-cache`, so the Pi never builds.
-6. **Clean up after landing:** `git-tidy` (from the main checkout) removes each clean worktree
-   whose branch has 0 commits off the default branch, whose HEAD has been idle 24 h, and that no
-   process sits in (`git-tidy --dry-run` shows the list first).
-
+- **Land with `ci-land`** (the ci-watch plugin's `scripts/ci-land`, never on PATH). Its **leak
+  gates are the only mandatory pre-push step, and no flag skips them** (these repos are public).
+- **Never force-push the default branch.** A red build gets a fix-forward commit.
+- **Don't wait.** `ci-watch` wakes the session: **`GREEN` is a one-line FYI**; `RED`,
+  `NO_RUNS`, `STILL_RUNNING`, `WATCH_FAILED` need action. `activate` runs straight away; a
+  `raspberry` deploy waits for `warm-raspberry-cache`, so the Pi never builds.
+- **Clean up after landing:** `git-tidy` from the main checkout (`--dry-run` lists first).
 - **PR only when:** Ismail asks for one; the author is a bot, Dependabot or a fork (the merge
   queue and auto-merge stay for them); a third-party pin bump (§ Motto, **look first**); or
   the repo is outside the fleet. This bullet is the one list of PR exceptions.
-- **The watcher misses some pushes** — one he types (`! git push`), one outside the session,
-  a commit only a PR ran. For those, run `ci-watch.js --sha <sha>` in the background.
-- **Not pushed = doesn't exist** (every repo under `~/Developer`): a commit, stash, dirty
-  file or no-remote repo is lost with the disk. `unpushed-report` lists them (read-only,
-  names + counts, `--json`).
+- **Not pushed = doesn't exist** (every repo under `~/Developer`): `unpushed-report` lists
+  unpushed commits, stashes, dirty files and no-remote repos.
 
 ## CI waits — never poll inside a turn (every repo)
 
-- **Never busy-poll CI in the foreground** — no `sleep` loop, no foreground
-  `gh pr checks --watch` / `gh run watch`, no re-running `gh pr view`. It blocks his keyboard
-  and ends no sooner.
-- **Need the outcome?** On the fleet, `ci-watch` is the wait. Elsewhere, start ONE watch in
-  the background (`run_in_background`, or the `ci-watch` CLI with `--sha`) and keep working.
-  Where the repo arms auto-merge, the armed merge IS the wait.
+- **Never busy-poll CI in the foreground.** It blocks his keyboard and ends no sooner. Need
+  the outcome off the fleet? ONE background watch (`ci-watch.js --sha`), then keep working.
 - **Report only failures and follow-ups:** **RED** (check name + run URL), or **landed, needs
-  a follow-up** (activate, deploy). A `GREEN` that needs nothing gets one line at most.
-- **Evidence:** nix-config's `docs/pr-wait-research.md` (in-turn polling cost 6.4–8.4 min of
-  keyboard per day).
+  a follow-up**. A `GREEN` that needs nothing gets one line at most.
+- **Evidence:** nix-config's `docs/pr-wait-research.md`.
 
 ## Scratch work — fresh dirs, scripts in files (every session AND every subagent)
 
