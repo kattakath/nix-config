@@ -213,12 +213,15 @@ in
 
       trackpad.Clicking = true;
 
-      # Require the account password immediately when the screen locks / the
-      # screensaver starts (no grace window).
-      screensaver = {
-        askForPassword = true;
-        askForPasswordDelay = 0;
-      };
+      # Screen-lock password grace: deliberately NOT declared here. nix-darwin's
+      # `screensaver.askForPassword` / `askForPasswordDelay` write the legacy
+      # com.apple.screensaver keys, which current macOS ignores (measured
+      # 2026-12-03: the plist held delay 0 while `sysadminctl -screenLock status`
+      # reported 300 s, and the 300 s was what applied). The real control is
+      # `sysadminctl -screenLock immediate -password -`: it needs the user's
+      # password, so it is a one-time manual step, not declarable. The declarable
+      # alternative, a .mobileconfig `com.apple.screensaver` payload, is not
+      # adopted. Set to "immediate" by hand 2026-12-03.
 
       # No guest account on a single-operator client Mac.
       loginwindow.GuestEnabled = false;

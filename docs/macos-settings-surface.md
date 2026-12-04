@@ -36,7 +36,7 @@ slice**, not the ceiling — §2 shows how much more is reachable.
 | `finder` | `AppleShowAllExtensions`, `FXPreferredViewStyle="Nlsv"` (list), `ShowPathbar`, `ShowStatusBar`, `_FXShowPosixPathInTitle`, `_FXSortFoldersFirst`, `FXDefaultSearchScope="SCcf"`, `FXEnableExtensionChangeWarning=false`, `FXRemoveOldTrashItems=true` (Trash self-purges at 30d — the second half of the Downloads rotation) |
 | `NSGlobalDomain` | `AppleInterfaceStyle="Dark"`, `KeyRepeat=2`, `InitialKeyRepeat=15`, `ApplePressAndHoldEnabled=false`, `AppleKeyboardUIMode=3`, the five `NSAutomatic*Substitution/Capitalization/Spelling` toggles off, `NSNavPanelExpandedStateForSaveMode{,2}` |
 | `trackpad` | `Clicking` (tap-to-click) |
-| `screensaver` | `askForPassword`, `askForPasswordDelay=0` |
+| `screensaver` | **nothing** — the lock grace is `sysadminctl -screenLock`, not these keys (§7 item 4) |
 | `loginwindow` | `GuestEnabled=false` |
 | `screencapture` | `location` unset everywhere, so captures take macOS's own `~/Desktop` default (rotated daily). The key also governs ⇧⌘5 screen **recordings**. `type="png"`, `disable-shadow` everywhere |
 
@@ -148,7 +148,7 @@ Option names below are verified against the pinned nix-darwin source
 `FirstClickThreshold` · `SecondClickThreshold` · `TrackpadThreeFingerTapGesture` · (+ ~12 more gesture keys)
 
 ### Smaller typed domains
-- **`screensaver`** — `askForPassword ✓`, `askForPasswordDelay ✓`
+- **`screensaver`** — `askForPassword`, `askForPasswordDelay`: **dead on current macOS**, which reads the grace from `sysadminctl -screenLock` instead (§7 item 4); not set
 - **`loginwindow`** — `SHOWFULLNAME`, `autoLoginUser`, `GuestEnabled ✓`, `LoginwindowText`, `DisableConsoleAccess`, the `*Disabled*` shutdown/restart/sleep locks
 - **`menuExtraClock`** — `Show24Hour`, `ShowSeconds`, `ShowDate`, `ShowDayOfWeek`, `FlashDateSeparators`, `IsAnalog`
 - **`controlcenter`** (Sonoma+) — `BatteryShowPercentage`, `Sound`, `Bluetooth`, `AirDrop`, `Display`, `FocusModes`, `NowPlaying` (menu-bar toggles)
@@ -393,6 +393,11 @@ already an activation no-op: its target still exists and already holds
    desktop wallpaper (opaque store since ~Sonoma; the old `defaults` path broke).
    Expect churn: a key that worked on Monterey can be a silent no-op on Sequoia. Add
    a "verify on your macOS version" hedge for `alf`/wallpaper/menu-bar keys.
+   **Screen-lock grace** is the measured case: `system.defaults.screensaver.askForPasswordDelay = 0`
+   wrote 0 to the plist while `sysadminctl -screenLock status` reported **300 s**, and 300 s
+   applied (2026-12-03, macOS 27.2). The real control, `sysadminctl -screenLock immediate
+   -password -`, needs the user's password, so it is a one-time manual step. The declarable
+   route, a `.mobileconfig` `com.apple.screensaver` payload, is not adopted.
 5. **App-internal state that apps rewrite at runtime** (e.g. Claude Desktop's config)
    — reachable only via an activation-script merge, never fully *owned* (the jq
    merge the retired `modules/home/claude-desktop.nix` did, plus a `WatchPaths` agent, because a
