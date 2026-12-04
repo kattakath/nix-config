@@ -24,10 +24,12 @@ ONLY copy. Even with it, the durable copy holds only what `secrets-push` has pus
 (drift or a missing side on a backed-up item, a project secret no Keychain item claims) and
 exits `2` when there are any, so a Keychain-only item (normal: only what cannot be re-issued
 is pushed) is silent there. A secret that never belongs in a Keychain carries the annotation
-`keychain=none`, set by whatever owns it (`tasks-mcp-jwt-signing-key`'s terranix stack). `secrets-push` is CAPPED at the free tier (6 billable
-versions, `backend.maxVersions`; `--allow-billable` accepts the charge, and every run prints
-`active versions: N/6`, `secrets-push --count` alone), so push only what cannot be re-issued. It keeps ONE version:
-a changed value adds a version and then destroys every older one, so there is no rollback. Run every `secrets-*` command with
+`keychain=none`, set by whatever owns it (`tasks-mcp-jwt-signing-key`'s terranix stack). `secrets-push` is CAPPED at `backend.maxVersions` billable
+versions (default: the free tier, bound once in `modules/features/keychain-secrets/free-tier-versions.nix`;
+`--allow-billable` accepts the charge, and every run prints `active versions: N/<cap>`, `secrets-push --count`
+alone), so push only what cannot be re-issued. It keeps ONE version, so there is no rollback: the
+capsule [README](../modules/features/keychain-secrets/README.md)'s `secrets-push` row is the one home of
+those mechanics. Run every `secrets-*` command with
 `CLOUDSDK_CONFIG=~/.config/gcloud-nix-config`, where the canonical Google account is active (the
 `hosts/macos.nix` comment says why). The four commands (`secrets-status`, `secrets-rehydrate`,
 `secrets-push`, `secrets-resolve`), the `mode = "reference"` export and the annotation-based
