@@ -19,7 +19,7 @@
 #   settings.json every time). Instead it lives purely in the macOS Keychain,
 #   outside any store path, toggled with:
 #     secret set CLAUDE_CODE_USE_BEDROCK 1   # enable
-#     secret set CLAUDE_CODE_USE_BEDROCK 0   # disable (`secret rm` also works)
+#     secret set CLAUDE_CODE_USE_BEDROCK 0   # disable (`secret rm … --force` also works: this file names it, so the reader scan refuses a bare rm)
 #
 #   `0` IS a real off-switch since Claude Code 1.0.124 fixed
 #   anthropics/claude-code#8063, where every string evaluated truthy. Setting it

@@ -1,7 +1,9 @@
 # `set-secret <SERVICE> [VALUE]` — store a secret in the macOS login Keychain
 # (encrypted at rest) and register it so every shell exports it. The inverse is
-# `set-secret --remove <SERVICE>` (delete the item + unregister from the index).
-# macOS-ONLY. What never reaches the Nix store or git: this capsule's module.nix
+# `set-secret --remove <SERVICE> [--force]` (delete the item + unregister from the
+# index). A removal first runs the READER SCAN below and refuses when anything still
+# names the item, unless `--force`. `secret rm` and both shell functions reach this
+# one branch, so the scan has one home. macOS-ONLY. What never reaches the Nix store or git: this capsule's module.nix
 # header.
 #
 # A companion shell FUNCTION the home-manager module wraps this binary so a
@@ -58,16 +60,21 @@
   writeShellApplication,
   coreutils,
   gnugrep,
+  findutils,
+  git,
   indexService,
   indexGrammar,
 }:
 writeShellApplication {
   name = "set-secret";
-  # Pinned PATH only: every command it runs is in runtimeInputs or an absolute system path (audited 2026-11-28).
+  # Pinned PATH only: every command it runs is in runtimeInputs or an absolute system path
+  # (audited 2026-11-28; findutils + git added 2026-12-04 for the reader scan).
   inheritPath = false;
   runtimeInputs = [
     coreutils
     gnugrep
+    findutils
+    git
   ];
   text = ''
     security=/usr/bin/security
@@ -83,7 +90,8 @@ writeShellApplication {
     usage() {
       printf '%s\n' \
         "usage: set-secret [--env ENV | --no-export] <SERVICE> [VALUE]" \
-        "       set-secret --remove <SERVICE>   (aliases: -r)" \
+        "       set-secret --remove <SERVICE> [--force]   (aliases: -r, -f)" \
+        "  --remove refuses while a reader still names SERVICE; --force deletes anyway." \
         "  Stores the value under SERVICE in the macOS login Keychain (encrypted" \
         "  at rest) and registers it so every shell exports it as \$ENV." \
         "" \
@@ -112,15 +120,97 @@ writeShellApplication {
     # list without the token whose SERVICE half matches. The inverse of the add
     # path; fixes index/Keychain drift.
     if [ "''${1:-}" = "--remove" ] || [ "''${1:-}" = "-r" ]; then
-      key="''${2:-}"
+      shift
+      key=""
+      force=0
+      for a in "$@"; do
+        case "$a" in
+          --force | -f) force=1 ;;
+          *) key="$a" ;;
+        esac
+      done
       if [ -z "$key" ]; then
-        echo "set-secret: --remove needs <SERVICE>. usage: set-secret --remove <SERVICE>" >&2
+        echo "set-secret: --remove needs <SERVICE>. usage: set-secret --remove <SERVICE> [--force]" >&2
         exit 1
       fi
       if ! valid_service "$key"; then
         echo "set-secret: invalid SERVICE '$key' (must match [A-Za-z_][A-Za-z0-9_.:-]*)" >&2
         exit 1
       fi
+
+      # THE READER SCAN (CANON-32, 2026-12-04). A deletion is safe only when nothing
+      # still names the item; a manual five-place grep missed the Drive-side configs
+      # once and a project's runs stopped. It greps the item NAME, and the env var
+      # the index binds it to, never the value. It prints LOCATIONS only (path:line):
+      # a matching line can itself hold a value, so line content is always dropped.
+      bound_env=""
+      rest="$(read_index)"
+      while [ -n "$rest" ]; do
+        t="''${rest%% *}"
+        rest="''${rest#"$t"}"
+        rest="''${rest# }"
+        [ -n "$t" ] || continue
+        [ "$(tok_service "$t")" = "$key" ] && bound_env="$(tok_env "$t")"
+      done
+      pats=(-e "$key")
+      if [ -n "$bound_env" ] && [ "$bound_env" != "$key" ]; then pats+=(-e "$bound_env"); fi
+      refs_file="''${SECRETS_REFS_FILE:-''${XDG_CONFIG_HOME:-$HOME/.config}/secrets/refs.tsv}"
+      # grep -R --null prints "PATH\0LINE:CONTENT\n"; keep PATH:LINE.
+      grep_dir() { # grep_dir KIND DIR
+        grep -RIFwn --null "''${pats[@]}" -- "$2" 2>/dev/null |
+          while IFS= read -r -d "" f && IFS= read -r rest; do
+            # The store's own backup manifest lists every backed-up name; not a reader.
+            [ "$f" = "$refs_file" ] && continue
+            printf '  %-7s %s:%s\n' "$1" "$f" "''${rest%%:*}"
+          done || true
+      }
+      scan() {
+        if [ -n "$bound_env" ]; then
+          printf "  %-7s the index exports it as \$%s in every shell\n" binding "$bound_env"
+        fi
+        # 1. every repo under ~/Developer, at its committed HEAD. git grep --null
+        #    prints "HEAD:PATH\0LINE\0CONTENT\n".
+        if [ -d "$HOME/Developer" ]; then
+          find "$HOME/Developer" -mindepth 2 -maxdepth 6 \
+            \( -path '*/.claude/worktrees' -o -name node_modules \) -prune -o \
+            -name .git -print0 -prune 2>/dev/null |
+            while IFS= read -r -d "" g; do
+              r="''${g%/.git}"
+              git -C "$r" grep -IFwn --null "''${pats[@]}" HEAD -- 2>/dev/null |
+                while IFS= read -r -d "" f && IFS= read -r -d "" ln && IFS= read -r _; do
+                  printf '  %-7s %s/%s:%s\n' repo "$r" "''${f#HEAD:}" "$ln"
+                done || true
+            done || true
+        fi
+        # 2. launchd agents  3. ~/.config  4. the operator's extra dirs (Drive configs)
+        [ -d "$HOME/Library/LaunchAgents" ] && grep_dir plist "$HOME/Library/LaunchAgents"
+        [ -d "$HOME/.config" ] && grep_dir config "$HOME/.config"
+        if [ -n "''${SECRET_READER_DIRS:-}" ]; then
+          IFS=: read -r -a extra <<<"$SECRET_READER_DIRS"
+          for d in "''${extra[@]}"; do
+            [ -n "$d" ] || continue
+            if [ -d "$d" ]; then grep_dir dir "$d"; else echo "set-secret: NOT scanned (missing): $d" >&2; fi
+          done
+        else
+          echo "set-secret: NOT scanned: Drive project configs (SECRET_READER_DIRS is unset; docs/secrets-and-keychain.md)" >&2
+        fi
+        return 0
+      }
+      readers="$(scan)"
+      echo "set-secret: NOT scanned: the GCP backup. Check it with 'secrets-status --all'." >&2
+      if [ -n "$readers" ]; then
+        n="$(printf '%s\n' "$readers" | wc -l | tr -d ' ')"
+        if [ "$force" = 1 ]; then
+          echo "set-secret: WARNING: $key still has $n reader reference(s); --force deletes it anyway:" >&2
+          printf '%s\n' "$readers" >&2
+        else
+          echo "set-secret: REFUSED: $key still has $n reader reference(s):" >&2
+          printf '%s\n' "$readers" >&2
+          echo "set-secret: nothing deleted. Remove the readers first, or re-run with --force." >&2
+          exit 3
+        fi
+      fi
+
       "$security" delete-generic-password -a "$account" -s "$key" "''${kc[@]}" >/dev/null 2>&1 || true
       index="$(read_index)"
       new_index=""

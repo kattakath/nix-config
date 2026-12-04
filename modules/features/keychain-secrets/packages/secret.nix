@@ -49,7 +49,7 @@ writeShellApplication {
         "usage: secret <command> [args]" \
         "  secret set [--env E|--no-export] <SERVICE> [VALUE]   store/rotate (hidden prompt if no VALUE)" \
         "  secret reveal <SERVICE|ENV>  PRINT the value to stdout (last resort)" \
-        "  secret rm    <SERVICE>      delete a secret and unregister it" \
+        "  secret rm    <SERVICE> [--force]  delete + unregister; refuses while a reader names it" \
         "  secret ls [--long]          list registered secrets (alias: list)" \
         "  secret exec  [ENV=]SERVICE... -- CMD   run CMD with the secrets in its env" \
         "  secret copy  <SERVICE|ENV>  to the clipboard, concealed + auto-cleared" \
@@ -321,10 +321,11 @@ writeShellApplication {
       rm | remove | unset)
         shift
         if [ -z "''${1:-}" ]; then
-          echo "secret: rm needs <KEY>. usage: secret rm <KEY>" >&2
+          echo "secret: rm needs <KEY>. usage: secret rm <KEY> [--force]" >&2
           exit 1
         fi
-        exec set-secret --remove "$1"
+        # set-secret runs the reader scan and takes --force on either side of KEY.
+        exec set-secret --remove "$@"
         ;;
       reveal)
         # The ONE verb that prints a secret to stdout. Named so it is loud,
