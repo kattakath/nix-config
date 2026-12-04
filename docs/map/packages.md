@@ -294,7 +294,8 @@ already gives you and the state you want:
 | **STATE-B-UNREACHABLE** | the state does not exist; you are constructing UI | every invented selector carries its own measured line in the file's WHY block |
 
 The project skill [`userscript-author`](../../.claude/skills/userscript-author/SKILL.md) is now
-only the *delivery* half — publish, then install — and no longer touches Nix.
+a pointer to `userscript-lab:userscript-author` plus fleet-only notes (no Nix lane, UI-1, hard
+rules); the plugin owns publishing and install too.
 
 **The worked example, kept because the lesson outlives the file.**
 `google-photos-icon-nav` makes `photos.google.com` render **its own** narrow-viewport icon rail
