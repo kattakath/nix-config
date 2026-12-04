@@ -2372,7 +2372,10 @@ in
                 "SoftwareUpdate"
                 "screencapture"
               ];
-              # tryEval: a removed option throws when read.
+              # Skip invisible options: a mkRenamedOptionModule alias is `visible = false`, and
+              # reading one prints an "Obsolete option" trace on every flake check. The new
+              # name is enumerated on its own. tryEval: a removed option throws when read.
+              opts = self.darwinConfigurations.macos.options.system.defaults;
               setKeys =
                 d:
                 builtins.filter (
@@ -2380,7 +2383,7 @@ in
                   let
                     r = builtins.tryEval defaults.${d}.${k};
                   in
-                  r.success && r.value != null
+                  (opts.${d}.${k}.visible or true) != false && r.success && r.value != null
                 ) (builtins.attrNames defaults.${d});
               lines = lib.splitString "\n" (builtins.readFile ../../docs/macos-settings-surface.md);
               row =
