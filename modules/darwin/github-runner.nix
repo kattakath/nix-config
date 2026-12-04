@@ -31,32 +31,20 @@
 # the registration token and the key sits in `InaccessiblePaths`. launchd has
 # neither, so a root daemon plus an exec privilege drop is the analog.
 #
-# WHERE THE REGISTRATION TOKEN TRAVELS, and who can read it. Measured 2026-11-28 on
-# macOS 27.2.1 (26B131) with fake-token dummy processes running as `_github-runner`:
-#   · ARGV: readable by EVERY local user. `ps -ww` run as `nobody` and as the operator
-#     printed `… --token FAKEARGVVALUE2` from a `_github-runner` process.
-#   · ENVIRONMENT of a /nix/store binary (this module's bash, config.sh, Runner.Listener):
-#     readable by the SAME uid and by root, NOT by other uids. KERN_PROCARGS2 on a
-#     store-bash dummy returned the fake token in environ for `_github-runner` and root,
-#     errno 22 for `nobody` and the operator. It is the exec-time snapshot, so an `unset`
-#     inside the process does NOT hide it. (Apple's own /bin/bash shows envc=0 even to
-#     root, which is how a first measurement on /bin/bash dummies got this wrong.)
-# So the token moves only through environments: root → `runAsRunner` (RUNNER_REG_TOKEN)
-# → `configure` → config.sh as ACTIONS_RUNNER_INPUT_TOKEN, which the runner reads in place
-# of `--token` (`configure`'s comment cites the source). Until 2026-11-28 it went on
-# `config.sh --token`, readable by every local user for one ~2 s configure (instance
-# 01's configure log: 03:26:44Z → 03:26:46Z). The environment hop closed that to other
-# uids, but `runAsRunner` (through the workDir / RUNNER_ROOT wipe and the configure) and
-# `configure`/config.sh still carry the token in their exec-time environment, readable
-# by their OWN uid. So since 2026-11-28 every instance runs as its own user,
-# `_github-runner-NN` (`uidBase` below): instance A's job can no longer read instance B's
-# ≤1 h registration token. What remains is instance A's own next registration, which
-# its own job could only race by outliving the job (a leftover process — the same
-# job-to-job boundary the SECURITY note below names). The Listener and its jobs never
-# inherit the token: runAsRunner unsets it before `exec`, and exec takes a fresh
-# snapshot. The App key and the installation token never leave root (the curls take
-# their bearer headers on stdin — `mintRegistrationToken`). NOT tested: a debugger
-# (task_for_pid) read, which normally needs root or a debugger entitlement.
+# WHERE THE REGISTRATION TOKEN TRAVELS. Measured 2026-11-28 (macOS 27.2.1, fake-token
+# dummies as `_github-runner`): ARGV is readable by EVERY local user (`ps -ww` as
+# `nobody`); the ENVIRONMENT of a /nix/store binary is readable by the same uid and
+# root only (KERN_PROCARGS2), and it is the exec-time snapshot, so an `unset` inside
+# the process does NOT hide it. (Apple's /bin/bash shows envc=0 even to root, which is
+# how a first measurement on /bin/bash dummies got this wrong.) So the token moves only
+# through environments: root → `runAsRunner` (RUNNER_REG_TOKEN) → `configure` →
+# config.sh as ACTIONS_RUNNER_INPUT_TOKEN, never `--token` (`configure`'s comment cites
+# the source). Each instance runs as its OWN `_github-runner-NN` (`uidBase`), so
+# instance A's job cannot read instance B's token; it could only race its own next
+# registration by outliving the job (the job-to-job boundary SECURITY names). The
+# Listener never inherits the token (runAsRunner unsets it before `exec`); the App key
+# and installation token never leave root (curl bearer headers go on stdin —
+# `mintRegistrationToken`). NOT tested: a debugger (task_for_pid) read.
 # OUTBOUND-only — the runner polls GitHub, opens no port.
 #
 # SECURITY: `--ephemeral` (one job per registration; launchd restarts + the script
@@ -117,85 +105,31 @@ let
   appKeyFile = config.age.secrets."gh-app-${cfg.org}-key".path;
 
   # ---- IDLE SLEEP KILLS A RUNNING JOB, AND THIS MAC SLEEPS AFTER 1 MINUTE -----
-  #
-  # `pmset -g custom` reports `sleep 1` on AC **and** battery (measured
-  # 2026-10-02). Nothing in this fleet held a power assertion while a CI job ran,
-  # so a long job could be cut off mid-flight: red check, truncated log, no
-  # legible cause. A busy CPU does not help — macOS' idle-sleep timer counts
-  # USER inactivity, not load, so a flat-out 40-minute build is exactly as idle
-  # as an empty desktop.
+  # `pmset -g custom` reports `sleep 1` on AC and battery (measured 2026-10-02), and
+  # idle-sleep counts USER inactivity, not CPU load, so a long job could be cut off
+  # mid-flight with no legible cause.
   #
   # upstream option: grepped the PINNED nix-darwin/modules AND
   # home-manager/modules for pmset|caffeinate|IOPMAssertion|idleSleep|
-  # powerManagement — ZERO hits in either (home-manager's two `powermanagement`
-  # hits are KDE's `powermanagementprofilesrc`, a Linux desktop file) → custom,
-  # because neither input models macOS power assertions at all. The nearest
-  # upstream surface is nix-darwin's `power.sleep.*` (modules/power/sleep.nix), which
-  # sets the machine-wide sleep DEFAULTS via systemsetup — the wrong instrument: lowering
-  # this Mac's idle timer fleet-wide to cover CI would stop an idle laptop
-  # sleeping for the other 23 hours of the day.
+  # powerManagement — ZERO hits (home-manager's `powermanagement` hits are KDE's) →
+  # custom. nix-darwin's `power.sleep.*` sets machine-wide sleep DEFAULTS, the wrong
+  # instrument: it would stop the idle laptop sleeping all day. TOOL axis: Apple's own
+  # `/usr/bin/caffeinate`, un-wrapped (no nixpkgs package; nothing in runtimeInputs).
   #
-  # TOOL axis: `/usr/bin/caffeinate` (Apple's own, caffeinate(8), present since
-  # 10.8) owns this → using it, un-wrapped. Nothing is added to `runtimeInputs`:
-  # caffeinate is a system binary with no nixpkgs package, which is also why the
-  # OTHER lane (the `tart-vms` capsule) can hold the same kind of assertion
-  # without importing anything from here — the shared thing is a 20-byte absolute
-  # path, not a helper that would have to cross the capsule boundary.
+  # WHY A JOB HOOK, NOT `exec caffeinate -i … Runner.Listener`: with `--ephemeral` the
+  # listener idles in "Listening for Jobs" between jobs (etime ~50 min
+  # with no job, measured 2026-10-02), so wrapping it would hold PreventUserIdleSystemSleep permanently: worse
+  # than a leak. `ACTIONS_RUNNER_HOOK_JOB_STARTED` scopes the assertion to the JOB, and
+  # works here because this lane's runner runs ON THE HOST. The Tart lane's listener runs
+  # in a guest, so a hook there would caffeinate the VM; it is NOT fixed (unmeasured
+  # whether Virtualization.framework asserts on its own; #760 § Deferred).
   #
-  # WHY A JOB HOOK, AND WHY NOT THE UTILITY FORM ON `runDaemon`.
-  #
-  # `caffeinate -i <utility>` is the shape to reach for in general — its
-  # assertion is bound to a PROCESS LIFETIME rather than to an event, and its
-  # process topology is the opposite of what caffeinate(8) implies. Measured
-  # 2026-10-02:
-  #
-  #   /usr/bin/caffeinate -i /bin/sleep 60 &
-  #   23054 23048 /bin/sleep 60                         <- $! EXEC'd the utility
-  #   23056 23054 /usr/bin/caffeinate -i /bin/sleep 60  <- forked watcher asserts
-  #
-  # So `exec /usr/bin/caffeinate -i … Runner.Listener run` below would have been
-  # launchd-safe: launchd would still be tracking Runner.Listener itself, and
-  # `KeepAlive.SuccessfulExit` would be untouched.
-  #
-  # IT IS STILL WRONG HERE, on a second measurement. `--ephemeral` +
-  # `KeepAlive.SuccessfulExit` does NOT mean a process per job: between jobs the
-  # listener sits in "Listening for Jobs". With NO job running:
-  #
-  #   65976  etime 57:24  _github-runner  (Runner.Listener)   …-dontsell-ai-01
-  #   76673  etime 48:43  _github-runner  (Runner.Listener)   …-dontsell-ai-02
-  #
-  # Wrapping that holds PreventUserIdleSystemSleep for the whole life of an IDLE
-  # runner — permanently, on a host that runs two of them. That is the same harm
-  # as a leaked assertion (this Mac never idle-sleeps again) except unconditional
-  # rather than crash-only, which makes it strictly worse than the leak it would
-  # be preventing. The assertion has to be scoped to the JOB.
-  #
-  # `ACTIONS_RUNNER_HOOK_JOB_STARTED` is GitHub's documented seam for job scope,
-  # and it is the right seam for THIS lane specifically because the runner runs
-  # ON THE HOST here, so a hook's assertion is a HOST assertion. The Tart lane
-  # cannot use a hook at all — its Runner.Listener runs inside a macOS GUEST
-  # (modules/features/tart-vms/packages/tart-runner.nix, `exec
-  # ./bin/Runner.Listener run` inside a heredoc piped to `guest_ssh`) —
-  # so a hook there would caffeinate a disposable VM and leave the host free to
-  # sleep. That lane is NOT fixed here: whether Virtualization.framework takes
-  # its own assertion while a guest runs is unmeasured, and a fix built on a
-  # guess would be surface for nothing. See #760 § Deferred for the one command
-  # that settles it.
-  #
-  # The hook's cost is that it cannot use the utility form: it must RETURN before
-  # the job starts (`exec caffeinate -i …` there would block the job forever), so
-  # what it leaves behind is necessarily detached. `-w` is what makes that safe —
-  # a bare backgrounded `caffeinate -i &` reparents to pid 1 and asserts
-  # unbounded and unattributed, which is a real leak and is NOT what this does.
-  #
-  # WHY IT CANNOT LEAK: `caffeinate -w <pid>` releases when the watched process
-  # exits, with no second step to forget — no job-completed hook (it does not
-  # fire on cancel, crash, or ephemeral exit), no pidfile, no kill. The watched
-  # pid is an ANCESTOR read from live `ps` while it blocks on this very hook, so
-  # it cannot be the already-dead pid that would make `-w` return instantly. The
-  # script verifies the assertion landed anyway, because that failure mode is
-  # otherwise silent. Measured 2026-10-02: `kill -9` on the watched pid made
-  # caffeinate exit on its own, leaving zero assertion rows.
+  # WHY IT CANNOT LEAK: the hook must RETURN, so its caffeinate is detached; `-w <pid>`
+  # releases when the watched process exits, with no completed-hook, pidfile or kill to
+  # forget (a bare `caffeinate -i &` would assert unbounded). The watched pid is a live
+  # ANCESTOR blocked on this very hook, so `-w` cannot return instantly on a dead pid,
+  # and the script verifies the assertion landed. Measured 2026-10-02: `kill -9` on the
+  # watched pid made caffeinate exit, leaving zero assertion rows.
   wakeAssertionHook = pkgs.writeShellApplication {
     # `.sh` IS LOAD-BEARING, not decoration. GitHub resolves the hook's
     # interpreter from the file EXTENSION and a file without `.sh`/`.ps1` does

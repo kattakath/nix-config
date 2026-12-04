@@ -1,199 +1,75 @@
-# Root-owned Claude Code MANAGED settings for `macos` — the fleet's strongest
-# agent-policy floor, one tier ABOVE the user-scope floor in
-# modules/home/claude-guardrails.nix. It does not replace that file; the two
-# tiers are additive, and § WHY THE DUPLICATION IS THE POINT below says why.
+# Root-owned Claude Code MANAGED settings for `macos`: the fleet's strongest agent-policy
+# floor, one tier ABOVE (and additive to) the user-scope floor in
+# modules/home/claude-guardrails.nix. What managed scope buys (deny lists UNION, cannot be
+# retracted in-session; `attribution` resolves managed-first), the upstream-first record,
+# the kill switch and why no managed-mcp.json: docs/map/modules-darwin.md
+# § claude-managed-settings.nix.
 #
-# WHAT MANAGED SCOPE BUYS — claimed only as far as the SHIPPED BINARY evidences
-# it (claude-code 2.1.260, the one source that cannot be stale). The two halves
-# of this file lean on DIFFERENT properties, and conflating them is how the wrong
-# quote got cited here once already:
-#   · The deny list needs UNION, not override. Verbatim, from
-#     `allowManagedPermissionRulesOnly`'s own description: "--disallowedTools and
-#     other deny and ask rules from the command line or the current session still
-#     apply." Deny rules accumulate from every source, so a managed one is simply
-#     always among them — and it cannot be taken back in-session: "Cannot delete
-#     permission rules from read-only settings".
-#   · `attribution` is value-resolved, so it needs the LADDER, and no single
-#     string states the general rule. The strongest honest claim: every per-key
-#     precedence sentence in 2.1.260 that names the sources puts managed first —
-#     `processWrapper`, "Honored from managed settings, a --settings/SDK-supplied
-#     settings file, and user settings, in that precedence order"; `modelPicker`,
-#     "the highest-precedence of those that defines modelPicker wins outright".
-#     None states the reverse. It is belt-and-braces regardless:
-#     modules/home/claude-guardrails.nix sets the identical three values at user
-#     scope, so the two agree whichever one wins.
-# (The docs' "server-managed > MDM > managed-settings.json" order is about managed
-# sources among themselves, not this ladder; this fleet has one, so it is a no-op.)
-# Either way the floor holds in a session where ~/.claude was never materialised,
-# was hand-edited, or was started under `bypassPermissions` — which this fleet's
-# VS Code extension and its `claude` terminal profile BOTH do
-# (modules/home/default.nix).
-#
-# THE PATH, read out of that binary's own string table rather than from docs:
-# macOS "/Library/Application Support/ClaudeCode/managed-settings.json";
-# Linux/WSL "/etc/claude-code/"; Windows "C:/Program Files/ClaudeCode/". A
-# future Linux host is therefore a one-line `systemDir` change, not a
-# rediscovery.
+# THE PATH comes from the 2.1.260 binary's own string table: macOS
+# "/Library/Application Support/ClaudeCode/managed-settings.json"; Linux/WSL
+# "/etc/claude-code/"; Windows "C:/Program Files/ClaudeCode/".
 #
 # ── UPSTREAM FIRST ─────────────────────────────────────────────────────────────
 # `grepped nix-darwin/modules for etc / Library / file / path, and enumerated
 #  options.environment on the live macos config — no option writes an arbitrary
 #  /Library file → custom, because both file-placing surfaces are hard-coded to
-#  /etc and /Library/Launch*.`
-# Read, not recalled, against the pinned nix-darwin of the time (re-grep after a
-# bump; line numbers below are as-of that read):
-#   · environment.etc — modules/system/etc.nix:19. `system.build.etc` is
-#     literally `mkdir -p $out/etc; cd $out/etc; ln -s …`. /etc only, and there
-#     is no target-prefix option to redirect it.
-#   · environment.launchAgents / launchDaemons / userLaunchAgents —
-#     modules/system/launchd.nix:61,69,77. `launchdActivation` hard-codes
-#     '/Library/<basedir>/<target>' with basedir ∈ {LaunchAgents, LaunchDaemons}.
-#     Reaching ClaudeCode/ would need a `../`-traversing target, i.e. ABUSING
-#     the option rather than using it.
-#   · The live surface, so "no option exists" is not a grep artifact.
-#     options.environment on darwinConfigurations.macos is exactly: darwinConfig
-#     defaultPackages enableAllTerminfo etc extraInit extraOutputsToInstall
-#     extraSetup interactiveShellInit launchAgents launchDaemons loginShell
-#     loginShellInit pathsToLink postBuild profiles shellAliases shellInit shells
-#     systemPackages systemPath userLaunchAgents variables. Nothing generic.
-# Three NEAR-MISSES rejected on their IMPLEMENTATIONS, named so each is a
-# decision rather than an oversight:
-#   · system.patches (modules/system/patches.nix:12) activates as
-#     `patch --force --reverse --backup -d / -p1` — it edits files that already
-#     exist and undoes itself by reversing a diff, so it can neither create a
-#     whole new JSON file nor later remove one.
-#   · system.defaults.CustomSystemPreferences writes through `defaults` into a
-#     preferences DOMAIN, not a JSON file at a path. modules/darwin/core.nix
-#     recorded this exact limitation for Docker's settings-store until #580
-#     removed Docker (2026-09-22).
-#   · Anthropic's own MDM channel (a com.anthropic.claudecode configuration
-#     profile under /Library/Managed Preferences/) needs an MDM to install the
-#     profile. This fleet has no MDM.
-# Home Manager cannot substitute either: the pinned `programs.claude-code` writes
-# only <configDir>/settings.json under $HOME and runs as the USER, so it cannot
-# produce a root-owned file at all.
-# `no community tool owns this (searched: nix-darwin managed-settings,
-#  claude-code managed settings nix, nixpkgs claude managed)` — the only
-# publisher-supplied artifacts are Anthropic's Jamf/Intune/GPO MDM templates,
-# which are MDM payloads and not Nix.
+#  /etc and /Library/Launch*.` Rejected near-misses: system.patches (reverses a diff
+# over existing files), CustomSystemPreferences (a defaults DOMAIN, not a file),
+# Anthropic's MDM profile (no MDM here), Home Manager's programs.claude-code (user-owned,
+# under $HOME). `no community tool owns this (searched: nix-darwin managed-settings,
+#  claude-code managed settings nix, nixpkgs claude managed)`.
 #
-# ── WHY THERE IS NO managed-mcp.json HERE, so nobody re-adds it ────────────────
-# Deploying that file SUPPRESSES the claude.ai connectors Claude Code fetches for
-# itself, unless `allowAllClaudeAiMcps` is set alongside it — and this fleet runs
-# claude.ai connectors (Gmail, Drive, Calendar and more). MCP servers come from an
-# enabled plugin's own `.mcp.json`, with a PATH launcher where one needs a Keychain
-# read.
+# ── NO managed-mcp.json, so nobody re-adds it ──────────────────────────────────
+# Deploying it SUPPRESSES the claude.ai connectors this fleet runs, unless
+# `allowAllClaudeAiMcps` is set alongside it.
 #
-# ── WHY `merge` ALSO GUARDS THE FLOOR AGAINST BEING HOLLOWED OUT ─────────────
-# `managedSourcesBehavior = "merge"` below was set to stop a higher-ranked managed
-# source SKIPPING this file wholesale. It appears to cover a second case its author
-# did not have in mind, recorded here because it bears on which tier a deny lives in.
+# ── `merge` vs `allowManagedPermissionRulesOnly` ───────────────────────────────
+# That key IGNORES "permission rules from user, project, and local settings"; the managed
+# file is not in that list, so under `merge` a deny HERE should survive a remote lock
+# where a user-scope deny would not. [A] INFERENCE, not measured (needs a Team/Enterprise
+# session with the key set remotely). It does NOT justify promoting the `--force` rules
+# (user-scope ASK) into this file: § SCOPE RULE's test rejects it, because the operator
+# could then not force-push on repos he owns without a root-owned edit and a rebuild.
+# An org policy that ALLOWS cannot defeat a lower-scope deny ("if a tool is denied at any
+# level, no other level can allow it"); only the ignore-key can drop a lower rule.
 #
-# `allowManagedPermissionRulesOnly` does not OVERRIDE lower-scope rules; it IGNORES
-# them — "Ignore permission rules from user, project, and local settings." THE
-# MANAGED FILE IS NOT IN THAT LIST. Under the default `first-wins` a remote source
-# would skip this file anyway, so the distinction was moot; under `merge` both apply,
-# so a deny HERE should survive a remote lock where the same deny in user scope
-# would not.
-#
-# [A] THAT LAST STEP IS AN INFERENCE, NOT A MEASUREMENT — it reads "user, project,
-# local" as an exhaustive list. What would settle it: a Team/Enterprise session with
-# that key set remotely, then checking whether a managed-FILE deny still binds. A
-# GitHub issue search on anthropics/claude-code found ZERO reports either way.
-#
-# AND IT CHANGES NOTHING BELOW. This argument was raised as a reason to promote the
-# `--force` rules (user-scope ASK since 2026-11-02) into this file, and REJECTED on § WHO IS RESTRAINED's own test:
-# promoting them would mean the operator cannot force-push on repos he OWNS without
-# a root-owned edit and a rebuild, because 2.1.260 refuses the retraction outright.
-# "User scope can be switched off by an org policy" is not a weakness there — it IS
-# the override, and it is load-bearing. Read that § before proposing the same move.
-#
-# One related finding, because it is the fear that usually motivates the move: an org
-# policy that ALLOWS an action cannot defeat a deny at any lower scope. Per the
-# permissions docs, "if a tool is denied at any level, no other level can allow it"
-# and "deny rules from any scope are evaluated before allow rules." Only
-# the ignore-key above can drop a lower rule — which is why it is the one that
-# matters, and why it already sits in the deliberately-unset list below.
-#
-# ── SEVEN MANAGED-ONLY KEYS ARE DELIBERATELY UNSET ────────────────────────────
-# Each would be a foot-gun at this strength: `allowManagedPermissionRulesOnly`
-# (makes managed the ONLY source of permission rules, silently disabling this
-# repo's .claude/settings.json AND the user-scope floor),
-# `allowManagedHooksOnly` (this repo's guard and stop-gate are NOT managed hooks;
-# they arrive as superhook plugin hooks, CLAUDE.md's **Hooks** paragraph), `allowManagedMcpServersOnly`, `disableSideloadFlags` (rejects
-# --mcp-config / --plugin-dir / --agents), `permissions.defaultMode`,
-# `managedMcpServers`, `availableModels`. All verified present in the 2.1.260
-# binary — they are unset on purpose, not for lack of a spelling.
+# ── SEVEN MANAGED-ONLY KEYS ARE DELIBERATELY UNSET (foot-guns at this strength) ──
+# `allowManagedPermissionRulesOnly` (silently disables this repo's .claude/settings.json
+# AND the user-scope floor), `allowManagedHooksOnly` (this repo's guards arrive as
+# superhook plugin hooks, not managed hooks), `allowManagedMcpServersOnly`,
+# `disableSideloadFlags` (rejects --mcp-config / --plugin-dir / --agents),
+# `permissions.defaultMode`, `managedMcpServers`, `availableModels`. All verified present
+# in the 2.1.260 binary: unset on purpose, not for lack of a spelling.
 #
 # ── SCOPE RULE for adding an entry, one notch stricter than the user floor ────
-# A `permissions` entry must ALREADY be in modules/home/claude-guardrails.nix,
-# AND be pure "never print a secret value" or "never sign work as an AI". Nothing
-# that merely narrows a workflow — because there is NO in-session override here:
-# deny beats ask beats allow, an allow cannot carve an exception out of a deny,
-# and 2.1.260 refuses the retraction outright ("Cannot delete permission rules
-# from read-only settings"). Undoing a wrong entry is a rebuild, not a
-# /permissions click. The operator's escape hatches are unchanged: a `!`-prefixed
-# command and a plain terminal never go through the permission system at all.
+# A `permissions` entry must ALREADY be in modules/home/claude-guardrails.nix, AND be pure
+# "never print a secret value" or "never sign work as an AI". Nothing that merely narrows
+# a workflow: there is NO in-session override (deny beats ask beats allow, and 2.1.260
+# refuses the retraction: "Cannot delete permission rules from read-only settings"), so
+# undoing a wrong entry is a rebuild. The operator's escape hatches stay: a `!`-prefixed
+# command and a plain terminal bypass the permission system.
 #
-# ── AMENDMENT (2026-09-30, #674): SUPPLY-CHAIN GATES ARE A SECOND ADMITTED CLASS
-# The rule above is written for `permissions`, and it stays exactly as strict
-# there. It does not decide the case of a key that gates what THIRD-PARTY CODE may
-# be loaded from at all, so this amendment decides it rather than letting an entry
-# slip in under a rule that never contemplated it.
-#
-# Admitted, on three grounds that the excluded workflow-narrowing entries below
-# (the `--force` spellings, the imperative-MCP group) do NOT share:
-#
-#  1. WHO IS RESTRAINED. Those entries restrain the OPERATOR, to protect him from
-#     his own slip — and on his own repos his judgement beats the rule, which is
-#     precisely why they are excluded. A supply-chain gate restrains an UNVETTED
-#     UPSTREAM's ability to land executable configuration on this machine. The
-#     operator's judgement is not the thing being second-guessed.
-#  2. THE FAILURE IS SELF-DESCRIBING, not silent. A blocked source says so and
-#     names the setting — verbatim from 2.1.268: "Plugins from <owner>/<repo> are
-#     blocked by your organization's managed settings (strictKnownMarketplaces or
-#     blockedMarketplaces)." Contrast a mis-spelled permission path, which matches
-#     NOTHING silently and leaves no floor at all (see § PATHS below). The reason
-#     the permissions rule is so strict is that its failures hide; this one's do not.
-#  3. THE COST IS BOUNDED AND PRICED. With owner wildcards the gate costs a rebuild
-#     only to trust a NEW OWNER, not to add a repo. #674 rejected the all-or-nothing
-#     form of exactly this key for exactly that reason.
-#
-# NOT a licence to widen further. This admits gates on the PROVENANCE of loaded
-# code. It does not admit a key because it is merely useful, and it does not
-# loosen the `permissions` rule by one character.
-#
-# ── WHY THE DUPLICATION IS THE POINT, not drift to clean up ───────────────────
-# `permissions.deny` lists from several scopes COMBINE (duplicates removed), so
-# restating the rules costs nothing and each scope reaches where the other does
-# not. User scope reaches the devcontainer and any clone on a machine this Home
-# Manager config never touched; managed scope reaches a session whose ~/.claude
-# was never written or was hand-edited. Same argument claude-guardrails.nix
-# already makes for its own deliberate project-scope duplication, inverted.
+# AMENDMENT (#674, 2026-09-30): SUPPLY-CHAIN GATES are a second admitted class. A gate
+# on the PROVENANCE of loaded code restrains an unvetted UPSTREAM, not the operator; its
+# failure is self-describing ("Plugins from <owner>/<repo> are blocked by your
+# organization's managed settings"), unlike a mis-spelled permission that matches nothing;
+# and owner wildcards bound its cost to a rebuild per NEW OWNER. It is not a licence to
+# widen further, and it does not loosen the `permissions` rule.
 #
 # ── PATHS: ONLY `//` AND `~/`, AND THAT IS LOAD-BEARING ───────────────────────
-# A SINGLE leading `/` anchors at the settings SOURCE, not the filesystem root,
-# and what that resolves to for the managed tier is undocumented — upstream's own
-# resolution table omits managed settings. A `Read(/run/agenix/**)` spelled that
-# way here would resolve somewhere undefined and match NOTHING, silently, which
-# by claude-guardrails.nix's own standard is not a weak floor but NO floor. The
-# four Read rules below port verbatim from that file precisely because they
-# already carry the safe spelling; do not re-spell them.
+# A SINGLE leading `/` anchors at the settings SOURCE, undocumented for the managed tier:
+# `Read(/run/agenix/**)` spelled that way would match NOTHING, silently, which is NO
+# floor. The Read rules below port verbatim from claude-guardrails.nix; do not re-spell.
 #
 # ── COVERAGE LIMIT ────────────────────────────────────────────────────────────
-# Managed settings do NOT reach an Anthropic-hosted cloud session; only
-# server-managed settings do. That is a further reason the user- and
-# project-scope layers stay put rather than being replaced by this one.
+# Managed settings do NOT reach an Anthropic-hosted cloud session (only server-managed
+# ones do), so the user- and project-scope layers stay.
 #
 # ── VERIFY, because `nix flake check` cannot ──────────────────────────────────
-# `/status` inside Claude Code lists `Enterprise managed settings (file)` under
-# `Setting sources`. If that line is absent the file is misplaced or unparsed and
-# this module enforces nothing, however green the flake check was — 2.1.260's own
-# words for that case: "Managed settings document could not be parsed as a JSON
-# object; none of its settings are in effect." `pkgs.formats.json` already
-# guarantees the bytes PARSE, so what `/status` actually confirms is PLACEMENT.
-# The residual gap neither it nor any check in this repo closes is a key this
-# build does not recognise: accepted, listed, enforcing nothing.
+# `/status` must list `Enterprise managed settings (file)` under `Setting sources`; if
+# absent, the file is misplaced and enforces nothing. `pkgs.formats.json` guarantees it
+# PARSES, so `/status` confirms PLACEMENT. Unclosed gap: a key this build does not
+# recognise is accepted, listed, and enforces nothing.
 {
   config,
   lib,
