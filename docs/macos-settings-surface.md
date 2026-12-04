@@ -13,13 +13,13 @@ wired in — so the layers are the spine of this doc.
 | **nix-darwin** (system) | macOS System Settings (`defaults`), launchd, users, security, networking | `modules/darwin/core.nix` + the `mkDarwin` module list |
 | **Homebrew** (declarative) | GUI apps (casks) + CLI formulae nixpkgs doesn't carry | `modules/darwin/homebrew.nix` |
 | **Home Manager** (per-user) | dotfiles + `programs.*` + per-user launchd agents | `modules/home/default.nix`, `modules/home/plugin-mcp.nix` (`mcp.nix` was deleted 2026-10-02) |
-| **Determinate Nix** | the Nix daemon + `/etc/nix/nix.conf` (nixd-owned; the declarative half is `/etc/nix/nix.custom.conf`) | `modules/parts/compose.nix` (`determinateNix.*`) |
+| **Nix** (upstream, via nix-darwin) | the Nix daemon + `/etc/nix/nix.conf` (nix-darwin-owned) | `modules/parts/compose.nix` (`nix.settings`) + `modules/darwin/nix.nix` |
 
-> **Structural constraint:** Determinate Nix sets `nix.enable = false`, so the
-> **entire `nix.*` option tree is unavailable on this host**. The Nix knobs are
-> `determinateNix.*` instead (`modules/parts/compose.nix`, plus `hosts/macos.nix`). Any
-> guide that says "set `nix.settings.…`" does not apply to `macos` — it applies to
-> the NixOS hosts (`raspberry`, `nixos`).
+> **Since 2026-11-27 the Mac runs upstream Nix** ([ADR-018](upstream-nix-migration-adr.md)),
+> so nix-darwin manages the daemon and the whole `nix.*` option tree applies here, as on the
+> NixOS hosts: `nix.settings` in `modules/parts/compose.nix`, `nix.package` and
+> `nix.linux-builder` in `modules/darwin/nix.nix`. (Under Determinate, until then,
+> `nix.enable = false` hid that tree behind `determinateNix.*`.)
 
 ---
 
@@ -42,7 +42,7 @@ slice**, not the ceiling — §2 shows how much more is reachable.
 | `CustomSystemPreferences` | `/Library/Preferences/com.apple.SoftwareUpdate`: `AutomaticCheckEnabled`, `AutomaticDownload`, `CriticalUpdateInstall`, `ConfigDataInstall` all `true`; `/Library/Preferences/com.apple.commerce` `AutoUpdate=true` (App Store) |
 | `CustomUserPreferences` (`NSGlobalDomain`, `com.apple.dock`) | `AppleAccentColor=3` (green) + `AppleAquaColorVariant=1`, `AppleIconAppearanceTintColor="Green"`, `NSGlassTintAmount=0.0` (Liquid Glass clear); `wvous-br-modifier=0` |
 | `CustomUserPreferences` (`com.apple.siri.generativeassistantsettings`) | `isEnabled=false`: Apple Intelligence's ChatGPT extension off |
-| `CustomUserPreferences` (ByHost `com.apple.controlcenter`) | `AirplayRecieverEnabled=false` (Apple's spelling): AirPlay Receiver off, so nothing listens on `*:5000`/`*:7000`; `FocusModes=2`: Focus shown in the menu bar when active |
+| `CustomUserPreferences` (ByHost `com.apple.controlcenter`) | `AirplayReceiverEnabled=false` (what macOS 27 honours) and `AirplayRecieverEnabled=false` (the CIS key, Apple's old misspelling): AirPlay Receiver off, so nothing listens on `*:5000`/`*:7000`; `FocusModes=2`: Focus shown in the menu bar when active |
 | `screencapture` | `location` unset everywhere, so captures take macOS's own `~/Desktop` default (rotated daily). The key also governs ⇧⌘5 screen **recordings**. `type="png"`, `disable-shadow` everywhere |
 
 ### Beyond `system.defaults`
