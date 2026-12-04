@@ -229,7 +229,7 @@ in
       # `sysadminctl -screenLock immediate -password -`: it needs the user's
       # password, so it is a one-time manual step, not declarable. The declarable
       # alternative, a .mobileconfig `com.apple.screensaver` payload, is not
-      # adopted. Set to "immediate" by hand 2026-12-03.
+      # adopted. Set to "immediate" by hand 2026-12-03; /fleet-doctor § E16 watches it.
 
       # Software Update + App Store: fully automatic. These match the live Mac
       # (audited 2026-12-03); declaring them makes a reset Mac converge. ONE
@@ -317,8 +317,8 @@ in
       # ports closed; the CIS key `AirplayRecieverEnabled` (Apple's old misspelling) alone
       # left them open, even after a ControlCenter restart. Both are written: the typo key
       # is harmless and covers older releases. Writing the key may not stop a listener
-      # that is already running (the UI toggle also notifies ControlCenter): check the
-      # ports after a reset Mac's first activate.
+      # that is already running (the UI toggle also notifies ControlCenter): /fleet-doctor
+      # § E16 probes the ports.
       CustomUserPreferences."~${config.system.primaryUser}/Library/Preferences/ByHost/com.apple.controlcenter" =
         {
           AirplayReceiverEnabled = false;

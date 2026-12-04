@@ -39,7 +39,7 @@ re-add it.
 this repo (`hosts/macos.nix`, `modules/parts/identity.nix`). The cross-repo pin-bump step
 existed only to serve it and collapsed with it; the letter it held is now **D. Nix-config's
 own hygiene**, and there is no step G. **Host re-activation did NOT collapse** — it is step
-F below. The checklist runs A, B, C, D, E, E2–E15, F.
+F below. The checklist runs A, B, C, D, E, E2–E16, F.
 
 `activate` did NOT go with it. The CLI that was retired was [redacted]'s
 freshness-gated one; this repo grew its own the same day (`packages/activate.nix`,
@@ -669,6 +669,33 @@ the stable binding and an interface name can go stale. The remedy is the operato
 (Preferences → Advanced → Network interface / Optional IP address to bind to), never a hand
 edit of the ini while the app runs: it rewrites the file on exit. **Scope:** whether a binding is set, not whether the set
 address belongs to a live tunnel.
+
+### E16. AirPlay listener and screen-lock grace (macos) — `FD-E16-airplay-listener`, `FD-E16-screenlock-grace`
+
+Two settings `modules/darwin/core.nix` cannot prove from Nix. AirPlay Receiver is declared off,
+but writing the key may not stop a ControlCenter listener already running. The screen-lock
+grace is set by hand (`sysadminctl -screenLock immediate`), because nix-darwin's
+`screensaver.askForPassword*` keys are ignored by current macOS. Report only:
+
+```bash
+set -u
+command -v sysadminctl >/dev/null || { echo "skipped: no sysadminctl (not macOS)"; exit 0; }
+# ControlCenter (lsof truncates it to ControlCe) on AirPlay's *:5000 / *:7000; any other
+# owner (a dev server on 5000) is not this finding. Own-user processes only, which ControlCenter is.
+/usr/sbin/lsof -nP -iTCP:5000 -iTCP:7000 -sTCP:LISTEN -Fc 2>/dev/null \
+  | sed -n 's/^c//p' | grep -q '^ControlCe' && echo "AIRPLAY-LISTENER"
+grace=$(sysadminctl -screenLock status 2>&1 | sed -n 's/.*screenLock //p')
+echo "screenLock: ${grace:-unread}"
+[ -n "$grace" ] || echo "skipped: screenLock unread"
+case $grace in ''|'delay is immediate') ;; *) echo "SCREENLOCK-GRACE: $grace" ;; esac
+```
+
+`AIRPLAY-LISTENER` is the finding: AirPlay Receiver still listens on every interface against
+the no-inbound posture. The remedy is the operator's: the System Settings toggle (General →
+AirDrop & Handoff → AirPlay Receiver), which also notifies ControlCenter. `SCREENLOCK-GRACE` is
+any state but immediate (a delay, or off); the remedy is `sysadminctl -screenLock immediate
+-password -`, run in his terminal (it takes his password). `screenLock: unread` is VACUOUS for
+the grace rule. **Scope:** the AirPlay probe sees listeners now, not the declared key.
 
 ### F. Host re-activation — `FD-F-*`
 
