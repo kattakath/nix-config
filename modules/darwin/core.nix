@@ -297,6 +297,14 @@ in
         NSGlassTintAmount = 0.0;
       };
 
+      # Apple Intelligence's ChatGPT extension OFF, as the operator set it in the UI
+      # (2026-12-03): no Siri or Writing Tools request is handed to OpenAI. The
+      # key is nix-plist-manager's `appleIntelligenceAndSiri.chatGpt.useExtension`
+      # (not in its verified list); nix-darwin has no option for it. The toggle also
+      # touched com.apple.generativepartnerservicesettings, but that domain holds
+      # only provider caches, counters and migration flags, so nothing there is declared.
+      CustomUserPreferences."com.apple.siri.generativeassistantsettings".isEnabled = false;
+
       # AirPlay Receiver OFF: while on (macOS's default, key absent), ControlCenter
       # listens on *:5000 and *:7000 on every interface, against this client Mac's
       # no-inbound posture, and squats a common dev-server port. AirPlay Receiver is ON
