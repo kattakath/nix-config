@@ -1352,7 +1352,8 @@ in
           # ---- raspberry's uplink state-change lines, run for real ---------------------
           #
           # The DEPLOYED announcer (local.uplinkWatchdog.announcePackage) with a temp state
-          # dir: one WARNING line per primary<->fallback change and none per tick, the exact
+          # dir: one WARNING line per primary<->fallback change and none per tick, the daily
+          # `restate` re-log (once per boot, then only on fallback), the exact
           # shape the Loki rule matches, and every line (plus the heal and bounce action
           # lines) unchanged by the shipper's own redaction list. Linux-only: it is the
           # raspberry derivation, and it sits beside wifi-reject-bounce.

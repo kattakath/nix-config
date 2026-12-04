@@ -371,7 +371,8 @@ in
         # value flipped 1 -> 0 between two evaluation times 5 s apart that straddled the
         # next line, so the newest line wins, not any line. 7 d window (the journal stream is
         # ~66 kB a week): with no state line in it the rule is no data, which is OK, so the
-        # watchdog re-logs its state at start and daily while on fallback. 15 min `for`: a
+        # watchdog re-logs its state at start and daily while on fallback (its
+        # uplink-watchdog-restate unit and timer). 15 min `for`: a
         # brief flip and back never e-mails.
         (mkRule {
           uid = "raspberry-uplink-fallback";
