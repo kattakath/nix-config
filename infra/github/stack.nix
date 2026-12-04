@@ -12,8 +12,7 @@
 # ONE SOURCE FOR THE RULESET SHAPE: `kattakath/.github`'s rulesets/{main,merge-queue}.json,
 # read from the pinned `kattakath-dotgithub` input. Its scripts/apply-ruleset.sh CREATES only
 # (bootstrap-only since kattakath/.github 8369364d: it refuses a repo whose default branch
-# already has a ruleset); this stack is the SOLE updater. On 2026-11-03 all 15 default-
-# branch rulesets matched those files exactly.
+# already has a ruleset); this stack is the SOLE updater.
 # Provider 6.13.0 does not model three pull_request fields the API returns
 # (required_reviewers, dismissal_restriction, require_extra_approval_for_unattributed_changes;
 # `-generate-config-out` omits them), so a drift in those three is invisible here.
@@ -44,7 +43,7 @@
 #
 # SECURITY SETTINGS (operator decision 2026-12-04, fleet audit F2): this stack is the ONE
 # writer of the five that kattakath/.github's apply-ruleset.sh sets at repo creation, on
-# every repo in repo-settings.nix. Before this, nothing re-asserted them on an existing repo.
+# every repo in repo-settings.nix.
 #   - secret scanning + push protection: `security_and_analysis` on github_repository. Only
 #     those two blocks: provider 6.13.0 reads back nothing else but advanced_security
 #     (flattenSecurityAndAnalysis), and a public repo returns no advanced_security, so any
