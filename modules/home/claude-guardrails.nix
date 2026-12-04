@@ -423,7 +423,7 @@ lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
     # point here; re-measure on a CLI bump, then edit only this paragraph):
     #   - Interactive bypass, CLI 2.1.323 (spike S1, 2026-11-19): a hook `ask` was approved
     #     SILENTLY. Not re-measured since; the 2026-12-04 canary did not test interactive.
-    #   - Headless `-p`, CLI 2.1.332 (canary 2026-12-04, isolated `--settings`, bypass): a
+    #   - Headless `-p`, CLI 2.1.332 (canary 2026-12-04, `--setting-sources project --strict-mcp-config`, bypass): a
     #     hook `ask` is HONORED as a refusal, its reason sent back to the model. An
     #     explicit ask RULE also stopped the call. Both agree with S1's headless result.
     #   - Exception, same canary: a write whose target is inside the background session's
