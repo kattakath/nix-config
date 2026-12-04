@@ -9,6 +9,9 @@
 #    fixture index, split every token form THE INDEX GRAMMAR allows
 #    (../packages/set-secret.nix), pass a non-default keychain through, and turn
 #    an unreadable index into an empty one.
+# 3. THE LOADER — module.nix's interactive-shell loader keeps its own `__ss_`-prefixed
+#    parse (shared helpers would leak names into the shell). It is sourced, in bash and
+#    zsh, with the same fixture index, and must export exactly what the CLIs parse.
 #
 # Arguments, not `..` paths, for the capsule-invariant reason ./module-evaluates.nix
 # states.
@@ -16,8 +19,32 @@
   pkgs,
   indexGrammar,
   clis,
+  loader,
+  indexService,
 }:
 let
+  # The loader calls /usr/bin/{id,security} by absolute path; point both at stubs.
+  loaderStub = pkgs.writeShellScript "security-loader-stub" ''
+    case "$*" in
+      "find-generic-password -a me -s ${indexService} -w")
+        printf '%s' 'LEGACY GITLAB_TOKEN=glab:gitlab.com:token =gh:github.com:pat A=b=c' ;;
+      "find-generic-password -a me -s "*" -w") a="$*"; s=''${a#*-s }; printf 'v-%s' "''${s% -w}" ;;
+      *) echo "loader stub: unexpected args: $*" >&2; exit 99 ;;
+    esac
+  '';
+  idStub = pkgs.writeShellScript "id-stub" "echo me";
+  loaderFile = pkgs.writeText "loader.sh" (
+    builtins.replaceStrings [ "/usr/bin/security" "/usr/bin/id" ] [ "${loaderStub}" "${idStub}" ] loader
+  );
+  loaderTest = pkgs.writeText "loader-test.sh" ''
+    unset __SECRETS_KEYCHAIN_LOADED LEGACY GITLAB_TOKEN A
+    . ${loaderFile}
+    got="$LEGACY|$GITLAB_TOKEN|$A|''${__SECRETS_KEYCHAIN_LOADED:-}"
+    want='v-LEGACY|v-glab:gitlab.com:token|v-b=c|1'
+    [ "$got" = "$want" ] || { printf 'loader parse mismatch: %s, want %s\n' "$got" "$want" >&2; exit 1; }
+    env | grep -q '^gh:' && { echo "loader exported the env-less token" >&2; exit 1; }
+    exit 0
+  '';
   grammar = pkgs.writeText "index-grammar.sh" indexGrammar;
   # Answers ONLY the exact index read the helpers issue; anything else is a test failure.
   stub = pkgs.writeShellScript "security-stub" ''
@@ -69,5 +96,7 @@ pkgs.runCommand "keychain-secrets-grammar-parse" { nativeBuildInputs = [ pkgs.sh
   done
   shellcheck --shell=bash --external-sources ${test} ${stub}
   bash ${test}
+  HOME=$TMPDIR bash ${loaderTest}
+  HOME=$TMPDIR ${pkgs.zsh}/bin/zsh -f ${loaderTest}
   echo "keychain-secrets: ${toString (builtins.length clis)} CLIs share one index parser, and it parses the fixture" > "$out"
 ''
