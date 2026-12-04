@@ -596,7 +596,7 @@ this step, so a quiet run says nothing about those.
 Claude Code writes everything that passes through a session to disk in plaintext: transcripts,
 subagent transcripts, spilled tool output, prompt history, large pastes, pre-edit snapshots
 (code.claude.com/docs/en/claude-directory § Application data). A conf read into a session puts its
-private key there, and it stays: transcripts for `cleanupPeriodDays` (90 here, the `settings` block in
+private key there, and it stays: transcripts for `cleanupPeriodDays` (set in the `settings` block of
 `modules/home/default.nix`), while `history.jsonl` and Desktop/Cowork transcripts are kept at any age.
 On 2026-12-03 two live keys were found this way and their slots rotated. This step looks for the
 key SHAPE (32 bytes: 43 base64 characters, then `=`). **It never prints a match**: `rg -c` and
