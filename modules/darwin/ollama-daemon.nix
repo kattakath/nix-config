@@ -107,6 +107,17 @@ in
       '';
     };
 
+    models = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      description = ''
+        Model tags a consumer on this Mac needs. DECLARED, not pulled: a pull at
+        activation would make `activate` depend on the network and on a
+        multi-GB download. /fleet-doctor § E18 reports a declared tag the
+        daemon lacks; `ollama pull <tag>` is the remedy.
+      '';
+    };
+
     modelsPath = lib.mkOption {
       type = lib.types.str;
       default = "/var/lib/ollama/models";
