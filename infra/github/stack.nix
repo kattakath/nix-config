@@ -547,7 +547,7 @@ in
       visibility = "all";
     };
     # The ONE home workflows read the operator's id from (`vars.OPERATOR_ID`), in place of
-    # the 8927166 each guard and assignee typed. A DERIVABLE value, so declared outright
+    # the numeric literal each guard and assignee used to type. A DERIVABLE value, so declared outright
     # (VARIABLE VALUES above); the daily terranix-drift plan reports a hand edit. Unset,
     # `vars.OPERATOR_ID` is "" and coerces to 0 in an `==`, so an id guard fails CLOSED.
     github_actions_organization_variable.operator_id = {
