@@ -1,50 +1,26 @@
 # Claude Code plugin marketplaces — the MECHANISM, N of them.
 #
-# Claude Code installs plugins from "marketplaces": a directory (or git URL)
-# carrying a .claude-plugin/marketplace.json. This module owns everything
-# generic about DECLARING them — `extraKnownMarketplaces` + `enabledPlugins`,
-# which is all Claude Code needs to fetch a marketplace and download its
-# enabled plugins itself. WHICH marketplaces exist is data, declared through `local.claudePlugins.marketplaces` — by this
-# repo (modules/home/default.nix) and, additively, by any private layer composed
-# on top of it.
-#
-# The one imperative call left is a single `plugin marketplace add` per
-# store-path marketplace (none is declared today, so activation emits nothing),
-# and it only removes a first-session lag — read the activation block's own
-# comment, which carries the 2026-09-30 measurements.
-#
-# An attrsOf option merges by key, so any layer composed in through `extraHomeModules`
-# ADDS one attribute (none does today) and there is at most one activation script.
+# This module owns everything generic about DECLARING marketplaces —
+# `extraKnownMarketplaces` + `enabledPlugins`, which is all Claude Code needs to fetch a
+# marketplace and its enabled plugins itself. WHICH marketplaces exist is data
+# (`local.claudePlugins.marketplaces`, filled in modules/home/default.nix); attrsOf, so a
+# layer composed in through `extraHomeModules` ADDS one and there is one activation script.
+# The only imperative call left is one `plugin marketplace add` per store-path marketplace
+# (none today); see the activation block's own comment.
 #
 # WHY NOT `programs.claude-code.marketplaces` (upstream home-manager,
 # modules/programs/claude-code/options.nix): its lib.nix hardcodes every entry to
-# `source = "directory"`, so it cannot express the git/https sources this fleet's
-# marketplaces are; its `mutableSettings` (which would give the mutable
-# known_marketplaces.json Claude Code's reconcile needs) is all-or-nothing and would
-# also take over settings.json — rejected in ./claude-code-settings.nix; and the reserved name
-# `claude-plugins-official` must be an HTTPS/GitHub source (a directory pin is
-# rejected as untrusted). Plugin install state therefore stays Claude-owned
-# mutable ~/.claude, like a gh/hf one-time login — the same "let the tool own
-# its own state" trade this repo makes elsewhere.
+# `source = "directory"`, so it cannot express this fleet's git/https sources; its
+# `mutableSettings` is all-or-nothing and would take over settings.json (rejected in
+# ./claude-code-settings.nix); and `claude-plugins-official` must be an HTTPS/GitHub
+# source. Plugin install state therefore stays Claude-owned mutable ~/.claude.
 #
-# AND WHY NOT THE SIBLING OPTION, `programs.claude-code.plugins` (same file,
-# options.nix). It is an
-# attrsOf (package|path) that SYMLINKS each plugin into configDir/skills/ and
-# loads it as a personal plugin: fully declarative, no activation script, no CLI
-# call, no mutable ~/.claude, and still an attrset, so a private layer would keep
-# the same merge-by-key seam `local.claudePlugins.marketplaces` gives it today.
-# On the motto's own terms that is the off-the-shelf option and this module is
-# the hand-rolled one.
-#
-# It is NOT adopted, and the reason is scope, not preference: it installs plugin
-# DIRECTORIES and has no concept of a marketplace. The operator's plugins
-# (github:kattakath/skills since 2026-09-12) are a marketplace on purpose — a publishable artifact others can add by URL — and
-# `plugins` would silently drop that, turning a shareable marketplace into
-# private symlinks. Re-open this if either becomes true: upstream teaches
-# `marketplaces` to accept a git/https source (which would retire this module
-# outright), or the fleet stops caring about publishing plugins/ (which would
-# make `plugins` strictly better). Measured against pinned home-manager
-# 2026-09; re-grep after a bump rather than trusting this line.
+# WHY NOT THE SIBLING `programs.claude-code.plugins` (same options.nix): it SYMLINKS
+# each plugin DIRECTORY into configDir/skills/ as a personal plugin — fully declarative,
+# but with no concept of a marketplace. The operator's plugins (github:kattakath/skills)
+# are a marketplace on purpose, a publishable artifact others add by URL. Re-open if
+# upstream `marketplaces` accepts a git/https source (retiring this module), or the fleet
+# stops publishing plugins. Measured against pinned home-manager 2026-09; re-grep after a bump.
 {
   pkgs,
   lib,
@@ -67,32 +43,19 @@ let
 
   # OPERATOR-ONLY on top of the floor — gated on isMacosHost (local.operatorHost), so a
   # template consumer still gets exactly the floor (checks.<system>.template-consumer).
-  #   ci-watch  the operator's fleet lands changes by direct push to main (global
-  #             claude/CLAUDE.md), and this plugin's asyncRewake hook is the ONLY report that
-  #             lane gets. Without it a red push is silent (2026-11-07). The landing policy is
-  #             the operator's, so it is not part of the floor a consumer inherits.
-  #   slack-etiquette  the operator's sessions message his colleagues on Slack; the skill
-  #             carries when to post, group vs DM, one fact once and preview-free links
-  #             (2026-11-09). Since 1.1.0 it reads the signed-in profile and looks people
-  #             and channels up live, so no workspace data is hand-placed anywhere.
-  #   project-sessions  one named background session per git repo, created or resumed
-  #             by `<host>:<owner>/<repo>` (ADR-019, 2026-11-28). The delegation policy is
-  #             the operator's, so it is not part of the floor.
-  #   page-tools  the two agent browser rails (Playwright on the real Chrome, chrome-devtools
-  #             on a headless CfT); its launchers come from ./pinned-chrome.nix, which is
-  #             operator-only too (2026-11-18).
-  #   markup-lsp, nixd, bash-language-server  the operator's language servers (2026-11-28;
-  #             enabled only imperatively before). Each plugin's .lsp.json names a bare
-  #             command, and those binaries come from default.nix's darwin-gated
-  #             "Language servers" block, so the plugins belong where the binaries are.
-  #   canon-review  on-demand review of the fleet's recent commits against claude/CLAUDE.md
-  #             § Motto; trigger phrase "canon review". It runs locally so the client-literal
-  #             gate can read its list (2026-11-28, when the daily cloud run was retired).
-  #   tool-habits  was enabled only imperatively in ~/.claude/settings.json; declared here so
-  #             a fresh Mac gets it too (2026-11-28).
-  #   house-style  the operator's Google Doc / PDF builder; it needs this Mac's
-  #             $HOUSE_STYLE_PYTHON (modules/home/house-style.nix), so it is operator-only.
-  #             Missing until 2026-11-28, when a session ran its scripts from the clone.
+  #   ci-watch  the fleet lands by direct push to main, and this plugin's asyncRewake hook
+  #             is the ONLY report that lane gets: without it a red push is silent.
+  #   slack-etiquette  the operator's Slack posting policy; reads people and channels live,
+  #             so no workspace data is hand-placed anywhere.
+  #   project-sessions  one named background session per git repo (ADR-019).
+  #   page-tools  the two agent browser rails; launchers from ./pinned-chrome.nix
+  #             (operator-only too).
+  #   markup-lsp, nixd, bash-language-server  each .lsp.json names a bare command whose
+  #             binary comes from default.nix's darwin-gated "Language servers" block.
+  #   canon-review  on-demand review of fleet commits against claude/CLAUDE.md § Motto;
+  #             local, so the client-literal gate can read its list.
+  #   tool-habits  declared so a fresh Mac gets it too.
+  #   house-style  needs this Mac's $HOUSE_STYLE_PYTHON (modules/home/house-style.nix).
   operatorIds = lib.optionals isMacosHost [
     "ci-watch@kattakath"
     "slack-etiquette@kattakath"
@@ -288,44 +251,25 @@ in
       // lib.optionalAttrs (lib.hasPrefix "https://" mp.source) { inherit (mp) autoUpdate; }
     ) cfg.marketplaces;
 
-    # A CURATED ALWAYS-ON SET — not every declared plugin (#648).
-    #
-    # This was `lib.genAttrs allIds (_: true)`, which force-enabled every plugin in
-    # every declared marketplace and made a UI toggle non-durable: a rebuild reverted
-    # whatever the operator chose. That inverted the decided architecture — Nix
-    # guarantees the marketplaces are REGISTERED; which plugins are enabled is a
-    # runtime choice that has to persist.
+    # A CURATED ALWAYS-ON SET — not every declared plugin (#648). Force-enabling every
+    # declared plugin made a UI toggle non-durable: Nix guarantees the marketplaces are
+    # REGISTERED; which plugins are enabled is a runtime choice that has to persist.
     #
     # MEMBERSHIP RULE: what this repo structurally BREAKS without, not what is merely
     # useful. Widening the bar was considered and declined (#648).
-    #   nix-flake-kit  the `autostage-nix` + `nix-home-path-lint` hooks.
-    #                    Without it a `.nix` edit can reach an eval unstaged, which is
-    #                    the failure git-purity exists to prevent.
+    #   nix-flake-kit    the `autostage-nix` + `nix-home-path-lint` hooks; without it a
+    #                    `.nix` edit can reach an eval unstaged.
     #   superhook        the `Stop` + `PreToolUse:Bash` wrappers and the SessionStart
-    #                    digest. Since #673 these arrive ONLY as plugin hooks —
-    #                    `.claude/settings.json` wires neither — so without this
-    #                    plugin both of the repo's guards are simply absent. #648 made
-    #                    this member conditional on #651 landing as D1; #651 is closed
-    #                    and #673 merged, so it is now unconditional.
-    #   brain-signals    `claude-brain.nix`'s `outputStyle` declares a style that only this
-    #                    plugin supplies. Dropping it was considered and declined.
+    #                    digest arrive ONLY as plugin hooks (`.claude/settings.json` wires
+    #                    neither), so without it both of the repo's guards are absent.
+    #   brain-signals    `claude-brain.nix`'s `outputStyle` names a style only it supplies.
     #
-    # Everything else is the operator's to toggle, and the toggle now PERSISTS. A
-    # fresh machine starts with this set and nothing more; the rest come back on
-    # demand because their marketplace is declared.
-    #
-    # NO SECOND LANE since 2026-11-07. ADR-008's `local.claudePlugins.declared` (an
-    # operator-written map re-asserted every activation) was RETIRED by the operator's
-    # model: Nix REGISTERS marketplaces, plugin state is a runtime choice made in
-    # `/plugin` or on claude.ai (`@synced`). The invariant #648 bought holds trivially:
-    # Nix writes an `enabledPlugins` key only for the ids above, so every other
-    # id keeps whatever the UI wrote, `false` included.
-    # RE-AFFIRMED 2026-11-28 by the operator, after an audit found 25 hand-enabled plugins
-    # (18 used over 90 days of transcripts). Declaring them was offered and declined:
-    # it would make their toggles non-durable again. The as-code gap that remains is a
-    # plugin whose MARKETPLACE Nix does not register (a fresh Mac cannot re-enable it);
-    # `claude-state-gc` reports exactly those. It is a report, not a check: the
-    # enabled set is runtime state that no eval can read and activation must not fail on.
+    # Nix writes an `enabledPlugins` key only for these ids, so every other id keeps
+    # whatever the UI (`/plugin`, or claude.ai `@synced`) wrote, `false` included.
+    # RE-AFFIRMED 2026-11-28 by the operator: declaring the 25 hand-enabled plugins was
+    # declined, as it would make their toggles non-durable again. The remaining as-code
+    # gap — a plugin whose MARKETPLACE Nix does not register — is reported by
+    # `claude-state-gc`, a report not a check: the enabled set is runtime state.
     programs.claude-code.settings.enabledPlugins = lib.genAttrs (alwaysOnIds ++ operatorIds) (_: true);
 
     # ONE `marketplace add` per store-path marketplace, and nothing else. It
@@ -345,8 +289,7 @@ in
     #      plugin whose recorded `installPath` did not exist on disk still
     #      loaded and executed.
     #
-    # Finding 2 is why the uninstall → remove → re-add → re-install teardown this
-    # block ran until 2026-09-30 is gone: there is no cache copy to go stale.
+    # Finding 2 is why no uninstall/re-install teardown runs: there is no cache copy to go stale.
     #
     # STILL TRUE, and why the one call survives:
     #   3. The CLI does NOT propagate a settings change — neither
