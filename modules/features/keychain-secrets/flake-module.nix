@@ -265,6 +265,11 @@
               indexService
               ;
           };
+          # RUNS `set-secret --remove` against a stub security + fake $HOME: the reader
+          # scan refuses with a reader, --force and 0 readers proceed, no value printed.
+          keychain-secrets-rm-reader-scan = import ./checks/rm-reader-scan.nix {
+            inherit pkgs set-secret indexService;
+          };
         };
     };
 }

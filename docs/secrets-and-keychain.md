@@ -198,7 +198,7 @@ resistance:
 | `secret exec <KEY> -- CMD` | into the command's env; never stdout |
 | `secret fp <KEY>` | digest + length + mdat, never the value |
 | `secret reveal <KEY>` | PRINT it — the only printing verb, use last |
-| `secret rm <KEY>` | remove |
+| `secret rm <KEY> [--force]` | remove; refuses while a reader names it (below) |
 | `secret ls [--long]` | list (`list` also accepted) |
 | `secret bind <KEY> <ENV>` | export it as `$ENV` in every shell |
 | `secret unbind <KEY>` | stop exporting it; reach it via `copy`/`exec`/`fp` |
@@ -213,20 +213,29 @@ is function-only). `set-secret <KEY> [VALUE]` remains as a back-compat
 Keychain/index logic lives once, and the Keychain index (`__set_secret_index__`) is
 authoritative — so **secret names sit in `.nix` only where a launcher needs one**.
 
-**Before `secret rm`, prove the item has no reader. Repos alone are not enough.** Under the
-no-data-in-repos rule, a project's live config often sits in the operator's Drive data
-folders, not in its repo. The repo then holds only test fakes. Grep the item NAME across all
-five places, and remove it only if every one comes back empty:
-1. every repo under `~/Developer`;
-2. the launchd plists and the `secret bind` env bindings;
-3. `~/.config`;
-4. **every project config in Drive.** Reach it through the project's own data-dir variable or
-   symlink; no path is written here;
-5. GCP Secret Manager (`secrets-status --all`).
+**`secret rm` scans for readers first, and refuses while it finds one.** Repos alone are not
+enough: under the no-data-in-repos rule, a project's live config often sits in the operator's
+Drive data folders, and its repo holds only test fakes. The scan (in `set-secret --remove`, which
+`secret rm` and both shell functions reach) greps the item NAME, and the env var the index binds
+it to, across:
+1. every repo under `~/Developer`, at its committed `HEAD` (`git grep`; worktrees skipped);
+2. `~/Library/LaunchAgents`, and the item's own `secret bind` env binding;
+3. `~/.config` (the backup manifest `refs.tsv` excepted: it names every backed-up item);
+4. **every directory in `SECRET_READER_DIRS`**, a colon-separated list the operator sets in his
+   own shell. Point it at the Drive projects' config dirs (e.g. each `05 Projects/<p>/config`
+   folder, reached through a symlink or variable). The repo carries no default path. Unset,
+   the scan says `NOT scanned`, and so does a listed dir that is missing.
 
-Measured 2026-12-04: a check that skipped item 4 cleared two `proxy:*` placeholder items for
-removal. One Drive-side config still read them, and that project's runs stopped (exit 8) until
-the items were restored.
+It prints LOCATIONS only, `path:line`, never the matching line (a line can hold a value). With
+any reader it exits 3 and deletes nothing; `secret rm <KEY> --force` deletes anyway, after the
+same list. With none, it deletes as before. It does not check GCP Secret Manager; it names that
+check instead: run `secrets-status --all`. A doc that names the item counts as a reader too, so
+retiring a documented item takes `--force` once the real readers are gone.
+Tested by `checks.<system>.keychain-secrets-rm-reader-scan`.
+
+Why (2026-12-04): a manual check that skipped the Drive configs cleared two `proxy:*`
+placeholder items for removal. One Drive-side config still read them, and that project's runs
+stopped (exit 8) until the items were restored.
 
 ### Cloudflare tokens — scoped, and deliberately NOT ambient
 

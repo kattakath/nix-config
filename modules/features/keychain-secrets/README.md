@@ -57,7 +57,7 @@ secret copy glab:gitlab.com:token  # to the clipboard, concealed + auto-cleared
 secret exec GH=gh:github.com:pat-kattakath -- gh pr list   # value only in the child's env
 secret fp  GITLAB_TOKEN            # digest + length + mdat, never the value
 secret ls                          # list registered names (never values)
-secret rm  OPENAI_API_KEY          # delete + unregister
+secret rm  OPENAI_API_KEY          # delete + unregister; refuses while a reader names it (--force)
 secret bind/unbind <KEY> [ENV]     # control whether it becomes ambient at all
 secret adopt SOME_KEY              # register an item added outside the CLI
 secret load                        # re-load into the CURRENT shell
