@@ -235,6 +235,12 @@ jobs:
     # The per-ref serialization the run-level group no longer gives (it is keyed on the
     # SHA, above): two image-changing pushes never upload to the rolling release at once.
     # Only this job queues, so a skipped (unchanged-image) run never waits here.
+    # Keep it PER-REF, never per-SHA: the callee's "Retire stale" step deletes every SD
+    # image asset but its own, so two parallel publishes delete each other's image or
+    # leave the OLDER one live. A third rapid push does replace a pending publish here
+    # (one pending slot per group); that cancel is harmless, because record-baseline then
+    # skips and the next gate republishes. A false RED from it is ci-watch's to filter
+    # (a superseded cancel is not RED), never this group's to fix.
     concurrency:
       group: build-installers-publish-${{ github.ref }}
       cancel-in-progress: false
