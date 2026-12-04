@@ -3,7 +3,7 @@
 `claude/CLAUDE.md` is the global memory file every session on the Mac loads, so each byte
 costs context in every session. It keeps each rule and a one-sentence why. This file keeps
 the dated stories, measurements and operator quotes that justified them, moved here on
-2026-12-04 (fleet audit item B4, about −9 KB). It is not loaded into any session.
+2026-12-04 (fleet audit item B4; with condensed wording, −8 KB in all). It is not loaded into any session.
 
 The full pre-trim text is `git show 53b31429:claude/CLAUDE.md`.
 
