@@ -399,10 +399,12 @@ public key they all share is single-sourced in **`secrets/operator-key.nix`** (a
 `authorizedKeys`, via `modules/parts/identity.nix` (`operatorSshKey`) → `mkNixos`), so a key rotation is one edit.
 `raspberry`'s `authorizedKeys` also carry **`secrets/operator-yubikey-ssh.nix`**, the YubiKey PIV
 break-glass SSH key (granted at `raspberry`'s `mkNixos` call, never the default identity); its
-header is the how-to.
+header is the how-to. The operator's age set, `operatorKeys` (that key, the YubiKeys, the
+Apple Passwords identity), lives in **`secrets/operator-recipients.nix`**: `secrets.nix` and the
+Claude state archive (`modules/parts/hosts.nix`) both import it.
 
 - **Operator-only vault.** `secrets/cloudflared-token.age` (`raspberry`'s Cloudflare tunnel token)
-  — encrypted to the **operator's keys alone** (`operatorKeys`, `secrets/secrets.nix`): the operator decrypts it on the Mac to plant on
+  — encrypted to the **operator's keys alone** (`operatorKeys`): the operator decrypts it on the Mac to plant on
   the SD card's FAT `FIRMWARE` partition, and it is NEVER decrypted on `raspberry`.
 - **Host-decrypted on `macos` at activation.** Recipients are operator **+ the `macos` host
   key**, landing in `/run/agenix/`: `gh-app-dontsell-ai-key.age` and `gh-app-fleet-key.age` (the

@@ -64,7 +64,7 @@ two recovery recipients besides the SSH key:
 - the operator's **YubiKey** (since 2026-11-28,
   [`secrets-and-keychain.md` § Recovery](secrets-and-keychain.md#recovery--the-yubikey-recipient));
 - a plain **age identity kept only in Apple Passwords**, in iCloud Keychain (since
-  2026-12-04; `secrets/secrets.nix`). This one survives losing the Mac AND the YubiKey,
+  2026-12-04; `secrets/operator-recipients.nix`). This one survives losing the Mac AND the YubiKey,
   and needs only the Apple ID.
 
 **The iCloud bootstrap kit holds NO secrets:** a README, the bootstrap one-liner, and where
@@ -93,7 +93,7 @@ rm -f "$f"
 ```
 
 **Checking it without revealing it:** derive the public key from the field and compare it
-with `icloudPasswords` in `secrets/secrets.nix`, printing only match or mismatch:
+with `icloudPasswords` in `secrets/operator-recipients.nix`, printing only match or mismatch:
 `age-keygen -y`, with no trimming, so a stray space shows up as a mismatch. Done 2026-12-04
 after the line moved into the Password field: 74 characters, no whitespace, MATCH.
 
@@ -260,6 +260,7 @@ is for writing one from scratch.
 | WireGuard tunnel confs | each holds a private key | **Drive** (`Machine Config/WireGuard/<NAME>.conf`, mode **0600**), with NO local symlink: import each into WireGuard.app straight from that folder, except a conf a proxy reads (one key, one consumer). The `nixos` guest has no WireGuard (`hosts/nixos.nix`). Adding or retiring one: § WireGuard confs below |
 | `~/.config/mail-cloak` (a symlink into Drive's `Machine Config`) | the SMTP-egress config: mailboxes and which tunnel carries them | **Drive.** Its `wireproxy` config holds no key: it reads ONE WireGuard conf from `Machine Config/WireGuard/` **by path**. Without the symlink (or with that conf renamed or retired) the SMTP proxy is silently absent |
 | `~/.config/<name>` (each `local.wireproxyAgents` instance; a symlink into Drive's `Machine Config`, like mail-cloak) | which tunnel and which loopback port | **Drive.** Mode 0600; `WGConfig =` names ONE conf in `Machine Config/WireGuard/` by path, never one that WireGuard.app also runs. Without it the agent retries every 30 s and logs why |
+| `~/.config/nix-config/claude-state-archive-dest` (a symlink) | where the Claude archive lands is the operator's Drive | **Drive, a symlink to the FOLDER** `Backups/claude-state`, then mark that folder **Online only** (§ Restoring Claude state). Absent or dangling, the daily archive fails loudly and its freshness alert fires |
 | `~/.gnupg/gpg.conf` | names the key id, and the public repo must not | **Drive.** `encrypt-to <your fingerprint>` + `default-key <your fingerprint>` — `encrypt-to` makes every message also readable by you later |
 
 ### WireGuard confs — adding and retiring one
@@ -306,3 +307,55 @@ lacked a newly created one). Do not file or retire a conf on a single page view.
 and every `local.wireproxyAgents` instance's wireproxy config do), and repoint it the same day. Then remove the tunnel in WireGuard.app and
 move the conf to the Trash. The same check applies before a rename. `/fleet-doctor` § E13
 reports app-only and Drive-only names, and any conf not at mode 0600.
+
+## Restoring Claude state from the archive
+
+`local.claudeStateArchive` (`modules/home/claude-state-archive.nix`) writes, per profile
+(`personal` = `~/.claude` + `~/.claude.json`, `work` = `~/.claude-work`), into
+`<dest>/<profile>/`, where `<dest>` is the folder the hand-placed link above points at:
+
+| File | Holds | Kept |
+|---|---|---|
+| `claude-<profile>-YYYY-MM.sealed.tar.zst.age` | transcripts, subagents, tool results and plans last modified in that month | forever |
+| `claude-<profile>-mtd.tar.zst.age` | this month's changes **plus the small set in full**: memory, `history.jsonl`, `.claude.json`, `skills/`, personal `plans/`, and (personal) the encrypted `gcp-foundation` tfstate | latest only, rewritten daily 03:30 |
+
+Every file is encrypted to `operatorKeys` (`secrets/operator-recipients.nix`): the operator
+SSH key, the YubiKey and the Apple Passwords identity. Member paths are relative to `$HOME`.
+
+**Work profile — dated exception (2026-12-04):** no employer store is named for it, so the
+work archive sits in personal Drive (its own `work/` folder, ciphertext only). The note is in
+the module's header; revisit when an employer store exists.
+
+**Online only:** Google Drive for desktop has no CLI, `defaults` key or file attribute that
+sets a folder online-only (checked 2026-12-04: its 22 documented config keys, its
+`fileproviderctl` actions, and its bundled MCP server's tools). It is ONE click: in Finder,
+right-click that folder ▸ **Offline access** ▸ **Online only**. Without it, a folder under a
+parent pinned *Available offline* inherits the pin, and the whole archive is also kept on
+the Mac's disk (check: `du -sk` vs `du -skA` on it; equal = still downloaded).
+
+**Restore**, BEFORE the first `claude` / `claude-work` session in each profile (do `/login`
+last, or the new session's `.claude.json` and `history.jsonl` collide with the archive's):
+
+```bash
+# The identity: the YubiKey stub, or the Passwords identity (§ "Using the Passwords
+# identity" above, into "$f"). Plaintext goes only to the pipe, then into ~.
+id=~/.config/age/yubikey-agenix-primary.txt          # re-create: age-plugin-yubikey --identity
+d="<dest>/personal"                                  # then again for work; the path has spaces
+for a in "$d"/*.sealed.tar.zst.age "$d"/*-mtd.tar.zst.age; do   # globs sort, so months go oldest-first
+  age -d -i "$id" "$a" | zstd -d | tar -x --keep-newer-files -C ~
+done
+```
+
+- **Order matters:** sealed months oldest-first, the month-to-date LAST. Transcripts are
+  append-only, so the newest copy of a file wins. Memory comes only from the month-to-date,
+  so a memory file deleted on purpose stays deleted.
+- **If a session already ran,** extract `.claude.json` and `history.jsonl` from the
+  month-to-date to a side path and merge by hand.
+- **The tfstate** lands at `~/.local/state/nix-config-gcp-foundation/terraform.tfstate`;
+  `nix run .#gcp-foundation-plan` must read clean.
+- **Verify the recipients without restoring:** `claude-state-archive --dry-run-roundtrip`
+  encrypts a synthetic payload to the real recipients and decrypts it with the YubiKey (PIN
+  and touch at a TTY); it prints only `ROUNDTRIP OK` or `ROUNDTRIP FAIL`.
+- **A recipient change strands sealed months:** they stay readable only by the old set.
+  On a YubiKey swap, re-encrypt each sealed file (`age -d -i <old> | age -R <new set>`),
+  as `agenix -r` does for the secrets.

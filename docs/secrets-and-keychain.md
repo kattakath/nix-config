@@ -45,7 +45,7 @@ operator-only, the rest host-decrypted. Assuming one model covers all of them is
 
 ### 1. `cloudflared-token.age` — operator-only
 
-`raspberry`'s Cloudflare tunnel token, encrypted to the **operator's keys alone**: `operatorKeys` in `secrets/secrets.nix`, the one
+`raspberry`'s Cloudflare tunnel token, encrypted to the **operator's keys alone**: `operatorKeys` in `secrets/operator-recipients.nix`, the one
 list of them (§ Recovery).
 This is the **operator-only vault** model: the operator decrypts it on the Mac and plants it on
 `raspberry`'s SD card FIRMWARE partition, where the in-tree `modules/features/firmware-secrets/`
@@ -126,7 +126,7 @@ to a `/run` file planted from the FIRMWARE partition.
 ### Recovery — the YubiKey recipient
 
 Every `.age` file has a second operator recipient since 2026-11-28: the operator's YubiKey, as
-an `age-plugin-yubikey` PIV recipient (`yubikeys.primary` in `secrets/secrets.nix`). So a lost
+an `age-plugin-yubikey` PIV recipient (`yubikeys.primary` in `secrets/operator-recipients.nix`). So a lost
 `~/.ssh/id_ed25519` no longer costs the operator-only secret, and the host-decrypted four are
 recoverable too. The host side is unchanged: activation still decrypts with the `macos` host
 key, and the YubiKey is never attached to it. (age's SSH recipients are `ssh-ed25519`/`ssh-rsa`
@@ -153,7 +153,9 @@ they need a real terminal. An agent hands them over with `ghostty-split --type-o
 proves the YubiKey itself decrypts.
 
 - **Lost YubiKey:** `id_ed25519` still decrypts everything. Generate a new slot identity on a
-  replacement, swap the recipient in `yubikeys`, and `agenix -r`.
+  replacement, swap the recipient in `yubikeys` (`secrets/operator-recipients.nix`), and `agenix -r`.
+  The Claude state archive reads the same file: re-encrypt its sealed months too
+  ([`new-mac-runbook.md`](new-mac-runbook.md) § Restoring Claude state).
 - **A spare:** one more `yubikeys` entry, then `agenix -r`.
 - **Both lost:** back to vendor re-issue (the runbook's posture).
 
