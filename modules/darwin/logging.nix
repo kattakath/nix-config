@@ -1,121 +1,58 @@
 # Rotation for EVERY launchd log this fleet declares — agents and daemons,
-# short-lived and long-lived. Two mechanisms, because macOS gives us two
-# different physics and no single tool covers both well.
+# short-lived and long-lived. Two mechanisms, because macOS gives two different
+# physics. Story and the tick design: docs/map/modules-darwin.md § logging.nix.
 #
-#   upstream option system.newsyslog.{enable,files} exists -> using it
-#   (pinned nix-darwin modules/system/newsyslog.nix:11-160, registered at
-#   modules/module-list.nix:45). It was never used by this fleet, which is how
-#   ~/Library/Logs reached 231 MB by 2026-09-22.
+#   upstream option system.newsyslog.{enable,files} exists -> using it for the logs
+#   that RE-EXEC (pinned nix-darwin modules/system/newsyslog.nix). Lossless.
 #
-# THE PHYSICS. launchd opens StandardOutPath ONCE at spawn and hands the fd to
-# the child. macOS newsyslog does rename+create and has NO copytruncate (man 5
-# newsyslog.conf: the flags are B C D G J N U Z only). So for a LONG-LIVED
-# KeepAlive agent, rename+create renames the file out from under a process that
-# keeps writing to the same inode — the archive grows, the fresh file stays
-# empty, and not one byte is reclaimed.
+# THE PHYSICS. launchd opens StandardOutPath ONCE at spawn; macOS newsyslog does
+# rename+create and has NO copytruncate (man 5 newsyslog.conf: flags B C D G J N U Z
+# only). For a LONG-LIVED KeepAlive agent that renames the file out from under a
+# process still writing the same inode: nothing is reclaimed.
 #
-# WHY NOT pidFile + signal. The pinned
-# nix-darwin module really does expose `pidFile`/`signal` (newsyslog.nix:130-160)
-# — the option grep returns a hit — but the option cannot do the job, and that
-# is the half of .claude/rules/upstream-first.md that matters here. newsyslog
-# only DELIVERS the signal; the program must reopen its own path. Measured
-# 2026-09-22 on the long-lived agents of the time (both since gone from the Mac):
-# `cloudflared --help` had zero sighup/reopen/rotate surface, and mcp-proxy was a
-# Python process with no handler either. The only signal that would reclaim
-# anything is one that kills the process so KeepAlive respawns it — i.e.
-# rotation-by-restart, which drops any in-flight connection or download. So the
-# right move is a DIFFERENT off-the-shelf thing, not a pid-file seam bolted into
-# home-manager's launcher (which upstream has no hook for: pinned home-manager
-# modules/launchd/default.nix:140-143 emits exactly `#!<shell>` + `exec <args>`).
+# WHY NOT newsyslog's pidFile + signal: the option exists, but newsyslog only DELIVERS
+# the signal; the program must reopen its own path, and the long-lived agents measured
+# 2026-09-22 had no reopen handler. The only signal that reclaims would be a restart.
 #
-# WHAT ACTUALLY RECLAIMS: truncate-in-place, because launchd's inherited fd is
-# O_APPEND. MEASURED on this Mac 2026-09-22, not reasoned — `lsof +fg -p 61665`
-# on the (since-deleted) mcp-gateway printed file flags `R,W,AP` on fd 1u and 2u, and AP is
-# O_APPEND. Every write therefore seeks to EOF, so truncating the file to zero
-# is reclaimed immediately and completely BY THE SAME RUNNING PROCESS: no
-# signal, no pid file, no restart, no cooperation from the program. (The trap
-# this rules out: a log the program opened ITSELF without O_APPEND would keep
-# its old offset and become a sparse file with a multi-MB NUL hole. None of
-# these are — launchd opened all of them.)
+# WHAT RECLAIMS: truncate-in-place, because launchd's inherited fd is O_APPEND
+# (MEASURED 2026-09-22: `lsof +fg` showed `R,W,AP` on fd 1u/2u), so every write seeks to
+# EOF and truncation is reclaimed by the same running process. (Trap ruled out: a log
+# the program opened ITSELF without O_APPEND would become a sparse file with a NUL hole.
+# launchd opened all of these.) So `pkgs.logrotate` `copytruncate` on a StartInterval
+# tick; neither pinned input ships a logrotate module (grepped both, zero hits).
+# COST: copytruncate may lose a few lines between copy and truncate, which is why the
+# re-exec set keeps newsyslog's lossless rename+create.
 #
-# So: `pkgs.logrotate` with its own `copytruncate` directive, on a launchd
-# StartInterval tick. logrotate is THE Unix log rotator and copytruncate is its
-# named feature for exactly this case — its man page's rationale sentence
-# describes this case verbatim: "It can be used when some program cannot be
-# told to close its logfile and thus might continue writing (appending) to the
-# previous log file forever." That buys size thresholds, N compressed
-# generations and a state file off the shelf. The custom surface is the config
-# + the two ticks; neither pinned input ships a logrotate module (grepped both,
-# zero hits), and that is the motto's required "why the off-the-shelf option
-# didn't fit" disclosure — it is a far smaller surface than a launcher fork that
-# would still reclaim nothing from a program with no reopen handler.
-#
-# COST, stated rather than discovered during an incident: copytruncate's own man
-# page warns "there is a very small time slice between copying the file and
-# truncating it, so some logging data might be lost". Acceptable for diagnostic
-# chatter. It is why the re-exec set below keeps newsyslog's lossless
-# rename+create instead of being folded into one mechanism.
-#
-# NOTHING IS HAND-PICKED ANY MORE. The old version carried a typed list of which
-# agents re-exec. Classification is now derived from the KeepAlive shape:
+# CLASSIFICATION IS DERIVED from the KeepAlive shape, never hand-picked:
 #   KeepAlive absent                  -> re-exec   (interval / one-shot / queue)
 #   KeepAlive.SuccessfulExit == false -> re-exec   (retry-until-success one-shot)
 #   anything else                     -> long-lived
-# The residual case is deliberately conservative: a re-exec agent misfiled as
-# long-lived still gets its bytes back (copytruncate works either way), while
-# the reverse silently reclaims nothing. And PATHS WIN OVER AGENTS — a path
-# claimed by any long-lived declaration is removed from the newsyslog set, which
-# is what resolves /var/log/ollama-daemon.log being written by BOTH the
-# KeepAlive `ollama` daemon and the StartInterval `ollama-metal-guard`.
+# Conservative on purpose: a re-exec agent misfiled long-lived still gets its bytes back,
+# the reverse silently reclaims nothing. PATHS WIN OVER AGENTS: a path claimed by any
+# long-lived declaration leaves the newsyslog set (e.g. /var/log/ollama-daemon.log, written
+# by both the `ollama` daemon and the interval `ollama-metal-guard`). An agent with
+# neither Standard*Path has empty `paths` and reaches neither set.
 #
-# A THIRD class falls out of that derivation rather than being classified: an
-# agent that declares neither StandardOutPath nor StandardErrorPath has empty
-# `paths` below and reaches neither set. Nothing excludes it — there is nothing
-# to exclude. No current agent is one; the Maccy login opener (`open-maccy`)
-# was, until it was retired 2026-10-27.
+# PATHS ARE DERIVED, NOT TYPED: an agent may declare StandardErrorPath and NO
+# StandardOutPath, and two agents may share one path (media-queue and
+# media-queue-power); reading both keys off the composed agents and deduping makes both
+# structural.
 #
-# PATHS ARE DERIVED, NOT TYPED. Two traps a hand-written list walks straight into:
-#   (a) an agent may declare StandardErrorPath and NO StandardOutPath (the retired
-#       claude-desktop-mcp-sync did), so enumerating one key silently misses the file.
-#   (b) media-queue and media-queue-power declare the SAME path (4 declarations,
-#       one file), so a per-agent list double-covers it. newsyslog keys on the
-#       PATH, so the set must be deduped.
-# Reading both keys off the composed agents and uniq-ing makes both structural.
+# FOUR SOURCES, enumerated ONCE in ./launchd-sources.nix (with the easy-to-miss
+# `launchd.agents` vs `launchd.user.agents`); this module sits at the nix-darwin layer
+# because only it sees all four. TIER IS `domain`, not a fifth field: `gui` → the
+# login-user tick, `system` → the root tick.
 #
-# FOUR SOURCES, TWO TIERS — AND THE FOUR ARE NOT ENUMERATED HERE. They live in
-# ./launchd-sources.nix, which is also where the argument for each of them is,
-# including the one that is easy to miss (nix-darwin's `launchd.agents` is a
-# DIFFERENT option from `launchd.user.agents`, nothing in this tree declares one
-# today, and a consumer that walked only three sources would stay green on the
-# first unit declared there). This module lives at the nix-darwin layer precisely
-# because that is the only layer that can see all four.
-#
-# TIER IS `domain`, NOT A FIFTH FIELD. The user tick is rotated as the login user
-# and the root tick as root, and the split is exactly the `gui`/`system` split
-# that file already records — `checks.<system>.launchd-log-rotation` reads it the
-# same way, calling the root tier "the system-domain source". The mapping is
-# sound in the direction that matters: `gui/<uid>` runs as the session user, a
-# `launchd.daemons` unit runs as root, and even a daemon that set `UserName`
-# would still land on the ROOT tick, which can truncate any owner's file. A
-# `tier` attribute would restate `domain` and be the second list this dedupe
-# exists to remove.
-#
-# TIER IS DECIDED BY WHO CAN WRITE THE FILE, not by who classified it. A path
-# goes to the ROOT tick if ANY daemon declares it (root can truncate a user-owned
-# file; a login user cannot truncate root's), and to the user tick otherwise.
-# Without that rule a path that is long-lived in the user tier and re-exec in the
-# root tier would leave the newsyslog set GLOBALLY (see "PATHS WIN OVER AGENTS"
-# below) and then land on a login-user logrotate that gets EPERM — covered on
-# paper, reclaiming nothing in practice. No such path exists today;
-# `checks.<system>.launchd-log-rotation` asserts it from the composed daemons
-# rather than trusting that to stay true.
+# TIER IS DECIDED BY WHO CAN WRITE THE FILE: a path goes to the ROOT tick if ANY daemon
+# declares it (root can truncate a user-owned file, not the reverse). Otherwise a path
+# long-lived in the user tier but re-exec in the root tier would leave newsyslog
+# globally and land on a login-user logrotate that gets EPERM. Asserted by
+# `checks.<system>.launchd-log-rotation`.
 #
 # THE USER TICK IS A HOME MANAGER AGENT, not `launchd.user.agents`: only that lane
-# re-bootstraps a user agent that fell out of its domain (which mechanism covers
-# which source: ./launchd-sources.nix). A rotator that silently stops is precisely the unbounded-growth failure this
-# module exists to end, and no flake check can observe a launchd domain. The ROOT
-# tick stays a nix-darwin daemon — Home Manager has no root tier — and
-# launchd-reconcile.nix already covers that tier.
+# re-bootstraps a user agent that fell out of its domain, and a silently stopped rotator
+# is the unbounded-growth failure this module ends. The ROOT tick stays a nix-darwin
+# daemon, covered by launchd-reconcile.nix.
 {
   config,
   lib,
