@@ -194,7 +194,7 @@ in
             antigravity-cli
             ;
 
-          # (`secret` / `set-secret` / `remove-secret` — the macOS login-Keychain
+          # (`secret` / `set-secret` — the macOS login-Keychain
           # CLIs — are NOT here. They were `inherit (keychain-secrets.packages.
           # ${system}) …` from the extracted flake until ADR-002 wave 4 absorbed
           # it; the capsule now registers them itself in
@@ -380,25 +380,15 @@ in
           meta.description = "Store KEY=VALUE in the macOS login Keychain (encrypted) and register it for login-shell export; omit VALUE for a hidden prompt";
         };
 
-        # `nix run .#remove-secret -- KEY` — delete KEY from the macOS login
-        # Keychain and unregister it (alias for `set-secret --remove`). Bare
-        # `nix run` only mutates the Keychain; the remove-secret shell function
-        # (modules/features/keychain-secrets/module.nix) also unsets it from the current shell.
-        remove-secret = {
-          type = "app";
-          program = "${config.packages.remove-secret}/bin/remove-secret";
-          meta.description = "Delete KEY from the macOS login Keychain and unregister it from the set-secret index (alias for set-secret --remove)";
-        };
-
         # `nix run .#secret -- <verb> …` (verbs: `secret --help`) — the primary noun-verb
-        # interface to the Keychain secret store (set-secret/remove-secret are
-        # its aliases). `secret load` is shell-function-only (mutates the
+        # interface to the Keychain secret store (set-secret is
+        # its alias). `secret load` is shell-function-only (mutates the
         # current shell); the app covers the Keychain-only verbs.
         secret = {
           type = "app";
           program = "${config.packages.secret}/bin/secret";
           # NO `get`: printing a value is opt-in via `reveal` (CLAUDE.md § Security).
-          meta.description = "Keychain secret store, verbs per secret --help (primary interface; set-secret/remove-secret are aliases)";
+          meta.description = "Keychain secret store, verbs per secret --help (primary interface; set-secret is an alias)";
         };
 
         # raspberry SD-card provisioning (macOS). The executable runbook: build +
