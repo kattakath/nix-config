@@ -378,7 +378,8 @@ The layer exists for its files' shape rather than their count:
 - **`modules/_lib/terranix-stacks.nix`** — the terranix stack names and each one's state-dir name,
   ONE list: every wrapper's `state_dir` in `terranix.nix` (an unlisted stack throws at eval) and
   the tofu state-dir `permissions.ask` rules in `modules/home/claude-guardrails.nix`. Also the
-  drift agent's state dir, which `packages/terranix-drift.nix` and `packages/fleet-gauges.nix` share.
+  drift agent's state dir, which `packages/terranix-drift.nix` and `packages/fleet-gauges.nix` share,
+  and the Claude state archive's (its `status.json`, which fleet-gauges re-sends).
 - **`modules/_lib/raspberry-units.nix`** — `raspberry`'s systemd units worth a panel or an alert, ONE list
   for two consumers: `hosts/raspberry.nix` ships all of them to Grafana, and the `grafana` stack's
   "service not active" rule alerts on `longRunning` only (a timer oneshot is idle between runs).

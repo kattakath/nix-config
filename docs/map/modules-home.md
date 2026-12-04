@@ -289,6 +289,12 @@ in the repo can catch that; see that fixture file's header for the measurement.
 - **`terranix-drift.nix`** — `local.terranixDrift`: the daily `nix-terranix-drift` user agent
   (ADR-012 § 5 step 1). Its `package` is set from the engine (`modules/parts/hosts.nix`).
   Runbook: [`infra.md`](infra.md) § Drift detection.
+- **`claude-state-archive.nix`** — `local.claudeStateArchive` (on in `hosts/macos.nix` only): the
+  daily 03:30 `nix-claude-state-archive` user agent (fires on wake if missed) running
+  `packages/claude-state-archive.nix`. Profiles come from `programs.claude-code.configDir` and
+  `local.claudeWorkProfile.configDir`; `recipients` are set by the engine from
+  `secrets/operator-recipients.nix`. Its header carries the work profile's dated exception
+  (2026-12-04: personal Drive, no employer store named).
   `default.nix` also installs `gmail-filters` (`packages/gmail-filters.nix`) in its `isMacosHost`
   list, because only the operator has the Drive filter file and the Keychain client.
 - **`jobseek-weekly.nix`** — `local.jobseekWeekly`: the `nix-jobseek-weekly` user agent,
