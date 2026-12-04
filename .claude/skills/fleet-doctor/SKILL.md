@@ -657,13 +657,19 @@ echo "examined: $ini"
 echo "interface: ${if:-empty}  address: $([ -n "$ad" ] && echo set || echo empty)"
 [ -n "$if$ad" ] || echo "UNBOUND"
 case $if in ''|utun*) ;; *) echo "NOT-TUNNEL: $if" ;; esac
+# Which interface holds the bound address NOW (its name only, never the address).
+on=$(/sbin/ifconfig -a | AD=$ad awk '/^[a-z]/{i=$1; sub(/:$/,"",i)} $1=="inet" && $2==ENVIRON["AD"] {print i; exit}')
+[ -z "$ad" ] || echo "address-on: ${on:-none}"
+case $on in ''|utun*) ;; *) echo "ADDR-NOT-TUNNEL: $on" ;; esac
 ```
 
 `skipped:` is VACUOUS, not clean (no ini, so nothing was read). `UNBOUND` is the finding the
 decision exists for: neither key is set, so qBittorrent uses every interface. `NOT-TUNNEL` is a
-binding to a physical interface (`en0`), which leaks the same way. A set address with an empty
-interface is a pass: WireGuard's `utunN` number is assigned at connect time, so the address is
-the stable binding and an interface name can go stale. The remedy is the operator's, in the app
+binding to a physical interface (`en0`), which leaks the same way, and `ADDR-NOT-TUNNEL` is a
+bound address that a physical interface holds right now. A set address with an empty interface
+is otherwise a pass: WireGuard's `utunN` number is assigned at connect time, so the address is
+the stable binding and an interface name can go stale. `address-on: none` (tunnel down) is the
+expected state; that qBittorrent then fails closed on an address-only binding is not measured. The remedy is the operator's, in the app
 (Preferences → Advanced → Network interface / Optional IP address to bind to), never a hand
 edit of the ini while the app runs: it rewrites the file on exit. **Scope:** whether a binding is set, not whether the set
 address belongs to a live tunnel.
