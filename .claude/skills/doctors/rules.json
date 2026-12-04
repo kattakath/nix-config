@@ -743,11 +743,11 @@
       "id": "FD-E15-qbittorrent-unbound",
       "doctor": "fleet-doctor",
       "section": "fleet-doctor § E15",
-      "shortDescription": "qBittorrent is not bound to the WireGuard tunnel (operator decision 2026-12-03): its [BitTorrent] Session\\Interface and Session\\InterfaceAddress are both empty, or the interface names a non-utun (physical) interface",
+      "shortDescription": "qBittorrent is not bound to the WireGuard tunnel (operator decision 2026-12-03): its [BitTorrent] Session\\Interface and Session\\InterfaceAddress are both empty, the interface names a non-utun (physical) interface, or the bound address is held right now by a non-utun interface",
       "statusOnFinding": "warn",
       "checkKey": "macos:qbittorrent-binding",
-      "detect": "awk over the [BitTorrent] section of QBITTORRENT_INI (else ~/.config/qBittorrent/qBittorrent.ini) for Session\\Interface and Session\\InterfaceAddress; prints the interface name and only set/empty for the address, never the address",
-      "evidence": ["UNBOUND when both keys are empty", "the non-utun interface name (NOT-TUNNEL)"],
+      "detect": "awk over the [BitTorrent] section of QBITTORRENT_INI (else ~/.config/qBittorrent/qBittorrent.ini) for Session\\Interface and Session\\InterfaceAddress; prints the interface name and only set/empty for the address, never the address; then the name of the ifconfig interface holding that address now",
+      "evidence": ["UNBOUND when both keys are empty", "the non-utun interface name (NOT-TUNNEL)", "the non-utun interface holding the bound address (ADDR-NOT-TUNNEL)"],
       "vacuousWhen": "the ini is absent or unreadable (skipped)"
     },
     {
