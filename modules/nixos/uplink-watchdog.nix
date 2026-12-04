@@ -113,28 +113,47 @@ let
   # (and wifi-reject-bounce's own `action=reject-bounce` line, below).
   #
   # ONE line per change, not per tick: the last announced state lives in /run (absent =
-  # primary, so a boot is silent). A step-3 "nothing helped" restore does NOT announce
+  # primary, so the ladder's first healthy tick is silent). A step-3 "nothing helped" restore does NOT announce
   # primary: the uplink is still down, and the ladder re-engages within minutes, so
   # announcing it would print a fallback/primary pair every ~5 min of an outage. primary
   # is announced only when a probe passes on NORMAL routing (see the healthy branch). Both
   # calls end in `|| true`: under `set -e` a failed announce must never stop the ladder.
+  #
+  # `restate` (the uplink-watchdog-restate unit, below) re-prints the CURRENT state, the
+  # same line, without changing it: once per boot whatever the state (a marker in /run),
+  # then daily only while on fallback. The Loki rule reads the newest line in a 7 d window,
+  # so without it a fallback older than 7 d would age out to no data, and a reboot during
+  # fallback would leave `fallback` as the newest line until the next transition.
   # UPLINK_WATCHDOG_STATE_DIR is for the test only.
   announce = pkgs.writeShellApplication {
     name = "uplink-watchdog-announce";
     runtimeInputs = [ pkgs.coreutils ];
     text = ''
-      LOGGED=''${UPLINK_WATCHDOG_STATE_DIR:-/run}/uplink-watchdog.announced
+      DIR=''${UPLINK_WATCHDOG_STATE_DIR:-/run}
+      LOGGED=$DIR/uplink-watchdog.announced
+      RESTATED=$DIR/uplink-watchdog.restated
+      current=$(cat "$LOGGED" 2>/dev/null || echo primary)
+      say() {
+        case "$1" in
+          fallback) echo "<4>uplink-watchdog: state=fallback iface=${cfg.wifiInterface}" ;;
+          *) echo "<4>uplink-watchdog: state=primary iface=${cfg.wiredInterface}" ;;
+        esac
+      }
       case "''${1:-}" in
-        primary) iface=${cfg.wiredInterface} ;;
-        fallback) iface=${cfg.wifiInterface} ;;
+        primary | fallback)
+          [ "$current" = "$1" ] && exit 0
+          say "$1"
+          printf '%s' "$1" > "$LOGGED"
+          ;;
+        restate)
+          if [ "$current" = fallback ] || [ ! -e "$RESTATED" ]; then say "$current"; fi
+          touch "$RESTATED"
+          ;;
         *)
-          echo "usage: uplink-watchdog-announce primary|fallback" >&2
+          echo "usage: uplink-watchdog-announce primary|fallback|restate" >&2
           exit 64
           ;;
       esac
-      [ "$(cat "$LOGGED" 2>/dev/null || echo primary)" = "$1" ] && exit 0
-      echo "<4>uplink-watchdog: state=$1 iface=$iface"
-      printf '%s' "$1" > "$LOGGED"
     '';
   };
 
@@ -710,6 +729,23 @@ in
         OnUnitActiveSec = cfg.interval;
         AccuracySec = "10s";
       };
+    };
+
+    # Re-log the state line: at start (multi-user.target, which a deploy also starts) and
+    # daily (the timer). The announcer decides what to print; see `restate` above.
+    systemd.services.uplink-watchdog-restate = {
+      description = "Re-log the uplink state line (once per boot, then daily while on fallback)";
+      wantedBy = [ "multi-user.target" ];
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${announce}/bin/uplink-watchdog-announce restate";
+      };
+    };
+
+    systemd.timers.uplink-watchdog-restate = {
+      description = "Daily re-log of the uplink state line";
+      wantedBy = [ "timers.target" ];
+      timerConfig.OnCalendar = "daily";
     };
   };
 }

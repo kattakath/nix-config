@@ -3,7 +3,8 @@
 Usage: python3 -I uplink-watchdog-announce-test.py <uplink-watchdog-announce> <redactions.json>
 
 Proves: one WARNING line per primary<->fallback change and none per tick, a fresh boot is
-silent, the exact stable shape a LogQL rule matches, and that the shipper's redactions
+silent, `restate` re-logs once per boot and then daily only while on fallback, the
+exact stable shape a LogQL rule matches, and that the shipper's redactions
 (modules/_lib/log-redactions.nix, applied by Alloy before Loki) leave every line byte
 for byte. Python's `re` stands in for RE2 here; the patterns use no construct where the
 two differ.
@@ -44,6 +45,21 @@ check("fallback -> primary: one line, exact shape",
       rc == 0 and back == "<4>uplink-watchdog: state=primary iface=end0\n")
 check("primary again: silent", say("primary") == (0, ""))
 check("an unknown state is a usage error, and prints nothing on stdout", say("degraded") == (64, ""))
+
+# restate (the uplink-watchdog-restate unit: at start, then daily): once per boot whatever
+# the state, then only while on fallback. The state dir stands in for a fresh /run.
+PRIMARY_LINE = "<4>uplink-watchdog: state=primary iface=end0\n"
+FALLBACK_LINE = "<4>uplink-watchdog: state=fallback iface=wlan0\n"
+check("restate at start, on primary: one primary line", say("restate") == (0, PRIMARY_LINE))
+check("restate daily, on primary: silent", say("restate") == (0, ""))
+say("fallback")
+check("restate daily, on fallback: one fallback line", say("restate") == (0, FALLBACK_LINE))
+check("restate the next day, still on fallback: the line again", say("restate") == (0, FALLBACK_LINE))
+check("restate never changes the state: fallback again is silent", say("fallback") == (0, ""))
+check("recovery after a restate still announces once", say("primary") == (0, PRIMARY_LINE))
+os.remove(os.path.join(state_dir, "uplink-watchdog.restated"))  # a reboot clears /run
+os.remove(os.path.join(state_dir, "uplink-watchdog.announced"))
+check("restate at the next start: the primary line again", say("restate") == (0, PRIMARY_LINE))
 
 # The lines the shipper sees: the announcer's two, and the two action lines whose shape
 # uplink-watchdog.nix spells out (heal_wifi, wifi-reject-bounce).
