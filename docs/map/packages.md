@@ -214,6 +214,14 @@ Smaller, single-purpose CLIs:
   `checks.<system>.disk-report-read-only` fails on any delete/GC call in its code;
   `disk-report-cleaners` proves every non-keep rule has a cleaner or a reason, and no cleaner
   reaches a subprocess. The `disk-cleanup` skill (kattakath/skills) runs approved ones.
+- **`unpushed-report.nix`** (+ `unpushed-report.py`) — the rule "not pushed = doesn't exist"
+  as a READ-ONLY scan of every repo under `~/Developer` and each worktree git lists: no-remote
+  repos, per-branch commits on no remote-tracking ref, detached-HEAD commits, stashes, dirty
+  counts, orphan `.claude/worktrees/*` dirs, and each remote's access via `git ls-remote`.
+  Names and counts only; `--json`, `--no-remote-check`. On `macos` via `home.packages`; `nix run .#unpushed-report` elsewhere.
+  `checks.<system>.unpushed-report-read-only` (`unpushed-report-gate.py`, with a self-test)
+  fails on any write-capable git argv; `unpushed-report-fixture` runs it on throwaway repos
+  and proves refs, index and stash unchanged. fleet-doctor step A points here.
 - **`resend-cli.nix`** — the official Resend CLI, not yet in nixpkgs so `npx`-wrapped and
   version-pinned like `mcp-wordpress@<version>` in `modules/home/plugin-mcp.nix`; injects `RESEND_API_KEY` from the
   login Keychain at run time — wired only via `home.packages`, no matching flake app. The

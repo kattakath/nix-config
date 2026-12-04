@@ -119,6 +119,7 @@ CLAUDE.md § Overview and [`hosts.md`](hosts.md).
 | `rogers-gw` | yes |  |
 | `secret` | yes |  |
 | `set-secret` | yes |  |
+| `unpushed-report` | yes |  |
 
 <!-- END GENERATED: flake-outputs -->
 

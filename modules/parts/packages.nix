@@ -130,6 +130,9 @@ in
           # Read-only "where did the disk go" report: dua's walk + generic category/risk
           # rules. No flag frees a byte; checks.<system>.disk-report-read-only holds that.
           disk-report = pkgs.callPackage ../../packages/disk-report.nix { };
+          # "not pushed = doesn't exist": read-only scan of ~/Developer for work only this disk
+          # holds. Names and counts only; checks.<system>.unpushed-report-read-only holds it.
+          unpushed-report = pkgs.callPackage ../../packages/unpushed-report.nix { };
 
           # Ad-hoc inspection CLI for the household's Rogers CGM4981 (RDK-B)
           # gateway, which exposes NO shell (22/23 closed, 161 silent; only
@@ -332,6 +335,12 @@ in
           type = "app";
           program = "${config.packages.disk-report}/bin/disk-report";
           meta.description = "Read-only disk report: per item WHERE, category, reclaimable upper bound and risk (safe/ask/keep); --deep, --json, --redact";
+        };
+
+        unpushed-report = {
+          type = "app";
+          program = "${config.packages.unpushed-report}/bin/unpushed-report";
+          meta.description = "Read-only scan of ~/Developer: repos with no remote, unpushed commits per branch, stashes, dirty worktrees, remotes that refuse access; --json";
         };
 
         launchd-doctor = {

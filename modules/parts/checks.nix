@@ -1504,6 +1504,43 @@ in
                 cat "$out"
               '';
 
+          # ---- unpushed-report stays READ-ONLY -------------------------------------------
+          #
+          # Its only network call is `git ls-remote`, and every git argv pins
+          # --no-optional-locks. The gate's patterns live in their own file, outside the
+          # scanned set, and match git subcommands as QUOTED argv tokens, so the tool's own
+          # vocabulary ("unpushed") cannot trip it. `--self-test` first: every forbidden form
+          # in the gate's fixture must be flagged, or a gate that catches one of N still passes.
+          unpushed-report-read-only =
+            pkgs.runCommand "unpushed-report-read-only" { nativeBuildInputs = [ pkgs.python3 ]; }
+              ''
+                python3 -I ${../../packages/unpushed-report-gate.py} --self-test > "$out" || { cat "$out"; exit 1; }
+                python3 -I ${../../packages/unpushed-report-gate.py} \
+                  ${../../packages/unpushed-report.py} ${../../packages/unpushed-report.nix} >> "$out" || { cat "$out"; exit 1; }
+                cat "$out"
+              '';
+
+          # ---- unpushed-report on throwaway repos: counts right, nothing written ----------
+          #
+          # Offline (local bare remote, a missing remote path). Runs the BUILT tool, asserts
+          # the JSON counts, that no message or file name leaks, and that every repo's refs,
+          # index, stash and config hash identically before and after.
+          unpushed-report-fixture =
+            pkgs.runCommand "unpushed-report-fixture"
+              {
+                nativeBuildInputs = [
+                  pkgs.python3
+                  pkgs.git
+                ];
+              }
+              ''
+                python3 -I ${../../packages/unpushed-report-test.py} ${lib.getExe pkgs.git} \
+                  ${
+                    pkgs.callPackage ../../packages/unpushed-report.nix { }
+                  }/bin/unpushed-report > "$out" || { cat "$out"; exit 1; }
+                cat "$out"
+              '';
+
           # ---- fleet-gauges' pure parsers, on synthetic fixtures -------------------------
           #
           # The script is otherwise only exercised live, hourly, on the Mac. This imports it

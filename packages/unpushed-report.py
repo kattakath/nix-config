@@ -1,0 +1,459 @@
+"""unpushed-report: what under ~/Developer exists only on this disk.
+
+Operator rule: "not pushed = doesn't exist". This reports, per git repo under
+<root>/<forge>/<owner>/<repo> and every worktree git knows for it, the work a
+lost disk would take with it. NAMES AND COUNTS ONLY: repo paths relative to
+<root>, branch and remote names, numbers. Never a URL (it can carry a token),
+never a commit message, never a file name, never git's stderr.
+
+READ-ONLY by construction: every git call goes through git(), which pins
+--no-optional-locks (so `status` never rewrites the index under a peer
+session), and the only network call is ls-remote. The argv allowlist below is
+enforced at run time; checks.<system>.unpushed-report-read-only scans this
+file for any other subcommand.
+"""
+
+import argparse
+import json
+import os
+import signal
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+
+GIT = "@git@"
+
+# Every subcommand this tool may run. A call outside it raises before git runs.
+ALLOWED = {
+    "rev-parse",
+    "for-each-ref",
+    "rev-list",
+    "status",
+    "remote",
+    "config",
+    "ls-remote",
+    "worktree",
+    "reflog",
+}
+
+NO_ACCESS = (
+    "repository not found",
+    "not found",
+    "does not appear to be a git repository",
+    "does not exist",
+    "permission denied",
+    "authentication failed",
+    "could not read username",
+    "could not read password",
+    "terminal prompts disabled",
+    "access denied",
+    "403",
+    "404",
+    "host key verification failed",
+    "invalid username or password",
+)
+NETWORK = (
+    "could not resolve host",
+    "could not resolve hostname",
+    "timed out",
+    "connection refused",
+    "network is unreachable",
+    "no route to host",
+    "connection reset",
+    "operation timed out",
+    "failed to connect",
+    "connection closed by remote host",
+)
+
+
+def git(repo, *args, timeout=60, env=None):
+    sub = args[0]
+    if sub not in ALLOWED:
+        raise RuntimeError(f"unpushed-report: git {sub} is not on the read-only allowlist")
+    if sub == "worktree" and args[1:2] != ("list",):
+        raise RuntimeError("unpushed-report: only `git worktree list` is allowed")
+    if sub == "reflog" and args[1:2] != ("show",):
+        raise RuntimeError("unpushed-report: only `git reflog show` is allowed")
+    if sub == "remote" and len(args) > 1:
+        raise RuntimeError("unpushed-report: only a bare `git remote` is allowed")
+    if sub == "config" and args[1:2] not in (("--get",), ("--get-regexp",)):
+        raise RuntimeError("unpushed-report: only `git config --get` is allowed")
+    argv = [GIT, "--no-optional-locks", "-C", repo, *args]
+    try:
+        return subprocess.run(argv, capture_output=True, text=True, timeout=timeout, env=env, check=False)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(argv, 124, "", "")  # one slow repo must not end the scan
+
+
+ERRORS = []  # one entry per failed git read: a count of 0 must never hide a failure
+
+
+def out(repo, *args):
+    r = git(repo, *args)
+    if r.returncode != 0:
+        ERRORS.append(args[0])
+        return ""
+    return r.stdout
+
+
+SKIP_DIRS = {"node_modules", ".venv", ".direnv", ".git"}
+
+
+def is_git_dir(path):
+    return os.path.exists(os.path.join(path, ".git"))
+
+
+def discover(root, depth):
+    """Every repo up to `depth` levels below root (forge/owner/repo is 3; GitLab subgroups and
+    loose folders go deeper). Never descends into a repo, so vendored checkouts inside one are
+    out of scope. Dot-dirs are skipped at the top level only: a repo may be named `.github`."""
+    found = []
+
+    def walk(d, level):
+        if level and is_git_dir(d):
+            found.append(d)
+            return
+        if level == depth:
+            return
+        try:
+            entries = sorted(os.scandir(d), key=lambda e: e.name)
+        except OSError:
+            return
+        for e in entries:
+            if not e.is_dir(follow_symlinks=False) or e.name in SKIP_DIRS:
+                continue
+            if level == 0 and e.name.startswith("."):
+                continue
+            walk(e.path, level + 1)
+
+    walk(root, 0)
+    return found
+
+
+def rel(root, path):
+    home = os.path.expanduser("~")
+    if path == root or path.startswith(root + os.sep):
+        return os.path.relpath(path, root)
+    if path.startswith(home + os.sep):
+        return "~/" + os.path.relpath(path, home)
+    return path
+
+
+def common_dir(repo):
+    d = out(repo, "rev-parse", "--path-format=absolute", "--git-common-dir").strip()
+    return os.path.realpath(d) if d else None
+
+
+def worktrees(repo):
+    """[(path, detached, prunable)] for every worktree of repo, main first."""
+    res, cur = [], None
+    for line in out(repo, "worktree", "list", "--porcelain").splitlines():
+        if line.startswith("worktree "):
+            cur = {"path": line[len("worktree "):], "detached": False, "prunable": False, "bare": False}
+            res.append(cur)
+        elif cur is not None and line == "detached":
+            cur["detached"] = True
+        elif cur is not None and line.startswith("prunable"):
+            cur["prunable"] = True
+        elif cur is not None and line == "bare":
+            cur["bare"] = True
+    return res
+
+
+def dirty(path):
+    r = git(path, "status", "--porcelain=v1", "-z", "--untracked-files=normal")
+    if r.returncode != 0:
+        ERRORS.append("status")  # a failed status must not read as clean
+        return None
+    modified = untracked = 0
+    entries = r.stdout.split("\0")
+    i = 0
+    while i < len(entries):
+        e = entries[i]
+        if not e:
+            i += 1
+            continue
+        if e.startswith("??"):
+            untracked += 1
+        else:
+            modified += 1
+            if e[0] in "RC":
+                i += 1  # a rename/copy carries its source path as the next entry
+        i += 1
+    return {"modified": modified, "untracked": untracked}
+
+
+def branches(repo):
+    """Per local branch: commits not on ANY remote-tracking ref, and ahead of its upstream."""
+    fmt = "%(refname)%00%(upstream)%00%(upstream:track)"
+    res = []
+    for line in out(repo, "for-each-ref", f"--format={fmt}", "refs/heads").splitlines():
+        ref, upstream, track = (line.split("\0") + ["", ""])[:3]
+        name = ref[len("refs/heads/"):]
+        not_on_remote = int(out(repo, "rev-list", "--count", ref, "--not", "--remotes").strip() or 0)
+        # A local-branch upstream (refs/heads/...) or a gone one is no upstream at all.
+        ahead = None
+        if upstream.startswith("refs/remotes/") and "gone" not in track:
+            ahead = int(out(repo, "rev-list", "--count", f"{upstream}..{ref}").strip() or 0)
+        res.append({"name": name, "unpushed": not_on_remote, "aheadOfUpstream": ahead,
+                    "hasUpstream": ahead is not None})
+    return res
+
+
+def detached_unpushed(path):
+    """Commits at a detached HEAD that no local branch and no remote-tracking ref holds."""
+    n = out(path, "rev-list", "--count", "HEAD", "--not", "--branches", "--remotes").strip()
+    return int(n or 0)
+
+
+def stash_count(repo):
+    if git(repo, "rev-parse", "-q", "--verify", "refs/stash").returncode != 0:
+        return 0
+    return len(out(repo, "reflog", "show", "--format=%H", "refs/stash").split())
+
+
+def classify(stderr):
+    s = stderr.lower()
+    if any(k in s for k in NETWORK):
+        return "network"
+    if any(k in s for k in NO_ACCESS):
+        return "not-found-or-no-access"
+    return "error"
+
+
+def probe_remote(repo, remote, timeout):
+    """ok | empty | not-found-or-no-access | network | error. ls-remote ONLY."""
+    ssh = git(repo, "config", "--get", "core.sshCommand").stdout.strip() or "ssh"  # exit 1 = unset
+    env = dict(os.environ)
+    env.update({
+        "LC_ALL": "C",
+        "GIT_TERMINAL_PROMPT": "0",
+        "GIT_ASKPASS": "/usr/bin/false",
+        "SSH_ASKPASS": "/usr/bin/false",
+        "GCM_INTERACTIVE": "never",
+        "GIT_SSH_COMMAND": f"{ssh} -o BatchMode=yes -o ConnectTimeout={max(1, timeout // 2)}",
+    })
+    argv = [GIT, "--no-optional-locks", "-C", repo, "ls-remote", "--exit-code", "-q", remote]
+    # Own process group so a timeout also kills ssh and any credential helper below git.
+    p = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+                         env=env, start_new_session=True)
+    try:
+        _, err = p.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        p.communicate()
+        return "network"
+    if p.returncode == 0:
+        return "ok"
+    if p.returncode == 2:
+        return "empty"  # reachable, but holds no refs at all
+    return classify(err or "")
+
+
+def scan_repo(root, path, args):
+    cdir = common_dir(path)
+    remotes = out(path, "remote").split()
+    wts = []
+    for w in worktrees(path):
+        if w["bare"]:
+            continue
+        entry = {"path": rel(root, w["path"]), "detached": w["detached"]}
+        if w["prunable"] or not os.path.isdir(w["path"]):
+            entry["missing"] = True
+            wts.append(entry)
+            continue
+        entry["dirty"] = dirty(w["path"])
+        if w["detached"]:
+            entry["detachedUnpushed"] = detached_unpushed(w["path"])
+        wts.append(entry)
+    # Worktree dirs under .claude/worktrees that git no longer lists: orphans. A dir that is
+    # an ANCESTOR of a listed worktree (a slash-named worktree, `feat/x`) is not one.
+    listed = {os.path.realpath(w["path"]) for w in worktrees(path)}
+    orphans = []
+    wt_root = os.path.join(path, ".claude", "worktrees")
+    if os.path.isdir(wt_root):
+        for e in sorted(os.scandir(wt_root), key=lambda e: e.name):
+            p = os.path.realpath(e.path)
+            if not e.is_dir(follow_symlinks=False) or p in listed:
+                continue
+            if any(x.startswith(p + os.sep) for x in listed):
+                continue
+            orphans.append(rel(root, e.path))
+    br = branches(path)
+    return {
+        "repo": rel(root, path),
+        "commonDir": cdir,
+        "remotes": [{"name": r, "access": None} for r in remotes],
+        "branches": br,
+        # Distinct commits across ALL local branches; the per-branch counts overlap.
+        "unpushedCommits": int(out(path, "rev-list", "--count", "--branches", "--not", "--remotes").strip() or 0) if br else 0,
+        "stashes": stash_count(path),
+        "worktrees": wts,
+        "orphanWorktreeDirs": orphans,
+    }
+
+
+def summarize(repos, remote_checked):
+    s = {
+        "reposScanned": len(repos),
+        "worktreesScanned": sum(len(r["worktrees"]) for r in repos),
+        "noRemote": [r["repo"] for r in repos if not r["remotes"]],
+        "reposWithUnpushedBranches": 0,
+        "unpushedBranches": 0,
+        "unpushedCommits": 0,
+        "branchesWithoutUpstream": 0,
+        "detachedUnpushedCommits": 0,
+        "reposWithStashes": 0,
+        "stashes": 0,
+        "dirtyWorktrees": 0,
+        "modifiedFiles": 0,
+        "untrackedEntries": 0,
+        "missingWorktrees": 0,
+        "orphanWorktreeDirs": sum(len(r["orphanWorktreeDirs"]) for r in repos),
+        "remotes": 0,
+        "remotesChecked": 0,
+        "remoteAccess": {},
+        "accessLost": [],
+        "remoteCheck": remote_checked,
+        "gitErrors": len(ERRORS),
+    }
+    for r in repos:
+        ub = [b for b in r["branches"] if b["unpushed"]]
+        if ub:
+            s["reposWithUnpushedBranches"] += 1
+        s["unpushedBranches"] += len(ub)
+        s["unpushedCommits"] += r["unpushedCommits"]
+        s["branchesWithoutUpstream"] += sum(1 for b in r["branches"] if not b["hasUpstream"])
+        if r["stashes"]:
+            s["reposWithStashes"] += 1
+            s["stashes"] += r["stashes"]
+        for w in r["worktrees"]:
+            if w.get("missing"):
+                s["missingWorktrees"] += 1
+                continue
+            d = w.get("dirty") or {"modified": 0, "untracked": 0}
+            if d["modified"] or d["untracked"]:
+                s["dirtyWorktrees"] += 1
+            s["modifiedFiles"] += d["modified"]
+            s["untrackedEntries"] += d["untracked"]
+            s["detachedUnpushedCommits"] += w.get("detachedUnpushed", 0)
+        for rm in r["remotes"]:
+            s["remotes"] += 1
+            if rm["access"] is None:
+                continue
+            s["remotesChecked"] += 1
+            s["remoteAccess"][rm["access"]] = s["remoteAccess"].get(rm["access"], 0) + 1
+            if rm["access"] == "not-found-or-no-access":
+                s["accessLost"].append(f"{r['repo']} ({rm['name']})")
+    return s
+
+
+def print_text(repos, s):
+    def line(label, n, extra=""):
+        print(f"  {label:<34} {n}{extra}")
+
+    print("unpushed-report: not pushed = doesn't exist")
+    print("SUMMARY")
+    line("repos scanned", s["reposScanned"], f"  ({s['worktreesScanned']} worktrees)")
+    line("repos with NO remote", len(s["noRemote"]))
+    line("repos with unpushed branches", s["reposWithUnpushedBranches"],
+         f"  ({s['unpushedBranches']} branches, {s['unpushedCommits']} distinct commits)")
+    line("branches without an upstream", s["branchesWithoutUpstream"])
+    line("detached-HEAD unpushed commits", s["detachedUnpushedCommits"])
+    line("stashes", s["stashes"], f"  (in {s['reposWithStashes']} repos)")
+    line("dirty worktrees", s["dirtyWorktrees"],
+         f"  ({s['modifiedFiles']} modified, {s['untrackedEntries']} untracked)")
+    line("missing / orphan worktrees", f"{s['missingWorktrees']} / {s['orphanWorktreeDirs']}")
+    if s["remoteCheck"]:
+        acc = ", ".join(f"{k} {v}" for k, v in sorted(s["remoteAccess"].items())) or "none"
+        line("remotes checked", f"{s['remotesChecked']} of {s['remotes']}", f"  ({acc})")
+    else:
+        line("remotes checked", f"0 of {s['remotes']}", "  (--no-remote-check)")
+    if s["gitErrors"]:
+        line("FAILED git reads (counts may be low)", s["gitErrors"])
+    for name in s["noRemote"]:
+        print(f"NO-REMOTE   {name}")
+    for name in s["accessLost"]:
+        print(f"ACCESS-LOST {name}")
+    for r in repos:
+        rows = []
+        for b in r["branches"]:
+            if b["unpushed"]:
+                up = "no upstream" if not b["hasUpstream"] else f"{b['aheadOfUpstream']} ahead of upstream"
+                rows.append(f"branch {b['name']}: {b['unpushed']} unpushed ({up})")
+        if r["stashes"]:
+            rows.append(f"stashes: {r['stashes']}")
+        for w in r["worktrees"]:
+            if w.get("missing"):
+                rows.append(f"worktree {w['path']}: MISSING (prunable)")
+                continue
+            d = w.get("dirty") or {"modified": 0, "untracked": 0}
+            if d["modified"] or d["untracked"]:
+                rows.append(f"worktree {w['path']}: {d['modified']} modified, {d['untracked']} untracked")
+            if w.get("detachedUnpushed"):
+                rows.append(f"worktree {w['path']}: detached HEAD, {w['detachedUnpushed']} unpushed")
+        for o in r["orphanWorktreeDirs"]:
+            rows.append(f"orphan worktree dir {o}")
+        for rm in r["remotes"]:
+            if rm["access"] not in (None, "ok", "empty"):
+                rows.append(f"remote {rm['name']}: {rm['access']}")
+        if rows:
+            print(f"== {r['repo']}")
+            for x in rows:
+                print(f"   {x}")
+    print("NOTE: unpushed = not on any LOCAL remote-tracking ref; nothing is fetched, so a branch "
+          "deleted on the server still reads as pushed.")
+
+
+def main():
+    ap = argparse.ArgumentParser(
+        prog="unpushed-report",
+        description="Read-only: repos under ~/Developer with no remote, unpushed commits, stashes, "
+                    "dirty worktrees and remotes that refuse access. Names and counts only.")
+    ap.add_argument("--root", default=os.environ.get("UNPUSHED_REPORT_ROOT", os.path.expanduser("~/Developer")))
+    ap.add_argument("--depth", type=int, default=6, help="max levels below root to look for repos (default 6)")
+    ap.add_argument("--json", action="store_true", help="machine-readable output")
+    ap.add_argument("--no-remote-check", action="store_true", help="skip the ls-remote access probe (offline)")
+    ap.add_argument("--timeout", type=int, default=20, help="seconds per remote probe (default 20)")
+    ap.add_argument("--jobs", type=int, default=8)
+    args = ap.parse_args()
+    root = os.path.realpath(args.root)
+    paths = discover(root, args.depth)
+
+    with ThreadPoolExecutor(max_workers=args.jobs) as ex:
+        repos = list(ex.map(lambda p: scan_repo(root, p, args), paths))
+
+    # A repo cloned twice shares nothing; a linked worktree checked out at depth 3 shares the
+    # common dir, so its refs, stashes and remotes are counted once, under the first path.
+    seen, uniq = set(), []
+    for r in repos:
+        if r["commonDir"] and r["commonDir"] in seen:
+            continue
+        seen.add(r["commonDir"])
+        uniq.append(r)
+    repos = uniq
+
+    if not args.no_remote_check:
+        jobs = [(r, rm) for r in repos for rm in r["remotes"]]
+        with ThreadPoolExecutor(max_workers=args.jobs) as ex:
+            results = list(ex.map(
+                lambda j: probe_remote(os.path.join(root, j[0]["repo"]), j[1]["name"], args.timeout), jobs))
+        for (r, rm), res in zip(jobs, results):
+            rm["access"] = res
+
+    for r in repos:
+        r.pop("commonDir", None)
+    s = summarize(repos, not args.no_remote_check)
+    if args.json:
+        json.dump({"root": "~/" + os.path.relpath(root, os.path.expanduser("~")), "summary": s, "repos": repos},
+                  sys.stdout, indent=2)
+        print()
+    else:
+        print_text(repos, s)
+
+
+if __name__ == "__main__":
+    main()
