@@ -233,6 +233,29 @@ check("streak: a bad run counts up from nothing", fg.next_streak(None, True) == 
 check("streak: the second bad run in a row is 2 (the rule's line)", fg.next_streak(1, True) == 2)
 check("streak: a good run resets to 0", fg.next_streak(5, False) == 0)
 
+# ---- unpushed_stale_items / unpushed_exempt_items -------------------------------
+# The `unpushed-report --json` shape (packages/unpushed-report.py): summary + rpo.
+def report(exempt_file="ok", git_errors=0):
+    return {"summary": {"gitErrors": git_errors},
+            "rpo": {"exemptFile": exempt_file, "staleItems": 2, "exemptItems": 8},
+            "repos": [{"repo": "example/repo", "branches": [{"name": "main"}]}]}
+
+
+def raises_runtime(f, *a):
+    try:
+        f(*a)
+    except RuntimeError:
+        return True
+    return False
+
+
+up = fg.unpushed_points(report())
+check("unpushed: stale and exempt counts, nothing else", up == [("unpushed_stale_items", 2), ("unpushed_exempt_items", 8)])
+check("unpushed: an absent exempt file is fine (nothing exempt)", fg.unpushed_points(report("absent"))[0][1] == 2)
+check("unpushed: an unreadable exempt file is an error, never a count", raises_runtime(fg.unpushed_points, report("unreadable")))
+check("unpushed: a failed git read is an error, never a count", raises_runtime(fg.unpushed_points, report(git_errors=1)))
+check("unpushed is a declared error family", "unpushed" in fg.SOURCES)
+
 if failures:
     print(f"\n{len(failures)} failure(s)")
     sys.exit(1)

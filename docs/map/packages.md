@@ -192,7 +192,8 @@ Smaller, single-purpose CLIs:
 - **`fleet-gauges.nix`** (+ `fleet-gauges.py`) — the hourly fleet-health push to Grafana Cloud
   run by `local.fleetGauges`; its docstring is the one list of gauge families.
   ADR-011 step 7: [`observability-hub-adr.md`](../observability-hub-adr.md). It also re-sends the
-  drift check's summary as `terranix_drift_*` gauges and runs `launchd-doctor --json`.
+  drift check's summary as `terranix_drift_*` gauges and runs `launchd-doctor --json` and
+  `unpushed-report --json` (the RPO gauges; rule `fleet-unpushed-stale`).
 - **`terranix-drift.nix`** — the daily drift check over every `*-plan` app (ADR-012 § 5 step 1),
   built in `modules/parts/terranix.nix` and run by `local.terranixDrift`. Runbook:
   [`infra.md`](infra.md) § Drift detection.
@@ -219,6 +220,9 @@ Smaller, single-purpose CLIs:
   repos, per-branch commits on no remote-tracking ref, detached-HEAD commits, stashes, dirty
   counts, orphan `.claude/worktrees/*` dirs, and each remote's access via `git ls-remote`.
   Names and counts only; `--json`, `--no-remote-check`. On `macos` via `home.packages`; `nix run .#unpushed-report` elsewhere.
+  RPO (~1 day): each unpushed branch and stash carries its age; past 24 h it is STALE unless
+  the hand-placed exempt file lists it (format and path: the script's docstring; absent = none).
+  fleet-gauges sends the stale and exempt counts, unlabelled.
   `checks.<system>.unpushed-report-read-only` (`unpushed-report-gate.py`, with a self-test)
   fails on any write-capable git argv; `unpushed-report-fixture` runs it on throwaway repos
   and proves refs, index and stash unchanged. fleet-doctor step A points here.

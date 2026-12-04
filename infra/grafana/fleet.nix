@@ -477,6 +477,28 @@ in
             severity = "warning";
           };
         })
+        # The RPO (operator's decision 2026-12-03: ~one day). Work only this disk holds,
+        # older than 24 h, is an exception; younger is no alert at all, and the hand-placed
+        # exempt file (unpushed-report's docstring) takes known keep-local items out. The
+        # 24 h line lives in unpushed-report, so `for` only debounces a push in flight.
+        # No repo label exists to group by: names are data. An unreadable exempt file is a
+        # fleet_gauges_source_errors{source="unpushed"} and the source-errors rule, never 0.
+        (mkRule {
+          uid = "fleet-unpushed-stale";
+          name = "Unpushed work older than 24 h";
+          summary = "{{ $values.A }} unpushed branch(es) or stash(es) older than 24 h on the Mac";
+          description = "From unpushed_stale_items (fleet-gauges, hourly; packages/unpushed-report.nix). Run `unpushed-report` for which ones: push them, or list a keep-local one in ~/.config/nix-config/recovery-rpo-exempt.txt.";
+          expr = "max(last_over_time(unpushed_stale_items[${h.macHold}]))";
+          op = "gt";
+          threshold = 0;
+          for = "1h0m0s";
+          labels = {
+            area = "fleet-hosts";
+            domain = "infra";
+            host = "macos";
+            severity = "warning";
+          };
+        })
         # The doctors run on demand only: ADR-013 § 6 retired their weekly schedule on
         # 2026-11-19, and nothing (launchd, CI, a Desktop or cloud task) schedules them since.
         # So this rule is the reminder: it fires when the OLDER of the two latest published
