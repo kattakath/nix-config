@@ -38,7 +38,7 @@ re-add it.
 this repo (`hosts/macos.nix`, `modules/parts/identity.nix`). The cross-repo pin-bump step
 existed only to serve it and collapsed with it; the letter it held is now **D. Nix-config's
 own hygiene**, and there is no step G. **Host re-activation did NOT collapse** — it is step
-F below. The checklist runs A, B, C, D, E, E2–E14, F.
+F below. The checklist runs A, B, C, D, E, E2–E15, F.
 
 `activate` did NOT go with it. The CLI that was retired was [redacted]'s
 freshness-gated one; this repo grew its own the same day (`packages/activate.nix`,
@@ -616,6 +616,38 @@ current, by a count or a hash, never by viewing the line. A current key means it
 (delete it, or `claude purge` for a whole project); an expired key can also be left to age out.
 **Scope:** WireGuard key shape only, Claude Code's own stores only (not the session scratchpad in
 the temp dir, Spotlight's index, or Drive's version history).
+
+### E15. qBittorrent not bound to the tunnel (macos) — `FD-E15-qbittorrent-unbound`
+
+Operator decision 2026-12-03: qBittorrent binds to the WireGuard tunnel, so it fails closed
+when the tunnel is down instead of showing peers the home IP. The binding lives in the app's
+own ini, which the app rewrites, so Nix cannot own it (`modules/home/default.nix`, beside the
+qBittorrent entry); this step watches it. It prints whether each key is set, never the address.
+Report only:
+
+```bash
+set -u
+ini=${QBITTORRENT_INI:-$HOME/.config/qBittorrent/qBittorrent.ini}
+[ -r "$ini" ] || { echo "skipped: no qBittorrent.ini"; exit 0; }
+# [BitTorrent] Session\Interface = Advanced → Network interface; Session\InterfaceAddress = the
+# optional IP to bind. Only that section counts; the key names hold a literal backslash.
+# The key goes in through ENVIRON: awk -v would eat the backslash as an escape.
+kv() { K=$1 awk -F= '/^\[/{s=($0=="[BitTorrent]")} s && $1==ENVIRON["K"] {sub(/^[^=]*=/,""); print; exit}' "$ini"; }
+if=$(kv 'Session\Interface'); ad=$(kv 'Session\InterfaceAddress')
+echo "examined: $ini"
+echo "interface: ${if:-empty}  address: $([ -n "$ad" ] && echo set || echo empty)"
+[ -n "$if$ad" ] || echo "UNBOUND"
+case $if in ''|utun*) ;; *) echo "NOT-TUNNEL: $if" ;; esac
+```
+
+`skipped:` is VACUOUS, not clean (no ini, so nothing was read). `UNBOUND` is the finding the
+decision exists for: neither key is set, so qBittorrent uses every interface. `NOT-TUNNEL` is a
+binding to a physical interface (`en0`), which leaks the same way. A set address with an empty
+interface is a pass: WireGuard's `utunN` number is assigned at connect time, so the address is
+the stable binding and an interface name can go stale. The remedy is the operator's, in the app
+(Preferences → Advanced → Network interface / Optional IP address to bind to), never a hand
+edit of the ini while the app runs: it rewrites the file on exit. **Scope:** whether a binding is set, not whether the set
+address belongs to a live tunnel.
 
 ### F. Host re-activation — `FD-F-*`
 

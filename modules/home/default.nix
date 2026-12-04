@@ -695,10 +695,11 @@ in
 
   # qBittorrent — FOSS torrent client, picked over Transmission because it CAN
   # bind to one network interface (Advanced → Network Interface), plus built-in
-  # search and RSS rules. That binding is app-side config in its own ini, not
-  # declared here, and NOT set yet: without it, peers and trackers see the real
-  # home IP whenever no system tunnel is up. Operator decision 2026-12-03: bind it
-  # to the WireGuard tunnel's interface. That it then fails closed when the
+  # search and RSS rules. That binding is app-side config in its own ini, which
+  # the app rewrites, so it is not declared here: without it, peers and trackers
+  # see the real home IP whenever no system tunnel is up. Operator decision
+  # 2026-12-03: bind it to the WireGuard tunnel. /fleet-doctor § E15
+  # (FD-E15-qbittorrent-unbound) watches it. That it then fails closed when the
   # tunnel is down is qBittorrent's documented behaviour, not measured here.
   # From nixpkgs, NOT the cask: Homebrew DISABLED `qbittorrent` on 2026-09-01
   # (fails Gatekeeper), so `brew bundle` errors on it. Planted like the bundle
