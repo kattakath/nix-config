@@ -9,9 +9,8 @@
 #
 # `tools` is the ALLOWLIST every surface sees (phone, web, Mac): each portal lists the
 # server with `default_disabled = true` and enables only these (mcp-portals.nix).
-# Operator decision 2026-11-19: ALL, GUARDED. Every tool Google's servers sync is
-# enabled (it was READ + DRAFTS from the 2026-11-14 security audit until then). The
-# guard is two layers, and checks.<system>.mcp-portal-posture fails when an enabled
+# Operator decision 2026-11-19: ALL, GUARDED — every tool Google's servers sync is
+# enabled. The guard is two layers, and checks.<system>.mcp-portal-posture fails when an enabled
 # outward, destructive or edit tool lacks either: (1) an explicit
 # `mcp__*__<app>_<tool>` ask rule in modules/home/claude-guardrails.nix, the floor that
 # still prompts under bypassPermissions; (2) a rule in the kattakath-workspace plugin's
@@ -241,12 +240,10 @@
       ];
       tools = [ "search_corpus" ];
     };
-    # TRIAL (2026-11-14, operator: "I use these google services"). Maps is on Google's
-    # supported-products list and serves /mcp, not /mcp/v1. Probed and DROPPED the same
-    # day: Home (synced, but every call answers "At least one Home Premium Advanced
-    # subscription is required", while its only scope can control devices), Keep (consent refused `keep.readonly`, Error 400 invalid_scope) and
-    # Meet (consent passed, then Cloudflare's tool sync failed: meetmcp is not
-    # enable-able in the project). Tasks (tasksmcp) was never enable-able either.
+    # TRIAL (2026-11-14, operator: "I use these google services"). Maps serves /mcp, not
+    # /mcp/v1. Probed and DROPPED: Home (needs a paid Home Premium subscription; its only
+    # scope controls devices), Keep (consent refuses `keep.readonly`) and Meet/Tasks
+    # (not enable-able in the project).
     #
     # Maps Grounding Lite: public map data, every tool readOnlyHint. Free while
     # Experimental; billed per call if it reaches GA (developers.google.com/maps/ai/

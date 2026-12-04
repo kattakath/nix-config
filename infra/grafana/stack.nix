@@ -4,9 +4,8 @@
 # the Grafana Cloud stack, now declared. Rendered by modules/parts/terranix.nix
 # (`grafana-plan` / `grafana-apply`), state encrypted in the shared GCS bucket like the others.
 #
-# ADOPTED, NOT CREATED: every object predates this stack, so each has an `import` block below.
-# The first plan read "12 to import, 0 to add, 0 to change, 0 to destroy" (measured
-# 2026-11-03); the three maps-platform objects, created 2026-11-07, joined after. An import block is a no-op once its object is in state, and the blocks ARE the
+# ADOPTED, NOT CREATED: every object predates this stack, so each has an `import` block below
+# (the first plan read import-only, 2026-11-03). An import block is a no-op once its object is in state, and the blocks ARE the
 # empty-state guard: with state lost, each re-adopts its live object instead of creating (or,
 # for a rule group, silently upserting over) it. So every resource needs one; the wrapper
 # refuses an empty-state run where the counts differ.
