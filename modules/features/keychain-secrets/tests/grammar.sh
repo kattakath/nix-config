@@ -47,7 +47,7 @@ export SET_SECRET_KEYCHAIN="$KC"
 # does not know (`unbind`) fell through its `*)` arm to `secret reveal unbind`,
 # which exits 44 (security(1): "item could not be found") and looks like a bug
 # in the new code rather than the wrong code being run.
-unset -f secret set-secret remove-secret 2>/dev/null || true
+unset -f secret set-secret 2>/dev/null || true
 
 command -v set-secret >/dev/null || { echo "set-secret not on PATH (nix shell .#set-secret .#secret?)" >&2; exit 1; }
 

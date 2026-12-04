@@ -385,8 +385,8 @@ in
     ./claude-profiles.nix
   ];
 
-  # Enable the keychain-secrets capsule's module (installs the secret/set-secret/
-  # remove-secret CLIs + the ~/.config/secrets/loader.sh every-shell loader).
+  # Enable the keychain-secrets capsule's module (installs the secret/set-secret
+  # CLIs + the ~/.config/secrets/loader.sh every-shell loader).
   local.keychainSecrets.enable = true;
 
   # The ONE claude-code derivation: the profile wrappers (./claude-profiles.nix) exec it
@@ -765,7 +765,7 @@ in
       nerd-fonts.ubuntu-mono # "UbuntuMono Nerd Font" — VS Code terminal font (matches the devcontainer)
       inter # "Inter" — proportional UI font; no Nerd Font variant exists (NF only patches monospace fonts), so this is the plain upstream package
     ]
-    # secret/set-secret/remove-secret now come from local.keychainSecrets
+    # secret/set-secret now come from local.keychainSecrets
     # (the keychain-secrets capsule's HM module), not this list.
     ++ lib.optionals stdenv.hostPlatform.isDarwin [
       darwinActivate # `activate [extra darwin-rebuild args]` — `darwin-rebuild switch` that re-execs under sudo, so a forgotten `sudo` becomes the Touch ID sheet instead of exit 1; names the flake + branch/rev it is about to activate first (packages/activate.nix)
