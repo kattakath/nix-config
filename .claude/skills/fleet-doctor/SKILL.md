@@ -274,12 +274,10 @@ sudo nix-collect-garbage -d     # only on an explicit ask; the background collec
 
 Since ADR-018 (2026-11-27) nix-darwin owns the Mac's Nix through `nix.package`, so
 `activate` after a nixpkgs bump IS the upgrade. Drift means the running daemon differs from
-the main checkout's declared version — an unactivated generation (§ F covers the fix). Report it:
-
-```bash
-nix store info 2>&1 | grep -i version     # the running daemon
-nix eval --raw .#darwinConfigurations.macos.config.nix.package.version; echo   # declared
-```
+the ACTIVATED system's version — an activation that did not restart it (§ F covers an
+unactivated generation). The check, and so what "declared" means, is `FD-E2-nix-version`'s
+`detect` in [`../doctors/rules.json`](../doctors/rules.json): the daemon's `nix store info`
+version against `/run/current-system/sw/bin/nix --version`. Run that line; do not restate it here.
 
 ### E3. launchd units: declared vs loaded, exits, log growth (macos) — `FD-E3-*`
 
