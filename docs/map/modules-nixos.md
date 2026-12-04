@@ -24,7 +24,7 @@ over either path; the physical console is the last resort below them. `nixos`'s 
   `lib.mkNixos` consumer that does not override it, keep the loopback-only default; `nixos`'s
   booted `vmVariant` overrides it for its host-loopback forward. Both VMs:
   [`hosts.md`](hosts.md).
-  `nixos` is only ever the local, HEADLESS `nix run .#nixos` build-vm (SSH only via the host-loopback forward on `127.0.0.1:2222`) and has no networked login path
+  `nixos` is only ever the local, HEADLESS `nix run .#nixos` build-vm (SSH only via the host-loopback forward, `hosts/nixos.nix` `forwardPorts`) and has no networked login path
   either — but note it autologins with **no password** AND keeps a persistent `/home` in its
   qcow2 (see [`hosts.md`](hosts.md) § `nixos.nix`), so that image is durable unencrypted local state rather than
   a scratch buffer.

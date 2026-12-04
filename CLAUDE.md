@@ -42,7 +42,7 @@ Fully declarative **aarch64-only** fleet, single source of truth, platform diver
 |---|---|---|
 | `macos` | aarch64-darwin | The sole client Mac (nix-darwin). **ONE account**: `ismail` (`system.primaryUser`) — never a second. No incoming traffic; it is the SSH *client*, reaching `raspberry` via `cloudflared access ssh`. Builds `aarch64-linux` locally on `nix.linux-builder`. |
 | `raspberry` | aarch64-linux | **LIVE server** (NixOS on a Pi 4): **TWO ingresses** — Access-gated SSH over a Cloudflare Tunnel connector, plus a LAN path (`raspberry.local`, published from `end0` ONLY — avahi#117; sshd on `end0`/`wlan0` only — `local.lanRecovery`) — + Caddy, serving its ONE public site directly (`config.fleet.hostedSites`, `modules/parts/identity.nix`; everything on the SD card). Runs **upstream Nix** (ADR-018); its Nix substitutes from cache.nixos.org. |
-| `nixos` | aarch64-linux | Unprovisioned build-vm, **only** as `nix run .#nixos`. SSH on `127.0.0.1:2222`; an XFCE desktop over RDP on `127.0.0.1:13389` (Windows App). No installed disk, no builder, no runner — root disk PERSISTS in `$XDG_STATE_HOME/nixos`. |
+| `nixos` | aarch64-linux | Unprovisioned build-vm, **only** as `nix run .#nixos`. SSH and an XFCE desktop over RDP (Windows App) on Mac-loopback ports (`hosts/nixos.nix` `forwardPorts`). No installed disk, no builder, no runner — root disk PERSISTS in `$XDG_STATE_HOME/nixos`. |
 | devcontainer | +`x86_64-linux` | The one exception to aarch64-only, so it runs on x86_64 Codespaces. |
 
 Full map: [`docs/repo-map.md`](docs/repo-map.md) → [`docs/map/`](docs/map/). Generated host + app inventory: [`entry-points.md`](docs/map/entry-points.md).
