@@ -15,6 +15,12 @@ let
     homeProfileDir = config.home.profileDirectory;
     items = import ../_lib/keychain-items.nix;
     inherit (import ../_lib/terranix-stacks.nix) driftStateDirName doctorStateDirName;
+    # Read only where the archive runs, so a host without it reports no error for it.
+    claudeArchiveStateDirName =
+      if config.local.claudeStateArchive.enable then
+        (import ../_lib/terranix-stacks.nix).claudeArchiveStateDirName
+      else
+        null;
     launchdDoctor = pkgs.callPackage ../../packages/launchd-doctor.nix {
       # Label -> slug for the agents a heartbeat already watches; the doctor skips their
       # non-zero exits (the check's /fail alerts on them). The Label is read from the

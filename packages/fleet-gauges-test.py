@@ -256,6 +256,18 @@ check("unpushed: an unreadable exempt file is an error, never a count", raises_r
 check("unpushed: a failed git read is an error, never a count", raises_runtime(fg.unpushed_points, report(git_errors=1)))
 check("unpushed is a declared error family", "unpushed" in fg.SOURCES)
 
+ARCH = {"profiles": {"work": {"lastSuccess": 1800000100.0}, "personal": {"lastSuccess": 1800000000.0}},
+        "destTotalBytes": 12345, "updated": 1800000200.0}
+pts = fg.claude_archive_points(ARCH)
+check("claude archive: one timestamp per profile (label = profile name only) + the total bytes",
+      pts == [("claude_state_archive_last_success_timestamp_seconds", 1800000000.0, {"profile": "personal"}),
+              ("claude_state_archive_last_success_timestamp_seconds", 1800000100.0, {"profile": "work"}),
+              ("claude_state_archive_total_bytes", 12345, {})])
+never = {"profiles": {"personal": {"lastSuccess": None}}, "destTotalBytes": 0}
+check("claude archive: a profile that never succeeded is an error, never a missing series",
+      raises_runtime(fg.claude_archive_points, never))
+check("claude-archive is a declared error family", "claude-archive" in fg.SOURCES)
+
 if failures:
     print(f"\n{len(failures)} failure(s)")
     sys.exit(1)

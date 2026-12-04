@@ -499,6 +499,48 @@ in
             severity = "warning";
           };
         })
+        # The Claude state archive (packages/claude-state-archive.nix, daily 03:30; the
+        # recovery study's § 3). Freshness per profile (personal / work, the only label):
+        # hours since the last success, from the archive's own status.json, which
+        # fleet-gauges re-sends hourly, so the 30 d lookback shows the true age even after
+        # a long stop. A profile that never succeeded sends no timestamp; it is a
+        # fleet_gauges_source_errors{source="claude-archive"} and the source-errors rule.
+        (mkRule {
+          uid = "fleet-claude-archive-stale";
+          name = "Claude state archive older than ${toString h.claudeArchiveStaleHours} h";
+          summary = "The {{ $labels.profile }} Claude archive last succeeded {{ printf \"%.0f\" $values.A.Value }} h ago";
+          description = "From claude_state_archive_last_success_timestamp_seconds (fleet-gauges, hourly). Read ~/Library/Logs/claude-state-archive.log; the usual cause is the destination link ~/.config/nix-config/claude-state-archive-dest not resolving (Drive not mounted).";
+          expr = "(time() - max by (profile) (last_over_time(claude_state_archive_last_success_timestamp_seconds[30d]))) / 3600";
+          rangeSeconds = 30 * 86400;
+          op = "gt";
+          threshold = h.claudeArchiveStaleHours;
+          for = "1h0m0s";
+          labels = {
+            area = "jobs";
+            domain = "infra";
+            host = "macos";
+            severity = "warning";
+          };
+        })
+        # POOL GUARD: the archive lives in a shared storage pool, so it
+        # alerts well before it could crowd anyone out (cap and why: helpers.nix
+        # claudeArchiveCapGiB). Apparent size (st_size), so an online-only folder still counts.
+        (mkRule {
+          uid = "fleet-claude-archive-pool";
+          name = "Claude state archive over ${toString h.claudeArchiveCapGiB} GiB";
+          summary = "The Claude archive holds {{ printf \"%.1f\" $values.A.Value }} GiB of the shared Drive pool";
+          description = "From claude_state_archive_total_bytes (fleet-gauges, hourly). Prune or move old sealed months, or raise claudeArchiveCapGiB in infra/grafana/helpers.nix on purpose.";
+          expr = "max(last_over_time(claude_state_archive_total_bytes[${h.macHold}])) / 1073741824";
+          op = "gt";
+          threshold = h.claudeArchiveCapGiB;
+          for = "1h0m0s";
+          labels = {
+            area = "costs-quotas";
+            domain = "infra";
+            host = "macos";
+            severity = "warning";
+          };
+        })
         # The doctors run on demand only: ADR-013 § 6 retired their weekly schedule on
         # 2026-11-19, and nothing (launchd, CI, a Desktop or cloud task) schedules them since.
         # So this rule is the reminder: it fires when the OLDER of the two latest published

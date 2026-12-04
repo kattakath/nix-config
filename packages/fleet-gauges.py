@@ -66,6 +66,12 @@ source that errors is skipped and counted in fleet_gauges_source_errors, never f
       ones that file lists, any age. NO labels: a repo or branch name is data. A failed
       git read or an exempt file that exists but cannot be read is an `unpushed` source
       error and no gauge, never a 0. Dirty files and detached-HEAD commits are not items.
+  claude_state_archive_last_success_timestamp_seconds{profile}, claude_state_archive_total_bytes
+      The Claude state archive (packages/claude-state-archive.nix): when each profile last
+      archived successfully (profile = personal / work, the config's names, never a path),
+      and the apparent size (st_size) of the whole destination tree, read from the
+      archive's own status.json (CLAUDE_ARCHIVE_STATUS). A missing or unreadable file, or a
+      profile that never succeeded, is a `claude-archive` source error and no gauge.
   orphan_processes_streak{kind}, egress_proxy_down_streak{instance}
       How many runs IN A ROW found an orphan of that kind / found the proxy down; 0 on a
       good run. Kept in STREAKS (a state file) across runs, so "two consecutive samples"
@@ -105,7 +111,7 @@ exist), GRAFANA_URL and GRAFANA_EXPOSURE_ITEM (names, not secrets), and
 GH_TOKEN_<n> pairs, one fine-grained PAT per owner, named by GH_TOKEN_NAMES and owned
 by GH_TOKEN_OWNERS (same order; an owner without a token is not probed). Scope, from the Nix module (space-separated, unset = probe none): GCOM_REGIONS,
 GH_ORGS, GH_USERS, SD_RELEASE_REPO (owner/repo), LAUNCHD_DOCTOR (an executable path),
-DOCTOR_REPORT_DIR (the doctors' state dir), UNPUSHED_REPORT (an executable path), EGRESS_WIREPROXY (a JSON object, instance
+DOCTOR_REPORT_DIR (the doctors' state dir), UNPUSHED_REPORT (an executable path), CLAUDE_ARCHIVE_STATUS (a path), EGRESS_WIREPROXY (a JSON object, instance
 -> wireproxy config path), EGRESS_MAIL_CLOAK_CONFIG (a path) and CURL (an executable).
 Prints counts only; never a token.
 """
@@ -128,7 +134,7 @@ SD_RELEASE_REPO = os.environ.get("SD_RELEASE_REPO", "")
 ALERT_KINDS = ["dependabot", "code-scanning", "secret-scanning"]
 # Every source family fail() can name; each gets a fleet_gauges_source_errors point.
 SOURCES = ["grafana", "grafana-exposure", "cloudflare", "github", "time-machine", "terranix-drift", "healthchecks", "launchd-doctor", "doctors",
-           "orphans", "egress", "unpushed"]
+           "orphans", "egress", "unpushed", "claude-archive"]
 # A PR is "unarmed" only past the arming schedule: the shared arm-dependabot workflow
 # runs every 6 h, so 8 h leaves one missed tick of slack.
 UNARMED_AFTER_H = 8
@@ -592,6 +598,35 @@ def unpushed_points(report):
     return [("unpushed_stale_items", rpo["staleItems"]), ("unpushed_exempt_items", rpo["exemptItems"])]
 
 
+def claude_archive_points(status):
+    """The archive's status.json -> [(metric, value, attrs)], or raise when it cannot be trusted.
+
+    A profile that has never succeeded (lastSuccess null) is an error, not a missing series:
+    the freshness rule reads NoData as OK, so silence would hide an archive that never ran."""
+    out = []
+    for profile, s in sorted(status["profiles"].items()):
+        if not s.get("lastSuccess"):
+            raise RuntimeError(f"profile {profile} has never archived successfully")
+        out.append(("claude_state_archive_last_success_timestamp_seconds", s["lastSuccess"], {"profile": profile}))
+    out.append(("claude_state_archive_total_bytes", status["destTotalBytes"], {}))
+    return out
+
+
+def claude_archive():
+    # Written by packages/claude-state-archive.py after every run; re-sent here hourly so a
+    # stopped archive shows as an ageing timestamp, not a gap. Unset = not enabled on this host.
+    path = os.environ.get("CLAUDE_ARCHIVE_STATUS", "")
+    if not path:
+        return
+    try:
+        with open(path) as f:
+            status = json.load(f)
+        for name, value, attrs in claude_archive_points(status):
+            gauge(name, value, **attrs)
+    except Exception as e:  # noqa: BLE001
+        fail("claude-archive", e)
+
+
 def unpushed():
     exe = os.environ.get("UNPUSHED_REPORT")
     if not exe:
@@ -797,6 +832,7 @@ def main():
     launchd_doctor()
     orphans()
     unpushed()
+    claude_archive()
     egress()
     save_streaks()
     doctors()
