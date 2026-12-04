@@ -78,9 +78,24 @@ Clipboard can copy it to the operator's other devices. Type the identity into th
 entry by hand, or accept that brief copy. Pause Maccy either way
 (`defaults write org.p0deje.Maccy ignoreEvents -bool true`, then `false`).
 
-**Checking the entry without decrypting:** derive the public key from the copied note and
-compare it with `icloudPasswords` in `secrets/secrets.nix`, printing only match or mismatch
-(`age-keygen -y`). Done 2026-12-04: MATCH.
+**Where it is:** the Passwords entry "age identity: icloudPasswords (nix-config agenix +
+claude-state archive)". Its **Password** field holds only the `AGE-SECRET-KEY-1…` line, 74
+characters. Its Notes hold the two comment lines, including the public key.
+
+**Using the Passwords identity** (restore, decrypt):
+```bash
+umask 077; f=$(mktemp)
+# Copy the entry's Password field first. Strip whitespace anyway: pasting into the entry
+# once added trailing spaces.
+{ pbpaste | tr -d '[:space:]'; echo; } > "$f"; pbcopy < /dev/null
+AGENIX_RULES=secrets/secrets.nix agenix -d <name>.age -i "$f"   # or: age -d -i "$f" …
+rm -f "$f"
+```
+
+**Checking it without revealing it:** derive the public key from the field and compare it
+with `icloudPasswords` in `secrets/secrets.nix`, printing only match or mismatch:
+`age-keygen -y`, with no trimming, so a stray space shows up as a mismatch. Done 2026-12-04
+after the line moved into the Password field: 74 characters, no whitespace, MATCH.
 
 Nothing is unrecoverable, because nothing here is a *key to enter*. Every agenix
 secret is re-issuable by the vendor that minted it:
