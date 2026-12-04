@@ -404,49 +404,16 @@ The layer exists for its files' shape rather than their count:
   Terraform's ADC to this repo's own config dir. Read by the devShell (`modules/parts/devshell.nix`,
   which keeps the measured why) and handed to `packages/terranix-drift.nix` by `terranix.nix`.
 
-**Why `modules/_lib/` and not `modules/nixos/` — and not a top-level `lib/` either.** It sat in
-`modules/shared/` until 2026-10-02 — wrong twice over, since it is neither home-manager nor a
-module (ADR-009 §9b). `modules/nixos/` would be wrong too: the second consumer is `packages/`,
-and that import would be `packages/ → modules/nixos/`, a layer crossing this repo fences in the
-other direction. A `_lib/` layer is one ANY layer may reach into, so neither consumer crosses one.
+**Why `modules/_lib/`, not `modules/nixos/` or a top-level `lib/`:** a `_lib/` layer is one ANY
+layer may reach into, so neither consumer (`modules/nixos/`, `packages/`) crosses a fence, and the
+name follows `import-tree`'s pinned dendritic guide (§ *"The `/_` Convention"*).
 
-**The NAME is a pinned-input convention, not a judgement call** — which is the correction a
-one-commit stop at a top-level `lib/` earned. Measured 2026-10-02 against the pins: `blueprint`
-is **not** an input of this flake (0 hits in `flake.lock`), so ADR-009 §7's citation of
-blueprint's `lib/` key is cited precedent, not an option surface, and `flake-parts` has a `lib/`
-in its own repo but declares no such option for consumers. The convention that **is** in a pinned
-input is `import-tree`'s dendritic guide (`docs/src/content/docs/guides/dendritic.mdx`,
-§ *"The `/_` Convention"*): *"Use underscore-prefixed directories for helper code that shouldn't
-be auto-imported"*, worked example `modules/_lib/helpers.nix`. Following the pin beats a local
-argument that reached a similar place.
+**Nothing here is auto-imported, and the underscore does it MECHANICALLY** — import-tree's default
+`nixFilter` drops any path with `/_`, and the `.match` regex only narrows that filter, never
+replaces it (a probe that matched the regex still never loaded). Never rename it without the
+underscore. The pinned-line evidence and the probe:
+[`structural-boundaries-adr.md`](../structural-boundaries-adr.md) §9b.
 
-**Nothing here is auto-imported, and the underscore does the work MECHANICALLY.** The `.match`
-regex does **not** replace import-tree's default filter — it **accumulates** with it: `.match`
-sets `filterf` (pinned `default.nix:234`), only the unused `.initFilter` sets `initf` (`:245`),
-so `initialFilter` stays `nixFilter` (`:66`) and `:68` is
-`pathFilter = compose (and filterf initialFilter) toString`. Two independent exclusions apply,
-either alone sufficient — which is what makes a file *inside* `./modules` safe rather than a new
-hazard:
-
-1. `nixFilter = andNot (hasInfix "/_") (hasSuffix ".nix")` (pinned `default.nix:64`). The path
-   relative to the walked root (`:84`) is `/_lib/nix-ld-libraries.nix` — `hasInfix "/_"` matches,
-   so the library drops it.
-2. The `import-tree` call in `flake.nix` is `import-tree … .addPath ./modules` with
-   `.match ".*/(parts/[^/]+|features/[^/]+/flake-module)\\.nix"`. `builtins.match` must match the
-   WHOLE relative path, and `/_lib/nix-ld-libraries.nix` has neither a `parts/<file>` nor a
-   `features/<name>/flake-module` component.
-
-**Measured, because the plausible wrong answer is "the regex does it, the underscore is
-decorative".** A probe at `modules/_lib/parts/probe.nix` **does** satisfy the regex
-(`builtins.match` → `[ "parts/probe" ]`, non-null) and was still never loaded — `flake.probeMarker`
-set from it came back as no such attribute. Only mechanism 1 explains that. 2026-10-02.
-
-So it is imported by hand, by the two consumers above. `treefmt` still formats it (its walk starts
-at `flake.nix` and `modules/_lib/` is in no `global.excludes` entry) and `ast-grep scan` still
-lints it (`sgconfig.yml` scopes RULES, not scanned paths). CI watches it: `modules/_lib/**` is a
-path filter in `build-devcontainer.yml`, `warm-raspberry-cache.yml` and `build-installers.yml` — none
-of those three has a bare `modules/**` filter (every entry names a specific subdirectory), so the
-glob is load-bearing in all three rather than redundant anywhere. `build-devcontainer.yml` never
-matched this file at all while it lived under `modules/shared/`, so widening the list did **not**
-republish the image (fixed when it moved out).
-
+So the consumers import it by hand. `treefmt` and `ast-grep scan` still cover it, and
+`modules/_lib/**` is a load-bearing path filter in `build-devcontainer.yml`,
+`warm-raspberry-cache.yml` and `build-installers.yml` (none has a bare `modules/**`).
