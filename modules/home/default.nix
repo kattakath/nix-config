@@ -216,6 +216,10 @@ let
   # `disk-report` — read-only disk usage by category, reclaimable bound and risk;
   # see packages/disk-report.nix. Operator-only below (it reads this Mac's own volumes).
   diskReport = pkgs.callPackage ../../packages/disk-report.nix { };
+  # `unpushed-report` — "not pushed = doesn't exist": read-only scan of ~/Developer for
+  # work only this disk holds; see packages/unpushed-report.nix. Operator-only below: ~/Developer lives on the Mac,
+  # and gating it keeps the raspberry closure (and its cache warm-up) unchanged.
+  unpushedReport = pkgs.callPackage ../../packages/unpushed-report.nix { };
   androidPhone = pkgs.callPackage ../../packages/android-phone.nix { inherit androidPlatformTools; };
   # `activate` — self-elevating `darwin-rebuild switch`. nix-darwin dropped sudo
   # self-elevation in its 2025-01-30 root migration and ships no option to
@@ -766,6 +770,7 @@ in
     # androidEmu is operator-only, like the androidenv SDK it launches.
     # Kept at this position so the package order (and the macos closure) is unchanged.
     ++ lib.optional isMacosHost androidEmu
+    ++ lib.optional isMacosHost unpushedReport # `unpushed-report [--json] [--no-remote-check]` — what under ~/Developer is on no remote (packages/unpushed-report.nix)
     ++ lib.optional isMacosHost diskReport # `disk-report [--deep] [--json] [--redact]` — where the disk went, what is safe to reclaim; never frees anything (packages/disk-report.nix)
     # OPERATOR-ONLY (codecov-cli, and inngest/stripe-cli/wp-cli below): split in place so the
     # package order, and so the macos closure, is unchanged.
