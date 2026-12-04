@@ -1,65 +1,39 @@
 # A dead man's switch for "this host is still SERVING", not "this host is powered".
 #
-# WHY THIS EXISTS, and the measurement that justifies it: the 2026-09-23 -> 10-01
-# outage ran EIGHT DAYS. `checks.*.raspberry-security-posture` was green 18/18 the whole
-# time — it cannot see reachability and now says so itself. ICMP answered `ttl=64`
-# throughout, so anything that merely proved the host was alive would have reported
-# healthy for eight days.
+# WHY: the 2026-09-23 -> 10-01 outage ran EIGHT DAYS with `raspberry-security-posture`
+# green and ICMP answering, because userspace was dead with the kernel up. A dead
+# userspace fires no systemd timer, so no ping leaves and the absence alerts: the
+# absence IS the signal. Story: docs/map/modules-nixos.md § service-heartbeat.nix.
 #
-# WOULD THIS HAVE CAUGHT IT? Yes, by mechanism rather than luck. That outage was
-# userspace dead with the kernel up. If userspace is dead, SYSTEMD TIMERS DO NOT
-# FIRE, so no ping leaves the host, so absence-of-ping alerts. The absence IS the
-# signal; there is nothing for the dying host to successfully do.
-#
-# THE ASYMMETRY THAT MAKES THIS THE RIGHT SHAPE, and do not "fix" it later by adding
-# a retry that papers over a wedge: every failure mode of the PINGER also produces an
-# alert. A hung probe, a dead timer, a broken unit, a missing binary — all fail
-# toward alerting. Contrast the rejected Bluetooth beacon (ranked 8th of 9 in the
-# alternatives study): a BlueZ beacon IS `bluetoothd`, i.e. the userspace layer that
-# was already dead, so it would have reported healthy in the exact state needing
-# detection. A monitor must fail in the same direction as the thing it watches.
+# THE ASYMMETRY, do not "fix" it with a retry that papers over a wedge: every failure
+# of the PINGER (hung probe, dead timer, broken unit, missing binary) also alerts. A
+# monitor must fail in the same direction as the thing it watches (why the BlueZ beacon
+# was rejected: it IS the userspace that died).
 #
 # UPSTREAM-FIRST: the pinned nixpkgs `nixos/modules` has no push-style dead man's
 # switch (`services/logging/heartbeat.nix` is Elastic Heartbeat, which probes
 # OUTWARD; `services/web-apps/healthchecks.nix` is the healthchecks SERVER). Tool
-# axis: nixpkgs ships `runitor`, the healthchecks.io-recommended command runner —
-# ADOPTED 2026-11-02 (operator decision D3). It wraps the self-test below and sends
-# /start, then the success ping on exit 0 or `/<exit code>` on a non-zero exit
-# (runitor's `-on-nonzero-exit` default, cmd/runitor/main.go), so a FAILING
-# self-test now alerts at once instead of after the 15-min grace. The earlier
-# objection ("absence is the signal, there is no exit status to report") still
-# holds for a DEAD host — no timer fires, no ping leaves — and runitor does not
-# change that; it adds the explicit failure for a host that is up but not serving.
+# axis: nixpkgs' `runitor`, ADOPTED 2026-11-02 (operator decision D3): it sends /start,
+# then success on exit 0 or `/<exit code>` on failure (`-on-nonzero-exit` default), so a
+# FAILING self-test alerts at once; a DEAD host still alerts by absence.
 #
-# THE URL is `<local.heartbeat.baseUrl>/<ping key>/<slug>` (healthchecks.io's
-# project-ping-key form), built by runitor from `-api-url`, `-ping-key file:<path>`
-# (read at run time, whitespace stripped, never in argv) and `-slug`. The slug must
-# exist in `config.fleet.heartbeats` (modules/parts/heartbeats.nix) — asserted at
-# eval, so a typo fails the build instead of pinging a check that does not exist.
+# THE URL is `<local.heartbeat.baseUrl>/<ping key>/<slug>`, built by runitor from
+# `-api-url`, `-ping-key file:<path>` (read at run time, never in argv) and `-slug`. The
+# slug must exist in `config.fleet.heartbeats` (asserted at eval).
 #
-# WHY A SELF-TEST AND NOT A BARE PING. A bare `curl` on a timer is VACUOUS here:
-# every failure that kills userspace also kills `cloudflared`, which the Cloudflare
-# `tunnel_health_event` alert already catches from the edge (infra/cloudflare/
-# raspberry-tunnel.nix). So the only failures this adds are the ones that leave
-# `cloudflared` ALIVE — Caddy dead, rootfs read-only, disk full — and a bare ping
-# sails straight through all of them. A success ping only on a passing self-test
-# (a failing one sends `/<exit code>`) is what turns "am I powered" into "am I
-# actually serving".
+# WHY A SELF-TEST AND NOT A BARE PING: a userspace death also kills `cloudflared`,
+# which the edge's `tunnel_health_event` alert already catches. What this adds is the
+# failures that leave `cloudflared` ALIVE (Caddy dead, rootfs read-only, disk full), and
+# a bare ping sails through all of them.
 #
-# THE TESTS ARE DELIBERATELY NARROW. A test that is too strict stops pinging on a
-# healthy host, and a monitor that cries wolf gets ignored — this repo already paid
-# for that with an acceptance harness that printed REJECTED on every clean run for
-# weeks until everyone skipped reading it. So: "does the web server answer at all"
-# (any HTTP status, including 404 — a 404 still proves Caddy is up and serving) and
-# "can we write to the rootfs". Nothing about content, nothing about correctness.
+# THE TESTS ARE DELIBERATELY NARROW: a too-strict test stops pinging on a healthy host,
+# and a monitor that cries wolf gets ignored. So: the web server answers at all (any
+# HTTP status, 404 included) and the rootfs is writable. Nothing about content.
 #
-# PRIOR ART, extended rather than reinvented: the unit shape, the
-# `writeShellApplication` + `runtimeInputs` idiom and the `curl ... -w '%{http_code}'`
-# probe all come from `modules/nixos/uplink-watchdog.nix`. That module tests OUTWARD
-# reachability; this one tests INWARD service health, which is why it is a separate
-# file rather than an option on that one. Read its note above `probe =` before changing any
-# probe here: per-interface probing was TRIED AND REJECTED on this host because
-# `curl --interface wlan0` fails whenever wlan0 does not own the default route.
+# PRIOR ART: the unit shape and `curl -w '%{http_code}'` probe come from
+# `modules/nixos/uplink-watchdog.nix` (OUTWARD reachability; this is INWARD health).
+# Read its note above `probe =` first: per-interface probing was TRIED AND REJECTED
+# there, because `curl --interface wlan0` fails whenever wlan0 lacks the default route.
 {
   config,
   lib,

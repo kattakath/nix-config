@@ -157,12 +157,10 @@ in
     # Automatic store GC — the fleet policy in ../_lib/store-retention.nix,
     # run by nixpkgs' own
     # `programs.nh.clean` (`nh clean all`: prunes system + per-user profiles AND
-    # stale gcroots, then `nix store gc`). It replaced `nix.gc` weekly
-    # `--delete-older-than 30d` on 2026-11-27: after raspberry's 2026-11-09 reflash
-    # every generation was younger than 30 days, so three runs freed 0 KiB while
-    # 8.0 GiB piled up (a manual `nix-collect-garbage -d` freed it). nh's module
-    # warns when `nix.gc.automatic` is also on, so `nix.gc` is gone, not merely
-    # retuned. `programs.nh.enable` stays OFF on purpose: it would put `nh os
+    # stale gcroots, then `nix store gc`). It replaced `nix.gc`'s age-only
+    # `--delete-older-than 30d` (2026-11-27), which freed 0 KiB after a reflash made
+    # every generation young; nh warns if `nix.gc.automatic` is also on, so `nix.gc`
+    # is gone. `programs.nh.enable` stays OFF on purpose: it would put `nh os
     # switch` on raspberry's PATH, a one-word way to build ON the Pi (Rule 1d); the
     # NixOS clean service needs only `cfg.package` (pinned nixpkgs
     # nixos/modules/programs/nh.nix, no `clean -> enable` assertion there).
@@ -177,11 +175,8 @@ in
     nix.settings.max-free = retention.maxFree;
     # Deduplicate as paths land — "optimise on every activation" without a
     # full-store `nix store optimise` scan inside deploy-rs's confirm window.
-    # Re-enabled 2026-11-27 for fleet parity with macos (modules/parts/compose.nix
-    # sets the same in its `nix.settings`). It was retired
-    # 2026-11-09 as unneeded for space, which is still true (the 2026-11-27
-    # manual optimise on raspberry freed only 88.9 MiB); the reason now is one
-    # policy across the fleet, at the cost of a hash+link per store write.
+    # On for fleet parity with macos (modules/parts/compose.nix), not for space (a
+    # manual optimise on raspberry freed only 88.9 MiB), at a hash+link per write.
     nix.settings.auto-optimise-store = true;
     # Upstream Nix defaults this to false and then BUILDS every
     # allowSubstitutes = false wrapper (boot.json, a system toplevel, deploy-rs's
