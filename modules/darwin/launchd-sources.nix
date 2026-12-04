@@ -45,36 +45,18 @@
 #              upstream's own userLaunchdActivation uses), i.e. a second mechanism,
 #              not a wider filter.
 #
-# So a `selfHeals = false; domain = "gui"` source is covered by NEITHER — and as
-# of 2026-10-02 NOTHING composed on `macos` sits there. It was FIVE. metube and
-# yt-dlp-web-ui moved 2026-09-22; `open-maccy` (since retired, 2026-10-27) and
-# the two trash sweeps followed into modules/home/macos-user-agents.nix; then the
-# two `tart-vms` CI runner lanes (`gitlab-runner`, `tart-runner-<instance>`) finished the row. Labels were
-# pinned every time, so each unit kept its Background Task Management approval.
+# So a `selfHeals = false; domain = "gui"` source is covered by NEITHER, and since
+# 2026-10-02 NOTHING composed on `macos` sits there: the direction of travel is OUT of
+# that lane (labels pinned each move, so Background Task Management approvals survived).
+# A nix-darwin module that needs a user agent declares straight into
+# `home-manager.users.<primaryUser>.launchd.agents` (logging.nix's user tick and the
+# `tart-vms` runner lanes do): lane, not layer — what self-heals is the OPTION SURFACE a
+# unit lands on, never which file writes it.
 #
-# THE TWO CI LANES WERE NOT THE HARD CASE THEY LOOKED LIKE, and this is the part
-# worth recording: the obstacle was assumed to be that the `tart-vms` capsule has
-# no home-manager lane, so a migration would have to add one. It does not have to.
-# A nix-darwin module can declare straight into
-# `home-manager.users.<primaryUser>.launchd.agents` — logging.nix's `file-rotation-logs` tick already
-# did exactly that for its own user tick — and for these two that is the only
-# correct shape, because their plists derive from nix-darwin options
-# (`local.tart.runnerStateDir` defaults off `config.system.primaryUserHome`,
-# `environment.systemPackages`, the state-dir mkdir). A second home-manager-class
-# capsule module would have had to re-derive each plist through an internal
-# option, and a consumer importing only the darwin half would have lost every
-# runner SILENTLY. Lane, not layer: what self-heals is the OPTION SURFACE a unit
-# lands on, never which file writes it.
-#
-# `checks.<system>.launchd-selfheal-lane` gates the LANE'S EMPTINESS as its first
-# leg, not just the five Labels — every per-unit leg names a unit, which is how
-# five of them accumulated here unnoticed. That leg (modules/parts/checks.nix,
-# `strandedGui`) reads `launchd.user.agents` only: a new unit there fails the
-# build, one in nix-darwin's `launchd.agents` does not.
-#
-# No `launchd.user.agents` text is left in the tree: the last one,
-# modules/features/tart-vms/darwin.nix (`local.tart.vms.*`, in no composition), was
-# retired 2026-11-02. docs/macvm-readd-runbook.md restores it with that re-add.
+# `checks.<system>.launchd-selfheal-lane` gates the lane's EMPTINESS (`strandedGui`,
+# reading `launchd.user.agents` only): a new unit there fails the build, one in
+# nix-darwin's `launchd.agents` does not. No `launchd.user.agents` text is left in the
+# tree; docs/macvm-readd-runbook.md restores the last one (tart-vms darwin.nix) on re-add.
 #
 # Do not "fix" a future unit here by widening ./launchd-reconcile.nix. Both
 # bullets above say why it cannot work: nix-darwin's own activation is diff-gated

@@ -2,17 +2,13 @@
 # configuration profile tells mDNSResponder to send every lookup as DoH (DNS over HTTPS)
 # to Quad9. There is no local proxy and no listener on port 53.
 #
-# WHY NATIVE, NOT dnscrypt-proxy (which this module ran 2026-11-08, b3407417 → 5253fa47).
-# MEASURED that day: mDNSResponder ITSELF binds UDP/TCP :53 to serve the vmnet guests' DNS
-# (Tart CI VMs, any NAT VM), but only while a VM is up and the port is free. The kernel
-# log: `in_pcbbind … :53 … EADDRINUSE caused by … interface: lo0 … process: mDNSResponder`.
-# So a local proxy on 127.0.0.1:53 and the VM DNS proxy shut each other out:
-#   - proxy up first → guests had no DNS, and every GitLab job failed at `git clone`;
-#   - VM up first → dnscrypt-proxy crash-looped (EADDRINUSE) until the last VM stopped,
-#     and the HOST had no DNS for that whole time.
-# A managed DoH profile leaves port 53 to mDNSResponder, so there is nothing to collide.
-# (The tart-vms capsule's guest-DNS step stays: it keeps CI independent of how the host
-# resolves. Its packages/guest-dns.nix carries the dnscrypt measurements.)
+# WHY NATIVE, NOT dnscrypt-proxy (run 2026-11-08, b3407417 → 5253fa47): MEASURED that
+# day, mDNSResponder ITSELF binds :53 to serve vmnet guests' DNS while a VM is up
+# (`in_pcbbind … :53 … EADDRINUSE … process: mDNSResponder`), so a proxy on
+# 127.0.0.1:53 and the VM DNS proxy shut each other out: guests lost DNS (GitLab jobs
+# failed at `git clone`) or the HOST lost DNS while any VM ran. A managed DoH profile
+# leaves :53 to mDNSResponder. (The tart-vms guest-DNS step stays; its
+# packages/guest-dns.nix carries the dnscrypt measurements.)
 #
 # UPSTREAM-FIRST. Grepped the pinned nix-darwin and home-manager modules for
 # mobileconfig / com.apple.dnsSettings / `profiles install`: no option exists, and a profile
@@ -20,13 +16,11 @@
 # `lib.generators.toPlist`, puts it at /etc/encrypted-dns/quad9-doh.mobileconfig, and ships
 # `encrypted-dns-install` to open it. The operator then clicks Install ONCE:
 # System Settings → General → Device Management.
-# INSTALLED on `macos` 2026-12-03 (it had sat staged but uninstalled since the module
-# landed, so every lookup went to the ISP in plaintext): run `encrypted-dns-install`, open
-# the profile, Install → confirm the "author unknown" prompt (the profile is unsigned)
-# → Install. VERIFY: System Settings → General → Device Management lists
-# "Encrypted DNS (Quad9)" under Device, and https://on.quad9.net answers "Yes".
-# (`scutil --dns` does NOT show Quad9: the DoH resolver lives in the NetworkExtension
-# layer, not the classic resolver list.)
+# INSTALLED on `macos` 2026-12-03 (before that every lookup went to the ISP in
+# plaintext): `encrypted-dns-install`, Install, confirm "author unknown" (unsigned).
+# VERIFY: Device Management lists "Encrypted DNS (Quad9)" under Device, and
+# https://on.quad9.net answers "Yes". (`scutil --dns` does NOT show Quad9: the DoH
+# resolver lives in the NetworkExtension layer.)
 # Payload keys are from Apple's schema, apple/device-management @ 9e7fdbe2,
 # mdm/profiles/com.apple.dnsSettings.managed.yaml:
 #   - DNSProtocol "HTTPS" plus ServerURL (required for HTTPS) plus ServerAddresses. The

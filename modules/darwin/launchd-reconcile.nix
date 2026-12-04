@@ -10,17 +10,12 @@
 # modules/launchd/default.nix, `agentIsLoaded`) — which is exactly why 22 user agents
 # stayed healthy through the outage below while the system tier did not.
 #
-# 2026-09-22: activate-agenix and both github-runner daemons sat outside the
-# system domain for ~21h. /run is wiped at boot and on darwin agenix repopulates
-# /run/agenix ONLY from launchd.daemons.activate-agenix (pinned agenix
-# modules/age.nix; its `system.activationScripts` path is Linux-only), so
-# all three host-decrypted secrets were gone and five CI lanes with them. The
-# preserved launchd ring (/var/log/com.apple.xpc.launchd/launchd.log) holds 24k
-# org.nix lines across four activations that day and, for those three labels,
-# exactly one kind of event: `Could not find job with label …`. Never a spawn.
-# `launchctl load`'s exit code is documented as meaningless, so every one of
-# those activations reported success. github-runner.nix's boot-ordering comment records the same
-# class costing 10h52m an earlier time. This is upstream nix-darwin #1199.
+# 2026-09-22: activate-agenix and both github-runner daemons sat outside the system
+# domain for ~21h. /run is wiped at boot and on darwin only that daemon repopulates
+# /run/agenix (pinned agenix modules/age.nix), so the host-decrypted secrets and five CI
+# lanes were gone, while the launchd log showed only `Could not find job with label …`
+# and every activation reported success (`launchctl load`'s exit code is meaningless).
+# Upstream nix-darwin #1199. Story: docs/map/modules-darwin.md (the 2026-09-22 outage).
 #
 # WHY BOTH HOOKS, not one.
 #   postActivation  — covers `darwin-rebuild switch`. It is deliberately NOT
@@ -67,11 +62,9 @@ let
   #              principle, not by omission.
   # A source that is neither self-healing nor system-domain is covered by NOTHING
   # — which is why `launchd.user.agents` is kept EMPTY on macos (since 2026-10-02;
-  # `checks.<system>.launchd-selfheal-lane` fails a new one). That gap is closed by MIGRATING units to
-  # the home-manager lane (the move metube and yt-dlp-web-ui made 2026-09-22,
-  # and `open-maccy` (retired 2026-10-27) plus the two trash sweeps on 2026-10-02), not by widening
-  # this script's blast radius. The full argument,
-  # with the pinned upstream lines it rests on, is in ./launchd-sources.nix.
+  # `checks.<system>.launchd-selfheal-lane` fails a new one). That gap is closed by
+  # MIGRATING units to the home-manager lane, not by widening this script's blast
+  # radius. The full argument is in ./launchd-sources.nix.
   healable = lib.filter (s: !s.selfHeals && s.domain == "system") (
     import ./launchd-sources.nix { inherit config loginName; }
   );
