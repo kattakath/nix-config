@@ -42,7 +42,7 @@ writeShellApplication {
   runtimeInputs = [
     git
     gh-poi
-    coreutils # GNU `stat -c %W` (birth time); BSD stat spells it -f %B
+    coreutils # GNU `stat -c %Y`; BSD stat spells it -f %m
     gawk
     gnused
     gnugrep
@@ -90,20 +90,22 @@ writeShellApplication {
 
     # LANDED worktrees: a direct push has no PR, so gh-poi never sees its branch. A linked
     # worktree goes when its branch has 0 commits not on the default branch, its tree is
-    # clean, no process has its cwd inside, and it is older than GIT_TIDY_MIN_AGE_HOURS (3):
-    # a worktree an agent just created is also 0-ahead and clean. `branch -d`, never -D.
-    min=$(( ''${GIT_TIDY_MIN_AGE_HOURS:-3} * 3600 )); now=$(date +%s); top=$(git rev-parse --show-toplevel)
+    # clean, no process has its cwd inside, and its HEAD reflog has been idle for
+    # GIT_TIDY_IDLE_HOURS (24): an agent between landings is also 0-ahead and clean, and an
+    # agent's cwd is often elsewhere, so idleness is the guard. Read before `git status`,
+    # which refreshes the index and so touches the admin dir. `branch -d`, never -D.
+    min=$(( ''${GIT_TIDY_IDLE_HOURS:-24} * 3600 )); now=$(date +%s); top=$(git rev-parse --show-toplevel)
     cwds=$(lsof -w -d cwd -Fn </dev/null 2>/dev/null | sed -n 's/^n//p' || true)
     git worktree list --porcelain | awk '/^worktree /{p=substr($0,10)} /^branch refs\/heads\//{print p "\t" substr($0,19)}' \
       | while IFS=$'\t' read -r wt br; do
         [ "$wt" != "$top" ] && [ "$br" != "$branch" ] || continue
         [ "$(git rev-list --count "$def..$br")" = 0 ] || continue
-        [ -z "$(git -C "$wt" status --porcelain)" ] || continue
         adm=$(git -C "$wt" rev-parse --absolute-git-dir)
-        born=$(stat -c %W "$adm"); [ "$born" -gt 0 ] || born=$(stat -c %Y "$adm")
-        [ $(( now - born )) -ge "$min" ] || continue
-        if printf '%s\n' "$cwds" | grep -q -x -F -e "$wt"; then continue; fi
-        if printf '%s\n' "$cwds" | grep -q -F -e "$wt/"; then continue; fi
+        last=$(stat -c %Y "$adm/logs/HEAD" 2>/dev/null || stat -c %Y "$adm/HEAD")
+        [ $(( now - last )) -ge "$min" ] || continue
+        [ -z "$(git -C "$wt" status --porcelain)" ] || continue
+        # A here-string, not a pipe: under pipefail, grep -q closing early SIGPIPEs printf.
+        if grep -q -x -F -e "$wt" <<<"$cwds" || grep -q -F -e "$wt/" <<<"$cwds"; then continue; fi
         if [ "$dry" = 1 ]; then echo "git-tidy (dry run): would remove landed worktree $wt ($br)"; continue; fi
         { git worktree remove "$wt" && git branch -d "$br"; } || echo "git-tidy: kept $wt ($br)" >&2
       done
