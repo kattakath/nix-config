@@ -57,6 +57,7 @@
   secret,
   indexService,
   indexGrammar,
+  freeTierVersions,
 }:
 let
   common = ''
@@ -298,7 +299,7 @@ in
         "  There is NO rollback: the previous value is gone once a changed value is pushed." \
         "  Always prints 'active versions: N/MAX', N being the billable (enabled + disabled)" \
         "  versions across the WHOLE project once this push is done. Refuses when N would pass" \
-        "  \$SECRETS_BACKEND_MAX_VERSIONS (default 6, the free tier); --allow-billable accepts" \
+        "  \$SECRETS_BACKEND_MAX_VERSIONS (default ${toString freeTierVersions}, the free tier); --allow-billable accepts" \
         "  the charge. --count prints that line for the project as it stands and writes nothing." \
         "  Records SERVICE / ENV binding / ACCOUNT / MODE as" \
         "  annotations so rehydrate can map it back, and caches the ref in the local manifest." \
@@ -322,7 +323,7 @@ in
     elif [ -z "$svc" ]; then usage; exit 64; fi
     require_backend; require_session
     proj="$(project)"
-    maxv="''${SECRETS_BACKEND_MAX_VERSIONS:-6}"
+    maxv="''${SECRETS_BACKEND_MAX_VERSIONS:-${toString freeTierVersions}}"
     # Billable = enabled + disabled; destroyed versions are free (cloud.google.com/
     # secret-manager/pricing). Every listing is captured before counting, so a failed
     # gcloud dies instead of counting as 0.
@@ -375,7 +376,7 @@ in
     else echo "$me: active versions: $after/$maxv (now $total)"; fi
     if [ "$after" -gt "$maxv" ] && [ "$allow" = 0 ]; then
       value=""
-      die "refusing: this push leaves project $proj with $after billable version(s), over the cap of $maxv (local.keychainSecrets.backend.maxVersions — the free tier is 6 per billing account). Push only what cannot be re-issued, delete a secret you no longer need, or pass --allow-billable to accept the charge."
+      die "refusing: this push leaves project $proj with $after billable version(s), over the cap of $maxv (local.keychainSecrets.backend.maxVersions — the free tier is ${toString freeTierVersions} per billing account). Push only what cannot be re-issued, delete a secret you no longer need, or pass --allow-billable to accept the charge."
     fi
     if [ "$exists" = 1 ]; then
       gcloud --quiet secrets update "$id" --project="$proj" --update-annotations="$ann" >/dev/null
