@@ -387,7 +387,8 @@ in
         default = 6;
         description = ''
           Hard cap on billable (enabled + disabled) secret versions in the project.
-          secrets-push refuses a push that would exceed it unless given --force. The
+          secrets-push refuses a push that would exceed it unless given --allow-billable,
+          and prints the count on every run (`secrets-push --count` alone). The
           default is Secret Manager's free tier, which is 6 active versions per BILLING
           ACCOUNT (not per project), so lower it if other projects on that account use
           Secret Manager too.
