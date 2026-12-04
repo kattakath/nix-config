@@ -228,7 +228,9 @@ The case *for*: `media-queue.nix` is 1,077 lines and only **3 of them** are medi
 `SIGSTOP`/`SIGCONT` pause on the job's process group, `MAINPID`-style orphan adoption
 across worker restarts, stranded-retry reclaim, Low Power Mode deferral — is a generic
 *durable, priority-tiered, pausable launchd job queue*. That is a genuinely reusable
-primitive with no equivalent in nixpkgs.
+primitive. Correction 2026-12-04: nixpkgs does ship one, `pueue` (4.0.4 at the pin, with
+home-manager's `services.pueue`); it lacks auto-retry and a dead-letter state and runs a
+resident daemon, so it was rejected (the comparison is in `media-queue.nix`'s header).
 
 The case *against*, which wins today:
 

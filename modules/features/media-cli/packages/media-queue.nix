@@ -31,6 +31,15 @@
 # What is left for this file is the part launchd has no opinion about: what a
 # job IS, and what to do with one that fails.
 #
+# THE COMMUNITY TOOL, COMPARED (2026-12-04, .claude/rules/upstream-first.md):
+#   ✅ pueue owns this → not using it, because the pinned pueue 4.0.4 (nixpkgs,
+#      with home-manager's services.pueue as a RunAtLoad+KeepAlive launchd agent)
+#      has no automatic retry and no dead-letter: `pueue add --help` has no
+#      retry option, `pueue restart` is manual, a failed task just sits in the
+#      list. And pueued is a resident daemon, where launchd's QueueDirectories
+#      costs nothing while the queue is empty. Retire this when pueue gains
+#      per-task auto-retry with a give-up state, and an idle-exit daemon.
+#
 # ONE FILE PER JOB, not one job per selection. It costs a process per file and
 # buys everything else: progress is just the queue depth, retry and cancellation
 # are per file, and one hopeless file cannot drag its neighbours down with it. A
