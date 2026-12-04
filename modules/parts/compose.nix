@@ -108,10 +108,8 @@ let
             agent-skills-mac-automation
             agent-skills-vercel-agent
             nixpkgs-claude-code
-            # kattakath-skills is back on this seam (2026-11-28): modules/home/default.nix
-            # imports plugins/markup-lsp/servers.nix from it. It was absent 2026-10-02 →
-            # 2026-11-28, when it had no home-manager consumer; checks.nix still reads
-            # `inputs.kattakath-skills` directly in the flake engine as well.
+            # kattakath-skills: modules/home/default.nix imports
+            # plugins/markup-lsp/servers.nix from it (checks.nix also reads the input).
             kattakath-skills
             # jsonResumeUrl: the raw resume.json URL (or null), consumed by modules/home/default.nix
             # to bake into the jsonresume package as its default --url (darwin
@@ -237,11 +235,9 @@ let
         cloudflaredConnectorModule = cloudflared-connector;
         firmwareSecretsModule = firmware-secrets;
         # The Pi's hardware modules (kernel/firmware/sd-image) reach
-        # hosts/raspberry.nix through here, NOT through a per-call `extraModules`:
-        # that per-call wiring made the private [redacted] flake (retired
-        # 2026-09-15) repeat the same two modules to build the same Pi — a shape
-        # leak. nix-config must build every host standalone; a composition layer
-        # passes data only.
+        # hosts/raspberry.nix through here, NOT through a per-call `extraModules`
+        # (a shape leak): nix-config must build every host standalone, and a
+        # composition layer passes data only.
         nixosHardware = nixos-hardware;
         # For hosts/nixos.nix's `build-vm` variant, whose QEMU runner executes
         # on the aarch64-darwin Mac. LAZY: only `system.build.vm` forces it, so
@@ -290,8 +286,7 @@ let
       identity ? identityArgs,
       extraModules ? [ ],
       # Private / third-party home-manager modules (see docs/private-home-modules.md).
-      # A generic seam with no second caller today — [redacted], the flake that
-      # used it, was retired 2026-09-15 — and the fleet's own hosts pass nothing.
+      # A generic seam with no caller today; the fleet's own hosts pass nothing.
       extraHomeModules ? [ ],
     }:
     nix-darwin.lib.darwinSystem {
@@ -303,9 +298,7 @@ let
           nixpkgs.overlays = [ nix-vscode-extensions.overlays.default ];
         }
         # nix-darwin owns the Nix daemon and /etc/nix/nix.conf (`nix.enable`, the
-        # default). Until 2026-11-27 Determinate Nix did, and this block routed the
-        # same settings through `determinateNix.customSettings`; ADR-018 moved every
-        # host to upstream Nix and retired that lane. The Linux builder and the
+        # default; upstream Nix since ADR-018). The Linux builder and the
         # store GC are nix-darwin's own (modules/darwin/nix.nix).
         (
           _:
@@ -320,14 +313,9 @@ let
               # unproven cause). Same value as modules/nixos/nix-cache.nix.
               narinfo-cache-positive-ttl = 86400;
 
-              # DEDUPLICATE AS PATHS LAND (2026-09-15). This store ran its whole
-              # life with hard-linking off: the first `nix store optimise` after a
-              # 22.1 GiB garbage collection linked 326,352 files and returned a
-              # further ~4 GiB, and `nix-collect-garbage` had been reporting "hard
-              # linking is currently saving 0.0 KiB" all along. Setting it here
-              # makes that continuous rather than a ritual nobody remembers to run
-              # — the cost is a hash+link step on every store write, which is the
-              # right trade on a machine that substitutes whole fleet closures.
+              # DEDUPLICATE AS PATHS LAND: with it off, a first `nix store optimise`
+              # returned ~4 GiB more (2026-09-15). Cost: a hash+link step per store
+              # write, the right trade on a machine that substitutes whole closures.
               auto-optimise-store = true;
 
               # Build-time GC floor — same values as NixOS, one source
@@ -335,36 +323,16 @@ let
               min-free = storeRetention.minFree;
               max-free = storeRetention.maxFree;
 
-              # WHY THE OPERATOR IS TRUSTED (2026-09-15). Nix's default is
-              # `trusted-users = root`, and a NON-trusted user's client-side
-              # settings are silently discarded by the daemon. That is not a
-              # theoretical limit — it is the root cause of the "raspberry must build
-              # itself" saga: after CI warms the closure into Cachix, a Mac that
-              # had already queried those paths while they were absent keeps the
-              # 404 in its narinfo NEGATIVE cache for an hour and goes on planning
-              # a BUILD. The one-word fix, `--narinfo-cache-negative-ttl 0`, is
-              # answered with "ignoring the client-specified setting … you are not
-              # a trusted user", so the operator cannot clear it at all and the
-              # tempting escape is to move the build onto the Pi (now blocked,
-              # .claude/hooks/pretooluse-bash-guard.js Rule 1d). Same mechanism
-              # silently ignores `--builders` and `--max-jobs 0`.
-              #
-              # Cost, stated rather than waved past: a trusted user can set
-              # substituters and other restricted settings for their own builds,
-              # which is close to root-equivalent for store CONTENT. Accepted for
-              # the OPERATOR alone: that user already has admin + sudo and owns
-              # this very file, so the grant adds no capability they lacked — it
-              # only stops the daemon discarding their intent.
-              #
-              # "admin" is a macOS role, "trusted" is a Nix-daemon role — they are
-              # NOT the same grant. Any future account gets the macOS one by
-              # itself; this list grows only as a recorded decision. From an
-              # untrusted session every restricted client option (`--option …`,
-              # notably the documented raspberry cache-trap escape
-              # `--narinfo-cache-negative-ttl 0`) is answered with "ignoring the
-              # client-specified setting … you are not a trusted user", while
-              # everything DAEMON-side — the Cachix substituter and key above —
-              # still applies.
+              # WHY THE OPERATOR IS TRUSTED (2026-09-15). The daemon silently discards a
+              # NON-trusted user's client settings ("ignoring the client-specified
+              # setting … you are not a trusted user"), including the raspberry
+              # cache-trap escape `--narinfo-cache-negative-ttl 0`, `--builders` and
+              # `--max-jobs 0`; the tempting escape is then building on the Pi (blocked,
+              # pretooluse-bash-guard.js Rule 1d).
+              # Cost: a trusted user is close to root-equivalent for store CONTENT.
+              # Accepted for the OPERATOR alone, who already has admin + sudo.
+              # "admin" (macOS) and "trusted" (Nix daemon) are NOT the same grant; this
+              # list grows only as a recorded decision.
               #
               # Lands in /etc/nix/nix.conf, which the daemon reads only at
               # startup (nix-darwin restarts it when the file changes) — see
@@ -399,17 +367,14 @@ let
           }
         )
         nix-homebrew.darwinModules.nix-homebrew # declaratively install brew (arch-correct prefix)
-        # Provides `age.secrets.*` (host-decrypted agenix secrets) — dropped when
-        # the fleet's runner retirement collapsed agenix to an operator-only vault
-        # (#184), re-added 2026-08-23 for modules/darwin/github-runner.nix's
-        # host-decrypted GitHub App key. Inert unless a host actually declares
-        # `age.secrets.*`.
+        # Provides `age.secrets.*` (host-decrypted agenix secrets, e.g.
+        # modules/darwin/github-runner.nix's GitHub App key). Inert unless a host
+        # declares `age.secrets.*`.
         agenix.darwinModules.default
         # local.tart.githubRunners.* option surface (ephemeral Tart-VM CI runners) —
         # in the BASE list, not per-call extraModules, so EVERY mkDarwin
-        # composition has the options ([redacted] called mkDarwin itself and a
-        # per-call wire broke its eval — the PR #452 lesson, second verse; that
-        # flake went 2026-09-15, but the argument holds for any future caller).
+        # composition has the options (a per-call wire broke an external caller's
+        # eval once — the PR #452 lesson).
         # Inert unless a host sets local.tart.githubRunners (hosts/macos.nix).
         tart-github-runner
         # local.tart.gitlabRunner option surface (declarative gitlab-runner on the

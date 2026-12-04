@@ -229,22 +229,10 @@ let
             # stack's incoming `cloudflare_notification_policy`
             # (alert_type = "tunnel_health_event"). A notification policy carries
             # its recipients inline, so the address has to reach the render.
-            #
-            # `config.fleet.googleAccount` is the fleet's CANONICAL identity
-            # (docs/identity-and-offboarding.md) and is deliberately NOT one of the
-            # four `identityArgs`. REJECTED: an email literal in raspberry-tunnel.nix —
-            # that is a second copy of an identity this repo already holds once
-            # (the duplication this repo treats as a bug) and it would put that
-            # identity in a public repo.
-            #
-            # NOT A NEW NAME: `gcpFoundationConfig` below already threads
-            # `operatorAccount = googleAccount` into infra/gcp/foundation.nix,
-            # which takes it under exactly that name — so the stacks keep ONE
-            # spelling for one value rather than two.
-            #
-            # ORDER IS DELIBERATE: the argument lands BEFORE its consumer exists.
-            # Module args are lazy, so an entry nothing reads is inert; the reverse
-            # order (a consumer for an argument that is not threaded) fails eval.
+            # `config.fleet.googleAccount` is the CANONICAL identity
+            # (docs/identity-and-offboarding.md); an email literal in
+            # raspberry-tunnel.nix would be a second copy. Same name as
+            # gcpFoundationConfig's `operatorAccount`, so one value has one spelling.
             operatorAccount = googleAccount;
           };
         }
@@ -325,20 +313,10 @@ let
         pkgs.gnused
         pkgs.jq
       ];
-      # SIX scopes, not four. The list below used to name only the Tunnel + three
-      # Zone groups, which has been WRONG since #737 gave this stack
-      # `cloudflare_zero_trust_access_application.raspberry_ssh` AND
-      # `…_access_policy.raspberry_ssh_operator`: a token holding only those four 403s
-      # on the policy, measured 2026-10-02 and recorded verbatim in
-      # mkCfTunnelImport below. An error message that under-states the scopes sends
-      # the operator at a 403 it already knows about, so it is a defect, not prose.
-      #
-      # PROVENANCE OF THE TWO NEW NAMES, separated from the measurement: the 403
-      # proves an Access scope is NEEDED; it does not spell the permission group.
-      # Both names are read off Cloudflare's own permission registry
-      # (developers.cloudflare.com/fundamentals/api/reference/permissions/, read
-      # 2026-10-02): "Access: Apps and Policies Edit" and "Notifications Edit",
-      # both account-scoped. Neither has been exercised with a re-scoped token yet.
+      # SIX scopes, not four: since #737 the stack owns the SSH Access app + policy, and a
+      # four-scope token 403s on the policy (measured 2026-10-02, see mkCfTunnelImport).
+      # The two Account group NAMES come from Cloudflare's permission registry, not the
+      # 403, and have not yet been exercised with a re-scoped token.
       text = ''
         ${tofuHelp name}
         if [ -z "''${CLOUDFLARE_API_TOKEN:-}" ]; then
