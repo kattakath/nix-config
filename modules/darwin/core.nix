@@ -253,6 +253,17 @@ in
         FK_StandardViewSettings = finderStandardViewSettings;
         StandardViewSettings = finderLegacyViewSettings;
       };
+
+      # AirPlay Receiver OFF: while on (macOS's default, key absent), ControlCenter
+      # listens on *:5000 and *:7000 on every interface, against this client Mac's
+      # no-inbound posture, and squats a common dev-server port. `Reciever` is
+      # Apple's own misspelling. The key is per-HOST (CIS macOS benchmark
+      # remediation: `defaults -currentHost write …`), so it goes to the ByHost
+      # path, the same form upstream's typed `controlcenter` options use
+      # (defaults-write.nix); `defaults` maps that path to the UUID-suffixed file
+      # (measured 2026-12-03). No typed nix-darwin option models this key.
+      CustomUserPreferences."~${config.system.primaryUser}/Library/Preferences/ByHost/com.apple.controlcenter".AirplayRecieverEnabled =
+        false;
     };
 
     # `system.keyboard.*` is deliberately left at defaults — the operator has no
