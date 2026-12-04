@@ -133,6 +133,16 @@ in
               flakePackages.${pkgs.stdenv.hostPlatform.system}.terranix-drift;
           }
         )
+        # The Claude state archive's age recipients: the operator's agenix set, imported from
+        # its one home so a new YubiKey reaches the archive with no edit here. Engine-set,
+        # like terranixDrift.package: the home profile stays free of any key.
+        (
+          { loginName, ... }:
+          {
+            home-manager.users.${loginName}.local.claudeStateArchive.recipients =
+              (import ../../secrets/operator-recipients.nix).operatorKeys;
+          }
+        )
         # What fleet-gauges probes: THIS operator's owners, repo, Grafana region and
         # heartbeat-watched agents, read from config.fleet so each keeps one spelling. Operator-only, like the rest of this
         # list; the home profile gates `enable` and ships no owner of its own.

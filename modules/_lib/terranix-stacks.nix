@@ -45,4 +45,9 @@ in
   # The doctors' state dir (packages/doctor-report.nix writes each run there, and
   # packages/fleet-gauges.nix reads the latest). Same family, same reason.
   doctorStateDirName = "nix-config-doctors";
+
+  # The Claude state archive's state dir (status.json: per-profile last success and the
+  # destination's size), written by packages/claude-state-archive.py and re-sent hourly by
+  # packages/fleet-gauges.nix. Same family, same reason.
+  claudeArchiveStateDirName = "nix-config-claude-state-archive";
 }

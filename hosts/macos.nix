@@ -428,6 +428,12 @@ in
     # Fava starts on demand. The journal path is a symlink the operator points at the data
     # folder: ~/.local/share/ledger -> the Drive "Ledger" folder.
     local.beancount.enable = true;
+
+    # Daily 03:30 age-encrypted archive of both Claude profiles (monthly sealed + month-to-
+    # date) into Drive, through the hand-placed link ~/.config/nix-config/claude-state-archive-dest
+    # -> the archive's Drive folder (docs/new-mac-runbook.md; mark it Online only). The work profile rides
+    # under the dated exception in modules/home/claude-state-archive.nix.
+    local.claudeStateArchive.enable = true;
   };
 
   # ---- OpenDesign: kill the in-app self-updater --------------------------------
