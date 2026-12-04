@@ -2,7 +2,7 @@
 #
 # THE ONLY FILE ANYTHING OUTSIDE THIS DIRECTORY IMPORTS. Absorbed from the
 # standalone github:kattakath/nix-local-rag flake by PLAIN COPY — history stays
-# in the archived origin repo, per the operator's decision.
+# in the archived origin repo, per the operator's decision. Story: docs/monoflake-capsule-adr.md.
 #
 # WHAT THIS CAPSULE IS: the local-first RAG stack. A loopback-only launchd
 # Postgres+pgvector+pgsql-http, a local Ollama embed model, and an in-DB
@@ -11,98 +11,37 @@
 #
 # THE SEAM THAT MATTERS. `local.rag.pgvector.databaseUri` is read by
 # modules/home/plugin-mcp.nix and handed to the plugin-lane `postgres` MCP
-# launcher as `DATABASE_URI`. That one string is how the local RAG store (`ragdb`)
-# reaches Claude Code, and it is the named acceptance criterion for
-# this wave. ./checks/module-evaluations.nix pins its value as a LITERAL so a
-# port/role/db rename fails a check instead of quietly returning zero rows.
+# launcher as `DATABASE_URI`. ./checks/module-evaluations.nix pins its value as a
+# LITERAL so a port/role/db rename fails a check instead of quietly returning zero rows.
 #
-# ---- WHAT MOVED, AND WHAT DID NOT ------------------------------------------
-#   modules/ollama-local.nix    -> ./ollama-local.nix     BYTE-IDENTICAL
-#   modules/pgvector-local.nix  -> ./pgvector-local.nix   BYTE-IDENTICAL
-#     The two stay ADJACENT because pgvector-local.nix does
-#     `imports = [ ./ollama-local.nix ]` — that relative literal is the whole
-#     reason `local.rag.pgvector` can single-source `embedModel`/`embedDim`
-#     from `local.rag.ollama` even when a consumer imports only the
-#     postgres half. Flattening them to the capsule root (rather than keeping a
-#     `modules/` subdirectory) also keeps that literal a SIBLING path, which is
-#     what the capsule invariant permits.
-#   flake.nix's `homeManagerModules.default` -> the `localRag` binding below,
-#     the same two-element `imports` attrset it always was.
-#   flake.nix's `module-evaluates` check      -> ./checks/module-evaluations.nix,
-#     body and comments intact, plus a second check: the `inert` kill-switch
-#     gate (see that file for why it is load-bearing here and not a nicety).
-#   README.md                                 -> ./README.md (rehomed; Install
-#     now describes in-tree use).
-#   flake.nix's treefmt block + checks.treefmt -> DROPPED. This repo's own
-#     treefmt.nix / `checks.formatting` already covers this tree; a capsule
-#     carrying a second formatter config would be two sources of truth for one
-#     `nix fmt`. Same call the capsules before this one made.
+# ollama-local.nix and pgvector-local.nix stay ADJACENT (both byte-identical to the
+# origin): pgvector-local.nix does `imports = [ ./ollama-local.nix ]`, which is how
+# `local.rag.pgvector` single-sources `embedModel`/`embedDim` even when a consumer
+# imports only the postgres half, and a SIBLING path is what the capsule invariant permits.
+# The origin's treefmt block was dropped: this repo's treefmt.nix already covers the tree.
 #
-# NO PACKAGES. This capsule registers no
-# `perSystem.packages` — the satellite had none either. Everything it installs
-# (ollama, postgresql, pgvector, pgsql-http) is nixpkgs', reached through
-# `home.packages` from inside the modules. There is nothing here to shellcheck,
-# so the "keep the satellite's build coverage" argument (ADR-002 §7.4) does not
-# apply and no `-packages` check is invented to look symmetrical.
+# NO PACKAGES: everything installed is nixpkgs', via `home.packages` inside the modules,
+# so no `-packages` check is invented to look symmetrical (ADR-002 §7.4).
 #
 # NO `programs.localRag.enable`. ADR-002 §4 names a wrapping third switch as
-# "the two-switch regression the brief forbids": `local.rag.ollama.enable`
-# and `local.rag.pgvector.enable` each gate their own
-# `config = lib.mkIf (cfg.enable && isDarwin)`, and a consumer that wants only
-# the embedding half must keep being able to say so. `./checks/…`'s `inert`
-# check is what makes that design honest rather than merely smaller.
+# "the two-switch regression the brief forbids": `local.rag.ollama.enable` and
+# `local.rag.pgvector.enable` each gate their own config, and a consumer that wants only
+# the embedding half must keep being able to say so. `./checks/…`'s `inert` check keeps
+# that design honest.
 #
 # ---- WHY THE RAW SEAM AND NOT `flake.modules.homeManager.local-rag` ---------
+# `flake.modules`' `deferredModule` wraps each definition in `imports`, which for
+# home-manager can reorder `home.packages` and so move `darwin-system`'s drv
+# (modules/parts/capsules.nix § The RAW module seam). MEASURED here: both seams gave the
+# same darwin-system drv, because this capsule adds no `home.packages` directly.
+# `capsuleModules` is chosen anyway: it is the seam every home-manager capsule uses, and
+# the day ./pgvector-local.nix gains a `home.packages` entry, `flake.modules` would move
+# the drv silently under a green `nix flake check`. Keyed `local-rag` (not the brief's
+# `localRag`) to match the directory, so `checks.capsule-registry` needs no translation.
 #
-# UPSTREAM FIRST → ✅ `flake-parts.flakeModules.modules` exists (pinned
-# flake-parts extras/modules.nix:32-73), modules/parts/capsules.nix imports it,
-# and the two NIXOS capsules ride it. For a HOME-MANAGER capsule this repo has a
-# second seam, `capsuleModules` (`lazyAttrsOf raw`, a definition passed through
-# UNCHANGED), because `flake.modules`' element type is `deferredModule`, whose
-# merge wraps every definition in `{ imports = [ … ]; }` — and for home-manager
-# that wrap is observable: `home.packages` is a LIST whose merge order becomes
-# `buildEnv`'s `paths` order in `home-manager-path`, which decides who wins a
-# filename collision. Wave 4 measured keychain-secrets' four CLIs moving ahead
-# of postgresql in that list, and `darwin-system…drv` moving with them
-# (modules/parts/capsules.nix § The RAW module seam).
-#
-# MEASURED FOR THIS CAPSULE, both ways, rather than assumed either way:
-#
-#   capsuleModules.homeManager.local-rag  ┐ BOTH ->
-#   flake.modules.homeManager.local-rag   ┘ /nix/store/pqsjb0dcmy0bndgzwkcaxg8fdvabwk59-
-#                                             darwin-system-26.11.4cff07d.drv
-#
-# i.e. the wrap does NOT bite here — this capsule contributes nothing to
-# `home.packages` directly (its packages arrive via `local.rag.pgvector`, from
-# inside the module), so the extra level of `imports` leaves the collected order where it
-# was. `capsuleModules` is chosen anyway, for two reasons that are not
-# "it measured different":
-#
-#   1. CONSISTENCY. It is the seam the other home-manager capsules use, and
-#      the one line in compose.nix that reads them (`inherit
-#      (config.capsuleModules.homeManager) …`) then carries them all.
-#   2. IT KEEPS BEING TRUE. Order-insensitivity here is a property of what this
-#      capsule happens to install today, not of the class. The day someone adds
-#      a `home.packages` entry to ./pgvector-local.nix, `flake.modules` would
-#      start moving `darwin-system`'s drv — a silent change with a green
-#      `nix flake check`. capsules.nix' rule is "a class whose collection order
-#      is observable uses the raw seam"; home-manager is that class regardless
-#      of today's contents.
-#
-# (The ADR-002 wave brief for this capsule asked for
-# `flake.modules.homeManager.localRag`. The deviation is the seam and the
-# spelling only: it is registered, internal either way — modules/parts/touchup.nix
-# suppresses `flake.modules` from the public output surface — and keyed
-# `local-rag` to match the directory, like every other capsule, so
-# `config.capsules` and `readDir ./modules/features` agree without a translation
-# table. That equality IS `checks.capsule-registry`.)
-#
-# THE CAPSULE INVARIANT is mechanical, not a convention: nothing in here may
-# reach OUTSIDE this directory by path, enforced by
-# ast-grep/rules/capsule-must-not-reach-out.yml (`files: modules/features/**`,
-# `kind: path_expression`, severity error) riding the existing
-# `checks.<system>.ast-grep` gate. That is why ./checks/module-evaluations.nix
-# takes `module` and `home-manager` as ARGUMENTS instead of importing upward.
+# THE CAPSULE INVARIANT is mechanical: nothing in here may reach OUTSIDE this directory
+# by path (ast-grep/rules/capsule-must-not-reach-out.yml, via `checks.<system>.ast-grep`).
+# That is why ./checks/module-evaluations.nix takes `module` and `home-manager` as ARGUMENTS.
 { inputs, lib, ... }:
 let
   # What the satellite published as `homeManagerModules.default`, spelled the

@@ -18,10 +18,8 @@
 # working: the Finder Services bake absolute /nix/store paths into their
 # document.wflow, and the operator's own notes are written in the direct form.
 # A dispatcher that REPLACED them would be a breaking change bought for a
-# shorter help listing. (A third was claimed here until 2026-09-16 —
-# `nix run .#media-describe` — but this capsule publishes no apps at all, so
-# that consumer never existed. See the README's "There is no
-# `nix run .#media-describe`".)
+# shorter help listing. (There is no `nix run .#media-describe`: this capsule
+# publishes no apps — see the README.)
 #
 # THE LINE THE DISPATCHER DRAWS: `media` is what a HUMAN types; the bare names
 # are what MACHINES call. Every tool an operator runs BY HAND belongs behind the
@@ -31,8 +29,6 @@
 #
 # A verb is ADDITIVE (the binary keeps its name), so who calls a tool never
 # excludes it; only an arg0/TCC or seam breakage does (media-worker below).
-# Excluding `enqueue` had a real cost: a shell-started `media-describe` pass
-# could not join the `media queue` list the Quick Action's copy appears in.
 #
 # WHAT IS DELIBERATELY NOT A VERB, and why each one would break if it were:
 #

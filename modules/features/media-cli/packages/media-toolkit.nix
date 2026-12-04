@@ -11,91 +11,29 @@
 #   media-extract-audio [--mp3|…] <file>…  pull out the audio track
 #   media-gif [--budget 1M] <video>        looping GIF that fits a byte budget
 #
-# THE NAMING SCHEME: one domain prefix, verb first, flat. `media` is the domain
-# word and stays bare, because a dispatcher named for its domain is the standard
-# shape (git, nix, docker). Everything else is `media-<verb>`.
+# NAMING: one domain prefix, verb first, flat — `media` is the bare dispatcher (as git,
+# nix, docker) and everything else is `media-<verb>`, matching the fleet's other CLI sets.
+# Renamed 2026-09-05 from three clashing schemes (fix-*, bare nouns, media-queue-*), with
+# no aliases: fix-google-video → media-transcode (it re-encodes ANY editor-hostile codec,
+# nothing Google-specific) and photo-describe → media-describe (it handles screenshots too).
 #
-# Matches this fleet's own precedent rather than a generic convention:
-# The fleet's other extracted CLI sets settled on a flat `<domain>-<verb>`
-# prefix with no dispatcher layer. This is that
-# scheme plus the umbrella it had already grown.
+# A symlinkJoin, not one dispatching binary: each CLI stays its own shellchecked
+# derivation, and `home.packages` carries one entry that cannot drift as CLIs are added
+# (media-extract-audio once shipped as a flake package but was missing from PATH).
 #
-# Renamed 2026-09-05, from three clashing schemes that had accreted from
-# different directions: a `fix-*` prefix (fix-media, fix-extension,
-# fix-google-video), bare nouns (photo-describe, extract-audio), and the
-# `media-queue-*` family. Two of those names were actively wrong, not merely
-# inconsistent:
-#
-#   fix-google-video -> media-transcode
-#     Named for a SYMPTOM and, worse, for one vendor. Its codec allowlist is
-#     h264|hevc|prores|mpeg4|mjpeg — it re-encodes ANY editor-hostile codec
-#     (VP9, AV1), and nothing in the script is Google-specific. The Google
-#     Photos Takeout story is real and stays in that file's header, where a
-#     motivating anecdote belongs; it has no business in a permanent CLI name.
-#
-#   photo-describe -> media-describe
-#     A fourth prefix owned by a single tool, and inaccurate besides: it handles
-#     screenshots and receipts too (Apple's aesthetics pass returns an
-#     is_utility flag precisely so it can skip captioning those).
-#
-# The cost was real and was accepted deliberately: the machine cost is nil (the
-# Finder .workflow bundles are generated from these derivations and follow a
-# rename automatically), but the operator's muscle memory and notes were written
-# in the old form. No aliases ship, because this flake was two hours old with a
-# single consumer when the rename landed — the moment for it was exactly then.
-#
-# A symlinkJoin, deliberately, not a single dispatching binary: each CLI stays
-# its own derivation and is shellchecked
-# and testable on its own. This only bundles them, so `home.packages` carries
-# one entry instead of drifting out of sync as CLIs are added — which already
-# happened once: media-extract-audio shipped as a flake package but was never added
-# to home.nix, so it was reachable by `nix run` and absent from PATH.
-#
-# TWO DIFFERENT MEMBERSHIP QUESTIONS, and conflating them is the mistake this
-# comment exists to prevent:
-#
-#   1. What ships in THIS CAPSULE?  "Media work you want to add or strip off as
-#      one unit" — one `local.mediaCli.enable`. That is a capsule-scope
-#      question, and it is generous.
-#   2. What goes in THIS BUNDLE?  A CLI that ACTS ON A MEDIA FILE the operator
-#      selected, on this machine. That is a dependency-scope question, and it
-#      is strict — because `media-toolkit` is what the Finder
-#      Services put on their PATH (media-worker takes only media-fix and media-describe), so every member becomes a runtime dependency
-#      of the Finder Services.
-#
-# `obs-fb-setup` answers YES to (1) and NO to (2): it writes an OBS config
-# profile and reads a Keychain secret. It configures an app; it never touches a
-# media file.
-#
-# So it lives in this capsule, behind its own opt-in module option, and stays
-# OUT of this bundle. Folding it in would put a Keychain read on the Finder
-# Services' PATH for no reason, and would make
-# "media-toolkit" mean only "vaguely about media", which is not a useful thing
-# for it to mean.
-#
-# media-fix-extension is the one member that changes no bytes — it only renames. It
-# still belongs: it operates directly on the selected media file and repairs it
-# for the same consumer (Finder/Photos) the other two serve, and the rule above
-# exists to exclude tools that never touch a file at all, not to require a
-# re-encode.
-#
-# media-fix is the odd one out in the other direction: it transforms nothing
-# itself, it DISPATCHES to the members that do. It belongs here because it is
-# the entry point the Finder Services actually call, and because splitting a
-# dispatcher from the things it dispatches to is how the two drift apart.
-#
-# media-describe is the third edge case, and the closest call. It changes no
-# pixels — like media-fix-extension it only rewrites what the file SAYS about itself
-# — and it is the only member with a soft dependency on a service (Ollama) that
-# lives outside its closure. It still belongs: it acts directly on the media
-# file the operator selected, and it repairs the same defect media-fix-extension does
-# for the same consumer — a file Finder and Spotlight cannot answer questions
-# about. It is also the natural next stage AFTER media-fix-extension, whose --print0
-# seam it consumes exactly as media-fix does.
-#
-# The Ollama dependency is what keeps it from being folded into media-fix's
-# --image pipeline: a repair must finish offline and in bounded time, and a
-# vision model is neither. So describing stays a separate, explicit verb.
+# TWO DIFFERENT MEMBERSHIP QUESTIONS — conflating them is the mistake this comment prevents:
+#   1. What ships in THIS CAPSULE? Media work added or stripped as one unit, behind one
+#      `local.mediaCli.enable`. Generous.
+#   2. What goes in THIS BUNDLE? Only a CLI that ACTS ON A MEDIA FILE the operator selected.
+#      Strict, because `media-toolkit` is the Finder Services' PATH, so every member
+#      becomes their runtime dependency.
+# `obs-fb-setup` is YES to (1), NO to (2): it configures OBS and reads a Keychain secret,
+# never a media file, so it stays out of this bundle (no Keychain read on the Services' PATH).
+# Edge cases that DO belong: media-fix-extension (renames only, but repairs the selected
+# file); media-fix (transforms nothing, but is the dispatcher the Services call — split
+# from its members, the two drift); media-describe (rewrites only metadata, soft-depends
+# on Ollama). The Ollama dependency is why describing stays a separate verb and not part
+# of media-fix --image: a repair must finish offline and in bounded time.
 {
   symlinkJoin,
   callPackage,

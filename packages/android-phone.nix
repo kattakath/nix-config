@@ -30,16 +30,11 @@
 #   - the connect port changes on Wi-Fi reconnect or device reboot — there
 #     is no stable address to hardcode, which is why `connect` auto-resolves
 #     from mDNS by default instead of taking a fixed ip:port.
-#   - adb's mDNS view can be EMPTY while the phone advertises (stale cache,
-#     2026-08-19; a blind Bonjour backend, 2026-10-06). `mdns_raw` then asks
-#     macOS's own resolver (`dns-sd`) and connects by ip:port. It NEVER restarts
-#     the adb server: that server on tcp:5037 is SHARED (Escrcpy, the emulator,
-#     `adb forward` rules), and a kill strands every other client — Escrcpy's
-#     device list stayed dead until it was relaunched (2026-11-07). The old
-#     restart only existed to apply ADB_MDNS_OPENSCREEN, which platform-tools
-#     37.0.1 deleted along with the openscreen backend; the server now reports
-#     `mdns_backend: LIBADBMDNS` (`adb server-status`) and found both service
-#     types on 2026-11-07.
+#   - adb's mDNS view can be EMPTY while the phone advertises (stale cache, a blind
+#     Bonjour backend). `mdns_raw` then asks macOS's own resolver (`dns-sd`) and
+#     connects by ip:port. It NEVER restarts the adb server: tcp:5037 is SHARED
+#     (Escrcpy, the emulator, `adb forward` rules), and a kill strands every other
+#     client (measured 2026-11-07: Escrcpy stayed dead until relaunched).
 #   - adb has NO "unpair"/"forget" primitive — pairing trust can only be
 #     revoked ON the device (Settings > Wireless debugging > tap device >
 #     Forget). `unpair` here is best-effort: disconnect + jump the device to
