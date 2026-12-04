@@ -226,7 +226,23 @@
         # the one CI runs on every push to main.
         // {
           keychain-secrets-grammar-parse = import ./checks/grammar-parse.nix {
-            inherit pkgs indexGrammar;
+            inherit pkgs indexGrammar indexService;
+            # The emitted loader, from a throwaway home-manager config (backend-inert's shape).
+            # Darwin pkgs on every system: the module is darwin-gated, and its loader text
+            # holds no store path, so this is evaluation only and the linux leg runs it too.
+            loader =
+              (inputs.home-manager.lib.homeManagerConfiguration {
+                pkgs = inputs.nixpkgs.legacyPackages.aarch64-darwin;
+                modules = [
+                  ./module.nix
+                  {
+                    home.username = "tester";
+                    home.homeDirectory = "/home/tester";
+                    home.stateVersion = "24.05";
+                    local.keychainSecrets.enable = true;
+                  }
+                ];
+              }).config.home.file.".config/secrets/loader.sh".text;
             clis = [
               "${set-secret}/bin/set-secret"
               "${secret}/bin/secret"
