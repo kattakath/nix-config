@@ -9,8 +9,8 @@
 # ARCHIVING one: archive it on GitHub, then drop its entry as a `removed` block with
 # `lifecycle.destroy = false` (a forget, never a delete). Until then the stack ignores
 # `archived` (stack.nix), so a kept entry cannot unarchive it.
-# SECURITY: stack.nix turns the five security settings on for every repo here. The one
-# per-repo exception is `dependabot_security_updates = false` (live value on 2026-12-04).
+# SECURITY: stack.nix turns the five security settings on for every repo here. A per-repo
+# exception is `dependabot_security_updates = false` on that repo's entry.
 {
   ismailkattakath = {
     ".github" = {
@@ -22,7 +22,6 @@
       allow_update_branch = false;
       default_branch = "main";
       delete_branch_on_merge = false;
-      dependabot_security_updates = false;
       description = "Default community health files for every public ismailkattakath repository.";
       has_discussions = false;
       has_issues = true;
@@ -154,7 +153,6 @@
       allow_update_branch = false;
       default_branch = "main";
       delete_branch_on_merge = false;
-      dependabot_security_updates = false;
       description = "Ismail Kattakath's GitHub profile README";
       has_discussions = false;
       has_issues = true;
