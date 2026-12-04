@@ -5,6 +5,14 @@ name: update-flake-lock
 # it needs the App token rather than GITHUB_TOKEN, lives in
 # kattakath/.github/.github/workflows/update-flake-lock.yml, lifted from this file.
 # Setup and the App: docs/flakehub-input-freshness.md.
+#
+# EXCEPT the third-party marketplace pins (every root `marketplace-*` input, found by
+# `scan`). The motto pins a third-party ref "reviewed, bumped by PR", so those get their
+# OWN bump PR from the `marketplaces` job, which calls DeterminateSystems/update-flake-lock
+# directly and has NO land step. Nothing else arms it either: auto-merge.yml arms only
+# the operator's PRs, and this one is the CI App's. It waits for a human merge. The
+# reusable cannot do this itself: at v1.1.0 it has no include list and its land step has
+# no off switch, so `lockfile` excludes the same list instead.
 
 on:
   schedule:
@@ -23,7 +31,60 @@ permissions:
   contents: read
 
 jobs:
+  # The marketplace inputs, computed from flake.lock so a new `marketplace-*` input is
+  # routed to human review without editing this file.
+  scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      marketplaces: ${{ steps.list.outputs.marketplaces }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: list
+        run: |
+          set -euo pipefail
+          list=$(jq -r '.nodes[.root].inputs | keys[] | select(startswith("marketplace-"))' flake.lock | paste -sd' ' -)
+          echo "marketplace inputs (human-review PR): ${list:-(none)}"
+          echo "marketplaces=$list" >>"$GITHUB_OUTPUT"
+
+  # Third-party marketplace pins: a bump PR that is NOT armed (see the header).
+  marketplaces:
+    needs: scan
+    if: needs.scan.outputs.marketplaces != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # The App token, so nix-ci (and its `gate`) runs on the PR; GITHUB_TOKEN would not.
+      - id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.CI_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.CI_BOT_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          persist-credentials: false
+      - uses: cachix/install-nix-action@bb0495a1086c46893eee56f32fd192dfe4a15bb9 # v32.0.0
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            access-tokens = github.com=${{ steps.app-token.outputs.token }}
+      # Its own branch: the default one is the `lockfile` job's PR.
+      - uses: DeterminateSystems/update-flake-lock@da03c0f078bc4b2c37ee4f7e072d34bf8f188bb3 # v29
+        with:
+          inputs: ${{ needs.scan.outputs.marketplaces }}
+          token: ${{ steps.app-token.outputs.token }}
+          branch: update-flake-lock-marketplaces
+          pr-title: "darwinConfigurations: bump third-party marketplace pins (human review, not auto-merged)"
+          commit-msg: "darwinConfigurations: bump third-party marketplace pins"
+          pr-labels: dependencies
+
   lockfile:
+    needs: scan
     uses: kattakath/.github/.github/workflows/update-flake-lock.yml@39418bef7087bca062aa4c9faf80eaa9e7b646aa # v1.1.0
     with:
       client-id: ${{ vars.CI_BOT_CLIENT_ID }}
@@ -34,7 +95,8 @@ jobs:
       #   nixpkgs-claude-code tracks nixpkgs MASTER (no Hydra gate) and feeds only darwin,
       #                       which `gate` does not build. Drop it here when the input
       #                       returns to nixpkgs-unstable (checks.<system>.claude-code-pin-exit).
-      inputs-exclude: "nixos-hardware nixpkgs-claude-code"
+      #   marketplace-*       the `marketplaces` job's human-review PR.
+      inputs-exclude: "nixos-hardware nixpkgs-claude-code ${{ needs.scan.outputs.marketplaces }}"
       # Subject per .claude/rules/pr-title.md: a lock-only bump moves every output built
       # from an input, so it names each first-level `nix flake show` category with
       # derivations (lib, identity and templates are input-free data).

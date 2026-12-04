@@ -636,8 +636,9 @@ in
     # PINNED, not auto-updated (operator 2026-11-25, superseding the 2026-11-12
     # "auto-update everything"): a third-party marketplace pins a reviewed commit, its
     # `marketplace-*` flake input's rev, and moves only when the weekly update-flake-lock
-    # bot PR bumps that input. That PR is the per-commit review the old setting skipped,
-    # and its weekly cadence answers the reason the old one existed (measured
+    # run bumps that input in its OWN PR, which nothing arms (that workflow's `marketplaces`
+    # job; the other inputs' PR auto-merges). A human merging that PR is the per-commit
+    # review the old setting skipped, and its weekly cadence answers the reason the old one existed (measured
     # 2026-11-12: unpinned and un-updated, a marketplace silently fell 4 releases behind).
     #
     # LICENCE, and why marketplace-not-vendor is the RIGHT shape here:
