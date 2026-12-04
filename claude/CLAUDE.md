@@ -152,7 +152,7 @@ The bullets below are the home of **look first** and **receipts**.
 - **Reuse is vetted, not blind.** Adopting something is a claim that it works *here*: run it,
   read what it actually ships, and own its pin. An upstream can arrive broken, or quietly gut
   itself in a later version while the name and the install keep working. Owning the pin
-  splits by author: **our own** marketplaces auto-update on their `stable` ref; a **third-party** marketplace pins a reviewed ref, bumped by PR.
+  splits by author: **our own** marketplaces auto-update on their `stable` ref; a **third-party** marketplace pins a reviewed ref, bumped by PR — one a human merges, never auto-armed.
 - **One source of truth.** Extend the thing that already holds this rather than adding a
   parallel copy. Two copies of the same content from two pins drift, and the drift is silent
   — a distinct failure from hand-rolling, and more expensive to find.
