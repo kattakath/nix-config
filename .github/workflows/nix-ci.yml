@@ -275,6 +275,57 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || vars.QUEUE_ENABLED != 'true'
     uses: ./.github/workflows/claude-config-lint.yml
 
+  # LIGHT, and on EVERY event: no AI attribution in the commits this run brings in
+  # (claude/CLAUDE.md § Git authorship). The settings key (`attribution`, user AND repo
+  # scope) is the prevention; this is the backstop. It lives here, not in ci-land,
+  # because the 8 leaks of 2026-11/12 came from Codespaces pushes and GitHub squash
+  # merges, and neither passes through ci-land (audit A1, 2026-12-04). It scans only the
+  # range this event adds, so history that predates the check never fails it.
+  no-ai-trailer:
+    name: no-ai-trailer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - name: Scan the pushed range for AI attribution
+        env:
+          EVENT: ${{ github.event_name }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          MQ_BASE: ${{ github.event.merge_group.base_sha }}
+          MQ_HEAD: ${{ github.event.merge_group.head_sha }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          case "$EVENT" in
+            push) base="$PUSH_BEFORE" head="$SHA" ;;
+            pull_request) base="$PR_BASE" head="$PR_HEAD" ;;
+            merge_group) base="$MQ_BASE" head="$MQ_HEAD" ;;
+            *) base="" head="$SHA" ;;
+          esac
+          # A new ref (all-zero `before`) or a manual run: check the head commit alone.
+          if [ -z "$base" ] || [ -z "${base//0/}" ]; then
+            range=(-1 "$head")
+          else
+            range=("$base..$head")
+          fi
+          # Case-insensitive: a GitHub squash merge writes `Co-authored-by:`.
+          pattern='^(co-authored-by:.*(claude|anthropic)|claude-session:)|generated with \[?claude code'
+          hits=$(git log --format='%H%x09%B' "${range[@]}" | grep -iE "$pattern" || true)
+          if [ -n "$hits" ]; then
+            echo "::error::AI attribution in ${range[*]} (claude/CLAUDE.md § Git authorship):"
+            for c in $(git rev-list "${range[@]}"); do
+              if git log -1 --format=%B "$c" | grep -qiE "$pattern"; then echo "  $c $(git log -1 --format=%s "$c")"; fi
+            done
+            exit 1
+          fi
+          echo "no AI attribution in ${range[*]}"
+
   # THE REQUIRED CHECK of the shared ruleset (kattakath/.github rulesets/main.json).
   # Never rename it. `!cancelled()` so it runs even when a leg failed; the action
   # fails unless every needed job ended EXACTLY as this event expects: `success`
@@ -285,7 +336,7 @@ jobs:
   gate:
     name: gate
     if: ${{ !cancelled() }}
-    needs: [legs, build-linux, gitleaks, cclint]
+    needs: [legs, build-linux, gitleaks, cclint, no-ai-trailer]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
@@ -298,4 +349,5 @@ jobs:
             {"legs": ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || vars.QUEUE_ENABLED != 'true' }},
              "build-linux": ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || vars.QUEUE_ENABLED != 'true' }},
              "gitleaks": ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || vars.QUEUE_ENABLED != 'true' }},
-             "cclint": ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || vars.QUEUE_ENABLED != 'true' }}}
+             "cclint": ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || vars.QUEUE_ENABLED != 'true' }},
+             "no-ai-trailer": true}
