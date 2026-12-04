@@ -89,6 +89,11 @@ in
         link-hook-types = pkgs.callPackage ../../packages/link-hook-types.nix {
           hookTypesNodeModules = config.packages.hook-types-node-modules;
         };
+        # The Claude state archive, config-less: it refuses to run without --config, so this
+        # output exists for checks.<system>.claude-state-archive-fixture (every system, the
+        # push lane). The configured one is installed and scheduled by
+        # modules/home/claude-state-archive.nix.
+        claude-state-archive = pkgs.callPackage ../../packages/claude-state-archive.nix { };
       }
       // lib.optionalAttrs (system == "aarch64-linux") {
         # The LIVE raspberry SD image (not a separate installer): prebuilt in CI
