@@ -223,6 +223,25 @@ in
       # alternative, a .mobileconfig `com.apple.screensaver` payload, is not
       # adopted. Set to "immediate" by hand 2026-12-03.
 
+      # Software Update + App Store: fully automatic. These match the live Mac
+      # (audited 2026-12-03); declaring them makes a reset Mac converge. ONE
+      # OWNER PER KEY: AutomaticallyInstallMacOSUpdates is the only typed key
+      # (upstream `system.defaults.SoftwareUpdate`), so it lives there and NOT in
+      # the CustomSystemPreferences block below, which holds the rest of the same
+      # domain (upstream writes both to /Library/Preferences/com.apple.SoftwareUpdate).
+      SoftwareUpdate.AutomaticallyInstallMacOSUpdates = true;
+      CustomSystemPreferences = {
+        "/Library/Preferences/com.apple.SoftwareUpdate" = {
+          AutomaticCheckEnabled = true;
+          AutomaticDownload = true;
+          CriticalUpdateInstall = true; # security responses + system files
+          ConfigDataInstall = true; # XProtect / MRT data
+        };
+        # App Store app auto-update; the live value is in this SYSTEM domain,
+        # not the user's com.apple.commerce (which has no AutoUpdate key).
+        "/Library/Preferences/com.apple.commerce".AutoUpdate = true;
+      };
+
       # No guest account on a single-operator client Mac.
       loginwindow.GuestEnabled = false;
 
