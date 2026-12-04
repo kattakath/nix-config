@@ -48,14 +48,16 @@
     // with no whitelist, so a nested clone or any other .envrc still asks.
     "direnv": "direnv allow ${containerWorkspaceFolder}",
     // The operator's global Claude context and plugin marketplace, the same sources the
-    // Mac uses (claude/CLAUDE.md; the one rule modules/home/claude-brain.nix places,
-    // `rules.brain-signals-context`; modules/home/default.nix `kattakath` = skills.git @ stable).
+    // Mac uses (claude/CLAUDE.md; the claude/rules/ DIRECTORY, so a rule added for
+    // modules/home/claude-brain.nix reaches the container with no edit here (audit CANON-19);
+    // modules/home/default.nix `kattakath` = skills.git @ stable). AI attribution stays off
+    // through the repo's .claude/settings.json `attribution`, which this container reads.
     // A symlink, not a copy, so the container reads the checkout's one source. It runs at
     // every create; a rebuild wipes ~/.claude (no volume, see below), so it re-runs.
     // `claude` is not on the image PATH (it lives in the devShell), hence `nix develop -c`.
     // Never fatal: no network or a slow eval must not fail the container. `marketplace add`
     // on an already-registered name re-points it, so a re-run is a no-op.
-    "claude": "mkdir -p ~/.claude/rules && ln -sfn ${containerWorkspaceFolder}/claude/CLAUDE.md ~/.claude/CLAUDE.md && ln -sfn ${containerWorkspaceFolder}/claude/rules/brain-signals-context.md ~/.claude/rules/brain-signals-context.md && { nix develop ${containerWorkspaceFolder} -c claude plugin marketplace add 'https://github.com/kattakath/skills.git#stable' || echo 'postCreate: claude marketplace add failed (non-fatal)'; }"
+    "claude": "mkdir -p ~/.claude && ln -sfn ${containerWorkspaceFolder}/claude/CLAUDE.md ~/.claude/CLAUDE.md && ln -sfn ${containerWorkspaceFolder}/claude/rules ~/.claude/rules && { nix develop ${containerWorkspaceFolder} -c claude plugin marketplace add 'https://github.com/kattakath/skills.git#stable' || echo 'postCreate: claude marketplace add failed (non-fatal)'; }"
   },
   "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/nix-config,type=bind",
 
