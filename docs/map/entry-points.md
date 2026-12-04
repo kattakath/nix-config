@@ -362,7 +362,7 @@ rare fresh-machine `nix develop` is the worse trade.
 
 Editor and tooling convenience only — workspace extension recommendations and tasks, and the
 list of untracked files Claude Code copies into a new worktree. The GitHub community files
-(README, CONTRIBUTING, SECURITY, LICENSE; the Code of Conduct is the org default) and `.gitignore` sit beside them.
+(README, `CONTRIBUTING.md`, SECURITY, LICENSE; the Code of Conduct is the org default) and `.gitignore` sit beside them.
 None is read by any flake output.
 
 ### `.devcontainer/devcontainer.json`
