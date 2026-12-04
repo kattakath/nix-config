@@ -211,8 +211,8 @@ in
     };
 
     # Unprovisioned aarch64-linux dev VM, materialised ONLY as the `build-vm`
-    # variant behind `nix run .#nixos`: SSH on 127.0.0.1:2222 and an XFCE desktop
-    # over RDP on 127.0.0.1:13389 (it replaced the UTM `nixos` guest on
+    # variant behind `nix run .#nixos`: SSH and an XFCE desktop over RDP on
+    # Mac-loopback ports (hosts/nixos.nix forwardPorts; it replaced the UTM `nixos` guest on
     # 2026-11-27). The aarch64-linux guest closure builds on the Mac's
     # nix.linux-builder with NO provisioning — there is no installed nixos, no
     # builder VM, no runner.

@@ -2441,11 +2441,37 @@ in
           # fleetAppId first: hygiene found its digits ~10 times (NH-C-fact-twice, 2026-11).
           values-once =
             let
+              vmForward =
+                guestPort:
+                toString
+                  (lib.findFirst (
+                    f: f.guest.port == guestPort
+                  ) null self.nixosConfigurations.nixos.config.virtualisation.vmVariant.virtualisation.forwardPorts)
+                  .host.port;
               entries = [
                 {
                   name = "fleetAppId";
                   home = "hosts/macos.nix";
                   value = toString self.darwinConfigurations.macos.config.local.macosGithubRunner.appId;
+                }
+                {
+                  name = "the nixos VM's SSH forward";
+                  home = "hosts/nixos.nix";
+                  value = vmForward 22;
+                  # A PID in a `ps`/`lsof` fixture, not the port.
+                  exclude = [ "packages/fleet-gauges-test.py" ];
+                }
+                {
+                  name = "the nixos VM's RDP forward";
+                  home = "hosts/nixos.nix";
+                  value = vmForward 3389;
+                }
+                {
+                  name = "local.meTube.port";
+                  home = "modules/home/metube.nix";
+                  value =
+                    toString
+                      self.darwinConfigurations.macos.config.home-manager.users.${loginName}.local.meTube.port;
                 }
               ];
             in
@@ -2460,7 +2486,9 @@ in
                 cd ${self}
                 bad=
                 ${lib.concatMapStrings (e: ''
-                  hits=$(grep -rnwF --exclude-dir=.git -- ${lib.escapeShellArg e.value} . | grep -v -F -- "./${e.home}:" || true)
+                  hits=$(grep -rnwF --exclude-dir=.git -- ${lib.escapeShellArg e.value} . | grep -v -F -- "./${e.home}:"${
+                    lib.concatMapStrings (x: " | grep -v -F -- ${lib.escapeShellArg "./${x}:"}") (e.exclude or [ ])
+                  } || true)
                   inHome=$(grep -cwF -- ${lib.escapeShellArg e.value} ${lib.escapeShellArg e.home} || true)
                   if [ -n "$hits" ] || [ "$inHome" != 1 ]; then
                     echo "values-once: ${e.name}'s value must appear once, in ${e.home} (found $inHome there)." >&2

@@ -335,7 +335,7 @@ in
     # The two loopback download servers. They were nix-darwin `launchd.user.agents`
     # until 2026-09-22; moved here because Home Manager re-bootstraps an agent that
     # has left its launchd domain and the system tier does not (see either header).
-    ./metube.nix # local.meTube — MeTube on 127.0.0.1:8081 for the Chrome extension
+    ./metube.nix # local.meTube — MeTube on 127.0.0.1 (local.meTube.port) for the Chrome extension
     ./yt-dlp-web-ui.nix # local.ytDlpWebUi — yt-dlp-web-ui on 127.0.0.1:3033
     ./wireproxy-agents.nix # local.wireproxyAgents.<name> — one supervised wireproxy per hand-placed config
     # The two inbox Trash sweeps — the SAME move, 2026-10-02, for the same

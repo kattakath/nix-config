@@ -179,13 +179,13 @@ they bite any future second account:
   install; materialised only as the `nix run .#nixos` build-vm, whose guest builds
   locally on the Mac's Linux builder or substitutes from Cachix.
 
-  **THE DESKTOP IS RDP (2026-11-27).** XFCE under xrdp (nixpkgs `services.xrdp`), forwarded to
-  `127.0.0.1:13389`; connect with Microsoft's Windows App. Login is passwordless for the operator
+  **THE DESKTOP IS RDP (2026-11-27).** XFCE under xrdp (nixpkgs `services.xrdp`), forwarded to a
+  Mac-loopback port (`hosts/nixos.nix` `forwardPorts`); connect with Microsoft's Windows App. Login is passwordless for the operator
   account only (one `pam_succeed_if` rule on `xrdp-sesman`; the forward binds the Mac's loopback).
   polkit says YES to wheel, and the screensaver and gnome-keyring are off — a passwordless
   account cannot answer their prompts. It replaced the UTM `nixos` guest, retired the same day.
   Only `-device virtio-gpu-pci` stays: without it the break-glass console is invisible.
-  Access is SSH on `127.0.0.1:2222` (host `forwardPorts` + an sshd bind and firewall port, all
+  Access is SSH on a Mac-loopback port (host `forwardPorts` + an sshd bind and firewall port, all
   inside `vmVariant`), with `services.getty.autologinUser` on the console as break-glass —
   the account has no password, so an un-autologged getty would be an unanswerable prompt.
 

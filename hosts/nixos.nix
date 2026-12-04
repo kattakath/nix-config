@@ -1,6 +1,6 @@
 # Unprovisioned aarch64-linux DEV VM — materialised ONLY as the `build-vm` variant
-# behind `nix run .#nixos`: SSH on 127.0.0.1:2222, and an XFCE desktop over RDP on
-# 127.0.0.1:13389 (Windows App on the Mac). There is no installed nixos, no disk
+# behind `nix run .#nixos`: SSH, and an XFCE desktop over RDP (Windows App on the Mac), on
+# Mac-loopback ports (`virtualisation.forwardPorts` below). There is no installed nixos, no disk
 # layout to provision, no builder VM and no self-hosted runner — CI is GitHub-hosted and
 # local aarch64-linux builds use the Mac's nix.linux-builder (modules/darwin/nix.nix). Distinct from `raspberry`, which targets real
 # Raspberry Pi 4 hardware via nixos-hardware's raspberry-pi/4.
@@ -85,7 +85,7 @@
     }:
     {
       # ---- BREAK-GLASS CONSOLE ----------------------------------------------
-      # SSH on 127.0.0.1:2222 is the only other route in — and this account
+      # SSH over the loopback forward (below) is the only other route in — and this account
       # has NO PASSWORD, so a getty login prompt is unanswerable. If
       # sshd ever fails to start there would be no recovery short of killing
       # QEMU, which is a power-pull for a durable qcow2.
@@ -235,8 +235,8 @@
       # NO WireGuard here, on purpose (added and dropped 2026-10-06): the Mac's
       # no-`wg` posture (hosts/macos.nix, beside masApps.WireGuard) is not a reason to move it into this VM.
 
-      # ---- SSH from the Mac: 127.0.0.1:2222 -> guest 22 ------------------------
-      # `ssh -p 2222 ismail@localhost` from the Mac. The operator's key is already
+      # ---- SSH from the Mac: 127.0.0.1:<host.port> -> guest 22 -----------------
+      # `ssh -p <host.port> ismail@localhost` from the Mac (host.port: forwardPorts below). The operator's key is already
       # in the guest (modules/parts/hosts.nix passes operatorSshKey to nixos) and
       # auth stays KEY-ONLY: modules/nixos/core.nix sets PasswordAuthentication
       # and KbdInteractiveAuthentication false and PermitRootLogin "no", and
@@ -263,14 +263,14 @@
       # EXPOSURE IS THE MAC'S LOOPBACK ONLY. `host.address = "127.0.0.1"` is
       # emitted verbatim into the qemu arg (`hostfwd=${proto}:${host.address}:…`,
       # qemu-vm.nix), so SLiRP binds that address alone — nothing on the LAN
-      # can reach port 2222. Leaving `host.address` at its `""` default would bind
+      # can reach the forwarded port. Leaving `host.address` at its `""` default would bind
       # every Mac interface, which is NOT what was approved. The widened guest
       # bind is harmless on its own merits too: the guest's only NIC is a SLiRP
       # user-mode device with no route in except this one forward.
       #
       # KNOWN ANNOYANCE — deleting the qcow2 regenerates the guest host key, so
-      # the next `ssh -p 2222 localhost` warns REMOTE HOST IDENTIFICATION HAS
-      # CHANGED. Fix: `ssh-keygen -R "[localhost]:2222"` to drop the stale entry
+      # the next `ssh -p <host.port> localhost` warns REMOTE HOST IDENTIFICATION HAS
+      # CHANGED. Fix: `ssh-keygen -R "[localhost]:<host.port>"` to drop the stale entry
       # from ~/.ssh/known_hosts. Deliberately NO Mac-side ~/.ssh/config entry for
       # this host — that is a different layer and was not asked for.
       #
@@ -286,8 +286,8 @@
           };
           guest.port = 22;
         }
-        # RDP from the Mac: 127.0.0.1:13389 -> guest 3389 (xrdp, below). The same
-        # loopback-only exposure as SSH above; 13389, not 3389, so it never
+        # RDP from the Mac: 127.0.0.1:<host.port> -> guest 3389 (xrdp, below). The same
+        # loopback-only exposure as SSH above; a high port, not 3389, so it never
         # collides with an RDP server on the Mac itself.
         {
           from = "host";
@@ -302,7 +302,7 @@
 
       # ---- DESKTOP over RDP (2026-11-27, retires the UTM `nixos` VM) ----------
       # XFCE on Xorg under xrdp, reached from macOS with Microsoft's Windows App
-      # at localhost:13389. upstream option services.xrdp exists → using it
+      # at localhost on the RDP forward above. upstream option services.xrdp exists → using it
       # (pinned nixpkgs nixos/modules/services/networking/xrdp.nix): it renders
       # xrdp.ini and sesman.ini, runs xorgxrdp sessions and declares the
       # `xrdp-sesman` PAM service. No display manager: xrdp-sesman starts each

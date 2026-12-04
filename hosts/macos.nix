@@ -416,7 +416,7 @@ in
     local.ytDlpWebUi.enable = true;
 
     # Loopback MeTube for the sideloaded Chrome extension. The extension's
-    # options still need the address typed once: http://127.0.0.1:8081
+    # options still need the address typed once: http://127.0.0.1:<local.meTube.port>
     local.meTube.enable = true;
 
     # Per-user container runtime (Colima via home-manager's services.colima),

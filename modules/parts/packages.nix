@@ -42,6 +42,13 @@ in
     let
       isDarwin = lib.elem system darwinSystems;
 
+      # The VM's SSH forward, read from its one binding (hosts/nixos.nix; values-once).
+      nixosSshPort =
+        (lib.findFirst (
+          f: f.guest.port == 22
+        ) null self.nixosConfigurations.nixos.config.virtualisation.vmVariant.virtualisation.forwardPorts)
+        .host.port;
+
       # `nix run .#nixos`'s CWD-INDEPENDENT entry point. Darwin-only in practice —
       # only `apps` (below) forces it, and that whole block is `optionalAttrs isDarwin`.
       #
@@ -287,7 +294,7 @@ in
         nixos = {
           type = "app";
           program = "${nixosRunner}/bin/nixos-run";
-          meta.description = "Boot the disposable, headless nixos dev VM in a QEMU window (SSH on 127.0.0.1:2222) — store rebuilt per boot, root disk PERSISTS at $XDG_STATE_HOME/nixos (guest builds on the Mac's Linux builder)";
+          meta.description = "Boot the disposable, headless nixos dev VM in a QEMU window (SSH on 127.0.0.1:${toString nixosSshPort}) — store rebuilt per boot, root disk PERSISTS at $XDG_STATE_HOME/nixos (guest builds on the Mac's Linux builder)";
         };
 
         # `nix run github:kattakath/nix-config#macos` — one-line first
