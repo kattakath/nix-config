@@ -288,8 +288,9 @@ lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
     # RULE UNDER NO CIRCUMSTANCES, AMONG WHICH NATIVE GOOGLE DOCS USAGE AND NEVER DOCX ROUTE
     # IS THE CORE." The claude.ai-synced anthropic-skills `google-workspace` (Drive/Docs via
     # the non-Kattakath connectors) and `docx` (.docx files) are the two skills that route
-    # around it, so they are denied outright (operator's choice, 2026-11-28). Spelling
-    # measured in a fresh bypass session.
+    # around it, so they are denied outright (operator's choice, 2026-11-28). The
+    # `Skill(<plugin>:<name>)` spelling is NOT yet measured to match (00cd73c left it "to be
+    # measured"); both skills still appeared in a session's skill list on 2026-12-04.
     "Skill(anthropic-skills:google-workspace)"
     "Skill(anthropic-skills:docx)"
   ];
