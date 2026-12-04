@@ -79,8 +79,12 @@ in
         # `onFailure: block` one with no node refuses EVERY Bash call (the 2026-11-30 run
         # exited 2 that way). Interactive shells get node from fnm or Homebrew, which this
         # PATH cannot see; a store path pins it instead of borrowing whatever they hold.
+        # `python3` likewise: without a pin it resolves to Apple's /usr/bin/python3 (3.9),
+        # where the sourcer's scripts/watchlist-feed.py dies on a PEP 604 annotation. The
+        # run-path scripts are stdlib-only, so a bare interpreter is enough.
         EnvironmentVariables.PATH = lib.concatStringsSep ":" [
           "${pkgs.nodejs}/bin"
+          "${pkgs.python3}/bin"
           "${config.home.profileDirectory}/bin"
           "/run/current-system/sw/bin"
           "/nix/var/nix/profiles/default/bin"
