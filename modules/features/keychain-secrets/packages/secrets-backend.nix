@@ -133,7 +133,7 @@ let
     # version" were dead code and every never-pushed secret read DRIFT (2026-12-03). The value
     # lives only in a function-local variable; printf is a builtin, so it never reaches an
     # argv or a file. `$(…)` drops trailing LFs and `tr` the rest: the same bytes as before.
-    # checks/backend-status.nix runs both against stubs.
+    # checks/backend-cli.nix runs both against stubs.
     remote_sha() { # ID -> sha of latest version, or EMPTY when absent/unreadable
       local v
       v="$(gcloud --quiet secrets versions access latest --secret="$1" --project="$(project)" 2>/dev/null)" || return 0
