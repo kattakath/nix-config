@@ -41,11 +41,13 @@ severity: error
 #           examples are documentation; the rule cannot distinguish `example =`
 #           from a value, so the placeholder is named here instead.
 #
-# (The regex below also exempts a fourth, `stranger`; its rationale is not
-# recorded here.) This NARROWS the rule by literal names; it does not loosen what it
+# A fourth name, `stranger`, was exempted 2026-09-16 (7e97c0f1) for template-consumer's
+# fixture identity (`loginName = "stranger"`); bbf815be (#765) replaced that fixture with
+# templates/default/flake.nix's own identity, so the name matched nothing and was dropped
+# 2026-12-04 (fleet audit FOUND-DUP-2). This NARROWS the rule by literal names; it does not loosen what it
 # catches. `/Users/ismail/`, `/home/ismail/` and every other operator home stay
 # errors, and ast-grep/rule-tests/nix-hardcoded-home-path-test.yml proves both
-# halves — the three named exemptions are in `valid` (`stranger` is untested), the real homes still in `invalid`.
+# halves — the three named exemptions are in `valid`, the real homes still in `invalid`.
 # KEEP IN SYNC with the companion hook `nix-home-path-lint.js`, which carries the
 # same names for the same reason.
 #
@@ -85,7 +87,7 @@ rule:
   regex: '(^|[^a-zA-Z])/(Users|home)/[a-z][a-z0-9._-]*($|[^a-z0-9._-])'
   not:
     any:
-      - regex: '/(Users|home)/(admin|tester|me|stranger)($|[^a-z0-9._-])'
+      - regex: '/(Users|home)/(admin|tester|me)($|[^a-z0-9._-])'
       # `users.users.<name>.home = "/Users/<name>";` DECLARES where a home is.
       # It is the one place the literal is not just allowed but required: $HOME
       # is undefined at eval, and `config.users.users.<n>.home` here would be a
