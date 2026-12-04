@@ -195,8 +195,8 @@ Smaller, single-purpose CLIs:
   ADR-011 step 7: [`observability-hub-adr.md`](../observability-hub-adr.md). It also re-sends the
   drift check's summary as `terranix_drift_*` gauges and runs `launchd-doctor --json` and
   `unpushed-report --json` (the RPO gauges; rule `fleet-unpushed-stale`), and re-sends the
-  Claude archive's `status.json` (rules `fleet-claude-archive-stale` > 36 h,
-  `fleet-claude-archive-pool` > 30 GiB).
+  Claude archive's `status.json` (rules `fleet-claude-archive-stale` and
+  `fleet-claude-archive-pool`; thresholds `claudeArchiveStaleHours`/`claudeArchiveCapGiB` in `infra/grafana/helpers.nix`).
 - **`claude-state-archive.nix`** (+ `.py`, `-test.py`) — the recovery study's § 3: per Claude
   profile, a SEALED archive per finished month (catch-up seals any missing one, never
   rewrites one) and one month-to-date archive rewritten daily, `tar | zstd | age` streamed to

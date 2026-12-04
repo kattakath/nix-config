@@ -56,7 +56,20 @@ rec {
   # mailing a standing fault as new (study D4). Replayed 2026-12-03 over 13 d against
   # GRAFANA_ALERTS: the hc rule 17 -> 12 episodes, Mac disk 7 -> 4; no onset later, no
   # episode added or lost. Its weakest point: a sleep over 26 h still resolves them.
-  macHold = "26h";
+  macHoldHours = 26;
+  macHold = "${toString macHoldHours}h";
+  # The same hold in a rule's `for`: fleet-gauges-source-errors fires after a source has
+  # errored through one whole hold.
+  macHoldFor = "${toString macHoldHours}h0m0s";
+  # The unpushed-work RPO line, in hours: unpushed-report.py's --stale-hours default (the
+  # gauge counts against it; the rule only names it). Change both together.
+  unpushedStaleHours = 24;
+  # The board's fleet-gauges stamp turns AMBER past this many hours (may be stale, no rule
+  # fires); RED is fleetGaugesStaleHours (operator's choice 2026-12-03, study D2).
+  fleetGaugesAmberHours = 2;
+  # raspberry's redaction canary logs once a day; its two rules read this window, a day
+  # plus 2 h of slack for the timer's jitter.
+  canaryWindowHours = 26;
 
   # ---- healthchecks.io heartbeats, split by area ----
   # The career heartbeats are the registry entries tagged `jobseek` (heartbeats.nix), read

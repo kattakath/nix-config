@@ -56,7 +56,7 @@ let
       (backlogStat {
         title = "Doctor findings (backlog)";
         description = "From the latest published /hygiene and /fleet-doctor runs; it changes only when a doctor runs. A backlog, not an alert: no rule fires on it.";
-        expr = "sum(max by (doctor) (last_over_time(doctor_findings[26h]))) or vector(0)";
+        expr = "sum(max by (doctor) (last_over_time(doctor_findings[${h.macHold}]))) or vector(0)";
         x = 0;
         y = 0;
         w = 6;
@@ -65,7 +65,7 @@ let
       (fleetSeries {
         title = "Open security alerts (backlog)";
         description = "Open code-scanning, Dependabot and secret-scanning alerts across public non-fork repos (fleet-gauges, hourly). A backlog, not an alert: no rule fires on it. Triage at github.com/<owner>/<repo>/security.";
-        expr = "sum by (owner, kind) (last_over_time(github_security_open_alerts[26h]))";
+        expr = "sum by (owner, kind) (last_over_time(github_security_open_alerts[${h.macHold}]))";
         legend = "{{owner}} {{kind}}";
         x = 6;
         y = 0;
@@ -232,7 +232,7 @@ in
             {
               datasource_uid = "grafanacloud-prom";
               model = builtins.toJSON {
-                expr = "min((last_over_time(fleet_credential_expiry_timestamp_seconds[26h]) - time()) / 86400) or min((probe_ssl_earliest_cert_expiry{job=\"raspberry-public-site\"} - time()) / 86400)";
+                expr = "min((last_over_time(fleet_credential_expiry_timestamp_seconds[${h.macHold}]) - time()) / 86400) or min((probe_ssl_earliest_cert_expiry{job=\"raspberry-public-site\"} - time()) / 86400)";
                 instant = true;
                 refId = "A";
               };
@@ -382,12 +382,12 @@ in
         (mkRule {
           uid = "fleet-gauges-source-errors";
           name = "fleet-gauges source failing";
-          summary = "fleet-gauges source {{ $labels.source }} has errored for 26 h";
+          summary = "fleet-gauges source {{ $labels.source }} has errored for ${toString h.macHoldHours} h";
           description = "One source failing every run; its gauges are missing. The reason is in ~/Library/Logs/fleet-gauges.log.";
-          expr = "max by (source) (last_over_time(fleet_gauges_source_errors[26h]))";
+          expr = "max by (source) (last_over_time(fleet_gauges_source_errors[${h.macHold}]))";
           op = "gt";
           threshold = 0;
-          for = "26h0m0s";
+          for = h.macHoldFor;
           labels = {
             area = "jobs";
             domain = "infra";
@@ -400,7 +400,7 @@ in
           name = "launchd-doctor findings";
           summary = "launchd-doctor: {{ $values.A }} finding(s) in {{ $labels.section }}";
           description = "Run `nix run .#launchd-doctor` on the Mac for the remedies; it is read-only.";
-          expr = "max by (section) (last_over_time(launchd_doctor_findings[26h]))";
+          expr = "max by (section) (last_over_time(launchd_doctor_findings[${h.macHold}]))";
           op = "gt";
           threshold = 0;
           for = "2h0m0s";
@@ -416,7 +416,7 @@ in
           name = "GitHub workflow failing on main";
           summary = "{{ $labels.repo }}: workflow {{ $labels.workflow }} failed its latest main run";
           description = "From github_workflow_last_conclusion_ok (fleet-gauges, latest completed main-branch run per workflow).";
-          expr = "min by (repo, workflow) (last_over_time(github_workflow_last_conclusion_ok[26h]))";
+          expr = "min by (repo, workflow) (last_over_time(github_workflow_last_conclusion_ok[${h.macHold}]))";
           op = "lt";
           threshold = 1;
           for = "2h0m0s";
@@ -431,7 +431,7 @@ in
           name = "raspberry SD image release older than 30 days";
           summary = "The installer-latest raspberry SD image is {{ $values.A }} days old";
           description = "build-installers.yml republishes it when the raspberry closure changes; an old asset means a reflash would boot a stale generation.";
-          expr = "max(last_over_time(raspberry_sd_release_age_seconds[26h])) / 86400";
+          expr = "max(last_over_time(raspberry_sd_release_age_seconds[${h.macHold}])) / 86400";
           op = "gt";
           threshold = 30;
           for = "1h0m0s";
@@ -448,7 +448,7 @@ in
           name = "Pull requests open with no auto-merge armed";
           summary = "{{ $labels.owner }}: {{ $values.A }} pull request(s) open over 8 h with no auto-merge armed";
           description = "From github_unarmed_prs (fleet-gauges, hourly): non-draft PRs in repos that carry auto-merge.yml. The arming workflows run on a schedule, so a count here means one did not arm, or a PR was opened by hand and left. Draft it, arm it or close it.";
-          expr = "max by (owner) (last_over_time(github_unarmed_prs[26h]))";
+          expr = "max by (owner) (last_over_time(github_unarmed_prs[${h.macHold}]))";
           op = "gt";
           threshold = 0;
           for = "2h0m0s";
@@ -478,15 +478,15 @@ in
           };
         })
         # The RPO (operator's decision 2026-12-03: ~one day). Work only this disk holds,
-        # older than 24 h, is an exception; younger is no alert at all, and the hand-placed
-        # exempt file (unpushed-report's docstring) takes known keep-local items out. The
-        # 24 h line lives in unpushed-report, so `for` only debounces a push in flight.
+        # older than h.unpushedStaleHours, is an exception; younger is no alert at all, and the
+        # hand-placed exempt file (unpushed-report's docstring) takes known keep-local items
+        # out. The line lives in unpushed-report, so `for` only debounces a push in flight.
         # No repo label exists to group by: names are data. An unreadable exempt file is a
         # fleet_gauges_source_errors{source="unpushed"} and the source-errors rule, never 0.
         (mkRule {
           uid = "fleet-unpushed-stale";
-          name = "Unpushed work older than 24 h";
-          summary = "{{ $values.A }} unpushed branch(es) or stash(es) older than 24 h on the Mac";
+          name = "Unpushed work older than ${toString h.unpushedStaleHours} h";
+          summary = "{{ $values.A }} unpushed branch(es) or stash(es) older than ${toString h.unpushedStaleHours} h on the Mac";
           description = "From unpushed_stale_items (fleet-gauges, hourly; packages/unpushed-report.nix). Run `unpushed-report` for which ones: push them, or list a keep-local one in ~/.config/nix-config/recovery-rpo-exempt.txt.";
           expr = "max(last_over_time(unpushed_stale_items[${h.macHold}]))";
           op = "gt";
@@ -577,7 +577,7 @@ in
         # (while the Mac sleeps it repeats ONE bad sample, so `for` fires on one sample),
         # and "every sample in 150 min bad AND at least two" (the count fell below 2 on
         # most nights, measured 2026-12-03, so a standing fault resolved nightly and
-        # re-fired on wake as NEW). The 26 h lookback holds the streak through a night.
+        # re-fired on wake as NEW). The macHold lookback holds the streak through a night.
         # A proxy whose config is missing sends no sample: that is a fleet_gauges_source_errors
         # {source="egress"} and the source-errors rule, never a quiet 0 here.
         (mkRule {
@@ -585,7 +585,7 @@ in
           name = "Egress proxy down";
           summary = "Egress through the {{ $labels.instance }} proxy failed its last {{ $values.A }} probes in a row";
           description = "An HTTPS request through the local proxy did not return the probe's 204 twice in a row. Read ~/Library/Logs/wireproxy-<instance>.log (mail-cloak: the plugin's doctor.sh). A revoked or replaced WireGuard key looks exactly like this.";
-          expr = "max by (instance) (last_over_time(egress_proxy_down_streak[26h]))";
+          expr = "max by (instance) (last_over_time(egress_proxy_down_streak[${h.macHold}]))";
           op = "gt";
           threshold = 1;
           for = "0s";
@@ -604,7 +604,7 @@ in
           name = "Unsupervised wireproxy running";
           summary = "A wireproxy has run under no launchd job for {{ $values.A }} fleet-gauges runs in a row";
           description = "From orphan_processes{kind=\"wireproxy\"} and its streak (fleet-gauges). Find it with ps -axo pid,ppid,ucomm | grep wireproxy, and compare with launchctl print gui/$UID. Stop it, or declare it as a local.wireproxyAgents instance.";
-          expr = ''max(last_over_time(orphan_processes_streak{kind="wireproxy"}[26h]))'';
+          expr = ''max(last_over_time(orphan_processes_streak{kind="wireproxy"}[${h.macHold}]))'';
           op = "gt";
           threshold = 1;
           for = "0s";
@@ -632,13 +632,13 @@ in
         # the gauge route reuses the hourly pipeline every other fleet rule reads. The family
         # matches with or without `_total` (OTLP name translation). A failed read (401, no
         # token yet) emits no count but fleet_gauges_source_errors{source="grafana-exposure"},
-        # so the fleet-gauges-source-errors rule fires after 26 h while this one reads 0.
+        # so the fleet-gauges-source-errors rule fires after macHold while this one reads 0.
         (mkRule {
           uid = "fleet-public-exposure";
           name = "Grafana: a public dashboard exists";
           summary = "{{ $values.A }} public dashboard(s) exist on the Grafana stack: anyone with the link can read them (snapshots: not watched (needs Admin))";
           description = "Delete it unless it was meant: Dashboards > Shared dashboards. Count from fleet-gauges (grafana_public_dashboards_total), hourly. Snapshots: not watched (needs Admin); check Dashboards > Snapshots by hand.";
-          expr = ''max(last_over_time({__name__=~"grafana_public_dashboards(_total)?"}[26h])) or vector(0)'';
+          expr = ''max(last_over_time({__name__=~"grafana_public_dashboards(_total)?"}[${h.macHold}])) or vector(0)'';
           op = "gt";
           threshold = 0;
           for = "0s";
