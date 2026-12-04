@@ -171,7 +171,7 @@ Smaller, single-purpose CLIs:
   default branch, fast-forwards it (never resets a diverged one), then runs nixpkgs `gh-poi`,
   which deletes branches whose GitHub PR MERGED — squash merges included — plus their clean,
   inactive worktrees; and, since gh-poi needs a PR, also each LANDED direct-push worktree (0 commits
-  ahead, clean, older than 3 h, no cwd process in it). The wrapper exists because a hand-typed `&&`/`;` one-liner let its
+  ahead, clean, HEAD reflog idle 24 h, no cwd process in it). The wrapper exists because a hand-typed `&&`/`;` one-liner let its
   branch sweep run past a failed clean-tree guard (2026-10-30).
 - **`smart-importer.nix`** — smart_importer 1.2 (MIT) from its PyPI wheel, sha256 checked against PyPI; nixpkgs has none. Consumed only by `local.beancount.smartImporter` (off everywhere: on the entries that need review it mostly guesses the largest class).
 
