@@ -2,102 +2,53 @@
 #
 # THE ONLY FILE ANYTHING OUTSIDE THIS DIRECTORY IMPORTS. Absorbed from the
 # standalone github:kattakath/nix-tart-vms flake by PLAIN COPY — history stays
-# in the archived origin repo, per the operator's decision.
+# in the archived origin repo, per the operator's decision. Story: docs/monoflake-capsule-adr.md.
 #
-# The capsule with the most LIVE surface: `macos` declares two ephemeral
-# Tart-VM GitHub lanes off these modules — only `dontsell-vm` is enabled,
-# `kattakath` is `enable = false` — plus the enabled GitLab lane. Both runner
-# modules sit in mkDarwin's BASE list, so EVERY darwin composition evaluates
-# them: the fleet's own and any future caller's alike ([redacted] was that
-# other caller until 2026-09-15).
+# The capsule with the most LIVE surface: `macos` declares two ephemeral Tart-VM GitHub
+# lanes (only `dontsell-vm` enabled) plus the enabled GitLab lane. Both runner modules sit
+# in mkDarwin's BASE list, so EVERY darwin composition evaluates them.
 #
 # ---- THE FOUR THINGS THAT ARE LOAD-BEARING HERE -----------------------------
 #
 # 1. PATH IDENTITY IN THE BASE LIST. `github-runner.nix` and `gitlab-runner.nix`
 #    both `imports = [ ./slots.nix ]`, and the module system dedupes modules by
-#    PATH identity. The satellite said so at its own export site and exported
-#    paths, not `import`ed functions, for exactly this reason: a consumer listing
-#    both must not get two `local.tart.runnerSlots` declarations. They therefore go out
-#    through `capsuleModules` (`lazyAttrsOf raw`, a definition passed through
-#    UNCHANGED — modules/parts/capsules.nix § The RAW module seam) and NOT
-#    through `flake.modules`, whose `deferredModule` element type wraps every
-#    definition in `{ imports = [ … ] }` and would hand compose.nix two distinct
-#    anonymous wrappers instead of two deduplicable paths.
+#    PATH identity, so a consumer listing both must not get two
+#    `local.tart.runnerSlots` declarations. They therefore go out through
+#    `capsuleModules` (`lazyAttrsOf raw`, passed UNCHANGED — modules/parts/capsules.nix
+#    § The RAW module seam) and NOT `flake.modules`, whose `deferredModule` wrap would
+#    hand compose.nix two anonymous wrappers instead of two deduplicable paths.
 #
-# 2. THE UNFREE NARROWING IS KEPT, DELIBERATELY. The satellite set
-#    `config.allowUnfreePredicate` to exactly three names — tart (FSL), packer
-#    (BUSL) and tart-guest-agent (whose derivation sets its own
-#    `meta.license.free = false`). Swapping that for a blanket
-#    `allowUnfree = true` would be a real loss: the narrowing is what makes a
-#    FOURTH unfree package arriving through a nixpkgs bump fail the build
-#    instead of shipping silently. It cannot ride this flake's perSystem `pkgs`
-#    (that is the shared instance every other output uses, and widening it would
-#    weaken the whole flake), so this capsule imports its OWN nixpkgs with the
-#    predicate — the narrowing is worth one extra evaluation. It is scoped to the
-#    capsule's `packages`/`checks`; the darwin modules keep building against the
-#    HOST's pkgs, where the host's `allowUnfree = true` already applies
-#    and nothing about the fleet build moves.
+# 2. THE UNFREE NARROWING IS KEPT, DELIBERATELY. `allowUnfreePredicate` names exactly
+#    tart (FSL), packer (BUSL) and tart-guest-agent, so a FOURTH unfree package arriving
+#    through a nixpkgs bump fails the build instead of shipping silently. It cannot ride
+#    the shared perSystem `pkgs` (widening it weakens every output), so this capsule
+#    imports its OWN nixpkgs, scoped to its `packages`/`checks`; the darwin modules build
+#    against the HOST's pkgs, so nothing in the fleet build moves.
 #
-# 3. `darwinStubs` STAYS. ADR-002 §2 names it as the OPTION layer of the capsule
-#    boundary — `lib.evalModules` against a hand-written stub of nix-darwin's
-#    surface is what proves these modules do not reach outside themselves.
-#    Deleting it would delete the isolation test. It lives in
-#    ./checks/module-evaluations.nix now, with its known rot cost (§7.7) stated
-#    there.
+# 3. `darwinStubs` STAYS. ADR-002 §2 names it the OPTION layer of the capsule boundary:
+#    `lib.evalModules` against a stub of nix-darwin's surface proves these modules do not
+#    reach outside themselves. It lives in ./checks/module-evaluations.nix with its rot
+#    cost (§7.7) stated there.
 #
-# 4. `/Users/admin` and `/Users/tester` ARE CORRECT and must survive. The first
-#    is the account baked into Cirrus' macOS GUEST images (a path inside a
-#    disposable VM, with no host $HOME that could stand in); the second is the
-#    evalModules fixture. `nix-hardcoded-home-path` is severity ERROR, so it was
-#    SCOPED — by three literal user names, each with its reason — before this
-#    capsule landed. See that rule's header and its rule-test.
+# 4. `/Users/admin` and `/Users/tester` ARE CORRECT and must survive: the first is the
+#    account baked into Cirrus' macOS GUEST images, the second the evalModules fixture.
+#    `nix-hardcoded-home-path` is SCOPED by those literal names — see that rule's header.
 #
-# ---- WHAT MOVED, AND WHAT DID NOT -------------------------------------------
-#   modules/{darwin,github-runner,gitlab-runner,slots}.nix -> the capsule ROOT
-#     (./darwin.nix, ./github-runner.nix, …), not a nested ./modules/. The only
-#     edit is `../packages/x.nix` -> `./packages/x.nix` in two files, and the
-#     flattening is what makes that edit possible: `..` anywhere under
-#     modules/features/ is an ast-grep ERROR, even when it stays inside the
-#     capsule (ast-grep/rules/capsule-must-not-reach-out.yml).
-#   packages/*.nix     -> ./packages/ VERBATIM, except tart-vm.nix, whose
-#                         `defaultTemplate ? ../templates/…` default became a
-#                         mandatory ARGUMENT supplied below (now the fetched
-#                         template, see the next row).
-#   templates/vanilla-tahoe.pkr.hcl -> ./templates/ verbatim; since 2026-11-29
-#                         FETCHED at its pinned rev instead
-#                         (./packages/vanilla-tahoe-template.nix).
-#   flake.nix's EVAL checks    -> ./checks/module-evaluations.nix +
-#                                 ./checks/packer-template.nix.
-#   flake.nix's 5 BUILD checks -> folded into ONE `tart-vms-packages` below.
-#     Not ceremony: every one of these is a `writeShellApplication`, and BUILDING
-#     it runs shellcheck over its script. nix-config's darwin CI leg builds
-#     `.#checks.<system>` but none of its packages (ADR-002 §7.4), so without
-#     this the shellcheck coverage the satellite's CI had would be silently lost.
-#   flake.nix's `apps` (default, tart-vm) -> DROPPED. `nix run .#tart-vm` already
-#     resolves through `packages`, and a second definition is a second
-#     `meta.description` to drift (same call as the keychain-secrets capsule).
-#   flake.nix's `packages.default` -> DROPPED. This flake has never had one, and
-#     adding a public alias in a wave whose acceptance test is "the surface did
-#     not move" is surface for its own sake.
-#   flake.nix's `formatter` + nixConfig -> DROPPED. This repo's treefmt.nix and
-#     modules/nixos/nix-cache.nix already own both, once.
-#   .github/, CODE_OF_CONDUCT.md, CONTRIBUTING.md, SECURITY.md, LICENSE ->
-#     NOT copied. Seven CI pipelines collapsing into one is the point of
-#     ADR-002; this repo has its own governance files and its own MIT LICENSE.
-#   README.md -> ./README.md, rehomed next to the code it describes.
-
-#
-# ---- ./darwin.nix (`local.tart.vms.*`) was RETIRED 2026-11-02 ---------------
-# It was in no host composition and only kept as docs/macvm-readd-runbook.md's
-# step 1; that step now restores it from git history instead.
+# Layout: modules sit at the capsule ROOT because `..` anywhere under modules/features/ is
+# an ast-grep ERROR (capsule-must-not-reach-out.yml); tart-vm.nix's template is a mandatory
+# ARGUMENT (the fetched ./packages/vanilla-tahoe-template.nix). The BUILD checks fold into
+# ONE `tart-vms-packages` below: building a `writeShellApplication` runs shellcheck, and
+# the darwin CI leg builds checks but no packages (ADR-002 §7.4). No `apps`: `nix run
+# .#tart-vm` resolves through `packages`. ./darwin.nix (`local.tart.vms.*`) was RETIRED
+# 2026-11-02; docs/macvm-readd-runbook.md restores it from git history.
 #
 # UPSTREAM FIRST → ✅ `flake-parts.flakeModules.modules` exists and is already
 # adopted by modules/parts/capsules.nix → using its shape. Grepped the pinned
 # flake-parts `modules/` for a per-output nixpkgs-config seam
 # (`allowUnfree|nixpkgsConfig|_module.args.pkgs`): the only mechanism is
-# `perSystem._module.args.pkgs`, which is FLAKE-WIDE per system — the satellite
-# could use it because its flake contained nothing else. Here it would widen
+# `perSystem._module.args.pkgs`, which is FLAKE-WIDE per system. Here it would widen
 # every other output's pkgs, so the narrowed instance is imported locally
+# instead; that is nixpkgs' own documented entry point, not a bespoke one.
 # instead; that is nixpkgs' own documented entry point, not a bespoke one.
 {
   inputs,

@@ -3,18 +3,7 @@
 # THE ONLY FILE ANYTHING OUTSIDE THIS DIRECTORY IMPORTS. Absorbed from the
 # standalone github:kattakath/nix-cloudflared-connector flake by PLAIN COPY —
 # history stays in the archived origin repo, per the operator's decision.
-#
-# WHAT MOVED, AND WHAT DID NOT:
-#   modules/cloudflared-connector.nix -> ./module.nix          (byte-identical)
-#   flake.nix's `module-evaluates` check -> ./checks/module-evaluates.nix
-#   README.md                          -> ./README.md          (rehomed verbatim
-#                                                               but for the Install
-#                                                               section, which now
-#                                                               describes in-tree use)
-#   flake.nix's treefmt block + checks.treefmt  -> DROPPED. nix-config's own
-#     treefmt.nix / `checks.formatting` already covers this tree; a capsule
-#     carrying a second formatter config would be two sources of truth for one
-#     `nix fmt`.
+# ./module.nix is byte-identical to the origin's. Story: docs/monoflake-capsule-adr.md.
 #
 # THE CAPSULE INVARIANT, and why it is mechanical rather than a convention:
 # nothing in here may reach OUTSIDE this directory by path. That is enforced by
