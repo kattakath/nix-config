@@ -99,7 +99,7 @@ jobs:
       # UPSTREAM Nix, same pin as nix-ci-impl.yml (2026-11-27, ADR-018) — the Nix
       # the Pi runs. Its nix-2.35.6 is on cache.nixos.org, so the runner no longer
       # needs install.determinate.systems to avoid compiling Nix from source.
-      - uses: cachix/install-nix-action@bb0495a1086c46893eee56f32fd192dfe4a15bb9 # v32.0.0
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
