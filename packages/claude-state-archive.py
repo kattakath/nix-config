@@ -32,7 +32,7 @@ tool refuses to run, so a stray invocation can never pick a tree on its own.
 
 Destination: CLAUDE_STATE_ARCHIVE_DEST, else $XDG_CONFIG_HOME/nix-config/claude-state-archive-dest,
 a symlink the operator points at the Drive folder. Absent or not a directory = exit 2.
-Status: $XDG_STATE_HOME/<stateDirName>/status.json (per-profile lastSuccess, destTotalBytes),
+Status: $XDG_STATE_HOME/<stateDirName>/status.json (per-profile lastSuccess, destTotalBytes, destOnDiskBytes),
 which fleet-gauges re-sends hourly.
 
 --dry-run-roundtrip encrypts a small synthetic payload to the configured recipients and
@@ -245,15 +245,19 @@ def archive_profile(profile, dest, recipients_file, now):
 
 
 def tree_bytes(top):
-    """Apparent size (st_size), never blocks: an online-only Drive file has ~0 blocks."""
-    total = 0
+    """(apparent st_size, on-disk st_blocks*512). The pool guard reads apparent: an
+    online-only Drive file has ~0 blocks. On-disk ~= apparent means the folder is still
+    kept on the Mac's disk (the runbook's Online-only click is missing)."""
+    total = disk = 0
     for dp, _, fns in os.walk(top):
         for n in fns:
             try:
-                total += os.lstat(os.path.join(dp, n)).st_size
+                st = os.lstat(os.path.join(dp, n))
             except OSError:
-                pass
-    return total
+                continue
+            total += st.st_size
+            disk += st.st_blocks * 512
+    return total, disk
 
 
 def save_status(path, profiles, ok, dest):
@@ -266,7 +270,7 @@ def save_status(path, profiles, ok, dest):
     now = time.time()
     status["profiles"] = {p: {"lastSuccess": now if ok.get(p) else (prev.get(p) or {}).get("lastSuccess")}
                           for p in profiles}
-    status["destTotalBytes"] = tree_bytes(dest)
+    status["destTotalBytes"], status["destOnDiskBytes"] = tree_bytes(dest)
     status["updated"] = now
     tmp = path + ".tmp"
     with open(tmp, "w") as f:

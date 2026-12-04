@@ -331,7 +331,8 @@ sets a folder online-only (checked 2026-12-04: its 22 documented config keys, it
 `fileproviderctl` actions, and its bundled MCP server's tools). It is ONE click: in Finder,
 right-click that folder ▸ **Offline access** ▸ **Online only**. Without it, a folder under a
 parent pinned *Available offline* inherits the pin, and the whole archive is also kept on
-the Mac's disk (check: `du -sk` vs `du -skA` on it; equal = still downloaded).
+the Mac's disk (check: the `claude_state_archive_on_disk_bytes` gauge, or status.json's
+`destOnDiskBytes`, near `destTotalBytes` = still downloaded).
 
 **Restore**, BEFORE the first `claude` / `claude-work` session in each profile (do `/login`
 last, or the new session's `.claude.json` and `history.jsonl` collide with the archive's):
