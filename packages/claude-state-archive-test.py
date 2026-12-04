@@ -174,6 +174,8 @@ with open(os.path.join(home, ".local/state/nix-config-claude-state-archive/statu
 check(all(st["profiles"][p]["lastSuccess"] for p in ("personal", "work")), "status.json: both profiles succeeded")
 real = sum(os.path.getsize(os.path.join(dp, n)) for dp, _, ns in os.walk(dest) for n in ns)
 check(st["destTotalBytes"] == real, f"status.json: destTotalBytes = the tree's apparent size ({real})")
+blocks = sum(os.lstat(os.path.join(dp, n)).st_blocks * 512 for dp, _, ns in os.walk(dest) for n in ns)
+check(st["destOnDiskBytes"] == blocks, f"status.json: destOnDiskBytes = the tree's st_blocks*512 ({blocks})")
 
 # 4. a broken profile fails the run but not the other profile
 bad = dict(cfg, profiles=cfg["profiles"] + [{"name": "ghost", "root": os.path.join(home, "absent"), "dated": [], "full": []}])

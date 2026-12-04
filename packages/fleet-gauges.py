@@ -66,11 +66,13 @@ source that errors is skipped and counted in fleet_gauges_source_errors, never f
       ones that file lists, any age. NO labels: a repo or branch name is data. A failed
       git read or an exempt file that exists but cannot be read is an `unpushed` source
       error and no gauge, never a 0. Dirty files and detached-HEAD commits are not items.
-  claude_state_archive_last_success_timestamp_seconds{profile}, claude_state_archive_total_bytes
+  claude_state_archive_last_success_timestamp_seconds{profile}, claude_state_archive_total_bytes,
+  claude_state_archive_on_disk_bytes
       The Claude state archive (packages/claude-state-archive.nix): when each profile last
       archived successfully (profile = personal / work, the config's names, never a path),
       and the apparent size (st_size) of the whole destination tree, read from the
-      archive's own status.json (CLAUDE_ARCHIVE_STATUS). A missing or unreadable file, or a
+      archive's own status.json (CLAUDE_ARCHIVE_STATUS), plus its on-disk size (blocks):
+      near the apparent size means the Online-only click is missing. A missing or unreadable file, or a
       profile that never succeeded, is a `claude-archive` source error and no gauge.
   orphan_processes_streak{kind}, egress_proxy_down_streak{instance}
       How many runs IN A ROW found an orphan of that kind / found the proxy down; 0 on a
@@ -609,6 +611,8 @@ def claude_archive_points(status):
             raise RuntimeError(f"profile {profile} has never archived successfully")
         out.append(("claude_state_archive_last_success_timestamp_seconds", s["lastSuccess"], {"profile": profile}))
     out.append(("claude_state_archive_total_bytes", status["destTotalBytes"], {}))
+    if "destOnDiskBytes" in status:  # absent in a status.json written before 2026-12-04
+        out.append(("claude_state_archive_on_disk_bytes", status["destOnDiskBytes"], {}))
     return out
 
 
