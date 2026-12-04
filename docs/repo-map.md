@@ -60,8 +60,8 @@ All-in-one Nix mono-repo managing a fully declarative **aarch64-only** fleet:
   (`config.fleet.hostedSites`, `modules/parts/identity.nix` — **one** today, `snoringirl.com`),
   plus a SECOND, LAN ingress (`raspberry.local`, sshd on `end0`/`wlan0` — `local.lanRecovery`).
 - **`nixos`** (aarch64-linux) — a disposable NixOS dev VM materialised **only** as
-  `nix run .#nixos` (no installed VM, no builder, no runner). Reached over SSH on `127.0.0.1:2222`,
-  and as an XFCE desktop over RDP on `127.0.0.1:13389` (Windows App). Its
+  `nix run .#nixos` (no installed VM, no builder, no runner). Reached over SSH,
+  and as an XFCE desktop over RDP (Windows App), on Mac-loopback ports (`hosts/nixos.nix` `forwardPorts`). Its
   Nix *store* is rebuilt per boot; its *root* disk is a qcow2 that **PERSISTS** until deleted.
 - A matching **Devcontainer** image.
 
