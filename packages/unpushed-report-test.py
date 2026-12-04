@@ -7,6 +7,9 @@ upstream-less branch, a stash, a dirty file and an untracked file, a detached li
 under .claude/worktrees with its own commit; a repo with NO remote; a repo whose remote path
 does not exist. Asserts the JSON counts, that no message or file name leaks into the output,
 and that every repo's refs, index, stash and config are byte-identical after the run.
+RPO, under a second root: a 48 h unpushed branch and stash are stale, a young one is not,
+exempt entries (a branch, `stash`, a bare repo line) count apart, an absent exempt file
+exempts nothing, and a dangling one reads `unreadable`.
 """
 
 import hashlib
@@ -16,6 +19,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 from importlib.machinery import SourceFileLoader
 
 GIT, TOOL = sys.argv[1], sys.argv[2]
@@ -150,6 +154,116 @@ for err, want in [
 ]:
     got = mod.classify(err)
     check(got == want, f"classify -> {want} (got {got}) for {err.splitlines()[0][:50]}")
+
+# ---- RPO: ages, stale and exempt, under a SECOND root so the counts above stay as they are.
+# Backdated by GIT_COMMITTER_DATE per call: the age is the committer date (%ct).
+root = os.path.join(tmp, "Developer-rpo")
+OLD = "@%d +0000" % (time.time() - 48 * 3600)
+
+
+def sh_at(cwd, date, *args):
+    subprocess.run([GIT, *args], cwd=cwd, check=True, capture_output=True,
+                   env={**os.environ, "GIT_COMMITTER_DATE": date, "GIT_AUTHOR_DATE": date})
+
+
+def stash_at(d, date):
+    with open(os.path.join(d, "f"), "a") as f:
+        f.write("x\n")
+    sh_at(d, date, "stash", "-q")
+
+
+def pushed_repo(rel):
+    d = os.path.join(root, rel)
+    os.makedirs(d)
+    sh(d, "init", "-q", "-b", "main")
+    with open(os.path.join(d, "f"), "w") as f:
+        f.write("0\n")
+    sh(d, "add", "f")
+    sh(d, "commit", "-q", "-m", SECRET_MSG)
+    remote = os.path.join(tmp, rel.replace("/", "-") + ".git")
+    sh(tmp, "init", "-q", "--bare", remote)
+    sh(d, "remote", "add", "origin", remote)
+    sh(d, "push", "-q", "-u", "origin", "main")
+    return d
+
+
+old = pushed_repo("forge/owner/old")  # main 48 h unpushed: STALE; `keep` 48 h: exempt; stash 48 h: STALE
+sh_at(old, OLD, "commit", "-q", "--allow-empty", "-m", SECRET_MSG)
+sh(old, "branch", "keep")
+sh(old, "checkout", "-q", "keep")
+sh_at(old, OLD, "commit", "-q", "--allow-empty", "-m", SECRET_MSG + "-keep")
+sh(old, "checkout", "-q", "main")
+stash_at(old, OLD)
+young = os.path.join(root, "forge/owner/young")  # no remote, all of it made now: young, not stale
+os.makedirs(young)
+sh(young, "init", "-q", "-b", "main")
+with open(os.path.join(young, "f"), "w") as f:
+    f.write("0\n")
+sh(young, "add", "f")
+sh(young, "commit", "-q", "-m", SECRET_MSG)
+stash_at(young, "@%d +0000" % time.time())
+whole = os.path.join(root, "forge/owner/whole")  # 48 h, no remote, exempt by a bare repo line
+os.makedirs(whole)
+sh(whole, "init", "-q", "-b", "main")
+with open(os.path.join(whole, "f"), "w") as f:
+    f.write("0\n")
+sh(whole, "add", "f")
+sh_at(whole, OLD, "commit", "-q", "-m", SECRET_MSG)
+stash_at(whole, OLD)
+stashy = pushed_repo("forge/owner/stashy")  # pushed; one 48 h stash, exempt by `<repo> stash`
+stash_at(stashy, OLD)
+
+exempt = os.path.join(tmp, "exempt.txt")
+with open(exempt, "w") as f:
+    f.write("# comment line\n\nforge/owner/old keep   # trailing comment\nforge/owner/whole\n"
+            "forge/owner/stashy stash\nforge/owner/gone main\n")
+rpo_repos = [old, young, whole, stashy]
+before.update({r: fingerprint(r) for r in rpo_repos})
+repos += rpo_repos
+
+
+def rpo_run(*extra):
+    r = subprocess.run([TOOL, "--root", root, "--json", "--no-remote-check", *extra], capture_output=True, text=True)
+    check(r.returncode == 0, f"rpo run exit 0 (got {r.returncode}: {r.stderr.strip()[:200]})")
+    return json.loads(r.stdout)
+
+
+d = rpo_run("--exempt-file", exempt)
+rpo = d["rpo"]
+by = {r["repo"]: r for r in d["repos"]}
+ob = {b["name"]: b for b in by["forge/owner/old"]["branches"]}
+check(rpo["exemptFile"] == "ok" and rpo["exemptEntries"] == 4, f"exempt file read, 4 repos listed ({rpo})")
+check(ob["main"]["stale"] and not ob["main"]["exempt"] and ob["main"]["oldestUnpushedAgeHours"] >= 47,
+      f"old main: 48 h unpushed -> STALE ({ob['main']})")
+check(ob["keep"]["exempt"] and not ob["keep"]["stale"], f"old keep: exempt, not stale ({ob['keep']})")
+check(by["forge/owner/old"]["staleStashes"] == 1 and not by["forge/owner/old"]["stashesExempt"],
+      f"old stash: 48 h -> STALE ({by['forge/owner/old']['stashAgesHours']})")
+yb = by["forge/owner/young"]["branches"][0]
+check(not yb["stale"] and yb["oldestUnpushedAgeHours"] < 1, f"young main: not stale ({yb})")
+check(by["forge/owner/young"]["staleStashes"] == 0, "young stash: not stale")
+check(by["forge/owner/whole"]["branches"][0]["exempt"] and by["forge/owner/whole"]["stashesExempt"],
+      "whole: a bare repo line exempts its branch and its stash")
+check(by["forge/owner/stashy"]["stashesExempt"], "stashy: `<repo> stash` exempts its stash")
+check((rpo["staleItems"], rpo["staleBranches"], rpo["staleStashes"]) == (2, 1, 1),
+      f"stale = old main + old stash (got {rpo['staleItems']}, {rpo['staleBranches']}, {rpo['staleStashes']})")
+check(rpo["exemptItems"] == 4, f"exempt = old keep, whole main, whole stash, stashy stash (got {rpo['exemptItems']})")
+check(rpo["exemptUnmatched"] == 1, f"one exempt entry matches nothing (got {rpo['exemptUnmatched']})")
+check(all(k not in json.dumps(d) for k in ("oldestUnpushedAt", "stashTimes")), "no raw epoch in the output")
+txt = subprocess.run([TOOL, "--root", root, "--no-remote-check", "--exempt-file", exempt],
+                     capture_output=True, text=True).stdout
+check("older than 24 h (RPO)" in txt and " STALE" in txt and " EXEMPT" in txt, "text output: the RPO line and verdicts")
+check(SECRET_MSG not in txt + json.dumps(d), "no commit message in the RPO output")
+
+a = rpo_run("--exempt-file", os.path.join(tmp, "absent.txt"))["rpo"]
+check(a["exemptFile"] == "absent" and a["staleItems"] == 6 and a["exemptItems"] == 0,
+      f"absent exempt file: nothing exempt, all 6 old items stale ({a})")
+dangling = os.path.join(tmp, "dangling.txt")
+os.symlink(os.path.join(tmp, "no-such-target"), dangling)
+u = rpo_run("--exempt-file", dangling)["rpo"]
+check(u["exemptFile"] == "unreadable", f"a dangling symlink is UNREADABLE, never absent ({u['exemptFile']})")
+e = subprocess.run([TOOL, "--root", root, "--json", "--no-remote-check"], capture_output=True, text=True,
+                   env={**os.environ, "UNPUSHED_REPORT_EXEMPT": exempt})
+check(json.loads(e.stdout)["rpo"]["exemptItems"] == 4, "UNPUSHED_REPORT_EXEMPT names the exempt file")
 
 after = {r: fingerprint(r) if os.path.isdir(os.path.join(r, ".git")) else None for r in repos}
 check(before == after, "refs, index, stash and config byte-identical after the run")

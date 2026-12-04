@@ -36,6 +36,7 @@ git(repo, "prune")
 git(repo, 'reset', '--hard')
 git(repo, "checkout", "main")
 git(repo, "stash")
+git(repo, "stash")  # STASH_KEY = "stash"
 git(repo, "clean", "-fdx")
 git(repo, "rm", "x")
 git(repo, "branch", "-D", "x")
@@ -51,7 +52,14 @@ subprocess.run(cmd, shell=True)
 open(p, "w")"""
 
 
+# Exact code lines (comment stripped) that are data, not argv: the exempt file's keyword
+# for a repo's stashes. Whole-line equality, so a git call on such a line still trips.
+DATA_LINES = {'STASH_KEY = "stash"'}
+
+
 def hits(line):
+    if line.split("#", 1)[0].strip() in DATA_LINES:
+        return []
     return [rx for rx in FORBIDDEN if re.search(rx, line)]
 
 

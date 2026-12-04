@@ -1,6 +1,6 @@
 # `fleet-gauges` — hourly fleet-health gauges (credential expiry, open security alerts,
 # workflow health, unarmed pull requests, healthchecks.io status, launchd-doctor, Time
-# Machine, the terranix drift summary, the doctors' finding counts, the egress proxies' end-to-end probes) pushed to Grafana Cloud as OTLP JSON. ADR-011 step 7. The family list is
+# Machine, the terranix drift summary, the doctors' finding counts, the egress proxies' end-to-end probes, the unpushed-work RPO counts) pushed to Grafana Cloud as OTLP JSON. ADR-011 step 7. The family list is
 # fleet-gauges.py's docstring.
 #
 # The shape copies agentic-jobseek's scripts/evidence-metrics.py: a deterministic script,
@@ -31,6 +31,8 @@
   sdReleaseRepo ? null,
   # The launchd-doctor package to run with --json; null = not probed (the flake-check build).
   launchdDoctor ? null,
+  # The unpushed-report package (the RPO gauges); null = not probed (the flake-check build).
+  unpushedReport ? null,
   # terranix-drift's state dir name (modules/_lib/terranix-stacks.nix), where summary.json is.
   driftStateDirName,
   # The doctors' state dir name (same file), where each doctor's `latest` run is.
@@ -95,6 +97,7 @@ writeShellApplication {
     ${optEnv "LAUNCHD_DOCTOR" (
       if launchdDoctor == null then null else "${launchdDoctor}/bin/launchd-doctor"
     )}
+    ${optEnv "UNPUSHED_REPORT" (if unpushedReport == null then null else lib.getExe unpushedReport)}
     # The daily drift check's summary: packages/terranix-drift.nix writes it into its
     # fixed working dir, whose name both packages are handed. Exported so the script does not guess.
     export TERRANIX_DRIFT_SUMMARY="''${XDG_STATE_HOME:-$HOME/.local/state}/${driftStateDirName}/summary.json"
