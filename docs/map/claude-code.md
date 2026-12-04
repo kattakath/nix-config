@@ -133,7 +133,10 @@ file's `paths:` frontmatter is the source of truth.
   the comma-separated list of the components the change touches (first-level `nix flake show`
   output category for flake outputs, or a top-level dot-folder with its dot stripped). Also
   states the default shape: **one commit per change, pushed to `main`**; a PR only in the cases
-  global § Landing lists, plus (here) a change that needs `build-darwin` first.
+  global § Landing lists, plus (here) a change that needs `build-darwin` first. **Why it stays
+  a prompt rule:** the dot-folder half is mechanical (strip the dot), so a hook could generate
+  it, but the flake-output half is a semantic path→output map that needs judgment, which a hook
+  cannot derive reliably. On a PR whose scope grows, the title follows the new combined scope.
 - [`landing-changes.md`](../../.claude/rules/landing-changes.md) — how a change LANDS: a
   direct push to `main` after the leak gates, with the `ci-watch` plugin reporting only
   failures. Holds this repo's local checks and traps. The procedure itself is in the global
