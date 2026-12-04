@@ -784,6 +784,17 @@
       "vacuousWhen": "the package read fails (auth, network, or the package is gone; skipped)"
     },
     {
+      "id": "FD-E18-ollama-model-missing",
+      "doctor": "fleet-doctor",
+      "section": "fleet-doctor § E18",
+      "shortDescription": "A model tag declared in local.ollamaDaemon.models is not in the daemon's store (declared, never pulled at activate)",
+      "statusOnFinding": "warn",
+      "checkKey": "macos:ollama-models",
+      "detect": "nix eval of darwinConfigurations.macos.config.local.ollamaDaemon.models at the subject SHA against curl /api/tags on the daemon's loopback port; a tag matches itself or <tag>:latest",
+      "evidence": ["the MISSING tags"],
+      "vacuousWhen": "no model is declared, the declared list cannot be evaluated, or the daemon is unreachable (skipped)"
+    },
+    {
       "id": "FD-F-main-behind",
       "doctor": "fleet-doctor",
       "section": "fleet-doctor § F",
