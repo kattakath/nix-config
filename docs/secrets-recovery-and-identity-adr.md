@@ -379,6 +379,73 @@ the resource, `origin_gateway` untouched. Findings that shape the operator's app
 
 Import address (5.25.0 docs): `tofu import cloudflare_zero_trust_access_policy.mcp_allow_operator '<accountId>/b3bd8c38-e231-4203-ba6b-69fe16e498b3'`. Rollback after apply: restore the email rule via dashboard/API and `tofu state rm` the resource — never by putting the mailbox back in Nix (§9.0).
 
+## 10. Credentials: TOTP seeds and the hardening round (2026-12-08)
+
+**Decision: PARTIAL consolidation.** Grow the `keychain-secrets` capsule with policy,
+contract and CLI hardening. Add **no** new repo, daemon, MCP server, merged binary or
+second store. The store, the capsule, the index and `pb-conceal` were already one system;
+consolidating them further would be "bigger than the problem" (nix-config `CLAUDE.md`
+§ Motto). Basis: a nine-agent study (two designs, adversarial security and canon review,
+synthesis). The minimal design (P2) won, with four grafts.
+
+### 10.1 What landed
+
+| Phase | Commit | What |
+|---|---|---|
+| totp | `4894311f` … `cec7e161` | `totp` CLI over `secret`; `_XX` account encoding; `service-pattern.nix` single-sourced |
+| P0 | `289310ad` | values off argv (`kc_put`, `security -i`); `$TOTP_NOW` only in a `testClock` build; `totp add --mirror` opt-in; `tests/real-keychain.sh` |
+| P1 | `bf18f928` | `env-pattern` / `reserved-prefixes` / `clipboard` / `cli-contract` via one `bindings.nix`; `contract.json` in the `secret` store path; the reserved-prefix fence |
+| P2 | `c2d43be3` | `security … -g` deny twins in both tiers; ask on `pbpaste`, `osascript …clipboard…`, `ps -E` |
+| P3 | kattakath/skills (totp plugin 1.1.0) | the guard reads `contract.json` and fails closed |
+| P4 | (pin bump) | `credential-guard-parity`; the red-team case table replayed live |
+
+### 10.2 Operator decisions
+
+| Id | Decision |
+|---|---|
+| D1 | The MCP shell surface is a **declared** credential bypass (residual table in `secrets-and-keychain.md`) |
+| D2 | Durable copy of TOTP seeds: **Keychain-only**. Not pushed to Secret Manager, and `secrets-status` does not flag them |
+| D3 | `ps -E` exposure of `secret exec` children: declared residual |
+| D4 | Destructive verbs on fenced items: ask rules only, no CLI TTY confirm. Of these, the operator approved no rule in this round |
+| D5 | Re-check 1Password for Claude before building any browser fill |
+| D6 | Recovery codes: human-only |
+| D7 | Legacy password items: re-filed under `pw:` by the operator later (no names in the repo) |
+| D8 | Scope: phases 0–5 now; phase-6 measurements and the deferrals below are tracked as Google Tasks |
+
+### 10.3 Rejected, so it is not re-litigated
+
+| Option | Why it lost |
+|---|---|
+| **1Password (`op`, nix-darwin `_1password`)**, the 2x-weighted off-the-shelf candidate | Its "fills without seeing" path covers the Claude desktop app and browser, not Claude Code Bash. It cannot feed the login-Keychain loader or the agenix/GCP chain, and it is a subscription. Revisit per D5 |
+| **Bitwarden / `rbw`, pass / pass-otp, gopass, KeePassXC, secretspec** | Each is a second store beside the login Keychain: two copies of every seed (one source) |
+| **MCP credential servers** (Bitwarden MCP, `mcp-totp`, gopass-mcp) | They return values or codes into the transcript; `mcp-totp` also keeps a second Keychain copy |
+| **A merged `cred` binary or daemon** | It grows a parser bug's blast radius, and two owners of one index is what §5 already rejects |
+| **A standalone credentials flake** | It re-splits the ADR-002 capsules |
+| **The full kinds taxonomy now** (`kinds.nix` with verbs, clip times, backends) | It closes no proven gap today; `reserved-prefixes.nix` is its minimal slice |
+| **iCloud / Passwords.app as the durable copy of seeds** | §5 already rejects it: no shell client. `--mirror` copies there for the human only |
+| **A SecItemAdd helper for argv-free writes** | `security -i` measured clean for printable ASCII; a helper means another binary on each item's ACL and a compiler in the sandbox |
+| **`contract.json` at a mutable XDG path** | Agent-writable (`ln -sf`); a permissive file would fail open. The store-path realpath beat it |
+| **Rendering the deny floor from data** | "RESTATED, NOT DERIVED" (`claude-managed-settings.nix`): a string-match derivation yields `[ ]` on a reword |
+
+### 10.4 Deferred: each with its trigger (watchers are Google Tasks, not repo files)
+
+| Item | Trigger |
+|---|---|
+| Full `kinds.nix` | A third reserved prefix needs more than `fenced` / `ambient` |
+| Recovery-code storage | D2 revisited and the first code set exists |
+| An agent recovery verb | Only with a per-use ask and mark-after-success |
+| A shape-only PostToolUse redactor | Phase 6a shows `updatedToolOutput` also rewrites the session transcript |
+| Rename the plugin to `credentials` | It guards more than `secret` and `totp` |
+| A shared shell parser across the guards | After a look-first search (shell-quote, bash-parser, tree-sitter-bash) |
+
+### 10.5 What D2 gives up, stated
+
+**A lost or wiped Mac loses every TOTP seed.** There is no durable copy by decision. Recovery
+is per account: each service's own recovery path (backup codes, a second factor, support),
+then `totp add` again. If the Google account's own second factor is one of these seeds,
+`gcloud auth login`, and with it `secrets-rehydrate`, can become circular; keep that
+account's recovery codes off this Mac. Passwords.app, populated by `--mirror`, is a
+convenience copy for the human, not a backup (§5).
 
 ## Measured (filled in at each gate)
 
