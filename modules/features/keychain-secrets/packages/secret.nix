@@ -23,6 +23,7 @@
   pb-conceal,
   indexService,
   indexGrammar,
+  keychainWrite,
 }:
 writeShellApplication {
   name = "secret";
@@ -69,6 +70,7 @@ writeShellApplication {
     }
 
     ${indexGrammar}
+    ${keychainWrite}
 
     # True iff SERVICE is registered in the index.
     indexed() {
@@ -138,7 +140,7 @@ writeShellApplication {
         [ "$(tok_service "$t")" = "$1" ] && t="$new_tok"
         if [ -n "$out" ]; then out="$out $t"; else out="$t"; fi
       done
-      "$security" add-generic-password -U -a "$account" -s "$index_service" -w "$out" "''${kc[@]}"
+      kc_put "$index_service" "$out"
     }
 
     # Print KEY's value (stdout stays the bare value, as before). If the item
@@ -292,7 +294,7 @@ writeShellApplication {
         salt_service="__secret_fp_salt__"
         if ! salt="$("$security" find-generic-password -a "$account" -s "$salt_service" -w "''${kc[@]}" 2>/dev/null)"; then
           salt="$(/usr/bin/openssl rand -base64 32)"
-          "$security" add-generic-password -U -a "$account" -s "$salt_service" -w "$salt" "''${kc[@]}"
+          kc_put "$salt_service" "$salt"
         fi
         digest="$(printf '%s' "$v" | /usr/bin/openssl dgst -sha256 -hmac "$salt" -binary | /usr/bin/openssl base64 -A | cut -c1-12)"
         # Metadata WITHOUT -w/-g: prints attributes, never the value. The mdat
