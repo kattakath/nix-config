@@ -84,7 +84,11 @@
       indexGrammar = import ./index-grammar.nix;
       # Secret Manager's free tier (./free-tier-versions.nix), shared the same way.
       freeTierVersions = import ./free-tier-versions.nix;
-      set-secret = pkgs.callPackage ./packages/set-secret.nix { inherit indexService indexGrammar; };
+      # SERVICE's pattern (./service-pattern.nix), shared the same way.
+      servicePattern = import ./service-pattern.nix;
+      set-secret = pkgs.callPackage ./packages/set-secret.nix {
+        inherit indexService indexGrammar servicePattern;
+      };
       pb-conceal = pkgs.callPackage ./packages/pb-conceal.nix { };
       secret = pkgs.callPackage ./packages/secret.nix {
         inherit
@@ -237,8 +241,7 @@
           # secret + pb-conceal + pbpaste. Built from the package FILE with stubs, so
           # it needs no darwin `secret` and runs on the linux leg too.
           keychain-secrets-totp-cli = import ./checks/totp-cli.nix {
-            inherit pkgs;
-            servicePattern = import ./service-pattern.nix;
+            inherit pkgs servicePattern;
             totpPackage = pkgs.callPackage ./packages/totp.nix {
               secret = null;
               pb-conceal = null;
