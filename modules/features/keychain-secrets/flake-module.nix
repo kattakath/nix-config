@@ -111,6 +111,9 @@
         secrets-push
         secrets-resolve
         ;
+      # TOTP codes from seeds kept through `secret` (./packages/totp.nix). Same
+      # `secret` + `pb-conceal` drvs as above, so ./module.nix installs this exact one.
+      totp = pkgs.callPackage ./packages/totp.nix { inherit secret pb-conceal; };
     in
     {
       # `pb-conceal` is deliberately NOT exported. nix-config has never carried
@@ -127,6 +130,7 @@
           secrets-rehydrate
           secrets-push
           secrets-resolve
+          totp
           ;
       };
 
@@ -153,7 +157,8 @@
             for bin in ${secret}/bin/secret ${set-secret}/bin/set-secret \
                        ${pb-conceal}/bin/pb-conceal \
                        ${secrets-status}/bin/secrets-status ${secrets-rehydrate}/bin/secrets-rehydrate \
-                       ${secrets-push}/bin/secrets-push ${secrets-resolve}/bin/secrets-resolve; do
+                       ${secrets-push}/bin/secrets-push ${secrets-resolve}/bin/secrets-resolve \
+                       ${totp}/bin/totp; do
               test -x "$bin"
             done
             echo ok > "$out"
@@ -227,6 +232,16 @@
           # scan refuses with a reader, --force and 0 readers proceed, no value printed.
           keychain-secrets-rm-reader-scan = import ./checks/rm-reader-scan.nix {
             inherit pkgs set-secret indexService;
+          };
+          # RUNS `totp` (RFC 6238 vectors, add/code/exec/ls/rm/doctor) against stub
+          # secret + pb-conceal + pbpaste. Built from the package FILE with stubs, so
+          # it needs no darwin `secret` and runs on the linux leg too.
+          keychain-secrets-totp-cli = import ./checks/totp-cli.nix {
+            inherit pkgs;
+            totpPackage = pkgs.callPackage ./packages/totp.nix {
+              secret = null;
+              pb-conceal = null;
+            };
           };
         };
     };
