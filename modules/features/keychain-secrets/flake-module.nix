@@ -86,8 +86,15 @@
       freeTierVersions = import ./free-tier-versions.nix;
       # SERVICE's pattern (./service-pattern.nix), shared the same way.
       servicePattern = import ./service-pattern.nix;
+      # The one Keychain write, kc_put (./keychain-write.nix), shared the same way.
+      keychainWrite = import ./keychain-write.nix;
       set-secret = pkgs.callPackage ./packages/set-secret.nix {
-        inherit indexService indexGrammar servicePattern;
+        inherit
+          indexService
+          indexGrammar
+          servicePattern
+          keychainWrite
+          ;
       };
       pb-conceal = pkgs.callPackage ./packages/pb-conceal.nix { };
       secret = pkgs.callPackage ./packages/secret.nix {
@@ -96,6 +103,7 @@
           pb-conceal
           indexService
           indexGrammar
+          keychainWrite
           ;
       };
       # ADR-004 Phase 2. Config-free by design (see the package header), so the
@@ -184,6 +192,12 @@
           # can be LINTED, and until 2026-10-02 nothing checked it at all. Same
           # argument-passing shape as the two above, for the same capsule-invariant
           # reason: the leaf may not write `../tests/grammar.sh`.
+          # ./tests/real-keychain.sh (the real-binary regression test: '@' names,
+          # values off argv, the totp clock) runs on a real session; this lints it.
+          keychain-secrets-real-keychain-lint = import ./checks/real-keychain-lint.nix {
+            inherit pkgs;
+            script = ./tests/real-keychain.sh;
+          };
           keychain-secrets-grammar-lint = import ./checks/grammar-lint.nix {
             inherit pkgs indexService;
             script = ./tests/grammar.sh;

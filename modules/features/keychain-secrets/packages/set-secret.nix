@@ -64,6 +64,7 @@
   git,
   indexService,
   indexGrammar,
+  keychainWrite,
   # SERVICE's pattern, one binding (service-pattern.nix, passed down like indexService).
   servicePattern,
 }:
@@ -111,6 +112,7 @@ writeShellApplication {
 
     # The parser for THE INDEX GRAMMAR above (../index-grammar.nix, passed down).
     ${indexGrammar}
+    ${keychainWrite}
 
     if [ "''${1:-}" = "-h" ] || [ "''${1:-}" = "--help" ]; then
       usage
@@ -231,7 +233,7 @@ writeShellApplication {
         [ "$(tok_service "$k")" = "$key" ] && continue
         if [ -n "$new_index" ]; then new_index="$new_index $k"; else new_index="$k"; fi
       done
-      "$security" add-generic-password -U -a "$account" -s "$index_service" -w "$new_index" "''${kc[@]}"
+      kc_put "$index_service" "$new_index"
       echo "set-secret: removed $key (Keychain item deleted if present; unregistered from index)."
       exit 0
     fi
@@ -318,7 +320,7 @@ writeShellApplication {
     esac
 
     # Store the secret encrypted. -U updates the item in place if it exists.
-    "$security" add-generic-password -U -a "$account" -s "$key" -w "$value" "''${kc[@]}"
+    kc_put "$key" "$value"
 
     # Register in the index, replacing any existing token for this SERVICE so a
     # re-set can CHANGE the binding. A legacy bare token is rewritten to the
@@ -337,7 +339,7 @@ writeShellApplication {
     done
     if [ -n "$new_index" ]; then new_index="$new_index $token"; else new_index="$token"; fi
     if [ "$new_index" != "$index" ]; then
-      "$security" add-generic-password -U -a "$account" -s "$index_service" -w "$new_index" "''${kc[@]}"
+      kc_put "$index_service" "$new_index"
     fi
 
     # Verify the value round-trips back out of the Keychain.

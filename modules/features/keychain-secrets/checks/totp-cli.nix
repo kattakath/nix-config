@@ -41,11 +41,15 @@ let
   stubPbpaste = pkgs.writeShellScript "pbpaste" ''
     cat "$TOTP_TEST_STORE/.paste"
   '';
-  totp = totpPackage.override {
+  stubs = {
     secret = stubSecret;
     pb-conceal = stubPbConceal;
     pbpaste = stubPbpaste;
   };
+  # Fixed-clock build for the RFC vectors…
+  totp = totpPackage.override (stubs // { testClock = true; });
+  # …and the SHIPPED clock, to prove $TOTP_NOW is ignored there.
+  totpShipped = totpPackage.override stubs;
 in
 pkgs.runCommand "keychain-secrets-totp-cli"
   {
@@ -67,11 +71,25 @@ pkgs.runCommand "keychain-secrets-totp-cli"
     canon=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ
     printf 'gezd gnbv gy3t qojq gezd gnbv gy3t qojq' | totp add example.com user@example.org
     [ "$(cat "$TOTP_TEST_STORE/totp:example.com:user_40example.org")" = "$canon" ] || fail "stored seed not normalised"
-    [ "$(cat "$TOTP_TEST_STORE/.clipboard")" = "$canon" ] || fail "setup key not handed to the clipboard"
+    # No --mirror: the seed is NOT handed back to the clipboard.
+    [ ! -e "$TOTP_TEST_STORE/.clipboard" ] || fail "add re-copied the seed without --mirror"
 
-    # Duplicate refused without --force; accepted with it.
+    # Duplicate refused without --force; accepted with it. --mirror hands the key over.
     expect_rc 1 sh -c "printf %s $canon | totp add example.com user@example.org"
-    printf %s "$canon" | totp add example.com user@example.org --force
+    printf %s "$canon" | totp add example.com user@example.org --force --mirror
+    [ "$(cat "$TOTP_TEST_STORE/.clipboard")" = "$canon" ] || fail "--mirror did not hand the setup key to the clipboard"
+    rm "$TOTP_TEST_STORE/.clipboard"
+
+    # The SHIPPED build ignores $TOTP_NOW: its code matches the real clock (this
+    # period or the next, if the boundary passes mid-test), never T=59's 287082.
+    real="$(date +%s)"
+    got="$(TOTP_NOW=59 ${totpShipped}/bin/totp code example.com user@example.org --print --no-clip 2>/dev/null)"
+    a="$(printf %s "$canon" | oathtool --totp -b -N "@$real" -)"
+    b="$(printf %s "$canon" | oathtool --totp -b -N "@$((real + 30))" -)"
+    [ "$got" = "$a" ] || [ "$got" = "$b" ] || fail "shipped build honoured TOTP_NOW: $got"
+    # …and its internal verb refuses a time far from the clock (no future codes).
+    expect_rc 1 env TOTP_SEED="$canon" ${totpShipped}/bin/totp __gen 4102444800
+    expect_rc 1 env TOTP_SEED="$canon" ${totpShipped}/bin/totp __gen
 
     # RFC 6238 SHA-1 vectors, low six digits (RFC 4226 5.3).
     for v in 59:287082 1111111109:081804 1111111111:050471 1234567890:005924 2000000000:279037 20000000000:353130; do
