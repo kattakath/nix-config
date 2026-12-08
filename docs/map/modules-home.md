@@ -557,7 +557,7 @@ behind **one** `enable` — all of them in-tree capsules under `modules/features
 - **`modules/features/keychain-secrets/`** (an IN-TREE CAPSULE — it was extracted from this
   repo into the standalone MIT `nix-keychain-secrets` flake, then absorbed back by ADR-002
   wave 4) — `local.keychainSecrets`: the macOS login-Keychain `secret` CLI
-  (`secret`/`set-secret`/`pb-conceal`) plus `~/.config/secrets/loader.sh`, a
+  (`secret`/`set-secret`/`totp`/`pb-conceal`) plus `~/.config/secrets/loader.sh`, a
   loader wired into **all four** shell entry points so even the non-interactive bash an agent
   spawns gets the operator's tokens. Darwin-gated internally, a clean no-op on the NixOS
   hosts. Full behaviour: [`secrets-and-keychain.md`](../secrets-and-keychain.md) and the

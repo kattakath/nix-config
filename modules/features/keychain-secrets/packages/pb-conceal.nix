@@ -39,8 +39,9 @@
 #
 # This is deliberately a SEPARATE binary from the `secret` CLI: it knows
 # nothing about the Keychain, takes any value on stdin, and is therefore the
-# clean seam if it ever earns its own flake. Today it has one consumer
-# (`secret copy`), which is why it has not been extracted.
+# clean seam if it ever earns its own flake. Its consumers are both in this
+# capsule (`secret copy`, and `totp code` / `add --mirror`), which is why it has
+# not been extracted.
 {
   writeShellApplication,
   coreutils,
