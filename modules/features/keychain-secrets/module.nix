@@ -63,6 +63,12 @@ let
     secret = secretCmd;
     inherit indexService indexGrammar freeTierVersions;
   };
+  # TOTP codes over the same `secret` + `pb-conceal` (./packages/totp.nix) — the
+  # SAME drv flake-module.nix publishes as `packages.totp`.
+  totpCmd = pkgs.callPackage ./packages/totp.nix {
+    secret = secretCmd;
+    pb-conceal = pbConceal;
+  };
   refsPath = "${config.home.homeDirectory}/${cfg.refsRelPath}";
   loaderPath = "${config.home.homeDirectory}/${cfg.loaderRelPath}";
 
@@ -418,6 +424,7 @@ in
       secretCmd
       setSecret
       pbConceal
+      totpCmd
     ]
     # ADR-004: the four backend CLIs arrive ONLY when a backend is declared. With
     # `backend.type = "none"` nothing is installed and nothing changes — measured before

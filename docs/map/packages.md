@@ -148,8 +148,8 @@ Smaller, single-purpose CLIs:
   `media-toolkit` bundle: that bundle is what the Finder Services put
   on their `PATH`, so every member becomes a runtime dependency of the Finder Services, and a
   Keychain read has no business there.
-- **The Keychain CLIs are not here either — and never were.** `secret`, `set-secret`
-  and `pb-conceal` live in **`modules/features/keychain-secrets/packages/`**,
+- **The Keychain CLIs are not here either — and never were.** `secret`, `set-secret`,
+  `totp` and `pb-conceal` live in **`modules/features/keychain-secrets/packages/`**,
   inside the capsule whose home-manager module installs them, because a capsule owns its own
   derivations (ADR-002 § anatomy). The flake still exports the first two on darwin
   (`nix run .#secret`), with the same `meta.description` strings as before — those are
