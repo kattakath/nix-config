@@ -396,7 +396,7 @@ synthesis). The minimal design (P2) won, with four grafts.
 | P0 | `289310ad` | values off argv (`kc_put`, `security -i`); `$TOTP_NOW` only in a `testClock` build; `totp add --mirror` opt-in; `tests/real-keychain.sh` |
 | P1 | `bf18f928` | `env-pattern` / `reserved-prefixes` / `clipboard` / `cli-contract` via one `bindings.nix`; `contract.json` in the `secret` store path; the reserved-prefix fence |
 | P2 | `c2d43be3` | `security … -g` deny twins in both tiers; ask on `pbpaste`, `osascript …clipboard…`, `ps -E` |
-| P3 | kattakath/skills `59a34f0` (totp plugin 1.1.0) | the guard reads `contract.json` and fails closed |
+| P3 | kattakath/skills, totp plugin 1.1.0 | the guard reads `contract.json` and fails closed |
 | P4 | this pin bump | `credential-guard-parity` (in the capsule; RED on a moved contract value, measured); the red-team table replayed live: 31/31 (23 guard + 1 control, 4 cli, 3 floor; gap/none/residual rows recorded) |
 
 ### 10.2 Operator decisions
