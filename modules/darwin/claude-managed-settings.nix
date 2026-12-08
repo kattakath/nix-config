@@ -195,6 +195,11 @@ let
       "Bash(security find-generic-password * -w*)"
       "Bash(security find-internet-password -w*)"
       "Bash(security find-internet-password * -w*)"
+      # -g twins: -g prints the value too.
+      "Bash(security find-generic-password -g*)"
+      "Bash(security find-generic-password * -g*)"
+      "Bash(security find-internet-password -g*)"
+      "Bash(security find-internet-password * -g*)"
       # Environment dumps (2026-10-21). The keychain-secrets loader exports every
       # bound secret into every shell, so a bare `env` prints them. EXACT match
       # only: `Bash(env *)` would deny `env FOO=bar cmd`. The measurement that an
