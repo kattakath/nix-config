@@ -45,6 +45,8 @@
   # refusal, so the RFC vectors can run at fixed times. The installed build ignores
   # $TOTP_NOW, so no caller can mint a code for a future period.
   testClock ? false,
+  # ../clipboard.nix: per-consumer pasteboard clear times.
+  clipboard,
 }:
 writeShellApplication {
   name = "totp";
@@ -220,7 +222,7 @@ writeShellApplication {
         # `add --mirror`: the SEED to the pasteboard for Passwords.app, concealed
         # and auto-cleared. Never stdout.
         [ -n "''${TOTP_SEED:-}" ] || die "__mirror: no seed in the environment"
-        printf '%s' "$TOTP_SEED" | pb-conceal --clear "''${TOTP_MIRROR_CLIP_TIME:-45}" >/dev/null \
+        printf '%s' "$TOTP_SEED" | pb-conceal --clear "''${TOTP_MIRROR_CLIP_TIME:-${toString clipboard.totpMirror}}" >/dev/null \
           || die "__mirror: pasteboard write failed"
         ;;
 
@@ -273,7 +275,7 @@ writeShellApplication {
         # second copy is a second window. --mirror is the opt-in for Passwords.app.
         if [ "$mirror" -eq 1 ]; then
           secret exec TOTP_SEED="$svc" -- "$self" __mirror || die "add: stored, but the clipboard handoff failed"
-          echo "totp: the SETUP KEY is on the clipboard (concealed, clears in ''${TOTP_MIRROR_CLIP_TIME:-45}s); paste it into Passwords.app > Verification Code." >&2
+          echo "totp: the SETUP KEY is on the clipboard (concealed, clears in ''${TOTP_MIRROR_CLIP_TIME:-${toString clipboard.totpMirror}}s); paste it into Passwords.app > Verification Code." >&2
         fi
         ;;
 
@@ -296,7 +298,7 @@ writeShellApplication {
         left=$((period - t % period))
         code="$(secret exec TOTP_SEED="$svc" -- "$self" __gen "$t")" || die "code: no usable seed for $svc"
         if [ "$clip" -eq 1 ]; then
-          clip_time="''${TOTP_CLIP_TIME:-30}"
+          clip_time="''${TOTP_CLIP_TIME:-${toString clipboard.totpCode}}"
           printf '%s' "$code" | pb-conceal --clear "$clip_time" >/dev/null || die "code: pasteboard write failed"
           echo "totp: $svc code copied (concealed, clears in ''${clip_time}s); ''${left}s left in this period." >&2
         else
