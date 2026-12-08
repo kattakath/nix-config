@@ -47,8 +47,14 @@ let
   indexGrammar = import ./index-grammar.nix;
   freeTierVersions = import ./free-tier-versions.nix;
   servicePattern = import ./service-pattern.nix;
+  keychainWrite = import ./keychain-write.nix;
   setSecret = pkgs.callPackage ./packages/set-secret.nix {
-    inherit indexService indexGrammar servicePattern;
+    inherit
+      indexService
+      indexGrammar
+      servicePattern
+      keychainWrite
+      ;
   };
   # The pasteboard half `secret copy` pipes to. Installed alongside the CLI so
   # it is usable on its own with any value on stdin, not only via the Keychain.
@@ -56,7 +62,7 @@ let
   secretCmd = pkgs.callPackage ./packages/secret.nix {
     set-secret = setSecret;
     pb-conceal = pbConceal;
-    inherit indexService indexGrammar;
+    inherit indexService indexGrammar keychainWrite;
   };
   # ADR-004 Phase 2: the write/recovery side. Config-free derivations (they read
   # SECRETS_BACKEND* from the environment the loader exports), so these are the

@@ -23,14 +23,23 @@ let
       name = "security-stub";
       bashOptions = [ ];
       text = ''
+        # kc_put (../keychain-write.nix) writes over STDIN with `security -i`, one
+        # `add-generic-password …` line, then reads it back; the stub keeps the last
+        # index written so that read-back sees it, as the real Keychain would.
+        if [ "$1" = -i ]; then
+          IFS= read -r line
+          mapfile -t a < <(printf '%s' "$line" | xargs -n1 printf '%s\n')
+          [ "''${a[0]}" = add-generic-password ] && [ "''${a[5]}" = ${indexService} ] \
+            || { echo "security stub: unexpected -i: $line" >&2; exit 99; }
+          echo "index ''${a[7]}" >> "$STUB_DIR/writes"
+          printf '%s' "''${a[7]}" > "$STUB_DIR/index"
+          exit 0
+        fi
         case "$1" in
           find-generic-password)
             [ "$5" = ${indexService} ] && [ "$6" = -w ] || { echo "security stub: unexpected: $*" >&2; exit 99; }
-            printf '%s\n' "$STUB_INDEX" ;;
+            if [ -e "$STUB_DIR/index" ]; then cat "$STUB_DIR/index"; echo; else printf '%s\n' "$STUB_INDEX"; fi ;;
           delete-generic-password) echo "delete $5" >> "$STUB_DIR/writes" ;;
-          add-generic-password)
-            [ "$6" = ${indexService} ] || { echo "security stub: unexpected: $*" >&2; exit 99; }
-            echo "index $8" >> "$STUB_DIR/writes" ;;
           *) echo "security stub: unexpected: $*" >&2; exit 99 ;;
         esac
       '';

@@ -81,7 +81,7 @@ named act (`reveal`) rather than the path of least resistance — and with it th
 `oathtool` (nixpkgs `oath-toolkit`). The seed never crosses argv or stdout.
 
 ```sh
-totp add  <issuer> <account> [--from-clipboard] [--force]  # key: stdin | clipboard | hidden prompt
+totp add  <issuer> <account> [--from-clipboard] [--force] [--mirror]  # key: stdin | clipboard | hidden prompt
 totp code <issuer> <account> [--print] [--no-clip]          # code -> clipboard (concealed, clears 30s)
 totp exec <issuer> <account> -- CMD [ARGS]                  # code in $TOTP; waits if <5s left
 totp ls                                                     # "<issuer> <account>" per line
@@ -91,8 +91,16 @@ totp doctor                                                 # oathtool, secret, 
 
 - **`add`** accepts base32 in any case with spaces/dashes, or an `otpauth://totp/` URI
   (refused unless SHA1/6/30). It checks the key with `oathtool`, stores it, regenerates a
-  code from the **stored** copy and compares (never printed), then runs `secret copy` so
-  the setup key is on the clipboard for Passwords.app's *Verification Code* field.
+  code from the **stored** copy and compares (never printed). It does **not** put the key
+  back on the clipboard. **`--mirror`** (a human's flag) does: the seed goes to the clipboard,
+  concealed, clearing in 45 s, for Passwords.app's *Verification Code* field.
+- **Clock:** the internal verbs take the time on argv and refuse one more than 30 s from the
+  real clock. `$TOTP_NOW` exists only in the check's `testClock` build, so the installed
+  `totp` cannot mint a code for a future period.
+- **Values:** every Keychain write goes through `kc_put` (`keychain-write.nix`): `security -i`
+  on stdin, so the value never reaches argv. Printable ASCII only: anything else would read
+  back hex-encoded, so it is refused before the write. Proven by `tests/real-keychain.sh`
+  (run on a real session; linted by `checks.<system>.keychain-secrets-real-keychain-lint`).
 - **Names:** `secret`'s SERVICE allows only `[A-Za-z0-9_.:-]` (`service-pattern.nix`), so the
   account is stored with every other byte as `_XX` hex (`_` included, so it reverses):
   `user@example.org` → `totp:example.com:user_40example.org`. You always type, and `ls`
