@@ -53,6 +53,11 @@ writeShellApplication {
     pb-conceal
   ];
   text = ''
+    # A non-interactive bash sources $BASH_ENV, the keychain-secrets loader, which
+    # defines `secret` / `set-secret` SHELL FUNCTIONS. They would shadow the pinned
+    # binaries below and route `secret set` to whatever `set-secret` the user's
+    # PATH holds. Measured 2026-12-08: `totp doctor` reported `secret: secret`.
+    unset -f secret set-secret 2>/dev/null || true
     self="${placeholder "out"}/bin/totp"
     period=30
     min_left=5
