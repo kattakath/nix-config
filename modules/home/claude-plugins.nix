@@ -56,6 +56,7 @@ let
   #             local, so the client-literal gate can read its list.
   #   tool-habits  declared so a fresh Mac gets it too.
   #   house-style  needs this Mac's $HOUSE_STYLE_PYTHON (modules/home/house-style.nix).
+  #   totp  guards + skill over the darwin-only `totp` CLI (keychain-secrets capsule).
   operatorIds = lib.optionals isMacosHost [
     "ci-watch@kattakath"
     "slack-etiquette@kattakath"
@@ -67,6 +68,7 @@ let
     "canon-review@kattakath"
     "tool-habits@kattakath"
     "house-style@kattakath"
+    "totp@kattakath"
   ];
 
   # ONE predicate for "this marketplace is a store path", shared by the three
