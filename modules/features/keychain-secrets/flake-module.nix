@@ -275,6 +275,86 @@
               inherit (b) clipboard;
             };
           };
+          # credential-guard-parity: the totp plugin's guard (github:kattakath/skills,
+          # pinned as `kattakath-skills`) must build on THIS contract, not a copy of it.
+          # Same shape and cost as modules/parts/checks.nix mcp-launcher-parity: read at
+          # EVAL time from the pinned tree, so a rename here turns this RED at the next pin
+          # bump instead of silently disarming a guard rule. Lives in the capsule because
+          # the contract does; `inputs.*` is the capsule-legal way to reach the pin.
+          #   (a) the plugin and its guard exist in the pinned tree;
+          #   (b) the guard resolves contract.json next to `secret` and insists on a
+          #       /nix/store realpath (never a mutable path);
+          #   (c) it holds NO quoted copy of a reserved prefix, totp flag, internal verb
+          #       or the exec env name; its by-design literals (secret/totp/oathtool,
+          #       add/exec/bind, --help/--version) are allowed, and one is the scan's
+          #       positive control;
+          #   (d) the plugin's fixture equals the contract this capsule renders.
+          credential-guard-parity =
+            let
+              inherit (b) contract;
+              dir = "${inputs.kattakath-skills}/plugins/totp";
+              guardFile = "${dir}/scripts/totp-guard.js";
+              guard = if builtins.pathExists guardFile then builtins.readFile guardFile else "";
+              fixtureFile = "${dir}/tests/fixtures/contract.json";
+              quoted =
+                x:
+                lib.any (q: lib.hasInfix "${q}${x}${q}" guard) [
+                  "\""
+                  "'"
+                  "`"
+                ];
+              forbidden = lib.unique (
+                builtins.attrNames contract.reservedPrefixes
+                ++ contract.noExportPrefixes
+                ++ lib.flatten (builtins.attrValues contract.totp.flags)
+                ++ contract.totp.internalVerbs
+                ++ [ contract.totp.execEnv ]
+              );
+              legs = [
+                {
+                  name = "plugin totp and scripts/totp-guard.js exist in the pinned kattakath-skills tree";
+                  ok = guard != "";
+                }
+                {
+                  name = "the guard builds the contract path share/keychain-secrets/contract.json";
+                  ok = lib.hasInfix "\"keychain-secrets\"" guard && lib.hasInfix "\"contract.json\"" guard;
+                }
+                {
+                  name = "the guard insists on a /nix/store realpath for the contract";
+                  ok = lib.hasInfix "startsWith(\"/nix/store/\")" guard;
+                }
+                {
+                  name = "scan control: the by-design literal oathtool IS seen quoted in the guard";
+                  ok = quoted "oathtool";
+                }
+                {
+                  name = "the plugin fixture equals the contract this capsule renders";
+                  ok =
+                    builtins.pathExists fixtureFile
+                    &&
+                      builtins.fromJSON (builtins.readFile fixtureFile) == builtins.fromJSON (builtins.toJSON contract);
+                }
+              ]
+              ++ map (x: {
+                name = "the guard holds no quoted copy of contract value ${x}";
+                ok = !(quoted x);
+              }) forbidden;
+              bad = builtins.filter (l: !l.ok) legs;
+            in
+            pkgs.runCommand "credential-guard-parity" { } ''
+              ${lib.concatMapStrings (
+                l: "echo ${lib.escapeShellArg "${if l.ok then "ok  " else "FAIL"} ${l.name}"}\n"
+              ) legs}
+              ${
+                if bad == [ ] then
+                  ''echo ok > "$out"''
+                else
+                  ''
+                    echo "credential-guard-parity: ${toString (builtins.length bad)} leg(s) failed. A contract value moved in cli-contract.nix, or the guard copied one; fix the guard to read contract.json, then bump the kattakath-skills pin." >&2
+                    exit 1
+                  ''
+              }
+            '';
           # The rendered contract.json is exactly ./cli-contract.nix, sits beside
           # bin/secret in the SAME store path, and its fence data is non-empty.
           keychain-secrets-contract =
