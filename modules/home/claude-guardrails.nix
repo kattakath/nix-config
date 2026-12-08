@@ -159,6 +159,12 @@ lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
     "Bash(security find-generic-password * -w*)"
     "Bash(security find-internet-password -w*)"
     "Bash(security find-internet-password * -w*)"
+    # -g prints the value too (as `password: "…"` on stderr), so it is the -w
+    # rule's twin and needs the same two placements (operator-approved 2026-12-08).
+    "Bash(security find-generic-password -g*)"
+    "Bash(security find-generic-password * -g*)"
+    "Bash(security find-internet-password -g*)"
+    "Bash(security find-internet-password * -g*)"
     # ENVIRONMENT DUMPS. The keychain-secrets loader exports every bound secret
     # into EVERY shell on this Mac (.zshenv, .bash_profile, $BASH_ENV), so a bare
     # `env` is a secret reveal by another name. On 2026-10-21 an audit subagent's
@@ -367,6 +373,20 @@ lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
       "Bash(gcloud secrets versions add *)"
       "Bash(gcloud --quiet secrets create *)"
       "Bash(gcloud --quiet secrets versions add *)"
+
+      # ── Reading back what the secret CLIs hid (operator-approved 2026-12-08) ──
+      # pb-conceal hides a value from clipboard history, not from a reader, and
+      # `secret exec` / `totp exec` put values in a child's environment, which
+      # `ps -E` prints. Each is legitimate now and then, so ASK, not deny. The
+      # residual (an MCP shell, an interpreter) is declared in
+      # docs/secrets-and-keychain.md; this is the Bash-shaped habit layer.
+      # Documented (code.claude.com/docs/en/permissions): "deny, then ask, then
+      # allow", across scopes, so the project's `Bash(osascript:*)` allow does not
+      # pre-empt these; and `Bash(pbpaste *)` also matches the bare command.
+      "Bash(pbpaste *)"
+      "Bash(osascript *clipboard*)"
+      "Bash(ps -*E*)"
+      "Bash(ps * -*E*)"
 
       # ── Remote history rewrites ──
       # No `gh pr merge` rule, on purpose (operator, 2026-10-30): branch protection on the
