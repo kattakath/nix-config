@@ -24,13 +24,29 @@
   indexService,
   indexGrammar,
   keychainWrite,
+  coreutils,
+  # One-binding data (../{service,env}-pattern.nix, ../fence.nix, ../clipboard.nix),
+  # and the rendered ../cli-contract.nix, installed beside bin/secret.
+  servicePattern,
+  envPattern,
+  fence,
+  clipboard,
+  contractJson,
 }:
 writeShellApplication {
   name = "secret";
   runtimeInputs = [
     set-secret
     pb-conceal
+    coreutils
   ];
+  # The contract ships in THIS store path, so a consumer reaches it from
+  # realpath(bin/secret) and never through a mutable path. postCheck is the hook
+  # writeTextFile runs after writing $out (pinned nixpkgs trivial-builders).
+  derivationArgs.postCheck = ''
+    mkdir -p "$out/share/keychain-secrets"
+    cp ${contractJson} "$out/share/keychain-secrets/contract.json"
+  '';
   text = ''
     security=/usr/bin/security
     account="$(/usr/bin/id -un)"
@@ -71,6 +87,15 @@ writeShellApplication {
 
     ${indexGrammar}
     ${keychainWrite}
+    ${fence}
+
+    # Refuse VERB on a fenced SERVICE (../reserved-prefixes.nix).
+    refuse_fenced() {
+      if fenced "$2"; then
+        echo "secret: $1 refused: '$2' is fenced; only the pinned totp reads it ('totp code|exec')." >&2
+        exit 1
+      fi
+    }
 
     # True iff SERVICE is registered in the index.
     indexed() {
@@ -125,8 +150,12 @@ writeShellApplication {
         echo "secret: '$1' is not registered; nothing to rebind (see 'secret ls')." >&2
         return 1
       fi
-      if [ -n "$2" ] && ! printf '%s' "$2" | grep -qE '^[A-Za-z_][A-Za-z0-9_]*$'; then
-        echo "secret: invalid ENV '$2' (must match [A-Za-z_][A-Za-z0-9_]*)" >&2
+      if [ -n "$2" ] && ! printf '%s' "$2" | grep -qE '^${envPattern}$'; then
+        echo "secret: invalid ENV '$2' (must match ${envPattern})" >&2
+        return 1
+      fi
+      if [ -n "$2" ] && no_ambient "$1"; then
+        echo "secret: '$1' may never be exported (reserved prefix); nothing changed." >&2
         return 1
       fi
       if [ -n "$2" ]; then new_tok="$2=$1"; else new_tok="=$1"; fi
@@ -226,6 +255,20 @@ writeShellApplication {
               fi
               ;;
           esac
+          # Validate both halves against the grammar, as set-secret does on write.
+          if ! printf '%s' "$svc" | grep -qE '^${servicePattern}$'; then
+            echo "secret: exec: invalid SERVICE '$svc' (must match ${servicePattern})" >&2
+            exit 1
+          fi
+          if ! printf '%s' "$e" | grep -qE '^${envPattern}$'; then
+            echo "secret: exec: invalid ENV '$e' (must match ${envPattern})" >&2
+            exit 1
+          fi
+          # A fenced item reaches only the pinned totp's internal verbs.
+          if fenced "$svc" && ! fenced_caller_ok "$1" "''${2:-}"; then
+            echo "secret: exec refused: '$svc' is fenced; use 'totp code' or 'totp exec'." >&2
+            exit 1
+          fi
           if ! v="$("$security" find-generic-password -a "$account" -s "$svc" -w "''${kc[@]}" 2>/dev/null)"; then
             echo "secret: exec: no Keychain item '$svc'" >&2
             exit 1
@@ -249,11 +292,12 @@ writeShellApplication {
           exit 1
         fi
         svc="$(resolve "$1")"
+        refuse_fenced copy "$svc"
         if ! v="$("$security" find-generic-password -a "$account" -s "$svc" -w "''${kc[@]}" 2>/dev/null)"; then
           echo "secret: copy: no Keychain item '$svc'" >&2
           exit 1
         fi
-        clip_time="''${SECRET_CLIP_TIME:-45}"
+        clip_time="''${SECRET_CLIP_TIME:-${toString clipboard.secretCopy}}"
         # The pasteboard mechanics live in pb-conceal, which knows nothing about
         # the Keychain and takes any value on stdin. Keeping them in a separate
         # binary is what makes this a seam rather than a tangle: if a second
@@ -339,6 +383,7 @@ writeShellApplication {
           echo "secret: reveal needs <SERVICE|ENV>. usage: secret reveal <SERVICE>" >&2
           exit 1
         fi
+        refuse_fenced reveal "$(resolve "$1")"
         do_get "$1"
         ;;
       get)
@@ -360,6 +405,7 @@ writeShellApplication {
           echo "secret: bind needs <SERVICE> <ENV>. usage: secret bind <SERVICE> <ENV>" >&2
           exit 1
         fi
+        refuse_fenced bind "$1"
         rebind "$1" "$2" || exit 1
         echo "secret: $1 -> \$$2 (exported in every NEW shell; 'secret load' to apply here)"
         ;;
@@ -400,6 +446,7 @@ writeShellApplication {
           echo "secret: adopt needs <KEY>. usage: secret adopt <KEY>" >&2
           exit 1
         fi
+        refuse_fenced adopt "$1"
         if ! value="$("$security" find-generic-password -a "$account" -s "$1" -w "''${kc[@]}" 2>/dev/null)"; then
           echo "secret: adopt: no Keychain item named '$1' (account $account) to adopt." >&2
           exit 1

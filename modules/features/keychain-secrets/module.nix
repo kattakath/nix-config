@@ -46,15 +46,17 @@ let
   # The CLIs' index parser, one copy (./index-grammar.nix), passed down the same way.
   indexGrammar = import ./index-grammar.nix;
   freeTierVersions = import ./free-tier-versions.nix;
-  servicePattern = import ./service-pattern.nix;
   keychainWrite = import ./keychain-write.nix;
+  # Patterns, prefixes, clear times, contract and fence: ./bindings.nix, the same
+  # assembly ./flake-module.nix uses, so both install byte-identical CLIs.
+  b = pkgs.callPackage ./bindings.nix { };
   setSecret = pkgs.callPackage ./packages/set-secret.nix {
     inherit
       indexService
       indexGrammar
-      servicePattern
       keychainWrite
       ;
+    inherit (b) servicePattern envPattern fence;
   };
   # The pasteboard half `secret copy` pipes to. Installed alongside the CLI so
   # it is usable on its own with any value on stdin, not only via the Keychain.
@@ -63,6 +65,13 @@ let
     set-secret = setSecret;
     pb-conceal = pbConceal;
     inherit indexService indexGrammar keychainWrite;
+    inherit (b)
+      servicePattern
+      envPattern
+      fence
+      clipboard
+      contractJson
+      ;
   };
   # ADR-004 Phase 2: the write/recovery side. Config-free derivations (they read
   # SECRETS_BACKEND* from the environment the loader exports), so these are the
@@ -77,6 +86,7 @@ let
   totpCmd = pkgs.callPackage ./packages/totp.nix {
     secret = secretCmd;
     pb-conceal = pbConceal;
+    inherit (b) clipboard;
   };
   refsPath = "${config.home.homeDirectory}/${cfg.refsRelPath}";
   loaderPath = "${config.home.homeDirectory}/${cfg.loaderRelPath}";

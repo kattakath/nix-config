@@ -14,6 +14,9 @@
   # ../service-pattern.nix, the pattern the REAL set-secret validates with. The
   # stub refuses any other name, exactly as `secret set` does.
   servicePattern,
+  # ../cli-contract.nix: every totp flag and internal verb it declares must exist
+  # in the built script, so the contract other repos read cannot drift from it.
+  contract,
 }:
 let
   stubSecret = pkgs.writeShellScriptBin "secret" ''
@@ -65,6 +68,21 @@ pkgs.runCommand "keychain-secrets-totp-cli"
     fail() { echo "FAIL: $*" >&2; exit 1; }
     expect_rc() { want="$1"; shift; set +e; "$@" </dev/null >/dev/null 2>&1; got=$?; set -e
       [ "$got" = "$want" ] || fail "rc $got != $want: $*"; }
+
+    # Contract drift: each declared flag and internal verb is a case arm in totp.
+    for f in ${
+      pkgs.lib.escapeShellArgs (
+        pkgs.lib.unique (
+          pkgs.lib.flatten (builtins.attrValues contract.totp.flags)
+          ++ contract.totp.internalVerbs
+          ++ contract.totp.verbs
+        )
+      )
+    }; do
+      # A case label: the name, preceded by indent or "| ", followed by ")" or " |".
+      grep -qE -- "^ *([a-z_-]+ \\| )*''${f}( \\||\\))" ${totp}/bin/totp \
+        || fail "contract names '$f' but totp has no case arm for it"
+    done
 
     # RFC 6238 Appendix B seed (ASCII "12345678901234567890"), written the way
     # a site shows it: lower case, in groups of four.
