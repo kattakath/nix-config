@@ -93,6 +93,10 @@ totp doctor                                                 # oathtool, secret, 
   (refused unless SHA1/6/30). It checks the key with `oathtool`, stores it, regenerates a
   code from the **stored** copy and compares (never printed), then runs `secret copy` so
   the setup key is on the clipboard for Passwords.app's *Verification Code* field.
+- **Names:** `secret`'s SERVICE allows only `[A-Za-z0-9_.:-]` (`service-pattern.nix`), so the
+  account is stored with every other byte as `_XX` hex (`_` included, so it reverses):
+  `user@example.org` → `totp:example.com:user_40example.org`. You always type, and `ls`
+  always prints, the real address. The issuer stays literal (`[A-Za-z0-9.-]`).
 - **Exit codes:** `0` ok · `1` runtime failure · `64` usage. `doctor`: `0` healthy, `1` broken.
 - **Rejected:** `ykman oath` (the seed lives on the YubiKey, not here); third-party TOTP
   CLIs (each brings a second store for the seed).

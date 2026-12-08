@@ -238,6 +238,7 @@
           # it needs no darwin `secret` and runs on the linux leg too.
           keychain-secrets-totp-cli = import ./checks/totp-cli.nix {
             inherit pkgs;
+            servicePattern = import ./service-pattern.nix;
             totpPackage = pkgs.callPackage ./packages/totp.nix {
               secret = null;
               pb-conceal = null;

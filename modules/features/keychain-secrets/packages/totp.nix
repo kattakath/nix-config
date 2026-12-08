@@ -87,18 +87,52 @@ writeShellApplication {
     # A fixed clock for tests (epoch seconds); real use reads the system clock.
     now() { printf '%s' "''${TOTP_NOW:-$(date +%s)}"; }
 
-    # Validate the two name parts and print the Keychain service. The index
-    # grammar is space-separated `ENV=SERVICE`, so whitespace and '=' would
-    # corrupt it; ':' is the field separator of the service name itself.
+    # The account goes into secret's SERVICE, which allows only
+    # [A-Za-z0-9_.:-] (../service-pattern.nix), but real accounts are e-mail
+    # addresses. Encode every byte outside [A-Za-z0-9.-] as _XX (upper-case hex),
+    # '_' included, so the mapping is reversible and `ls` shows the real name:
+    # user@example.org -> user_40example.org. Same idea as RFC 3986
+    # percent-encoding, with '_' because '%' is outside the grammar.
+    enc() {
+      local s="$1" out="" c h i
+      local LC_ALL=C
+      for ((i = 0; i < ''${#s}; i++)); do
+        c="''${s:i:1}"
+        case "$c" in
+          [A-Za-z0-9.-]) out+="$c" ;;
+          *)
+            printf -v h '%02X' "'$c"
+            out+="_''${h: -2}"
+            ;;
+        esac
+      done
+      printf '%s' "$out"
+    }
+    dec() {
+      local s="$1" out="" h ch
+      while [[ "$s" == *_* ]]; do
+        out+="''${s%%_*}"
+        s="''${s#*_}"
+        h="''${s:0:2}"
+        s="''${s:2}"
+        printf -v ch '%b' "\\x$h"
+        out+="$ch"
+      done
+      printf '%s' "$out$s"
+    }
+
+    # Validate the two name parts and print the Keychain service. The issuer
+    # stays literal (a domain-like name, already inside the grammar); the
+    # account is encoded by enc() above.
     service() {
       local issuer="$1" account="$2"
-      printf '%s' "$issuer" | grep -qE '^[A-Za-z0-9._-]+$' \
-        || usage_die "invalid issuer '$issuer' (allowed: A-Z a-z 0-9 . _ -)"
+      printf '%s' "$issuer" | grep -qE '^[A-Za-z0-9.-]+$' \
+        || usage_die "invalid issuer '$issuer' (allowed: A-Z a-z 0-9 . -)"
       [ -n "$account" ] || usage_die "missing <account>"
       case "$account" in
-        *[[:space:]]* | *:* | *=*) usage_die "invalid account '$account' (no whitespace, ':' or '=')" ;;
+        *[[:space:]]*) usage_die "invalid account '$account' (no whitespace)" ;;
       esac
-      printf 'totp:%s:%s' "$issuer" "$account"
+      printf 'totp:%s:%s' "$issuer" "$(enc "$account")"
     }
 
     exists() { secret ls | grep -qxF "$1"; }
@@ -250,7 +284,9 @@ writeShellApplication {
 
       ls | list)
         [ "$#" -eq 0 ] || usage_die "ls takes no arguments"
-        secret ls | sed -n 's/^totp:\([^:]*\):\(.*\)$/\1 \2/p'
+        secret ls | sed -n 's/^totp:\([^:]*\):\(.*\)$/\1 \2/p' | while read -r i a || [ -n "$i" ]; do
+          printf '%s %s\n' "$i" "$(dec "$a")"
+        done
         ;;
 
       rm)
