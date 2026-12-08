@@ -74,6 +74,35 @@ env, so those run as a shell function from the loader).
 named act (`reveal`) rather than the path of least resistance — and with it the bare
 `secret <KEY>` shorthand, which made a *missing verb* silently become a disclosure.
 
+## `totp` — authenticator codes from the same Keychain
+
+`packages/totp.nix`: RFC 6238 codes (SHA-1, 6 digits, 30 s) from setup keys stored **through
+`secret`** as `totp:<issuer>:<account>` (`--no-export`: never ambient). The engine is
+`oathtool` (nixpkgs `oath-toolkit`). The seed never crosses argv or stdout.
+
+```sh
+totp add  <issuer> <account> [--from-clipboard] [--force]  # key: stdin | clipboard | hidden prompt
+totp code <issuer> <account> [--print] [--no-clip]          # code -> clipboard (concealed, clears 30s)
+totp exec <issuer> <account> -- CMD [ARGS]                  # code in $TOTP; waits if <5s left
+totp ls                                                     # "<issuer> <account>" per line
+totp rm   <issuer> <account> [--yes]                        # --yes required without a TTY
+totp doctor                                                 # oathtool, secret, RFC vector, Keychain
+```
+
+- **`add`** accepts base32 in any case with spaces/dashes, or an `otpauth://totp/` URI
+  (refused unless SHA1/6/30). It checks the key with `oathtool`, stores it, regenerates a
+  code from the **stored** copy and compares (never printed), then runs `secret copy` so
+  the setup key is on the clipboard for Passwords.app's *Verification Code* field.
+- **Exit codes:** `0` ok · `1` runtime failure · `64` usage. `doctor`: `0` healthy, `1` broken.
+- **Rejected:** `ykman oath` (the seed lives on the YubiKey, not here); third-party TOTP
+  CLIs (each brings a second store for the seed).
+- **Test:** `checks.<system>.keychain-secrets-totp-cli` builds this same file against stub
+  `secret`/`pb-conceal`/`pbpaste` and runs six RFC 6238 Appendix B vectors plus every verb.
+  It is not darwin-gated, so CI's linux leg runs it on every push.
+- **Weakest assumption:** the service issues SHA-1/6/30. A site using SHA-256 or 8
+  digits is refused when given as a URI, but a bare base32 key carries no parameters, so
+  its codes would silently not match.
+
 ## How it works
 
 - **Store:** macOS login Keychain (`security` generic passwords), account = `id -un`.
