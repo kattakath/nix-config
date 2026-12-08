@@ -22,7 +22,7 @@
 #
 # The origin's SECURITY.md threat model now lives in docs/secrets-and-keychain.md
 # § The threat model. Its `apps` were DROPPED AS DUPLICATES: modules/parts/packages.nix
-# declares `apps.{secret,set-secret,remove-secret}` over `config.packages.<name>`, and two
+# declares `apps.{secret,set-secret}` over `config.packages.<name>`, and two
 # app definitions for one binary is two descriptions to drift.
 #
 # THE CAPSULE INVARIANT is mechanical: nothing in here may reach OUTSIDE this directory by
