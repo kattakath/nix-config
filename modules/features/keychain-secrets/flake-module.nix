@@ -84,17 +84,19 @@
       indexGrammar = import ./index-grammar.nix;
       # Secret Manager's free tier (./free-tier-versions.nix), shared the same way.
       freeTierVersions = import ./free-tier-versions.nix;
-      # SERVICE's pattern (./service-pattern.nix), shared the same way.
-      servicePattern = import ./service-pattern.nix;
       # The one Keychain write, kc_put (./keychain-write.nix), shared the same way.
       keychainWrite = import ./keychain-write.nix;
+      # The patterns, prefixes, clear times, contract and fence (./bindings.nix),
+      # assembled once and shared with ./module.nix.
+      b = pkgs.callPackage ./bindings.nix { };
+      inherit (b) servicePattern;
       set-secret = pkgs.callPackage ./packages/set-secret.nix {
         inherit
           indexService
           indexGrammar
-          servicePattern
           keychainWrite
           ;
+        inherit (b) servicePattern envPattern fence;
       };
       pb-conceal = pkgs.callPackage ./packages/pb-conceal.nix { };
       secret = pkgs.callPackage ./packages/secret.nix {
@@ -104,6 +106,13 @@
           indexService
           indexGrammar
           keychainWrite
+          ;
+        inherit (b)
+          servicePattern
+          envPattern
+          fence
+          clipboard
+          contractJson
           ;
       };
       # ADR-004 Phase 2. Config-free by design (see the package header), so the
@@ -125,7 +134,10 @@
         ;
       # TOTP codes from seeds kept through `secret` (./packages/totp.nix). Same
       # `secret` + `pb-conceal` drvs as above, so ./module.nix installs this exact one.
-      totp = pkgs.callPackage ./packages/totp.nix { inherit secret pb-conceal; };
+      totp = pkgs.callPackage ./packages/totp.nix {
+        inherit secret pb-conceal;
+        inherit (b) clipboard;
+      };
     in
     {
       # `pb-conceal` is deliberately NOT exported. nix-config has never carried
@@ -256,11 +268,26 @@
           # it needs no darwin `secret` and runs on the linux leg too.
           keychain-secrets-totp-cli = import ./checks/totp-cli.nix {
             inherit pkgs servicePattern;
+            inherit (b) contract;
             totpPackage = pkgs.callPackage ./packages/totp.nix {
               secret = null;
               pb-conceal = null;
+              inherit (b) clipboard;
             };
           };
+          # The rendered contract.json is exactly ./cli-contract.nix, sits beside
+          # bin/secret in the SAME store path, and its fence data is non-empty.
+          keychain-secrets-contract =
+            pkgs.runCommand "keychain-secrets-contract" { nativeBuildInputs = [ pkgs.jq ]; }
+              ''
+                f=${secret}/share/keychain-secrets/contract.json
+                test -x ${secret}/bin/secret
+                jq -e '.schema == 1 and (.reservedPrefixes | length > 0) and (.secret.fencedVerbs | length > 0)
+                       and (.totp.internalVerbs | length > 0) and (.totp.humanOnlyFlags | length > 0)
+                       and .totp.execEnv == "TOTP"' "$f" >/dev/null
+                [ "$(jq -S . "$f")" = "$(jq -S . ${b.contractJson})" ]
+                echo ok > "$out"
+              '';
         };
     };
 }

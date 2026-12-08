@@ -51,6 +51,24 @@ if secret exec TOTP_SEED=totp:test.invalid:first.last_2Btag_40example.org -- "$t
 else
   ok "__gen refuses a future time"
 fi
+# 4. fence (../reserved-prefixes.nix): a totp: item leaves the store only into the
+# pinned totp's internal verbs. Rows from the red-team case table.
+svc=totp:test.invalid:first.last_2Btag_40example.org
+refused() { if "$@" >/dev/null 2>&1; then no "fence let through: $*"; else ok "fence refuses: $*"; fi; }
+refused secret exec "X=$svc" -- /usr/bin/printenv X
+S=totp
+refused secret exec "X=$S:test.invalid:first.last_2Btag_40example.org" -- /usr/bin/printenv X
+# shellcheck disable=SC2016 # the child's SOURCE: $TOTP_SEED must expand in the child, if at all
+refused secret exec "TOTP_SEED=$svc" -- /bin/sh -c 'printf %s "$TOTP_SEED"'
+refused secret copy "$svc"
+refused secret reveal "$svc"
+refused secret bind "$svc" LEAK
+refused secret adopt "$svc"
+if printf %s "$seed" | set-secret --env LEAK totp:test.invalid:x >/dev/null 2>&1; then no "set-secret --env on totp: accepted"; else ok "set-secret --env on totp: refused"; fi
+if secret exec "TOTP_SEED=$svc" -- "$totp_bin" __gen "$(date +%s)" >/dev/null 2>&1; then ok "fence admits the pinned totp's __gen"; else no "fence blocked the pinned totp"; fi
+contract="$(dirname "$(dirname "$(realpath "$(type -P secret)")")")/share/keychain-secrets/contract.json"
+if [ -s "$contract" ]; then ok "contract.json beside bin/secret"; else no "contract.json missing at $contract"; fi
+
 totp rm test.invalid "$acct" --yes >/dev/null 2>&1
 if totp ls | grep -qF test.invalid; then no "rm left the item"; else ok "rm removed the item"; fi
 

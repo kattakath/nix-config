@@ -65,6 +65,8 @@
   indexService,
   indexGrammar,
   keychainWrite,
+  envPattern,
+  fence,
   # SERVICE's pattern, one binding (service-pattern.nix, passed down like indexService).
   servicePattern,
 }:
@@ -108,11 +110,12 @@ writeShellApplication {
     }
 
     valid_service() { printf '%s' "$1" | grep -qE '^${servicePattern}$'; }
-    valid_env() { printf '%s' "$1" | grep -qE '^[A-Za-z_][A-Za-z0-9_]*$'; }
+    valid_env() { printf '%s' "$1" | grep -qE '^${envPattern}$'; }
 
     # The parser for THE INDEX GRAMMAR above (../index-grammar.nix, passed down).
     ${indexGrammar}
     ${keychainWrite}
+    ${fence}
 
     if [ "''${1:-}" = "-h" ] || [ "''${1:-}" = "--help" ]; then
       usage
@@ -278,7 +281,13 @@ writeShellApplication {
       if valid_env "$key"; then env_name="$key"; else env_name=""; fi
     fi
     if [ -n "$env_name" ] && ! valid_env "$env_name"; then
-      echo "set-secret: invalid ENV '$env_name' (must match [A-Za-z_][A-Za-z0-9_]*)" >&2
+      echo "set-secret: invalid ENV '$env_name' (must match ${envPattern})" >&2
+      exit 1
+    fi
+    # A reserved prefix (../reserved-prefixes.nix, ambient = false) is never
+    # exported. ':' names already get no default binding, so only --env reaches here.
+    if [ -n "$env_name" ] && no_ambient "$key"; then
+      echo "set-secret: '$key' may never be exported (reserved prefix); drop --env." >&2
       exit 1
     fi
 
