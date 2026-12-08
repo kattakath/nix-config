@@ -319,6 +319,47 @@ not a boundary: it changes nothing in the paragraph above. Read one variable wit
 The upstream repo's "report a vulnerability" section did **not** come along: the flake is
 archived, and this fleet's disclosure path is `SECURITY.md` at the repo root.
 
+### `totp` and the credential fence (2026-12-08)
+
+**Verdict: the agent NAMES a credential and never holds one. The CLI is the control; the
+deny/ask rules and the totp plugin's guard are habit layers; everything left over is
+declared in the table below, not closed.** Decision record: ADR-004 § 10
+([`secrets-recovery-and-identity-adr.md`](secrets-recovery-and-identity-adr.md)).
+
+- **`totp`** (keychain-secrets capsule, `packages/totp.nix`) keeps TOTP seeds as
+  `totp:<issuer>:<account>` items through `secret` (one store). Usage: the capsule README.
+- **Values never reach argv.** Every Keychain write goes through `kc_put`
+  (`keychain-write.nix`): `security -i` on stdin. Printable ASCII only; anything else is
+  refused before the write, because `-w` reads it back hex-encoded. Proven by
+  `tests/real-keychain.sh` with an argv-logging `security` shim and a positive control.
+- **No future codes.** The installed `totp` ignores `$TOTP_NOW` (it exists only in the
+  check's `testClock` build), and its internal verbs refuse a time more than 30 s from the
+  clock.
+- **The fence.** `reserved-prefixes.nix` marks `totp:` as `fenced` and never ambient.
+  `secret exec|copy|reveal|bind|adopt` refuse a fenced item unless the child is the pinned
+  `/nix/store/<hash>-totp/bin/totp` running an internal verb; `set-secret --env` refuses it.
+  **Honest scope:** same uid, so this narrows a fenced item from the SEED to a 30 s CODE. It
+  is a habit control, not a boundary.
+- **The contract.** `cli-contract.nix` renders `share/keychain-secrets/contract.json` into
+  the `secret` store path. The totp plugin's guard reads it from `realpath(bin/secret)` and
+  fails closed without it.
+- **Durable copy: KEYCHAIN-ONLY** (operator, decision D2). `totp:` seeds are not pushed to
+  Secret Manager. A lost Mac means re-enrolling each account from its recovery path.
+
+**Declared residuals: open on purpose, each with its reason.**
+
+| Surface | Why it stays open | Where it is accepted |
+|---|---|---|
+| **MCP shell tools** (desktop-commander `start_process`, macos-automator `execute_script`, page-tools `evaluate_script` / run-code / network tools) | Hooks and Bash rules match the `Bash` tool only, so these route around every Bash-text deny, ask and guard. Accepted credential bypass (decision D1) | `modules/home/plugin-mcp.nix` header (desktop-commander risk acceptance, 2026-11-01) |
+| **`ps -E`** on the children of `secret exec` / `totp exec` | A bound value sits in the child's environment, which the same uid can read. Declared, not closed (decision D3). The ask rule on `ps -E…` is a habit layer | here |
+| **Interpreters** (`python3 -c`, `node -e`, a script run by path) | A rule matches command text, not the program ("isn't a security boundary", code.claude.com/docs/en/permissions) | here |
+| **The 30 s code** | `totp code`/`exec` hand out a code by design; the fence protects the seed only | here |
+| **Indirection on UNFENCED items** (`S=…; secret exec X=$S`, `secret ls \| while read`) | Only reserved prefixes are fenced; any other item, legacy password items included, stays reachable until it is re-filed (decision D7: `pw:` by the operator) | here |
+| **Clipboard read-back** during the clear window | pb-conceal hides a value from history and other Macs, not from a reader. `pbpaste` / `osascript …clipboard…` are ask rules | `packages/pb-conceal.nix` header |
+| **Browser reads after a paste** | `evaluate_script`, network bodies and screenshots see the field. No agent fill flow is built (decision D5: re-check 1Password for Claude first) | here |
+| **Both factors on one Mac** | The password and the TOTP seed live in one login Keychain | ADR-004 § 10 |
+| **Recovery codes** | Human-only (decision D6); no agent verb, no storage yet | ADR-004 § 10 |
+
 ### Two documented behaviours (not bugs)
 
 1. **The `$BASH_ENV` gap.** Non-interactive non-login **bash** is reached only via `$BASH_ENV`,
