@@ -291,6 +291,7 @@ in
     # rebuild. It disables upstream's home.file entry, so it must be imported at all.
     ./claude-code-settings.nix
     ./default-browser.nix # local.defaultBrowser — the macOS LaunchServices http/https claim
+    ./opera.nix # local.opera — merges declared appearance prefs into Opera's Default/Preferences
     ./kdeconnect.nix # local.kdeConnect — merges declared keys into the kde-connect cask's INI files
     ./containers.nix # local.containers — per-user Colima (services.colima) replacing the Docker Desktop cask
     ./beancount.nix # local.beancount — Beancount CLIs + Fava (on demand) + LSP, one interpreter
@@ -457,6 +458,34 @@ in
   # The iCloud Passwords extension does PASSWORDS (and verification codes) only; a passkey
   # comes from the OS AuthenticationServices API the browser itself calls.
   local.defaultBrowser = lib.mkIf isMacosHost "chrome";
+
+  # Opera's appearance, the part Opera sync does not carry (./opera.nix says why and how).
+  # Captured from the live profile 2026-12-08. The wallpaper is an Opera Mod, which sync
+  # reinstalls; this only re-selects it. Sidebar `visibility` lists deviations from
+  # Opera's defaults (an extension id is a public store id, not data).
+  local.opera = lib.mkIf isMacosHost {
+    enable = true;
+    preferences = {
+      themes.selected_id = "bundled/default_dark_theme";
+      # Opera DERIVES ui.dark_skin from the settings-page proxy on launch: with only
+      # dark_skin declared, a boot test read it back false (proxy 0). 1 = dark, as live.
+      ui.dark_skin = true;
+      ui.dark_skin_settings_proxy = 1;
+      rich_wallpapers.selected_id = "mods/nmjhlffnfbljefgnhlbkodikkmlpeogm/default";
+      ui.browser.sidebar = {
+        visible = true;
+        autohide = false;
+        notifications_enabled = true;
+        item_prefs.visibility = {
+          Player = false;
+          UpdateNotification = false;
+          Workspace_0 = true;
+          Workspace_1 = true;
+          gojhcdgcpbpfigcaejpfhfegekdgiblk = false;
+        };
+      };
+    };
+  };
 
   # KDE Connect (the `kde-connect` cask in hosts/macos.nix). These values pin what the
   # Mac already runs, so an upstream default change cannot silently flip them:
