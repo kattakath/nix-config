@@ -11,6 +11,9 @@
 {
   pkgs,
   totpPackage,
+  # ../service-pattern.nix, the pattern the REAL set-secret validates with. The
+  # stub refuses any other name, exactly as `secret set` does.
+  servicePattern,
 }:
 let
   stubSecret = pkgs.writeShellScriptBin "secret" ''
@@ -18,7 +21,11 @@ let
     s="$TOTP_TEST_STORE"
     case "$1" in
       ls) ls -1 "$s" ;;
-      set) [ "$2" = --no-export ] || exit 9; cat > "$s/$3" ;;
+      set)
+        [ "$2" = --no-export ] || exit 9
+        printf '%s' "$3" | grep -qE '^${servicePattern}$' \
+          || { echo "set-secret: invalid SERVICE '$3' (must match ${servicePattern})" >&2; exit 1; }
+        cat > "$s/$3" ;;
       exec)
         spec="$2"; [ "$3" = -- ] || exit 9; shift 3
         export "''${spec%%=*}=$(cat "$s/''${spec#*=}")"
@@ -59,7 +66,7 @@ pkgs.runCommand "keychain-secrets-totp-cli"
     # a site shows it: lower case, in groups of four.
     canon=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ
     printf 'gezd gnbv gy3t qojq gezd gnbv gy3t qojq' | totp add example.com user@example.org
-    [ "$(cat "$TOTP_TEST_STORE/totp:example.com:user@example.org")" = "$canon" ] || fail "stored seed not normalised"
+    [ "$(cat "$TOTP_TEST_STORE/totp:example.com:user_40example.org")" = "$canon" ] || fail "stored seed not normalised"
     [ "$(cat "$TOTP_TEST_STORE/.clipboard")" = "$canon" ] || fail "setup key not handed to the clipboard"
 
     # Duplicate refused without --force; accepted with it.
@@ -88,17 +95,26 @@ pkgs.runCommand "keychain-secrets-totp-cli"
 
     [ "$(totp ls)" = "example.com user@example.org" ] || fail "ls: $(totp ls)"
 
+    # Encoding round-trip: '@', '+', '_' and ':' all go to _XX and come back in ls.
+    printf %s "$canon" | totp add rt.example 'first.last+t_x:y@ex.org'
+    [ -e "$TOTP_TEST_STORE/totp:rt.example:first.last_2Bt_5Fx_3Ay_40ex.org" ] || fail "encoded name: $(ls "$TOTP_TEST_STORE")"
+    totp ls | grep -qxF 'rt.example first.last+t_x:y@ex.org' || fail "ls did not decode: $(totp ls)"
+    [ "$(TOTP_NOW=59 totp code rt.example 'first.last+t_x:y@ex.org' --print --no-clip 2>/dev/null)" = 287082 ] || fail "code via encoded name"
+    totp rm rt.example 'first.last+t_x:y@ex.org' --yes
+    # '_' in an issuer is refused: the issuer is not encoded, so it must stay unambiguous.
+    expect_rc 64 sh -c "printf %s $canon | totp add bad_issuer e@b.c"
+
     # otpauth:// via --from-clipboard: SHA1/6/30 accepted, anything else refused.
     printf 'otpauth://totp/Ex:a@b.c?secret=%s&issuer=Ex&algorithm=SHA1&digits=6&period=30' "$canon" > "$TOTP_TEST_STORE/.paste"
     totp add ex.org a@b.c --from-clipboard
     printf 'otpauth://totp/Ex:a@b.c?secret=%s&digits=8' "$canon" > "$TOTP_TEST_STORE/.paste"
     expect_rc 1 totp add ex.org d@b.c --from-clipboard
-    [ ! -e "$TOTP_TEST_STORE/totp:ex.org:d@b.c" ] || fail "refused URI was stored"
+    [ ! -e "$TOTP_TEST_STORE/totp:ex.org:d_40b.c" ] || fail "refused URI was stored"
 
     # Refusals: bad key (1), bad names (64), no key source (64).
     expect_rc 1 sh -c 'printf not-base32 | totp add ex.org e@b.c'
     expect_rc 64 sh -c "printf %s $canon | totp add 'bad issuer' e@b.c"
-    expect_rc 64 sh -c "printf %s $canon | totp add ex.org 'a:b'"
+    expect_rc 64 sh -c "printf %s $canon | totp add ex.org 'a b'"
     expect_rc 64 totp code ex.org a@b.c --no-clip
     expect_rc 64 totp exec ex.org a@b.c sh
     expect_rc 64 totp
@@ -106,7 +122,7 @@ pkgs.runCommand "keychain-secrets-totp-cli"
     # rm: needs --yes without a terminal.
     expect_rc 64 totp rm ex.org a@b.c
     totp rm ex.org a@b.c --yes
-    [ ! -e "$TOTP_TEST_STORE/totp:ex.org:a@b.c" ] || fail "rm left the item"
+    [ ! -e "$TOTP_TEST_STORE/totp:ex.org:a_40b.c" ] || fail "rm left the item"
     expect_rc 1 totp rm ex.org a@b.c --yes
 
     totp doctor

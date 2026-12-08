@@ -65,6 +65,10 @@
   indexService,
   indexGrammar,
 }:
+let
+  # The SERVICE pattern, one binding (../service-pattern.nix); interpolated below.
+  servicePattern = import ../service-pattern.nix;
+in
 writeShellApplication {
   name = "set-secret";
   # Pinned PATH only: every command it runs is in runtimeInputs or an absolute system path
@@ -95,7 +99,7 @@ writeShellApplication {
         "  Stores the value under SERVICE in the macOS login Keychain (encrypted" \
         "  at rest) and registers it so every shell exports it as \$ENV." \
         "" \
-        "  SERVICE  [A-Za-z_][A-Za-z0-9_.:-]*  e.g. glab:gitlab.com:token" \
+        "  SERVICE  ${servicePattern}  e.g. glab:gitlab.com:token" \
         "  --env    bind to this env var instead of SERVICE" \
         "  --no-export  store it, but never make it ambient (on-demand only)" \
         "" \
@@ -104,7 +108,7 @@ writeShellApplication {
         "  Omit VALUE for a hidden prompt." >&2
     }
 
-    valid_service() { printf '%s' "$1" | grep -qE '^[A-Za-z_][A-Za-z0-9_.:-]*$'; }
+    valid_service() { printf '%s' "$1" | grep -qE '^${servicePattern}$'; }
     valid_env() { printf '%s' "$1" | grep -qE '^[A-Za-z_][A-Za-z0-9_]*$'; }
 
     # The parser for THE INDEX GRAMMAR above (../index-grammar.nix, passed down).
@@ -134,7 +138,7 @@ writeShellApplication {
         exit 1
       fi
       if ! valid_service "$key"; then
-        echo "set-secret: invalid SERVICE '$key' (must match [A-Za-z_][A-Za-z0-9_.:-]*)" >&2
+        echo "set-secret: invalid SERVICE '$key' (must match ${servicePattern})" >&2
         exit 1
       fi
 
@@ -263,7 +267,7 @@ writeShellApplication {
       exit 1
     fi
     if ! valid_service "$key"; then
-      echo "set-secret: invalid SERVICE '$key' (must match [A-Za-z_][A-Za-z0-9_.:-]*)" >&2
+      echo "set-secret: invalid SERVICE '$key' (must match ${servicePattern})" >&2
       exit 1
     fi
 
