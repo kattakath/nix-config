@@ -46,7 +46,10 @@ let
   # The CLIs' index parser, one copy (./index-grammar.nix), passed down the same way.
   indexGrammar = import ./index-grammar.nix;
   freeTierVersions = import ./free-tier-versions.nix;
-  setSecret = pkgs.callPackage ./packages/set-secret.nix { inherit indexService indexGrammar; };
+  servicePattern = import ./service-pattern.nix;
+  setSecret = pkgs.callPackage ./packages/set-secret.nix {
+    inherit indexService indexGrammar servicePattern;
+  };
   # The pasteboard half `secret copy` pipes to. Installed alongside the CLI so
   # it is usable on its own with any value on stdin, not only via the Keychain.
   pbConceal = pkgs.callPackage ./packages/pb-conceal.nix { };

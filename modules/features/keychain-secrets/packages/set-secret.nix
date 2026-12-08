@@ -64,11 +64,9 @@
   git,
   indexService,
   indexGrammar,
+  # SERVICE's pattern, one binding (service-pattern.nix, passed down like indexService).
+  servicePattern,
 }:
-let
-  # The SERVICE pattern, one binding (../service-pattern.nix); interpolated below.
-  servicePattern = import ../service-pattern.nix;
-in
 writeShellApplication {
   name = "set-secret";
   # Pinned PATH only: every command it runs is in runtimeInputs or an absolute system path
