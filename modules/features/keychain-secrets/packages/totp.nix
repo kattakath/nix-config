@@ -41,6 +41,10 @@
   secret,
   pb-conceal,
   pbpaste ? "/usr/bin/pbpaste",
+  # true ONLY in ../checks/totp-cli.nix: honour $TOTP_NOW and skip the clock-skew
+  # refusal, so the RFC vectors can run at fixed times. The installed build ignores
+  # $TOTP_NOW, so no caller can mint a code for a future period.
+  testClock ? false,
 }:
 writeShellApplication {
   name = "totp";
@@ -65,9 +69,9 @@ writeShellApplication {
     usage() {
       printf '%s\n' \
         "usage: totp <command> [args]" \
-        "  totp add  <issuer> <account> [--from-clipboard] [--force]" \
-        "        store a setup key (stdin, --from-clipboard, or a hidden prompt)," \
-        "        then put the KEY on the clipboard for Passwords.app" \
+        "  totp add  <issuer> <account> [--from-clipboard] [--force] [--mirror]" \
+        "        store a setup key (stdin, --from-clipboard, or a hidden prompt);" \
+        "        --mirror (humans only) then puts the KEY on the clipboard for Passwords.app" \
         "  totp code <issuer> <account> [--print] [--no-clip]" \
         "        current code to the clipboard (concealed, auto-cleared)" \
         "  totp exec <issuer> <account> -- CMD [ARGS]" \
@@ -84,8 +88,28 @@ writeShellApplication {
     die() { echo "totp: $*" >&2; exit 1; }
     usage_die() { echo "totp: $*" >&2; usage; exit 64; }
 
-    # A fixed clock for tests (epoch seconds); real use reads the system clock.
-    now() { printf '%s' "''${TOTP_NOW:-$(date +%s)}"; }
+    # The clock. Only the testClock build (the check) reads $TOTP_NOW.
+    test_clock=${if testClock then "1" else "0"}
+    if [ "$test_clock" = 1 ]; then
+      now() { printf '%s' "''${TOTP_NOW:-$(date +%s)}"; }
+    else
+      now() { date +%s; }
+    fi
+
+    # The internal verbs take the time on ARGV (a timestamp is not secret) from
+    # the outer verb, which read it once. Refuse a time more than one period from
+    # the real clock: otherwise `secret exec TOTP_SEED=… -- totp __gen <future>`
+    # would mint a code for later, the hole $TOTP_NOW used to be.
+    inner_time() {
+      local t="''${1:-}" real skew
+      [[ "$t" =~ ^[0-9]+$ ]] || die "internal: missing time"
+      if [ "$test_clock" != 1 ]; then
+        real="$(date +%s)"
+        skew=$((t > real ? t - real : real - t))
+        [ "$skew" -le "$period" ] || die "internal: time is ''${skew}s from the clock; refusing"
+      fi
+      printf '%s' "$t"
+    }
 
     # The account goes into secret's SERVICE, which allows only
     # [A-Za-z0-9_.:-] (../service-pattern.nix), but real accounts are e-mail
@@ -176,27 +200,40 @@ writeShellApplication {
     [ "$#" -gt 0 ] && shift
     case "$cmd" in
       __gen)
-        # Internal: reached only through `secret exec TOTP_SEED=…`.
+        # Internal: reached only through `secret exec TOTP_SEED=…`. argv: <time>.
         [ -n "''${TOTP_SEED:-}" ] || die "__gen: no seed in the environment"
-        printf '%s' "$TOTP_SEED" | gen_from_stdin "$(now)"
+        t="$(inner_time "''${1:-}")"
+        printf '%s' "$TOTP_SEED" | gen_from_stdin "$t"
         ;;
       __exec)
+        # argv: <time> -- CMD…
         [ -n "''${TOTP_SEED:-}" ] || die "__exec: no seed in the environment"
+        t="$(inner_time "''${1:-}")"
+        shift
         [ "''${1:-}" = "--" ] && shift
-        code="$(printf '%s' "$TOTP_SEED" | gen_from_stdin "$(now)")"
+        code="$(printf '%s' "$TOTP_SEED" | gen_from_stdin "$t")"
         unset TOTP_SEED
         export TOTP="$code"
         exec "$@"
+        ;;
+      __mirror)
+        # `add --mirror`: the SEED to the pasteboard for Passwords.app, concealed
+        # and auto-cleared. Never stdout.
+        [ -n "''${TOTP_SEED:-}" ] || die "__mirror: no seed in the environment"
+        printf '%s' "$TOTP_SEED" | pb-conceal --clear "''${TOTP_MIRROR_CLIP_TIME:-45}" >/dev/null \
+          || die "__mirror: pasteboard write failed"
         ;;
 
       add)
         from_clip=0
         force=0
+        mirror=0
         args=()
         for a in "$@"; do
           case "$a" in
             --from-clipboard) from_clip=1 ;;
             --force) force=1 ;;
+            --mirror) mirror=1 ;;
             -*) usage_die "add: unknown flag '$a'" ;;
             *) args+=("$a") ;;
           esac
@@ -227,13 +264,17 @@ writeShellApplication {
         key=""
         # Self-check through the STORED copy, the same path `code` uses. The
         # code is compared, never printed.
-        got="$(TOTP_NOW="$t" secret exec TOTP_SEED="$svc" -- "$self" __gen)" || die "add: stored, but reading it back failed"
+        got="$(secret exec TOTP_SEED="$svc" -- "$self" __gen "$t")" || die "add: stored, but reading it back failed"
         [ "$got" = "$want" ] || die "add: stored, but the read-back code does not match; run 'totp rm' and retry"
         want=""
         got=""
         echo "totp: stored $svc (self-check passed)." >&2
-        secret copy "$svc" >&2 || die "add: stored, but the clipboard handoff failed"
-        echo "totp: the SETUP KEY is on the clipboard; paste it into Passwords.app > Verification Code." >&2
+        # The seed is NOT re-copied by default: the human already copied it, and a
+        # second copy is a second window. --mirror is the opt-in for Passwords.app.
+        if [ "$mirror" -eq 1 ]; then
+          secret exec TOTP_SEED="$svc" -- "$self" __mirror || die "add: stored, but the clipboard handoff failed"
+          echo "totp: the SETUP KEY is on the clipboard (concealed, clears in ''${TOTP_MIRROR_CLIP_TIME:-45}s); paste it into Passwords.app > Verification Code." >&2
+        fi
         ;;
 
       code)
@@ -253,7 +294,7 @@ writeShellApplication {
         svc="$(service "''${args[0]}" "''${args[1]}")"
         t="$(now)"
         left=$((period - t % period))
-        code="$(TOTP_NOW="$t" secret exec TOTP_SEED="$svc" -- "$self" __gen)" || die "code: no usable seed for $svc"
+        code="$(secret exec TOTP_SEED="$svc" -- "$self" __gen "$t")" || die "code: no usable seed for $svc"
         if [ "$clip" -eq 1 ]; then
           clip_time="''${TOTP_CLIP_TIME:-30}"
           printf '%s' "$code" | pb-conceal --clear "$clip_time" >/dev/null || die "code: pasteboard write failed"
@@ -279,7 +320,7 @@ writeShellApplication {
           sleep "$left"
           t=$((t + left))
         fi
-        TOTP_NOW="$t" exec secret exec TOTP_SEED="$svc" -- "$self" __exec -- "$@"
+        exec secret exec TOTP_SEED="$svc" -- "$self" __exec "$t" -- "$@"
         ;;
 
       ls | list)
