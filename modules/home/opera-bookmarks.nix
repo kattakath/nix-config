@@ -133,7 +133,12 @@ in
 
   config = lib.mkIf cfg.enable (
     lib.mkMerge [
-      { home.sessionVariables.OPERA_BOOKMARKS_NODE = "${pkgs.nodejs_22}/bin/node"; }
+      {
+        home.sessionVariables.OPERA_BOOKMARKS_NODE = "${pkgs.nodejs_22}/bin/node";
+        # On the user PATH for callers outside Claude sessions (LaunchAgents, shells):
+        # a wrapper around the pinned plugin's launcher (../../packages/opera-bookmarks.nix).
+        home.packages = [ (pkgs.callPackage ../../packages/opera-bookmarks.nix { src = pluginDir; }) ];
+      }
 
       # Follow the launcher's port (one source), unless set by hand.
       (lib.mkIf rd.enable { local.opera.bookmarks.settings.cdp.port = lib.mkDefault rd.port; })
