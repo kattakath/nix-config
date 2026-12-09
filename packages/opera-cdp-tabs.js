@@ -76,6 +76,9 @@ function run(argv) {
       }
       return { present, missing };
     });
+    // Windows that came back with no page tab (Opera's bare start page) are reused before
+    // a new window is made, so a non-restoring relaunch does not leave empty windows.
+    const spare = wins.filter((_w, i) => cur[i].length === 0);
     for (const p of plan.slice().reverse()) {
       if (p.missing.length === 0) continue;
       let target = null;
@@ -89,11 +92,13 @@ function run(argv) {
       });
       try {
         if (target === null) {
-          target = app.Window().make();
+          target = spare.length > 0 ? spare.shift() : app.Window().make();
         }
         for (const u of p.missing) {
+          // `make new tab … with properties {URL}`: Opera's dictionary rejects JXA's
+          // tabs.push(Tab) form (measured 2026-12-09: push 0/4, make 4/4).
           try {
-            target.tabs.push(app.Tab({ url: u }));
+            app.make({ new: "tab", at: target, withProperties: { url: u } });
             reopened += 1;
           } catch (e) {
             failed += 1;

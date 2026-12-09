@@ -79,13 +79,20 @@ writeShellApplication {
       curl -fsS --max-time 2 "http://127.0.0.1:$port/json/version" 2>/dev/null | grep -q 'OPR/'
     }
     running() { if [ -n "$stub" ]; then "$stub" running; else /usr/bin/pgrep -xq Opera; fi; }
-    # --restore-last-session: Chromium's switch to restore the previous session whatever
-    # the startup setting. The safety net below covers the case where it still does not.
+    # --restore-last-session is MANDATORY on every launch: the operator's profile does NOT
+    # restore tabs on a plain `open -a Opera` relaunch (measured 2026-12-09: 0 of 4 web tabs
+    # back without it, 1/1 with it). The safety net below covers a case where it still
+    # does not. The stub gets the same argv, so checks.<system>.opera-cdp asserts the flag.
     open_cdp() {
-      if [ -n "$stub" ]; then "$stub" open-cdp; return; fi
-      /usr/bin/open -a Opera --args --restore-last-session --remote-debugging-port="$port" --remote-debugging-address=127.0.0.1
+      local a=(--restore-last-session --remote-debugging-port="$port" --remote-debugging-address=127.0.0.1)
+      if [ -n "$stub" ]; then "$stub" open-cdp "''${a[@]}"; return; fi
+      /usr/bin/open -a Opera --args "''${a[@]}"
     }
-    open_plain() { if [ -n "$stub" ]; then "$stub" open-plain; else /usr/bin/open -a Opera --args --restore-last-session; fi; }
+    open_plain() {
+      local a=(--restore-last-session)
+      if [ -n "$stub" ]; then "$stub" open-plain "''${a[@]}"; return; fi
+      /usr/bin/open -a Opera --args "''${a[@]}"
+    }
     tabs() { # tabs snapshot FILE | count | reconcile FILE
       if [ -n "$stub" ]; then "$stub" "$@"; return; fi
       /usr/bin/osascript -l JavaScript ${tabsJs} "$@"
