@@ -499,6 +499,11 @@ in
       # every quit opera-cdp sends, and a later click on Quit exits with no relaunch.
       # Throwaway AppleEvent quit, 3 tabs: unset or true -> dialog, false -> clean quit.
       ui.warn_on_quitting_opera_with_multiple_tabs = false;
+      # "Continue where you left off" (operator decision 2026-12-09): EVERY launch restores
+      # the last session, a Dock launch included. Without it this profile opened an empty
+      # start page on a plain launch, and the VPN guard's relaunch then had nothing to
+      # carry over (switch-over: 2 web tabs at quit, 0 after). A throwaway restored 2/2.
+      session.restore_on_startup = 1;
       rich_wallpapers.selected_id = "mods/nmjhlffnfbljefgnhlbkodikkmlpeogm/default";
       ui.browser.sidebar = {
         visible = true;
