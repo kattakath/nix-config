@@ -19,7 +19,13 @@ stub="$root/stub"
 printf '#!%s\n' "$(command -v bash)" >"$stub"
 cat >>"$stub" <<'STUB'
 case "$1" in
-  probe) [ -e "$S/cdp" ] ;;
+  probe)
+    # $S/probefail = N: the next N probes fail although the port is open (a busy Opera).
+    if [ -s "$S/probefail" ]; then
+      n="$(cat "$S/probefail")"
+      if [ "$n" -gt 0 ]; then echo $((n - 1)) >"$S/probefail"; exit 1; fi
+    fi
+    [ -e "$S/cdp" ] ;;
   running) [ -e "$S/running" ] ;;
   open-cdp) sleep 0.3; touch "$S/running" "$S/cdp"; echo open-cdp >>"$S/log"; shift; echo "open-cdp $*" >>"$S/argv"; echo "Opera $*" >"$S/argvnow" ;;
   open-plain) sleep 0.3; touch "$S/running"; rm -f "$S/cdp"; echo open-plain >>"$S/log"; shift; echo "open-plain $*" >>"$S/argv"; echo "Opera $*" >"$S/argvnow" ;;
@@ -230,6 +236,31 @@ reset
 echo "Opera" >"$S/argvnow"
 "$bin" guard 2>/dev/null; r=$?
 [ "$r" = 0 ] && [ "$(count quit)" = 0 ] && ok "guard without a VPN proxy -> no-op" || no "default-build guard acted (rc=$r)"
+
+# 17. a CDP probe that fails while ANOTHER caller holds a lease never relaunches Opera
+ev="$XDG_STATE_HOME/opera-cdp/events.log"
+reset
+"$bin" exec -- sh -c 'sleep 6' &
+a=$!
+sleep 1.5
+before="$(count quit)"
+echo 3 >"$S/probefail"
+"$bin" exec -- true 2>/dev/null; r=$?
+[ "$r" = 0 ] && [ "$(count quit)" = "$before" ] \
+  && ok "busy Opera (probe fails 3x) under a lease: joined after re-probe, no relaunch" || no "flaky probe: rc=$r quits $before->$(count quit)"
+echo 99 >"$S/probefail"
+"$bin" exec -- true 2>/dev/null; r=$?
+[ "$r" = 1 ] && [ "$(count quit)" = "$before" ] && grep -q 'refused relaunch' "$ev" \
+  && ok "probe failing for 20 s under a lease: exit 1, NO relaunch, logged" || no "persistent probe failure: rc=$r quits $before->$(count quit)"
+rm -f "$S/probefail"
+wait "$a"
+
+# 18. every relaunch leaves a durable, counts-only record
+reset
+"$bin" on >/dev/null 2>&1
+grep -q 'relaunch cdp: snapshot 2 tab(s), per window \[2\]' "$ev" && grep -q 'after relaunch: 2/2 restored by Opera, 0 reopened, 0 failed' "$ev" \
+  && ok "events.log records the relaunch and its counts" || no "events.log: $(cat "$ev" 2>/dev/null)"
+grep -qE 'u1|u2' "$ev" && no "a URL reached events.log" || ok "no URL in events.log"
 
 # 12. Opera refuses to quit (a dialog) -> ONE quit, no retry, no relaunch, notified, snapshot kept
 reset
