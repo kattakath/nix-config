@@ -207,7 +207,7 @@ async function backend() {
     },
     async write() {
       throw new NeedsLive(
-        `this command changes bookmarks and needs the running Opera (${why}). Start Opera with --remote-debugging-port=${PORT}.`,
+        `this command changes bookmarks and needs the running Opera (${why}). Run "opera-cdp restart" (or start Opera with --remote-debugging-port=${PORT}).`,
       );
     },
     async end() {},

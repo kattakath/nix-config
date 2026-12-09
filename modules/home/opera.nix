@@ -83,6 +83,78 @@ let
       exit 2
     '';
   };
+
+  # ---- remote debugging (CDP), ALWAYS ON (operator decision 2026-12-08) ------------
+  #
+  # Why: opera-bookmarks (packages/opera-bookmarks.nix) and agents write bookmarks
+  # through the running Opera over CDP, so Opera sync carries the change.
+  #
+  # How it is "always on": macOS hands a Dock or Finder launch NO extra arguments, and
+  # Chromium reads no on-disk equivalent of --remote-debugging-port. So the switch rides
+  # on the launch itself: a login agent starts Opera with it, and `opera-cdp restart`
+  # re-launches a running Opera with it. THE GAP, stated: quitting Opera and reopening
+  # it from the Dock starts it WITHOUT CDP until `opera-cdp restart`; `opera-cdp status`
+  # and opera-bookmarks both say so. Rejected: an agent that restarts a running browser
+  # on its own (it would close the operator's windows mid-use), and a wrapper .app
+  # (Dock/LaunchServices registration is not declarative).
+  #
+  # THE TRADE-OFF, accepted by the operator: while CDP is on, ANY process on this Mac,
+  # under any local user, can drive the signed-in Opera: read every page and cookie,
+  # run script in any origin, and act as the operator on every logged-in site. Bound to
+  # 127.0.0.1 only, so nothing off the Mac can reach it. Recorded with the other
+  # declared credential residuals in docs/secrets-and-keychain.md.
+  #
+  # WEAKEST ASSUMPTION: Opera keeps honouring the switch on the DEFAULT profile. Chrome
+  # 136 stopped doing that; Opera 141 still does (measured 2026-12-08). If it stops,
+  # `opera-cdp status` reports "running WITHOUT CDP" right after a restart.
+  rd = cfg.remoteDebugging;
+  opera-cdp = pkgs.writeShellApplication {
+    name = "opera-cdp";
+    runtimeInputs = [ pkgs.curl ];
+    text = ''
+      port=${toString rd.port}
+      args=(--remote-debugging-port="$port" --remote-debugging-address=127.0.0.1)
+      running() { /usr/bin/pgrep -xq Opera; }
+      cdp_up() { curl -fsS --max-time 2 "http://127.0.0.1:$port/json/version" 2>/dev/null | grep -q 'OPR/'; }
+      start() { /usr/bin/open -a Opera --args "''${args[@]}"; }
+      wait_cdp() {
+        for _ in $(seq 1 40); do cdp_up && return 0; sleep 0.5; done
+        return 1
+      }
+      case "''${1:-status}" in
+        status)
+          if cdp_up; then echo "opera-cdp: Opera is running with CDP on 127.0.0.1:$port"; exit 0; fi
+          if running; then echo "opera-cdp: Opera is running WITHOUT CDP (opened from the Dock?); run: opera-cdp restart"; exit 2; fi
+          echo "opera-cdp: Opera is not running; run: opera-cdp start"
+          exit 2
+          ;;
+        start)
+          if cdp_up; then echo "opera-cdp: already on (127.0.0.1:$port)"; exit 0; fi
+          if running; then
+            echo "opera-cdp: Opera is running WITHOUT CDP; 'opera-cdp restart' quits and reopens it with CDP" >&2
+            exit 2
+          fi
+          start
+          if ! wait_cdp; then echo "opera-cdp: Opera started, but CDP did not come up on $port" >&2; exit 1; fi
+          echo "opera-cdp: Opera started with CDP on 127.0.0.1:$port"
+          ;;
+        restart)
+          if running; then
+            /usr/bin/osascript -e 'tell application "Opera" to quit'
+            for _ in $(seq 1 60); do running || break; sleep 0.5; done
+            if running; then echo "opera-cdp: Opera did not quit (a dialog open?); nothing changed" >&2; exit 1; fi
+          fi
+          start
+          if ! wait_cdp; then echo "opera-cdp: Opera restarted, but CDP did not come up on $port" >&2; exit 1; fi
+          echo "opera-cdp: Opera restarted with CDP on 127.0.0.1:$port"
+          ;;
+        *)
+          echo "usage: opera-cdp [status|start|restart]   (exit: 0 ok/on, 1 failure, 2 not on)" >&2
+          exit 64
+          ;;
+      esac
+    '';
+  };
 in
 {
   options.local.opera = {
@@ -96,10 +168,36 @@ in
         or URLs, which belong to Opera sync.
       '';
     };
+    remoteDebugging = {
+      enable = lib.mkEnableOption "Opera with CDP on 127.0.0.1 (login agent + `opera-cdp`); see the header for the trade-off";
+      port = lib.mkOption {
+        type = lib.types.port;
+        default = 9222;
+        description = "CDP port, bound to 127.0.0.1 only. opera-bookmarks reads OPERA_CDP_PORT, default 9222.";
+      };
+    };
   };
 
   config = lib.mkIf (cfg.enable && pkgs.stdenv.hostPlatform.isDarwin) {
-    home.packages = [ drift ];
+    home.packages = [ drift ] ++ lib.optional rd.enable opera-cdp;
+
+    home.sessionVariables = lib.mkIf rd.enable { OPERA_CDP_PORT = toString rd.port; };
+
+    # At login: open Opera with CDP (a no-op when it already runs with it). RunAtLoad
+    # only, never KeepAlive: reopening the browser after the operator quits it is not
+    # this agent's call. arg0 is nix-opera-cdp (./launchd-launcher.nix).
+    launchd.agents.opera-cdp = lib.mkIf rd.enable {
+      enable = true;
+      config = {
+        ProgramArguments = [
+          (lib.getExe opera-cdp)
+          "start"
+        ];
+        RunAtLoad = true;
+        StandardOutPath = "${config.home.homeDirectory}/Library/Logs/opera-cdp.log";
+        StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/opera-cdp.log";
+      };
+    };
 
     home.activation.operaPreferences = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
       opera_prefs=${lib.escapeShellArg "${profile}/Preferences"}
