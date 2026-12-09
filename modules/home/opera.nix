@@ -134,8 +134,11 @@ let
   # WEAKEST ASSUMPTION: throughput. A heavy page loaded fully through the tunnel (47
   # resources, 0 errors) but in 6.6 s against 1.25 s direct. A slow exit is the trade.
   inherit (cfg) vpn;
+  badgeSrc = ../../packages/opera-vpn-badge;
+  badgeDir = "${config.xdg.dataHome}/opera-vpn-badge";
   opera-vpn = pkgs.callPackage ../../packages/opera-vpn.nix {
     inherit (vpn) socksPort instance;
+    inherit badgeSrc badgeDir;
   };
 in
 {
@@ -231,6 +234,24 @@ in
     # the VPN (never under a lease; the tab safety net applies). Every 15 s: a Dock-launched
     # Opera browses DIRECT until the guard acts, so the tick bounds that exposure (switch-
     # over at 60 s: 11 s measured); a tick is one pgrep + ps when nothing is wrong.
+    # The VPN badge (packages/opera-vpn-badge): a toolbar badge with the exit country of
+    # Opera's own connection, a red ✕ when the tunnel does not answer. Opera has no
+    # declarative extension lane (no policy, and macOS Chromium refuses off-store external
+    # CRX), so it is loaded ONCE by hand via opera://extensions → Load unpacked → this
+    # folder, which persists across restarts. COPIED, not home.file: Chromium realpath()s an
+    # unpacked extension, so a home.file symlink would pin a /nix/store path that the next
+    # GC deletes (home-manager's files.nix only ever `ln -s`; grepped, no copy option).
+    # Opera reads the copy at its next launch.
+    home.activation.operaVpnBadge = lib.mkIf vpn.enable (
+      lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+        badge=${lib.escapeShellArg badgeDir}
+        run install -d -m 755 "$badge"
+        for f in manifest.json background.js; do
+          run install -m 644 ${badgeSrc}/"$f" "$badge/$f"
+        done
+      ''
+    );
+
     launchd.agents.opera-cdp-guard = lib.mkIf vpn.enable {
       enable = true;
       config = {

@@ -20,6 +20,9 @@
   coreutils,
   socksPort,
   instance,
+  # The VPN badge extension's source and the folder activation copies it to (or null).
+  badgeSrc ? null,
+  badgeDir ? null,
 }:
 writeShellApplication {
   name = "opera-vpn";
@@ -72,6 +75,24 @@ writeShellApplication {
       case "$c" in *--user-data-dir=*) continue ;; esac
       opera="$c"; break
     done
+    ${
+      if badgeSrc == null then
+        ""
+      else
+        ''
+          # The badge folder Opera loads unpacked must match the package byte for byte
+          # (a manual edit there would run unreviewed code in the signed-in Opera).
+          badge_drift=""
+          for f in manifest.json background.js; do
+            cmp -s "${badgeSrc}/$f" "${badgeDir}/$f" 2>/dev/null || badge_drift="$badge_drift $f"
+          done
+          if [ -z "$badge_drift" ]; then
+            echo "badge:   ${badgeDir} matches the package"
+          else
+            echo "badge:   ${badgeDir} DIFFERS from the package:$badge_drift (activate restores it)"; rc=1
+          fi
+        ''
+    }
     pref="$(jq -r '"\(.proxy.mode // "")|\(.proxy.server // "")"' \
       "$HOME/Library/Application Support/com.operasoftware.Opera/Default/Preferences" 2>/dev/null || true)"
     if [ "$pref" = "fixed_servers|socks5://127.0.0.1:$port" ]; then
