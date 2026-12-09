@@ -107,7 +107,9 @@ writeShellApplication {
         *"--proxy-server=socks5://127.0.0.1:$port"*) echo "opera:   on the VPN (proxy flag present)" ;;
         *)
           if [ "$pref" = "fixed_servers|socks5://127.0.0.1:$port" ]; then
-            echo "opera:   on the VPN (profile proxy pref; no launch flag)"
+            # The pref covers pages only; Opera's own update/news traffic needs the flag.
+            echo "opera:   pages on the VPN (profile pref) but NO launch flag: Opera's own background traffic may go direct until the guard relaunches it"
+            [ "$rc" = 0 ] && rc=2
           else
             echo "opera:   running WITHOUT the VPN proxy (the opera-cdp guard relaunches it)"; [ "$rc" = 0 ] && rc=2
           fi

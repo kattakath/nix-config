@@ -382,9 +382,13 @@ writeShellApplication {
         # DIRECT. Relaunch it through relaunch(), so the tab safety net and the quit gate
         # apply; never under a live lease (a leased Opera was launched by us, with flags).
         [ -n "$proxy_port" ] || exit 0
-        # The profile's proxy pref already puts every launch on the tunnel: nothing to do,
-        # and no relaunch per Dock launch.
-        if proxy_pref_on; then exit 0; fi
+        # The profile's proxy pref keeps PAGES on the tunnel from the first request, but NOT
+        # Opera's own browser-level traffic (update, news, startpage: Opera, Akamai and
+        # Google endpoints): measured on fresh throwaways with the pref pointing at a dead
+        # port, 765-799 direct socket samples in 30 s, all from the NetworkService. Only the
+        # launch flag stops it (0). So a flag-less Opera is relaunched even when the pref
+        # is in place (operator decision 2026-12-09).
+        if proxy_pref_on; then pages="pages were on the tunnel via the profile pref"; else pages="pages were DIRECT (no profile pref)"; fi
         lock || exit 0
         rc=0
         if running; then
@@ -394,7 +398,8 @@ writeShellApplication {
               if [ "$(live_leases)" -gt 0 ]; then
                 echo "opera-cdp: guard: Opera runs WITHOUT the VPN proxy, but a lease is live; not relaunching" >&2
               else
-                echo "opera-cdp: guard: Opera runs WITHOUT the VPN proxy; relaunching it through the VPN" >&2
+                echo "opera-cdp: guard: Opera runs WITHOUT the VPN launch flag ($pages); relaunching it through the VPN" >&2
+                log_event "guard: flag-less Opera ($pages); relaunching with the proxy flag"
                 if cdp_up; then relaunch cdp || rc=1; else relaunch plain || rc=1; fi
                 if [ "$rc" = 0 ]; then notify "Opera was started outside the VPN; relaunched through it."; fi
               fi
