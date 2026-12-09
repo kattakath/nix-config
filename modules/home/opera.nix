@@ -125,11 +125,16 @@ let
   # loopback. Rejected: the system WireGuard.app tunnel (whole-Mac); Opera's built-in VPN
   # (Opera's servers, not the provider's); sing-box (a second engine for the same job).
   #
-  # Opera gets the proxy as a LAUNCH flag, so opera-cdp (the one launcher that owns Opera's
-  # flags) adds it to every launch, and a 60 s guard relaunches an Opera started from the
-  # Dock without it. Kill switch: Chromium's own (no direct fallback for a single
-  # command-line proxy). DNS stays in the tunnel by the resolver rule. WebRTC: the pref
-  # below, as Opera has no switch for it. All measured on throwaways; packages/opera-cdp.nix.
+  # Every launch reads Chromium's own `proxy` pref (below), so every PAGE goes through the
+  # tunnel from the first request, and fails closed when it is down (no direct fallback).
+  # opera-cdp's own launches also carry the proxy LAUNCH flag, which additionally covers
+  # Opera's own background calls (update, news, start page). A plain Dock/Spotlight launch
+  # has no flag, so those vendor calls (Opera, Akamai, Google) go direct; pages do not.
+  # RETIRED 2026-12-09 (operator decision): a launchd guard that relaunched flag-less Operas
+  # to add the flag. Custom (no prior art), and it lost tabs three times: a plain launch of
+  # this profile does not restore its session, so its quit-and-relaunch saved the wrong
+  # one. Escalation path if vendor traffic must not go direct: a per-app firewall (LuLu).
+  # WebRTC: the pref below, as Opera has no switch for it. Measured on throwaways.
   #
   # WEAKEST ASSUMPTION: throughput. A heavy page loaded fully through the tunnel (47
   # resources, 0 errors) but in 6.6 s against 1.25 s direct. A slow exit is the trade.
@@ -193,11 +198,6 @@ in
         type = lib.types.port;
         description = "That instance's SOCKS5 port on 127.0.0.1 (its hand-placed config must listen there; `opera-vpn status` checks).";
       };
-      guard.enable =
-        lib.mkEnableOption "the launchd guard that relaunches a flag-less Opera through the VPN"
-        // {
-          default = true;
-        };
     };
   };
 
@@ -222,10 +222,10 @@ in
     # Chromium's own `proxy` pref (ProxyConfigDictionary, the pref the proxy policy and
     # extensions write) is read at startup. Measured on throwaways, PLAIN launch with no
     # flags, first page the IP echo: no pref -> direct; pref -> dead proxy -> fails; pref
-    # -> tunnel -> the tunnel's country. So a Dock launch, which with restore_on_startup
-    # reloads every tab, never loads one direct. `network_prediction_options = 2` turns
-    # off DNS prefetch/preconnect, the local-DNS path Chromium documents for SOCKS (the
-    # launch flag's resolver rule covers it too, but a Dock launch has no flags).
+    # -> tunnel -> the tunnel's country. So no page ever loads direct, whatever launched
+    # Opera. It does NOT cover Opera's own background calls (see the header).
+    # `network_prediction_options = 2` turns off DNS prefetch/preconnect, the local-DNS
+    # path Chromium documents for SOCKS (a plain launch has no resolver-rule flag).
     local.opera.preferences = lib.mkIf vpn.enable {
       webrtc.ip_handling_policy = "disable_non_proxied_udp";
       proxy = {
@@ -235,10 +235,6 @@ in
       net.network_prediction_options = 2;
     };
 
-    # The Dock-launch guard: an Opera started without the proxy flag is relaunched through
-    # the VPN (never under a lease; the tab safety net applies). Every 15 s: a Dock-launched
-    # Opera browses DIRECT until the guard acts, so the tick bounds that exposure (switch-
-    # over at 60 s: 11 s measured); a tick is one pgrep + ps when nothing is wrong.
     # The VPN badge (packages/opera-vpn-badge): a toolbar badge with the exit country of
     # Opera's own connection, a red ✕ when the tunnel does not answer. Opera has no
     # declarative extension lane (no policy, and macOS Chromium refuses off-store external
@@ -256,19 +252,6 @@ in
         done
       ''
     );
-
-    launchd.agents.opera-cdp-guard = lib.mkIf (vpn.enable && vpn.guard.enable) {
-      enable = true;
-      config = {
-        ProgramArguments = [
-          (lib.getExe opera-cdp)
-          "guard"
-        ];
-        StartInterval = 15;
-        StandardOutPath = "${config.home.homeDirectory}/Library/Logs/opera-cdp.log";
-        StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/opera-cdp.log";
-      };
-    };
 
     home.sessionVariables = lib.mkIf rd.enable { OPERA_CDP_PORT = toString rd.port; };
 

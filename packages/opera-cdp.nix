@@ -114,44 +114,6 @@ writeShellApplication {
       if [ -n "$stub" ]; then "$stub" open-plain "''${a[@]}"; return; fi
       /usr/bin/open -a Opera --args "''${a[@]}"
     }
-    # Is the profile's own proxy pref (local.opera.vpn) pointing at this proxy? Then any
-    # launch, flags or not, is on the tunnel from its first request.
-    proxy_pref_on() {
-      [ -n "$proxy_port" ] || return 1
-      local v
-      if [ -n "$stub" ]; then v="$("$stub" proxy-pref)"; else
-        v="$(jq -r '"\(.proxy.mode // "")|\(.proxy.server // "")"' \
-          "$HOME/Library/Application Support/com.operasoftware.Opera/Default/Preferences" 2>/dev/null)"
-      fi
-      [ "$v" = "fixed_servers|socks5://127.0.0.1:$proxy_port" ]
-    }
-    # Seconds since the operator's Opera (main process) started; 0 when not found.
-    guard_min_age=20
-    opera_age_s() {
-      if [ -n "$stub" ]; then "$stub" age; return; fi
-      local pid c
-      for pid in $(/usr/bin/pgrep -x Opera); do
-        c="$(/bin/ps -o command= -p "$pid" 2>/dev/null)" || continue
-        case "$c" in *--user-data-dir=*) continue ;; esac
-        # etime is [[dd-]hh:]mm:ss
-        /bin/ps -o etime= -p "$pid" | awk '{n=split($1,a,/[-:]/); s=0; m[1]=1; m[2]=60; m[3]=3600; m[4]=86400;
-          for (i=n; i>=1; i--) s+=a[i]*m[n-i+1]; print s}'
-        return 0
-      done
-      echo 0
-    }
-    # The command line of the operator's Opera: the main process WITHOUT --user-data-dir
-    # (a throwaway test instance always has one).
-    opera_argv() {
-      if [ -n "$stub" ]; then "$stub" argv; return; fi
-      local pid c
-      for pid in $(/usr/bin/pgrep -x Opera); do
-        c="$(/bin/ps -o command= -p "$pid" 2>/dev/null)" || continue
-        case "$c" in *--user-data-dir=*) continue ;; esac
-        printf '%s\n' "$c"
-        return 0
-      done
-    }
     tabs() { # tabs snapshot FILE | count | reconcile FILE
       if [ -n "$stub" ]; then "$stub" "$@"; return; fi
       /usr/bin/osascript -l JavaScript ${tabsJs} "$@"
@@ -391,53 +353,11 @@ writeShellApplication {
         unlock
         exit "$rc"
         ;;
-      guard)
-        # The VPN's Dock-launch guard (launchd, every 60 s): an Opera started outside
-        # opera-cdp (Dock, Spotlight, Finder, a link) carries no proxy flag and browses
-        # DIRECT. Relaunch it through relaunch(), so the tab safety net and the quit gate
-        # apply; never under a live lease (a leased Opera was launched by us, with flags).
-        [ -n "$proxy_port" ] || exit 0
-        # The profile's proxy pref keeps PAGES on the tunnel from the first request, but NOT
-        # Opera's own browser-level traffic (update, news, startpage: Opera, Akamai and
-        # Google endpoints): measured on fresh throwaways with the pref pointing at a dead
-        # port, 765-799 direct socket samples in 30 s, all from the NetworkService. Only the
-        # launch flag stops it (0). So a flag-less Opera is relaunched even when the pref
-        # is in place (operator decision 2026-12-09).
-        if proxy_pref_on; then pages="pages were on the tunnel via the profile pref"; else pages="pages were DIRECT (no profile pref)"; fi
-        lock || exit 0
-        rc=0
-        if running; then
-          case "$(opera_argv)" in
-            *"$proxy_flag"*) ;;
-            *)
-              if [ "$(live_leases)" -gt 0 ]; then
-                echo "opera-cdp: guard: Opera runs WITHOUT the VPN proxy, but a lease is live; not relaunching" >&2
-              elif [ "$(opera_age_s)" -lt "$guard_min_age" ]; then
-                # A just-launched Opera may still be RESTORING its session: quitting it now
-                # saves a half-restored (measured: empty) session, which the relaunch then
-                # restores faithfully, so tabs are lost (2026-12-09, a Dock launch quit
-                # ~4 s in). Wait for the next tick; pages stay on the tunnel via the pref.
-                log_event "guard: flag-less Opera only $(opera_age_s) s old; waiting for its restore before relaunching"
-              else
-                # And its tab count must hold still (the same settle() a relaunch uses).
-                settle
-                log_event "guard: snapshot taken after $(opera_age_s) s, tabs stable"
-                echo "opera-cdp: guard: Opera runs WITHOUT the VPN launch flag ($pages); relaunching it through the VPN" >&2
-                log_event "guard: flag-less Opera ($pages); relaunching with the proxy flag"
-                if cdp_up; then relaunch cdp || rc=1; else relaunch plain || rc=1; fi
-                if [ "$rc" = 0 ]; then notify "Opera was started outside the VPN; relaunched through it."; fi
-              fi
-              ;;
-          esac
-        fi
-        unlock
-        exit "$rc"
-        ;;
       -h | --help | help)
-        echo "usage: opera-cdp status | on | off [--force] | exec -- CMD... | idle-close | guard | restart" >&2
+        echo "usage: opera-cdp status | on | off [--force] | exec -- CMD... | idle-close | restart" >&2
         ;;
       *)
-        echo "usage: opera-cdp status | on | off [--force] | exec -- CMD... | idle-close | guard | restart" >&2
+        echo "usage: opera-cdp status | on | off [--force] | exec -- CMD... | idle-close | restart" >&2
         exit 64
         ;;
     esac

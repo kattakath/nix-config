@@ -5,11 +5,12 @@
 #   2. its hand-placed config listens where opera-cdp points Opera (one port, checked);
 #   3. egress THROUGH the tunnel answers, with its country, and its exit IP differs from
 #      the direct one (both shown only as hashes: an IP is never printed);
-#   4. the operator's Opera (the main process without --user-data-dir) carries the proxy
-#      flag, so it is not browsing direct.
+#   4. the operator's Opera (the main process without --user-data-dir) is on the tunnel:
+#      the profile proxy pref covers its pages on every launch; the launch flag (opera-cdp
+#      launches only) also covers Opera's own background calls.
 # Exit: 0 all good (or Opera not running), 1 the tunnel is down or misconfigured (Opera
-# then FAILS CLOSED: Chromium has no direct fallback), 2 Opera runs WITHOUT the proxy
-# (the opera-cdp guard relaunches it within a minute), 64 usage.
+# then FAILS CLOSED: Chromium has no direct fallback), 2 Opera runs with NEITHER the pref
+# nor the flag (pages direct), 64 usage.
 #
 # The IP echo is ifconfig.co: neutral, JSON, and correct on this provider's Canadian exits
 # where ipinfo.io mislabels some (measured 2026-12-03).
@@ -98,7 +99,7 @@ writeShellApplication {
     if [ "$pref" = "fixed_servers|socks5://127.0.0.1:$port" ]; then
       echo "pref:    profile proxy pref -> 127.0.0.1:$port (every launch, Dock included)"
     else
-      echo "pref:    profile proxy pref NOT set to 127.0.0.1:$port (a Dock launch browses direct until the guard acts)"
+      echo "pref:    profile proxy pref NOT set to 127.0.0.1:$port (a launch without opera-cdp browses DIRECT; activate while Opera is quit)"
     fi
     if [ -z "$opera" ]; then
       echo "opera:   not running"
@@ -107,11 +108,11 @@ writeShellApplication {
         *"--proxy-server=socks5://127.0.0.1:$port"*) echo "opera:   on the VPN (proxy flag present)" ;;
         *)
           if [ "$pref" = "fixed_servers|socks5://127.0.0.1:$port" ]; then
-            # The pref covers pages only; Opera's own update/news traffic needs the flag.
-            echo "opera:   pages on the VPN (profile pref) but NO launch flag: Opera's own background traffic may go direct until the guard relaunches it"
-            [ "$rc" = 0 ] && rc=2
+            # Accepted (operator decision 2026-12-09): pages are on the tunnel; Opera's own
+            # update/news calls may go direct without the launch flag.
+            echo "opera:   on the VPN for pages (profile pref); Opera's own background calls may go direct (no launch flag)"
           else
-            echo "opera:   running WITHOUT the VPN proxy (the opera-cdp guard relaunches it)"; [ "$rc" = 0 ] && rc=2
+            echo "opera:   running WITHOUT the VPN proxy: pages go DIRECT (no pref, no flag)"; [ "$rc" = 0 ] && rc=2
           fi
           ;;
       esac

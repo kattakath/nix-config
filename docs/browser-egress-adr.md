@@ -1,7 +1,13 @@
 # ADR-020: browser egress, one browser per tunnel, fail closed
 
-**Status: PROPOSED 2026-12-09.** Awaiting the operator's approval; nothing below is built
-beyond the Opera-only code this generalises.
+**Status: APPROVED 2026-12-09, AMENDED the same day: NO GUARD.** The operator approved the
+design to build after the Opera restore issue, then retired the relaunch guard. It was
+custom (no prior art) and lost tabs three times: a plain launch of his profile does not
+restore its session, so quit-and-relaunch saved the wrong one. The component is now
+**pref + tunnel + badge + alerts**. A plain launch's pages are on the tunnel via the profile
+proxy pref; only the browser's own background calls (Opera, Akamai, Google, measured) may go
+direct, an accepted trade-off. Escalation path: a per-app firewall (LuLu). Every "guard"
+below is SUPERSEDED by this paragraph.
 
 ## Verdict
 
@@ -47,7 +53,7 @@ engine part.
 local.browserEgress.<name> = {
   enable; browser = "opera" | "chrome" | "brave" | "chromium" | "arc";   # adapter
   tunnel = "<local.wireproxyAgents instance>";  failClosed = true;
-  guard = { enable = true; interval = 15; minAge = 20; };
+  # guard: RETIRED 2026-12-09 (see Status)
   badge.enable; alerts.enable; restore = true; prefs = { … };          # merged into the profile
 };
 ```
@@ -55,7 +61,7 @@ local.browserEgress.<name> = {
 - **Adapter contract (per browser):** profile dir; process name; launch argv; quit
   (AppleScript, with the quit-dialog pref); tab snapshot/reopen; prefs that need a closed
   browser; install route for the badge.
-- **One CLI `browser-egress <name> status|doctor|guard|events|probe [--json]`.** Exit codes:
+- **One CLI `browser-egress <name> status|doctor|events|probe [--json]`.** Exit codes:
   0 ok, 1 tunnel down or misconfigured, 2 browser not on the flag, 3 drift, 64 usage.
   `opera-vpn` and `opera-cdp guard` become aliases. events.log stays counts-only.
 - **Flake outputs:** packages (CLI, badge), a `homeManagerModules.browserEgress`, and
