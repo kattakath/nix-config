@@ -1434,17 +1434,18 @@ in
           # ---- opera-bookmarks, as PACKAGED here, against the plugin's own tests ---------
           #
           # The code and its tests live in the kattakath/skills plugin (packages/
-          # opera-bookmarks.nix says why). This runs the plugin's two synthetic suites
+          # opera-bookmarks.nix says why). This runs the plugin's three synthetic suites
           # (*.example.invalid only) against THIS packaging, so a pin bump that breaks the
           # launcher or the Node pin turns RED here: tests/file-mode.sh (roots by key, ls/
           # tree/find/export, dedupe preview, every write exiting 3 with no Opera, usage
-          # codes) and tests/doctor-audit.sh (doctor, config precedence, audit log).
+          # codes), tests/doctor-audit.sh (doctor, config precedence, audit log) and
+          # tests/pipe-drain.sh (a piped `export` is never cut at one pipe buffer).
           opera-bookmarks =
             let
               src = "${inputs.kattakath-skills}/plugins/opera-bookmarks";
               bin = "${pkgs.callPackage ../../packages/opera-bookmarks.nix { inherit src; }}/bin/opera-bookmarks";
             in
-            # node: tests/doctor-audit.sh runs it directly, beside the packaged binary.
+            # node: doctor-audit.sh and pipe-drain.sh run it directly, beside the packaged binary.
             pkgs.runCommand "opera-bookmarks-check"
               {
                 nativeBuildInputs = [
@@ -1454,7 +1455,11 @@ in
               }
               ''
                 export HOME="$TMPDIR"
-                { bash ${src}/tests/file-mode.sh ${bin} && bash ${src}/tests/doctor-audit.sh ${bin}; } > "$out" 2>&1 \
+                {
+                  bash ${src}/tests/file-mode.sh ${bin} \
+                    && bash ${src}/tests/doctor-audit.sh ${bin} \
+                    && bash ${src}/tests/pipe-drain.sh ${bin}
+                } > "$out" 2>&1 \
                   || { cat "$out"; exit 1; }
                 cat "$out"
               '';
