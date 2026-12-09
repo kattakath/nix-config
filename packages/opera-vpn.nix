@@ -72,12 +72,25 @@ writeShellApplication {
       case "$c" in *--user-data-dir=*) continue ;; esac
       opera="$c"; break
     done
+    pref="$(jq -r '"\(.proxy.mode // "")|\(.proxy.server // "")"' \
+      "$HOME/Library/Application Support/com.operasoftware.Opera/Default/Preferences" 2>/dev/null || true)"
+    if [ "$pref" = "fixed_servers|socks5://127.0.0.1:$port" ]; then
+      echo "pref:    profile proxy pref -> 127.0.0.1:$port (every launch, Dock included)"
+    else
+      echo "pref:    profile proxy pref NOT set to 127.0.0.1:$port (a Dock launch browses direct until the guard acts)"
+    fi
     if [ -z "$opera" ]; then
       echo "opera:   not running"
     else
       case "$opera" in
         *"--proxy-server=socks5://127.0.0.1:$port"*) echo "opera:   on the VPN (proxy flag present)" ;;
-        *) echo "opera:   running WITHOUT the VPN proxy (the opera-cdp guard relaunches it)"; [ "$rc" = 0 ] && rc=2 ;;
+        *)
+          if [ "$pref" = "fixed_servers|socks5://127.0.0.1:$port" ]; then
+            echo "opera:   on the VPN (profile proxy pref; no launch flag)"
+          else
+            echo "opera:   running WITHOUT the VPN proxy (the opera-cdp guard relaunches it)"; [ "$rc" = 0 ] && rc=2
+          fi
+          ;;
       esac
     fi
     exit "$rc"

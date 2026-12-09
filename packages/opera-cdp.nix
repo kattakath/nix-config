@@ -114,6 +114,17 @@ writeShellApplication {
       if [ -n "$stub" ]; then "$stub" open-plain "''${a[@]}"; return; fi
       /usr/bin/open -a Opera --args "''${a[@]}"
     }
+    # Is the profile's own proxy pref (local.opera.vpn) pointing at this proxy? Then any
+    # launch, flags or not, is on the tunnel from its first request.
+    proxy_pref_on() {
+      [ -n "$proxy_port" ] || return 1
+      local v
+      if [ -n "$stub" ]; then v="$("$stub" proxy-pref)"; else
+        v="$(jq -r '"\(.proxy.mode // "")|\(.proxy.server // "")"' \
+          "$HOME/Library/Application Support/com.operasoftware.Opera/Default/Preferences" 2>/dev/null)"
+      fi
+      [ "$v" = "fixed_servers|socks5://127.0.0.1:$proxy_port" ]
+    }
     # The command line of the operator's Opera: the main process WITHOUT --user-data-dir
     # (a throwaway test instance always has one).
     opera_argv() {
@@ -371,6 +382,9 @@ writeShellApplication {
         # DIRECT. Relaunch it through relaunch(), so the tab safety net and the quit gate
         # apply; never under a live lease (a leased Opera was launched by us, with flags).
         [ -n "$proxy_port" ] || exit 0
+        # The profile's proxy pref already puts every launch on the tunnel: nothing to do,
+        # and no relaunch per Dock launch.
+        if proxy_pref_on; then exit 0; fi
         lock || exit 0
         rc=0
         if running; then
