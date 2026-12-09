@@ -474,9 +474,11 @@ in
     # close-relaunch mid-work. ACTIVATE ONLY IN THE COORDINATED WINDOW: the first idle
     # tick on this profile relaunches Opera, and the tab/workspace restore is checked then.
     remoteDebugging.enable = true;
-    # PAUSED 2026-12-09: a relaunch on this profile lost the open tabs (no restore on
-    # startup). Re-enable once the relaunch restores tabs.
-    remoteDebugging.autoClose.enable = false;
+    # Re-enabled 2026-12-09 (operator decision) after a pause: a relaunch on this profile
+    # lost its tabs. Every relaunch now carries --restore-last-session, a tab snapshot
+    # that reopens anything missing, and the "Quit Opera?" gate (packages/opera-cdp.nix),
+    # proven live on this profile in three test windows.
+    remoteDebugging.autoClose.enable = true;
     # The opera-bookmarks PLUGIN's settings and Node runtime (./opera-bookmarks.nix): options
     # generated from its schema; every setting stays at its default, so no config.json is written.
     bookmarks.enable = true;
