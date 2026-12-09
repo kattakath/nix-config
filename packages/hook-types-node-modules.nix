@@ -6,7 +6,7 @@
 #
 # Pins, and why each:
 #   SDK 0.3.332  its package.json `claudeCodeVersion` is 2.1.332, the `claude-code`
-#                macos runs (today the nixpkgs-claude-code input's): the types describe
+#                macos runs (the weekly nixpkgs'): the types describe
 #                the CLI the fleet actually runs. checks.<system>.hook-types-sdk-version
 #                goes RED when the two differ, so bump it WITH every claude-code move.
 #   @types/node  24.19.2 — the node 24 line nixpkgs' `nodejs` is on.
