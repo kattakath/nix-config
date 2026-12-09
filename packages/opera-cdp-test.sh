@@ -2,13 +2,15 @@
 # opera-cdp against a STUB Opera (OPERA_CDP_STUB): no browser, no port. The stub keeps
 # Opera's state in files and logs every relaunch, so the never-restart-under-a-lease
 # rule is asserted by COUNTING relaunches. Run by checks.<system>.opera-cdp with
-# $1 = the default build (closeOnLastLease = false) and $2 = a closeOnLastLease = true build.
+# $1 = the default build (closeOnLastLease = false), $2 = a closeOnLastLease = true build,
+# and $3 = a VPN build (proxyPort = 25348).
 # SC2015 off: every assertion is `test && ok … || no …`, and ok() always returns 0.
 # SC2016 off: `sh -c '…$OPERA_CDP_URL…'` must expand in the CHILD, not here.
 # shellcheck disable=SC2015,SC2016
 set -uo pipefail
 bin="$1"
 bin_close="$2"
+bin_vpn="$3" # proxyPort = 25348
 root="$(mktemp -d)"
 export XDG_STATE_HOME="$root/state" S="$root/opera"
 mkdir -p "$S"
@@ -19,8 +21,9 @@ cat >>"$stub" <<'STUB'
 case "$1" in
   probe) [ -e "$S/cdp" ] ;;
   running) [ -e "$S/running" ] ;;
-  open-cdp) sleep 0.3; touch "$S/running" "$S/cdp"; echo open-cdp >>"$S/log"; shift; echo "open-cdp $*" >>"$S/argv" ;;
-  open-plain) sleep 0.3; touch "$S/running"; rm -f "$S/cdp"; echo open-plain >>"$S/log"; shift; echo "open-plain $*" >>"$S/argv" ;;
+  open-cdp) sleep 0.3; touch "$S/running" "$S/cdp"; echo open-cdp >>"$S/log"; shift; echo "open-cdp $*" >>"$S/argv"; echo "Opera $*" >"$S/argvnow" ;;
+  open-plain) sleep 0.3; touch "$S/running"; rm -f "$S/cdp"; echo open-plain >>"$S/log"; shift; echo "open-plain $*" >>"$S/argv"; echo "Opera $*" >"$S/argvnow" ;;
+  argv) cat "$S/argvnow" 2>/dev/null || echo Opera ;;
   quit) echo quit >>"$S/log"; [ -e "$S/noquit" ] || rm -f "$S/running" "$S/cdp" ;;
   quit-warn) cat "$S/quitwarn" 2>/dev/null || echo false ;;
   user-idle) cat "$S/idle" 2>/dev/null || echo 0 ;;
@@ -183,6 +186,50 @@ for w in true null; do
   [ "$r" = 1 ] && [ "$(count quit)" = 0 ] && [ "$(count snapshot)" = 0 ] && [ -e "$S/running" ] \
     && ok "quit warning $w -> no quit sent, Opera untouched, exit 1" || no "warning $w: rc=$r $(tr '\n' ' ' <"$S/log")"
 done
+
+# 13. VPN build: every launch carries the proxy and the resolver rule; the default build none
+px='--proxy-server=socks5://127.0.0.1:25348'
+reset
+rm -f "$S/argv"
+"$bin_vpn" on >/dev/null 2>&1
+"$bin_vpn" off >/dev/null 2>&1
+n_all="$(wc -l <"$S/argv")"
+n_px="$(grep -cF -- "$px" "$S/argv")"
+n_rr="$(grep -cF -- '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1' "$S/argv")"
+[ "$n_all" -ge 2 ] && [ "$n_px" = "$n_all" ] && [ "$n_rr" = "$n_all" ] \
+  && ok "VPN build: every launch ($n_all) carries the proxy + resolver rule" || no "vpn flags: $n_px/$n_rr of $n_all"
+grep -qF -- '--proxy-server' "$S/argv" && [ "$(grep -c 'socks5' <(reset; "$bin" on >/dev/null 2>&1; cat "$S/argv"))" = 0 ] \
+  && ok "default build: no proxy flag" || no "default build carries a proxy flag"
+
+# 14. guard: an Opera started outside opera-cdp (no proxy flag) is relaunched ONCE through the VPN
+reset
+echo "Opera" >"$S/argvnow"
+"$bin_vpn" guard 2>/dev/null
+[ "$(count quit)" = 1 ] && grep -qF -- "$px" "$S/argvnow" && [ "$(count notify)" = 1 ] \
+  && ok "guard: flag-less Opera -> one relaunch through the VPN (safety net order: $(tr '\n' ' ' <"$S/log"))" || no "guard relaunch: $(tr '\n' ' ' <"$S/log")"
+"$bin_vpn" guard 2>/dev/null
+[ "$(count quit)" = 1 ] && ok "guard: Opera already on the VPN -> nothing" || no "guard relaunched a VPN Opera"
+
+# 15. guard never relaunches under a live lease
+reset
+"$bin_vpn" exec -- sh -c 'sleep 3' &
+a=$!
+sleep 1.5
+echo "Opera" >"$S/argvnow"
+before="$(count quit)"
+"$bin_vpn" guard 2>/dev/null
+[ "$(count quit)" = "$before" ] && ok "guard: lease live -> no relaunch" || no "guard relaunched under a lease"
+wait "$a"
+
+# 16. guard: Opera not running, or no VPN configured -> nothing
+reset
+rm -f "$S/running"
+"$bin_vpn" guard 2>/dev/null; r=$?
+[ "$r" = 0 ] && [ "$(count quit)" = 0 ] && [ "$(count open-plain)" = 0 ] && ok "guard: Opera not running -> nothing" || no "guard launched Opera (rc=$r)"
+reset
+echo "Opera" >"$S/argvnow"
+"$bin" guard 2>/dev/null; r=$?
+[ "$r" = 0 ] && [ "$(count quit)" = 0 ] && ok "guard without a VPN proxy -> no-op" || no "default-build guard acted (rc=$r)"
 
 # 12. Opera refuses to quit (a dialog) -> ONE quit, no retry, no relaunch, notified, snapshot kept
 reset

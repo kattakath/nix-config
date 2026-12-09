@@ -54,6 +54,8 @@
   port ? 9222,
   closeOnLastLease ? false,
   idleMinutes ? 15,
+  # Opera-only VPN (local.opera.vpn): the loopback SOCKS5 port of its wireproxy, or null.
+  proxyPort ? null,
 }:
 let
   tabsJs = ./opera-cdp-tabs.js;
@@ -85,15 +87,44 @@ writeShellApplication {
     # restore tabs on a plain `open -a Opera` relaunch (measured 2026-12-09: 0 of 4 web tabs
     # back without it, 1/1 with it). The safety net below covers a case where it still
     # does not. The stub gets the same argv, so checks.<system>.opera-cdp asserts the flag.
+    #
+    # VPN (proxyPort set): every launch also routes Opera through the loopback SOCKS5 of
+    # its own wireproxy. Measured on throwaway profiles 2026-12-09:
+    #   - socks5:// resolves names PROXY-SIDE; the resolver rule maps every other name to
+    #     NOTFOUND, so no local DNS query can leak (Chromium's documented fix for the DNS
+    #     prefetcher). EXCLUDE 127.0.0.1 is load-bearing: without it the rule captured
+    #     the proxy's own address and every request failed ERR_PROXY_CONNECTION_FAILED.
+    #   - a single command-line proxy has NO implicit direct fallback: with the proxy dead,
+    #     requests fail ERR_PROXY_CONNECTION_FAILED (the kill switch is Chromium's own).
+    #   - Opera 141 has no --force-webrtc-ip-handling-policy switch; WebRTC is covered by
+    #     the webrtc.ip_handling_policy pref (modules/home/opera.nix): 0 ICE candidates.
+    proxy_port="${if proxyPort == null then "" else toString proxyPort}"
+    proxy_flag="--proxy-server=socks5://127.0.0.1:$proxy_port"
+    proxy_args=()
+    if [ -n "$proxy_port" ]; then
+      proxy_args=("$proxy_flag" "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1")
+    fi
     open_cdp() {
-      local a=(--restore-last-session --remote-debugging-port="$port" --remote-debugging-address=127.0.0.1)
+      local a=(--restore-last-session "''${proxy_args[@]}" --remote-debugging-port="$port" --remote-debugging-address=127.0.0.1)
       if [ -n "$stub" ]; then "$stub" open-cdp "''${a[@]}"; return; fi
       /usr/bin/open -a Opera --args "''${a[@]}"
     }
     open_plain() {
-      local a=(--restore-last-session)
+      local a=(--restore-last-session "''${proxy_args[@]}")
       if [ -n "$stub" ]; then "$stub" open-plain "''${a[@]}"; return; fi
       /usr/bin/open -a Opera --args "''${a[@]}"
+    }
+    # The command line of the operator's Opera: the main process WITHOUT --user-data-dir
+    # (a throwaway test instance always has one).
+    opera_argv() {
+      if [ -n "$stub" ]; then "$stub" argv; return; fi
+      local pid c
+      for pid in $(/usr/bin/pgrep -x Opera); do
+        c="$(/bin/ps -o command= -p "$pid" 2>/dev/null)" || continue
+        case "$c" in *--user-data-dir=*) continue ;; esac
+        printf '%s\n' "$c"
+        return 0
+      done
     }
     tabs() { # tabs snapshot FILE | count | reconcile FILE
       if [ -n "$stub" ]; then "$stub" "$@"; return; fi
@@ -306,11 +337,36 @@ writeShellApplication {
         unlock
         exit "$rc"
         ;;
+      guard)
+        # The VPN's Dock-launch guard (launchd, every 60 s): an Opera started outside
+        # opera-cdp (Dock, Spotlight, Finder, a link) carries no proxy flag and browses
+        # DIRECT. Relaunch it through relaunch(), so the tab safety net and the quit gate
+        # apply; never under a live lease (a leased Opera was launched by us, with flags).
+        [ -n "$proxy_port" ] || exit 0
+        lock || exit 0
+        rc=0
+        if running; then
+          case "$(opera_argv)" in
+            *"$proxy_flag"*) ;;
+            *)
+              if [ "$(live_leases)" -gt 0 ]; then
+                echo "opera-cdp: guard: Opera runs WITHOUT the VPN proxy, but a lease is live; not relaunching" >&2
+              else
+                echo "opera-cdp: guard: Opera runs WITHOUT the VPN proxy; relaunching it through the VPN" >&2
+                if cdp_up; then relaunch cdp || rc=1; else relaunch plain || rc=1; fi
+                if [ "$rc" = 0 ]; then notify "Opera was started outside the VPN; relaunched through it."; fi
+              fi
+              ;;
+          esac
+        fi
+        unlock
+        exit "$rc"
+        ;;
       -h | --help | help)
-        echo "usage: opera-cdp status | on | off [--force] | exec -- CMD... | idle-close | restart" >&2
+        echo "usage: opera-cdp status | on | off [--force] | exec -- CMD... | idle-close | guard | restart" >&2
         ;;
       *)
-        echo "usage: opera-cdp status | on | off [--force] | exec -- CMD... | idle-close | restart" >&2
+        echo "usage: opera-cdp status | on | off [--force] | exec -- CMD... | idle-close | guard | restart" >&2
         exit 64
         ;;
     esac
