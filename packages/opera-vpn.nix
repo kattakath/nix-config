@@ -2,15 +2,18 @@
 # modules/home/opera.nix (local.opera.vpn). Read-only: it changes nothing.
 #
 #   1. the wireproxy agent (local.wireproxyAgents.<instance>) is running;
-#   2. its hand-placed config listens where opera-cdp points Opera (one port, checked);
+#   2. its hand-placed config listens where Opera is pointed (one port, checked);
 #   3. egress THROUGH the tunnel answers, with its country, and its exit IP differs from
 #      the direct one (both shown only as hashes: an IP is never printed);
-#   4. the operator's Opera (the main process without --user-data-dir) is on the tunnel:
+#   4. every DECLARED Opera pref (local.opera.preferences) is live in the profile. The
+#      activation merge is skipped while Opera runs, so a declared change can sit unapplied;
+#   5. the operator's Opera (the main process without --user-data-dir) is on the tunnel:
 #      the profile proxy pref covers its pages on every launch; the launch flag (opera-cdp
 #      launches only) also covers Opera's own background calls.
-# Exit: 0 all good (or Opera not running), 1 the tunnel is down or misconfigured (Opera
-# then FAILS CLOSED: Chromium has no direct fallback), 2 Opera runs with NEITHER the pref
-# nor the flag (pages direct), 64 usage.
+# Exit: 0 all good (or Opera not running with the pref in place), 1 the tunnel is down or
+# misconfigured (Opera then FAILS CLOSED: no direct fallback), 2 the proxy pref is missing
+# (any launch without opera-cdp would browse DIRECT, whether or not Opera runs now), 3 other
+# declared prefs not applied (quit Opera, then activate), 64 usage.
 #
 # The IP echo is ifconfig.co: neutral, JSON, and correct on this provider's Canadian exits
 # where ipinfo.io mislabels some (measured 2026-12-03).
@@ -21,6 +24,11 @@
   coreutils,
   socksPort,
   instance,
+  # The tunnel's hand-placed wireproxy config (local.wireproxyAgents.<instance>.configFile).
+  confFile,
+  # Opera's profile dir, and opera-prefs-drift (declared vs live; exit 0 / 2 drift / 1).
+  profileDir,
+  prefsDrift,
   # The VPN badge extension's source and the folder activation copies it to (or null).
   badgeSrc ? null,
   badgeDir ? null,
@@ -36,7 +44,8 @@ writeShellApplication {
     port=${toString socksPort}
     instance="${instance}"
     label="org.nix-community.home.wireproxy-$instance"
-    conf="''${XDG_CONFIG_HOME:-$HOME/.config}/$instance/wireproxy.conf"
+    conf=${builtins.toJSON confFile}
+    prefs=${builtins.toJSON "${profileDir}/Preferences"}
     hash() { sha256sum | cut -c1-8; }
 
     case "''${1:-status}" in
@@ -45,18 +54,22 @@ writeShellApplication {
     esac
 
     rc=0
+    # Keep the MOST severe code: 1 (tunnel) > 2 (proxy pref missing) > 3 (other prefs).
+    sev() { case "$1" in 1) echo 3 ;; 2) echo 2 ;; 3) echo 1 ;; *) echo 0 ;; esac; }
+    worst() { if [ "$(sev "$1")" -gt "$(sev "$rc")" ]; then rc="$1"; fi; }
     if /bin/launchctl print "gui/$(id -u)/$label" 2>/dev/null | grep -q 'state = running'; then
       echo "agent:   $label running"
     else
-      echo "agent:   $label NOT running (launchctl print gui/$(id -u)/$label)"; rc=1
+      echo "agent:   $label NOT running (launchctl print gui/$(id -u)/$label)"; worst 1
     fi
 
     # The listener line only; the config also names the WireGuard file, never shown.
-    bind="$(grep -iE '^[[:space:]]*BindAddress' "$conf" 2>/dev/null | head -1 | sed -E 's/.*=[[:space:]]*//')"
+    # `|| true`: a config with no BindAddress must report, not abort under pipefail.
+    bind="$(grep -iE '^[[:space:]]*BindAddress' "$conf" 2>/dev/null | head -1 | sed -E 's/.*=[[:space:]]*//' || true)"
     if [ "$bind" = "127.0.0.1:$port" ]; then
       echo "config:  listens on 127.0.0.1:$port, as Opera is told"
     else
-      echo "config:  $conf listens on '$bind', but Opera is pointed at 127.0.0.1:$port"; rc=1
+      echo "config:  $conf listens on '$bind', but Opera is pointed at 127.0.0.1:$port"; worst 1
     fi
 
     if j="$(curl -fsS --max-time 15 --socks5-hostname "127.0.0.1:$port" https://ifconfig.co/json 2>/dev/null)"; then
@@ -65,9 +78,9 @@ writeShellApplication {
       same=""
       [ -n "$direct_ip" ] && [ "$vpn_ip" = "$direct_ip" ] && same=" SAME AS DIRECT"
       echo "egress:  $(jq -r '.country // "?"' <<<"$j") (exit $(printf %s "$vpn_ip" | hash), direct $(printf %s "$direct_ip" | hash))$same"
-      [ -n "$same" ] && rc=1
+      [ -n "$same" ] && worst 1
     else
-      echo "egress:  NO answer through the tunnel (Opera fails closed: pages do not load)"; rc=1
+      echo "egress:  NO answer through the tunnel (Opera fails closed: pages do not load)"; worst 1
     fi
 
     opera=""
@@ -90,17 +103,28 @@ writeShellApplication {
           if [ -z "$badge_drift" ]; then
             echo "badge:   ${badgeDir} matches the package"
           else
-            echo "badge:   ${badgeDir} DIFFERS from the package:$badge_drift (activate restores it)"; rc=1
+            echo "badge:   ${badgeDir} DIFFERS from the package:$badge_drift (activate restores it)"; worst 1
           fi
         ''
     }
-    pref="$(jq -r '"\(.proxy.mode // "")|\(.proxy.server // "")"' \
-      "$HOME/Library/Application Support/com.operasoftware.Opera/Default/Preferences" 2>/dev/null || true)"
+    pref="$(jq -r '"\(.proxy.mode // "")|\(.proxy.server // "")"' "$prefs" 2>/dev/null || true)"
     if [ "$pref" = "fixed_servers|socks5://127.0.0.1:$port" ]; then
       echo "pref:    profile proxy pref -> 127.0.0.1:$port (every launch, Dock included)"
     else
-      echo "pref:    profile proxy pref NOT set to 127.0.0.1:$port (a launch without opera-cdp browses DIRECT; activate while Opera is quit)"
+      echo "pref:    profile proxy pref NOT set to 127.0.0.1:$port: a launch without opera-cdp browses DIRECT (quit Opera, then activate)"
+      worst 2
     fi
+    # Every declared leaf vs the live profile: opera-prefs-drift owns that comparison.
+    set +e
+    d="$(${prefsDrift} "$prefs" 2>&1)"
+    drc=$?
+    set -e
+    case "$drc" in
+      0) echo "prefs:   every declared Opera pref is live" ;;
+      2) echo "prefs:   declared but NOT live: $(printf '%s\n' "$d" | sed -n 's/^  //p' | tr '\n' ' ')(the merge is skipped while Opera runs: quit Opera, then activate)"
+         worst 3 ;;
+      *) echo "prefs:   cannot compare ($d)"; worst 3 ;;
+    esac
     if [ -z "$opera" ]; then
       echo "opera:   not running"
     else
@@ -112,7 +136,7 @@ writeShellApplication {
             # update/news calls may go direct without the launch flag.
             echo "opera:   on the VPN for pages (profile pref); Opera's own background calls may go direct (no launch flag)"
           else
-            echo "opera:   running WITHOUT the VPN proxy: pages go DIRECT (no pref, no flag)"; [ "$rc" = 0 ] && rc=2
+            echo "opera:   running WITHOUT the VPN proxy: pages go DIRECT (no pref, no flag)"
           fi
           ;;
       esac
