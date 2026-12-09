@@ -495,10 +495,6 @@ in
       # dark_skin declared, a boot test read it back false (proxy 0). 1 = dark, as live.
       ui.dark_skin = true;
       ui.dark_skin_settings_proxy = 1;
-      # No "Quit Opera?" dialog (operator decision 2026-12-09): with 3+ tabs it stalls
-      # every quit opera-cdp sends, and a later click on Quit exits with no relaunch.
-      # Throwaway AppleEvent quit, 3 tabs: unset or true -> dialog, false -> clean quit.
-      ui.warn_on_quitting_opera_with_multiple_tabs = false;
       # "Continue where you left off" (operator decision 2026-12-09): EVERY launch restores
       # the last session, a Dock launch included. Without it this profile opened an empty
       # start page on a plain launch, and the VPN guard's relaunch then had nothing to
@@ -601,7 +597,9 @@ in
     #
     # The `kattakath-skills` flake input is pinned for Nix-side reads only: the
     # checks (grep `inputs.kattakath-skills` in modules/parts/checks.nix), markup-lsp's
-    # servers.nix below, and ./opera-bookmarks.nix (its settings schema).
+    # servers.nix below, ./opera-bookmarks.nix (its settings schema), and the FALLBACK of
+    # the `opera-bookmarks` PATH wrapper (packages/opera-bookmarks.nix), which otherwise
+    # runs the marketplace-installed copy, so the CLI and its hooks share one channel.
     # Plugins themselves still install from the marketplace, not from this pin.
     #
     # Adding or changing a plugin = a merge IN THAT REPO; nothing to list here.
