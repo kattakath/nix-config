@@ -486,6 +486,10 @@ in
       # dark_skin declared, a boot test read it back false (proxy 0). 1 = dark, as live.
       ui.dark_skin = true;
       ui.dark_skin_settings_proxy = 1;
+      # No "Quit Opera?" dialog (operator decision 2026-12-09): with 3+ tabs it stalls
+      # every quit opera-cdp sends, and a later click on Quit exits with no relaunch.
+      # Throwaway AppleEvent quit, 3 tabs: unset or true -> dialog, false -> clean quit.
+      ui.warn_on_quitting_opera_with_multiple_tabs = false;
       rich_wallpapers.selected_id = "mods/nmjhlffnfbljefgnhlbkodikkmlpeogm/default";
       ui.browser.sidebar = {
         visible = true;
