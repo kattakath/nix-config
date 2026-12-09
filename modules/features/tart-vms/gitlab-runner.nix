@@ -63,6 +63,8 @@ let
       # custom-executor children); shared with the GitHub local.tart.githubRunners lane.
       export TR_SLOTS_DIR=${lib.escapeShellArg "${tartCfg.runnerStateDir}/slots"}
       export TR_SLOTS_MAX=${toString tartCfg.runnerSlots}
+      # The prepare shim refuses a job below this much free disk (packages/gitlab-tart.nix).
+      export TR_MIN_FREE_GB=${toString cfg.minFreeGB}
 
       # EXISTENCE is already handled by launchd (KeepAlive.PathState below), so
       # there is no wait-for-the-file loop here. CONTENT is not something
@@ -137,6 +139,15 @@ in
       type = lib.types.ints.positive;
       default = 2;
       description = "Global job concurrency; may exceed the VM budget — the slot shims serialize.";
+    };
+    minFreeGB = lib.mkOption {
+      type = lib.types.ints.unsigned;
+      default = 50;
+      description = ''
+        Free space (GB) the Tart volume must have before a job starts; below it the
+        prepare stage fails the job as runner_system_failure instead of filling the
+        disk. 0 disables the guard.
+      '';
     };
     defaultImage = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
