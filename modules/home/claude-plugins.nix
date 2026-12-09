@@ -69,6 +69,12 @@ let
     "tool-habits@kattakath"
     "house-style@kattakath"
     "totp@kattakath"
+    # Operator decision 2026-12-09. mail-cloak carries the human-approval PreToolUse gate
+    # for the mail CLIs already on PATH; disk-cleanup carries its own guard hook;
+    # opera-bookmarks' CLI runs on OPERA_BOOKMARKS_NODE (./opera-bookmarks.nix).
+    "opera-bookmarks@kattakath"
+    "mail-cloak@kattakath"
+    "disk-cleanup@kattakath"
   ];
 
   # ONE predicate for "this marketplace is a store path", shared by the three
