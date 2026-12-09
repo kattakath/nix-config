@@ -1,0 +1,143 @@
+# `local.opera.bookmarks`: the opera-bookmarks CLI on PATH, configured declaratively.
+#
+# The CLI, its settings and its tests are the kattakath/skills `opera-bookmarks` plugin
+# (pinned as `kattakath-skills`), which stays Nix-agnostic. This module is the Nix side.
+#
+# ONE SOURCE FOR THE SETTINGS: the options are GENERATED from the plugin's own
+# config.schema.json (builtins.fromJSON) at the pinned rev. Type, default, bounds,
+# description and environment variable all come from the schema, and no option list is
+# hand-copied. A new schema leaf becomes an option at the next pin bump, and a removed
+# one disappears; checks.<system>.opera-bookmarks-schema-parity proves the two still map
+# 1:1 and that every schema type has a mapping.
+#
+# upstream-first: grepped home-manager's modules/lib and nixpkgs lib for jsonschema /
+# schema-to-options. Home Manager has mkDAGOrderedFormatWithJsonSchemaValidation, which
+# VALIDATES a rendered file with check-jsonschema and generates no options; nothing
+# generates options. So the generator is custom (the `toOptions` walk below), and the
+# rendered config.json is validated against the same schema with that same nixpkgs
+# check-jsonschema at build time, so a bad value fails `activate`, not the CLI.
+#
+# config.json holds ONLY values that differ from the schema defaults. A file that merely
+# restates the defaults would freeze them: the plugin could never change a default for
+# this Mac. No non-default value means no file.
+#
+# The CDP port has ONE source, `local.opera.remoteDebugging.port` (./opera.nix, the
+# launcher that opens the port); `settings.cdp.port` follows it by mkDefault, and an
+# assertion catches a hand-set value that disagrees.
+{
+  config,
+  lib,
+  pkgs,
+  kattakath-skills,
+  ...
+}:
+let
+  cfg = config.local.opera.bookmarks;
+  rd = config.local.opera.remoteDebugging;
+  pluginDir = "${kattakath-skills}/plugins/opera-bookmarks";
+  schemaFile = "${pluginDir}/config.schema.json";
+  schema = builtins.fromJSON (builtins.readFile schemaFile);
+
+  # JSON Schema leaf -> option type. An unmapped type fails EVAL, naming it, so a new
+  # schema type cannot become an untyped option silently.
+  typeOf =
+    path: leaf:
+    if leaf.type == "string" then
+      lib.types.str
+    else if leaf.type == "boolean" then
+      lib.types.bool
+    else if leaf.type == "integer" then
+      if leaf ? minimum && leaf ? maximum then
+        lib.types.ints.between leaf.minimum leaf.maximum
+      else
+        lib.types.int
+    else
+      throw "local.opera.bookmarks: schema leaf ${lib.concatStringsSep "." path} has type '${leaf.type}', which has no option-type mapping";
+
+  # The option tree, generated: objects recurse, leaves become mkOption.
+  toOptions =
+    path: node:
+    lib.mapAttrs (
+      name: v:
+      let
+        p = path ++ [ name ];
+      in
+      if v.type == "object" then
+        toOptions p v
+      else
+        lib.mkOption {
+          type = typeOf p v;
+          inherit (v) default;
+          description = "${v.description}\n\nAt runtime `${v.x-env}` overrides this value.";
+        }
+    ) node.properties;
+
+  # The schema defaults as a plain attrset, to diff against.
+  defaultsOf =
+    node: lib.mapAttrs (_: v: if v.type == "object" then defaultsOf v else v.default) node.properties;
+
+  # Keep only values that differ from the defaults; drop emptied objects.
+  nonDefault =
+    cur: def:
+    lib.filterAttrs (_: v: v != { }) (
+      lib.mapAttrs (k: v: if lib.isAttrs v then nonDefault v def.${k} else v) (
+        lib.filterAttrs (k: v: lib.isAttrs v || v != def.${k}) cur
+      )
+    );
+
+  overrides = nonDefault cfg.settings (defaultsOf schema);
+
+  # Rendered, then validated against the plugin's schema by nixpkgs' check-jsonschema
+  # (the validator home-manager's own JSON-schema formats use).
+  rendered = pkgs.writeText "opera-bookmarks-config.json" (builtins.toJSON overrides);
+  configJson =
+    pkgs.runCommand "opera-bookmarks-config.json" { nativeBuildInputs = [ pkgs.check-jsonschema ]; }
+      ''
+        check-jsonschema --schemafile ${schemaFile} ${rendered}
+        cp ${rendered} "$out"
+      '';
+
+  loopback = [
+    "127.0.0.1"
+    "::1"
+    "localhost"
+  ];
+in
+{
+  options.local.opera.bookmarks = {
+    enable = lib.mkEnableOption "the opera-bookmarks CLI, configured from the plugin's schema";
+    package = lib.mkOption {
+      type = lib.types.package;
+      default = pkgs.callPackage ../../packages/opera-bookmarks.nix { src = pluginDir; };
+      defaultText = lib.literalExpression ''pkgs.callPackage ../../packages/opera-bookmarks.nix { src = "''${kattakath-skills}/plugins/opera-bookmarks"; }'';
+      description = "The opera-bookmarks package (default: packaged from the pinned kattakath/skills plugin).";
+    };
+    settings = toOptions [ ] schema;
+  };
+
+  config = lib.mkIf cfg.enable (
+    lib.mkMerge [
+      { home.packages = [ cfg.package ]; }
+
+      # Follow the launcher's port (one source), unless set by hand.
+      (lib.mkIf rd.enable { local.opera.bookmarks.settings.cdp.port = lib.mkDefault rd.port; })
+
+      (lib.mkIf (overrides != { }) {
+        xdg.configFile."opera-bookmarks/config.json".source = configJson;
+      })
+
+      {
+        assertions = [
+          {
+            assertion = cfg.settings.cdp.allowRemote || lib.elem cfg.settings.cdp.bind loopback;
+            message = "local.opera.bookmarks.settings.cdp.bind = \"${cfg.settings.cdp.bind}\" is not loopback. CDP gives full control of the signed-in browser; set settings.cdp.allowRemote = true only if that exposure is intended.";
+          }
+          {
+            assertion = !rd.enable || cfg.settings.cdp.port == rd.port;
+            message = "local.opera.bookmarks.settings.cdp.port (${toString cfg.settings.cdp.port}) disagrees with local.opera.remoteDebugging.port (${toString rd.port}), the port Opera actually opens. Set only the latter.";
+          }
+        ];
+      }
+    ]
+  );
+}
