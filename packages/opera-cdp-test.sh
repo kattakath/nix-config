@@ -23,6 +23,10 @@ case "$1" in
   open-plain) sleep 0.3; touch "$S/running"; rm -f "$S/cdp"; echo open-plain >>"$S/log" ;;
   quit) rm -f "$S/running" "$S/cdp"; echo quit >>"$S/log" ;;
   user-idle) cat "$S/idle" 2>/dev/null || echo 0 ;;
+  snapshot) [ -e "$S/snapfail" ] && exit 1; printf '[["u1","u2"]]' >"$2"; echo snapshot >>"$S/log"; echo 2 ;;
+  count) echo 2 ;;
+  reconcile) echo reconcile >>"$S/log"; cat "$S/reconcile" 2>/dev/null || printf '{"total":2,"restored":2,"reopened":0,"failed":0}' ;;
+  notify) echo notify >>"$S/log" ;;
 esac
 STUB
 chmod +x "$stub"
@@ -114,5 +118,48 @@ mkdir -p "$XDG_STATE_HOME/opera-cdp/leases"
 
 # 8. usage
 "$bin" bogus >/dev/null 2>&1; [ $? = 64 ] && ok "unknown verb exits 64" || no "usage rc"
+
+# 9. tab safety net: every relaunch of a RUNNING Opera snapshots first, reconciles after
+snap="$XDG_STATE_HOME/opera-cdp/tabs.json"
+reset
+"$bin" on >/dev/null 2>&1
+[ "$(tr '\n' ' ' <"$S/log")" = "snapshot quit open-cdp reconcile " ] \
+  && ok "relaunch order: snapshot -> quit -> open -> reconcile" || no "order: $(tr '\n' ' ' <"$S/log")"
+[ ! -e "$snap" ] && [ "$(count notify)" = 0 ] && ok "all tabs back: snapshot deleted, no notification" || no "snapshot kept or notified when all restored"
+
+# 9b. no snapshot -> NO quit, and the command fails
+reset
+touch "$S/snapfail"
+"$bin" on >/dev/null 2>&1; r=$?
+[ "$r" = 1 ] && [ "$(count quit)" = 0 ] && [ -e "$S/running" ] && ok "snapshot fails -> Opera NOT quit, exit 1" || no "quit without a snapshot (rc=$r): $(tr '\n' ' ' <"$S/log")"
+
+# 9c. tabs missing after the relaunch -> reopened, notified (counts only)
+reset
+printf '{"total":2,"restored":0,"reopened":2,"failed":0}' >"$S/reconcile"
+err="$("$bin" on 2>&1 >/dev/null)"
+[ "$(count notify)" = 1 ] && ok "tabs reopened -> one notification" || no "notify count $(count notify)"
+case "$err" in *"0/2 restored by Opera, 2 reopened, 0 failed"*) ok "stderr carries counts" ;; *) no "stderr: $err" ;; esac
+case "$err" in *u1* | *u2*) no "a URL reached stderr" ;; *) ok "no URL in the output" ;; esac
+
+# 9d. a reopen failed -> the snapshot is KEPT, mode 600
+reset
+printf '{"total":2,"restored":0,"reopened":1,"failed":1}' >"$S/reconcile"
+"$bin" on >/dev/null 2>&1
+[ -e "$snap" ] && [ "$(stat -c %a "$snap" 2>/dev/null || stat -f %Lp "$snap")" = 600 ] \
+  && ok "reopen failed -> snapshot kept, mode 600" || no "snapshot missing or mode $(stat -c %a "$snap" 2>/dev/null)"
+
+# 9e. a cold start (Opera not running) has nothing to protect: no snapshot
+reset
+rm -f "$S/running"
+"$bin" on >/dev/null 2>&1
+[ "$(count snapshot)" = 0 ] && [ "$(count reconcile)" = 0 ] && ok "cold start: no snapshot, no reconcile" || no "cold start: $(tr '\n' ' ' <"$S/log")"
+
+# 9f. off (the idle-close path) is protected the same way
+reset
+"$bin" on >/dev/null 2>&1
+: >"$S/log"
+"$bin" off >/dev/null 2>&1
+[ "$(tr '\n' ' ' <"$S/log")" = "snapshot quit open-plain reconcile " ] \
+  && ok "off: snapshot -> quit -> open -> reconcile" || no "off order: $(tr '\n' ' ' <"$S/log")"
 
 exit "$fail"
