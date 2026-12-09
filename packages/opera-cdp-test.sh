@@ -30,6 +30,7 @@ case "$1" in
   open-cdp) sleep 0.3; touch "$S/running" "$S/cdp"; echo open-cdp >>"$S/log"; shift; echo "open-cdp $*" >>"$S/argv"; echo "Opera $*" >"$S/argvnow" ;;
   open-plain) sleep 0.3; touch "$S/running"; rm -f "$S/cdp"; echo open-plain >>"$S/log"; shift; echo "open-plain $*" >>"$S/argv"; echo "Opera $*" >"$S/argvnow" ;;
   argv) cat "$S/argvnow" 2>/dev/null || echo Opera ;;
+  proxy-pref) cat "$S/proxypref" 2>/dev/null || echo "|" ;;
   quit) echo quit >>"$S/log"; [ -e "$S/noquit" ] || rm -f "$S/running" "$S/cdp" ;;
   quit-warn) cat "$S/quitwarn" 2>/dev/null || echo false ;;
   user-idle) cat "$S/idle" 2>/dev/null || echo 0 ;;
@@ -215,6 +216,16 @@ echo "Opera" >"$S/argvnow"
   && ok "guard: flag-less Opera -> one relaunch through the VPN (safety net order: $(tr '\n' ' ' <"$S/log"))" || no "guard relaunch: $(tr '\n' ' ' <"$S/log")"
 "$bin_vpn" guard 2>/dev/null
 [ "$(count quit)" = 1 ] && ok "guard: Opera already on the VPN -> nothing" || no "guard relaunched a VPN Opera"
+
+# 14b. the profile's proxy pref already covers every launch -> guard leaves a flag-less Opera alone
+reset
+echo "Opera" >"$S/argvnow"
+echo "fixed_servers|socks5://127.0.0.1:25348" >"$S/proxypref"
+"$bin_vpn" guard 2>/dev/null
+[ "$(count quit)" = 0 ] && ok "guard: proxy pref in the profile -> no relaunch of a Dock launch" || no "guard relaunched despite the pref"
+echo "fixed_servers|socks5://127.0.0.1:9999" >"$S/proxypref"
+"$bin_vpn" guard 2>/dev/null
+[ "$(count quit)" = 1 ] && ok "guard: pref pointing at ANOTHER proxy -> relaunch through ours" || no "wrong-port pref accepted (quits $(count quit))"
 
 # 15. guard never relaunches under a live lease
 reset

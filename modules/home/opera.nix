@@ -209,8 +209,22 @@ in
 
     # WebRTC must not leak the real address around the proxy (Opera 141 has no switch for
     # it). Measured on a throwaway through the tunnel: 0 ICE candidates with this pref.
+    #
+    # FAIL CLOSED FROM THE FIRST REQUEST, however Opera is launched (Dock, a link, login):
+    # Chromium's own `proxy` pref (ProxyConfigDictionary, the pref the proxy policy and
+    # extensions write) is read at startup. Measured on throwaways, PLAIN launch with no
+    # flags, first page the IP echo: no pref -> direct; pref -> dead proxy -> fails; pref
+    # -> tunnel -> the tunnel's country. So a Dock launch, which with restore_on_startup
+    # reloads every tab, never loads one direct. `network_prediction_options = 2` turns
+    # off DNS prefetch/preconnect, the local-DNS path Chromium documents for SOCKS (the
+    # launch flag's resolver rule covers it too, but a Dock launch has no flags).
     local.opera.preferences = lib.mkIf vpn.enable {
       webrtc.ip_handling_policy = "disable_non_proxied_udp";
+      proxy = {
+        mode = "fixed_servers";
+        server = "socks5://127.0.0.1:${toString vpn.socksPort}";
+      };
+      net.network_prediction_options = 2;
     };
 
     # The Dock-launch guard: an Opera started without the proxy flag is relaunched through
