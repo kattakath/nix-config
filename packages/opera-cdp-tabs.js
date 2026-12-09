@@ -91,8 +91,12 @@ function run(argv) {
         }
       });
       try {
+        if (target === null && spare.length > 0) target = spare.shift();
         if (target === null) {
-          target = spare.length > 0 ? spare.shift() : app.Window().make();
+          // The specifier Window().make() returns cannot take `make new tab … at` (run 3:
+          // 0/3 into it). The new window is front-most, so re-fetch it by its id.
+          app.Window().make();
+          target = app.windows.byId(app.windows[0].id());
         }
         for (const u of p.missing) {
           // `make new tab … with properties {URL}`: Opera's dictionary rejects JXA's
