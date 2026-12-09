@@ -466,8 +466,11 @@ in
   # Opera's defaults (an extension id is a public store id, not data).
   local.opera = lib.mkIf isMacosHost {
     enable = true;
-    # CDP always on (operator decision 2026-12-08), 127.0.0.1:9222: opera-bookmarks and
-    # agents write bookmarks through the running Opera. Trade-off: ./opera.nix header.
+    # CDP ON DEMAND (operator decision 2026-12-09), 127.0.0.1:9222: a tool opens it for
+    # its run with `opera-cdp exec -- CMD`. Why not always on: ./opera.nix header.
+    # autoClose stays OFF until the operator's coordinated test window: its first real
+    # run relaunches Opera, and a long run may be in it. The first `opera-cdp off` on this
+    # profile (tab/workspace restore) happens in that window too.
     remoteDebugging.enable = true;
     # The opera-bookmarks CLI (./opera-bookmarks.nix): options generated from the plugin's
     # schema; every setting stays at its schema default, so no config.json is written.
