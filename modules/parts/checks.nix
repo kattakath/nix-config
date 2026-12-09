@@ -1437,6 +1437,32 @@ in
           # its per-item `cleaner` field; the contract is READ from the pinned plugin
           # (packages/skills-cli-contracts.py). gif-meme's contract with media-gif lives in
           # the media-cli capsule (media-cli-gif-meme-contract).
+          # ---- opera-bookmarks-on-path: the CLI is on the USER PATH, not only in sessions ----
+          #
+          # c7dde179 left it only on the plugin's bin/ (PATH inside Claude sessions), which
+          # broke a LaunchAgent service that calls `opera-bookmarks` (2026-12-09). This
+          # asserts macos's home.packages carries the wrapper (eval), and that the wrapper
+          # actually runs the pinned plugin (`version` prints a semver).
+          opera-bookmarks-on-path =
+            let
+              hm = config.flake.darwinConfigurations.macos.config.home-manager.users.${loginName};
+              wrappers = builtins.filter (p: (p.name or "") == "opera-bookmarks") hm.home.packages;
+              wrapper = builtins.head wrappers;
+            in
+            assert lib.assertMsg (wrappers != [ ])
+              "opera-bookmarks is not in macos's home.packages: LaunchAgents and shells lose the CLI (see packages/opera-bookmarks.nix).";
+            pkgs.runCommand "opera-bookmarks-on-path" { } ''
+              export HOME="$TMPDIR"
+              v="$(${
+                pkgs.callPackage ../../packages/opera-bookmarks.nix {
+                  src = "${inputs.kattakath-skills}/plugins/opera-bookmarks";
+                }
+              }/bin/opera-bookmarks version)"
+              echo "$v" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+' || { echo "opera-bookmarks version printed: $v"; exit 1; }
+              echo "ok opera-bookmarks $v on macos's PATH (${wrapper.name})" > "$out"
+              cat "$out"
+            '';
+
           skills-cli-contracts =
             pkgs.runCommand "skills-cli-contracts" { nativeBuildInputs = [ pkgs.python3 ]; }
               ''
@@ -5108,6 +5134,10 @@ in
                         home.sessionVariables = lib.mkOption {
                           type = lib.types.attrsOf lib.types.str;
                           default = { };
+                        };
+                        home.packages = lib.mkOption {
+                          type = lib.types.listOf lib.types.package;
+                          default = [ ];
                         };
                         xdg.configFile = lib.mkOption {
                           type = lib.types.attrsOf (
