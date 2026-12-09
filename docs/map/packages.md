@@ -130,7 +130,7 @@ Smaller, single-purpose CLIs:
   staleness and duplicate-transport device listings. Its operator knowledge is also the
   `android-phone` plugin in
   [`kattakath/skills`](https://github.com/kattakath/skills).
-- **`opera-bookmarks.nix`** (+ `.mjs`) — Opera's bookmarks, Speed Dial and Pinboards, which are
+- **`opera-bookmarks.nix`** — packages the kattakath/skills `opera-bookmarks` plugin (the one source of the code and its tests). Opera's bookmarks, Speed Dial and Pinboards, which are
   ONE Chromium bookmark tree. Agents use it instead of ad-hoc CDP scripts: `roots|ls|tree|find|
   mkdir|add|mv|rm|dedupe|export`. Writes run `chrome.bookmarks` in the running Opera over CDP,
   so sync carries them. `rm` goes to Opera's Trash and `dedupe` previews until `--apply`.
