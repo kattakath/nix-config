@@ -144,6 +144,10 @@ let
   opera-vpn = pkgs.callPackage ../../packages/opera-vpn.nix {
     inherit (vpn) socksPort instance;
     inherit badgeSrc badgeDir;
+    # Passed in, not retyped: the tunnel's config file and the profile dir have one source.
+    confFile = config.local.wireproxyAgents.${vpn.instance}.configFile;
+    profileDir = profile;
+    prefsDrift = lib.getExe drift;
   };
 in
 {
