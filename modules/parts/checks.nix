@@ -1431,24 +1431,30 @@ in
                 cat "$out"
               '';
 
-          # ---- opera-bookmarks, file mode, on a SYNTHETIC Bookmarks file ------------------
+          # ---- opera-bookmarks, as PACKAGED here, against the plugin's own tests ---------
           #
-          # Roots by key (Speed Dial, Pinboards, Trash), ls/tree/find/export, the dedupe
-          # preview (Trash ignored), HTML escaping, every write refusing with exit 3 when
-          # no Opera is reachable, and the usage codes. Every URL is *.example.invalid; the
-          # live CDP half runs only against a real Opera (packages/opera-bookmarks.mjs).
+          # The code and its tests live in the kattakath/skills plugin (packages/
+          # opera-bookmarks.nix says why). This runs the plugin's two synthetic suites
+          # (*.example.invalid only) against THIS packaging, so a pin bump that breaks the
+          # launcher or the Node pin turns RED here: tests/file-mode.sh (roots by key, ls/
+          # tree/find/export, dedupe preview, every write exiting 3 with no Opera, usage
+          # codes) and tests/doctor-audit.sh (doctor, config precedence, audit log).
           opera-bookmarks =
+            let
+              src = "${inputs.kattakath-skills}/plugins/opera-bookmarks";
+              bin = "${pkgs.callPackage ../../packages/opera-bookmarks.nix { inherit src; }}/bin/opera-bookmarks";
+            in
+            # node: tests/doctor-audit.sh runs it directly, beside the packaged binary.
             pkgs.runCommand "opera-bookmarks-check"
               {
                 nativeBuildInputs = [
                   pkgs.jq
-                  pkgs.shellcheck
+                  pkgs.nodejs_22
                 ];
               }
               ''
-                shellcheck ${../../packages/opera-bookmarks-test.sh}
-                bash ${../../packages/opera-bookmarks-test.sh} \
-                  ${pkgs.callPackage ../../packages/opera-bookmarks.nix { }}/bin/opera-bookmarks > "$out" \
+                export HOME="$TMPDIR"
+                { bash ${src}/tests/file-mode.sh ${bin} && bash ${src}/tests/doctor-audit.sh ${bin}; } > "$out" 2>&1 \
                   || { cat "$out"; exit 1; }
                 cat "$out"
               '';

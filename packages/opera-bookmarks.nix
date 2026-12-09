@@ -1,21 +1,22 @@
-# `opera-bookmarks`: Opera's bookmarks, Speed Dial and Pinboards from the command line
-# (one tree; the why, the two backends and the safety defaults are in the header of
-# ./opera-bookmarks.mjs). Node 22 for its built-in WebSocket and fetch: no npm
-# dependencies, so nothing to lock or audit beyond nixpkgs' nodejs.
+# `opera-bookmarks`, PACKAGED from its one source: the `opera-bookmarks` plugin in
+# kattakath/skills (pinned here as `kattakath-skills`). The CLI, its config schema, its
+# tests and its skill live there; this file only puts a Node 22 launcher on PATH.
+# The code moved there on 2026-12-09 and nix-config's own copy was retired in the same
+# commit (copy, verify, retire). A behaviour change is a plugin change plus a pin bump.
 #
-# Look-first (2026-12-08): buku keeps its own SQLite store (a second copy) and knows
-# nothing of Opera's custom roots; chrome-export only exports, from Chrome paths; rod and
-# chromedp are libraries. The chrome-devtools MCP can reach Opera too, but agents need a
-# CLI with fixed verbs, not free-form page scripts.
+# `src` is the WHOLE plugin dir: lib/cli.mjs reads ../config.schema.json and
+# ../.claude-plugin/plugin.json relative to itself. Node 22 for the built-in WebSocket
+# and fetch (the CLI itself refuses an older Node with exit 64); no npm dependencies.
 {
   writeShellApplication,
   nodejs_22,
+  src,
 }:
 writeShellApplication {
   name = "opera-bookmarks";
   runtimeInputs = [ nodejs_22 ];
   text = ''
-    exec node ${./opera-bookmarks.mjs} "$@"
+    exec node ${src}/lib/cli.mjs "$@"
   '';
-  meta.description = "Opera bookmarks, Speed Dial and Pinboards: ls, tree, find, mkdir, add, mv, rm (to Trash), dedupe, export";
+  meta.description = "Opera bookmarks, Speed Dial and Pinboards (packaged from the kattakath/skills opera-bookmarks plugin)";
 }
