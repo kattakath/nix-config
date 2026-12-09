@@ -357,6 +357,48 @@ in
       ''
     );
 
+    # RE-POINT every declared git marketplace whose REGISTERED source differs from the
+    # declaration (operator decision 2026-12-09). Claude Code IGNORES a marketplace whose
+    # known_marketplaces.json source does not match its extraKnownMarketplaces entry ("added
+    # but ignored … source doesn't match"), and nothing re-registers it: a pin bump (#1145)
+    # moved context7's ref while the registration kept the old one, so its plugin and MCP
+    # server stopped loading. `claude plugin marketplace add <url>#<ref>` on a registered
+    # NAME re-points it in place (measured in an isolated CLAUDE_CONFIG_DIR: "Cleaning up
+    # old marketplace cache… ✔", the new ref registered). Also registers a declared one that
+    # is missing. Idempotent; a failure warns in ONE line and never fails activation.
+    # Store-path marketplaces keep their own step above.
+    home.activation.claudeCodeMarketplaceRepoint = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+      export PATH="${pkgs.git}/bin:$PATH"
+      claude="${lib.getExe config.local.claudeProfiles.package}"
+      known="${config.home.homeDirectory}/.claude/plugins/known_marketplaces.json"
+      rp_failed=""
+      if [ -x "$claude" ]; then
+        ${lib.concatStringsSep "\n" (
+          lib.mapAttrsToList (
+            name: mp:
+            let
+              want = mp.source + lib.optionalString (mp.ref != null) "#${mp.ref}";
+            in
+            ''
+              have="$(${lib.getExe pkgs.jq} -r --arg n ${lib.escapeShellArg name} \
+                '(.[$n].source.url // "") + (if .[$n].source.ref then "#" + .[$n].source.ref else "" end)' \
+                "$known" 2>/dev/null || true)"
+              if [ "$have" != ${lib.escapeShellArg want} ]; then
+                if run "$claude" plugin marketplace add ${lib.escapeShellArg want} >/dev/null 2>&1; then
+                  echo "claude marketplace re-pointed: ${name}"
+                else
+                  rp_failed="$rp_failed "${lib.escapeShellArg name}
+                fi
+              fi
+            ''
+          ) (lib.filterAttrs (_: mp: lib.hasPrefix "https://" mp.source) cfg.marketplaces)
+        )}
+      fi
+      if [ -n "$rp_failed" ]; then
+        echo "WARNING: claude marketplace re-point failed for:$rp_failed (run: claude plugin marketplace add <url>#<ref>)" >&2
+      fi
+    '';
+
     # INSTALL every declared plugin that is not installed yet (operator decision
     # 2026-12-09), so a fresh Mac or a newly declared id needs no manual step.
     # `enabledPlugins` alone does not install: c7dde179 enabled three ids, and none
@@ -366,35 +408,37 @@ in
     # Idempotent (an installed id is skipped). Never uninstalls, never touches an id Nix
     # does not declare (UI toggles stay the UI's). A failure warns in ONE line and never
     # fails activation.
-    home.activation.claudeCodePluginInstall = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
-      export PATH="${pkgs.git}/bin:$PATH"
-      claude="${lib.getExe config.local.claudeProfiles.package}"
-      installed="${config.home.homeDirectory}/.claude/plugins/installed_plugins.json"
-      pi_failed=""
-      pi_refreshed=""
-      if [ -x "$claude" ]; then
-        for id in ${lib.escapeShellArgs (alwaysOnIds ++ operatorIds)}; do
-          if ${lib.getExe pkgs.jq} -e --arg id "$id" '(.plugins[$id] // []) | length > 0' "$installed" >/dev/null 2>&1; then
-            continue
+    home.activation.claudeCodePluginInstall =
+      lib.hm.dag.entryAfter [ "linkGeneration" "claudeCodeMarketplaceRepoint" ]
+        ''
+          export PATH="${pkgs.git}/bin:$PATH"
+          claude="${lib.getExe config.local.claudeProfiles.package}"
+          installed="${config.home.homeDirectory}/.claude/plugins/installed_plugins.json"
+          pi_failed=""
+          pi_refreshed=""
+          if [ -x "$claude" ]; then
+            for id in ${lib.escapeShellArgs (alwaysOnIds ++ operatorIds)}; do
+              if ${lib.getExe pkgs.jq} -e --arg id "$id" '(.plugins[$id] // []) | length > 0' "$installed" >/dev/null 2>&1; then
+                continue
+              fi
+              mp="''${id#*@}"
+              case " $pi_refreshed " in
+                *" $mp "*) ;;
+                *)
+                  run "$claude" plugin marketplace update "$mp" >/dev/null 2>&1 || true
+                  pi_refreshed="$pi_refreshed $mp"
+                  ;;
+              esac
+              if run "$claude" plugin install "$id" >/dev/null 2>&1; then
+                echo "claude plugin installed: $id"
+              else
+                pi_failed="$pi_failed $id"
+              fi
+            done
           fi
-          mp="''${id#*@}"
-          case " $pi_refreshed " in
-            *" $mp "*) ;;
-            *)
-              run "$claude" plugin marketplace update "$mp" >/dev/null 2>&1 || true
-              pi_refreshed="$pi_refreshed $mp"
-              ;;
-          esac
-          if run "$claude" plugin install "$id" >/dev/null 2>&1; then
-            echo "claude plugin installed: $id"
-          else
-            pi_failed="$pi_failed $id"
+          if [ -n "$pi_failed" ]; then
+            echo "WARNING: claude plugin install failed for:$pi_failed (run: claude plugin install <id>)" >&2
           fi
-        done
-      fi
-      if [ -n "$pi_failed" ]; then
-        echo "WARNING: claude plugin install failed for:$pi_failed (run: claude plugin install <id>)" >&2
-      fi
-    '';
+        '';
   };
 }
