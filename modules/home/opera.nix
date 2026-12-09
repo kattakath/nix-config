@@ -214,7 +214,9 @@ in
     };
 
     # The Dock-launch guard: an Opera started without the proxy flag is relaunched through
-    # the VPN within a minute (never under a lease; the tab safety net applies).
+    # the VPN (never under a lease; the tab safety net applies). Every 15 s: a Dock-launched
+    # Opera browses DIRECT until the guard acts, so the tick bounds that exposure (switch-
+    # over at 60 s: 11 s measured); a tick is one pgrep + ps when nothing is wrong.
     launchd.agents.opera-cdp-guard = lib.mkIf vpn.enable {
       enable = true;
       config = {
@@ -222,7 +224,7 @@ in
           (lib.getExe opera-cdp)
           "guard"
         ];
-        StartInterval = 60;
+        StartInterval = 15;
         StandardOutPath = "${config.home.homeDirectory}/Library/Logs/opera-cdp.log";
         StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/opera-cdp.log";
       };
