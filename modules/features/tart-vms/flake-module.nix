@@ -136,10 +136,9 @@
       };
 
       checks = lib.optionalAttrs isDarwin {
-        tart-vms-packer-template = pkgsTart.callPackage ./checks/packer-template.nix {
-          packerPluginTart = packer-plugin-tart;
-          template = vanillaTahoeTemplate;
-        };
+        # No packer-template check: `tart-vm bake` runs `packer validate` before it
+        # builds (packages/tart-vm.nix). Unfree packer never substitutes from
+        # cache.nixos.org, so the check cost the darwin CI leg a ~12 min source build.
 
         tart-vms-runner-module = evalChecks.runner-module;
         tart-vms-gitlab-runner-module = evalChecks.gitlab-runner-module;
