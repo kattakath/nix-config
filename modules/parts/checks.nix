@@ -1464,6 +1464,20 @@ in
                 cat "$out"
               '';
 
+          # ---- opera-cdp: never relaunch Opera under a lease ------------------------------
+          #
+          # Against a stub Opera (packages/opera-cdp-test.sh): overlapping leases cause ONE
+          # relaunch to open and one to close; a concurrent cold start opens once; off and
+          # idle-close refuse under a lease; idle-close needs port AND user idle; a dead-PID
+          # lease is pruned; exec passes its child's exit code and OPERA_CDP_URL.
+          opera-cdp = pkgs.runCommand "opera-cdp-check" { nativeBuildInputs = [ pkgs.shellcheck ]; } ''
+            shellcheck ${../../packages/opera-cdp-test.sh}
+            bash ${../../packages/opera-cdp-test.sh} \
+              ${pkgs.callPackage ../../packages/opera-cdp.nix { }}/bin/opera-cdp > "$out" 2>&1 \
+              || { cat "$out"; exit 1; }
+            cat "$out"
+          '';
+
           # ---- unpushed-report stays READ-ONLY -------------------------------------------
           #
           # Its only network call is `git ls-remote`, and every git argv pins

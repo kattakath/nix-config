@@ -164,8 +164,8 @@ in the repo can catch that; see that fixture file's header for the measurement.
   `android-phone kdeconnect-grants`.
 - **`opera.nix`** — `local.opera`, macOS-only. It merges Opera's NON-synced appearance keys
   into `Default/Preferences` with HM's `mkImpureConfigMerger`, only while Opera is closed.
-  `opera-prefs-drift` compares them read-only. `remoteDebugging` keeps CDP on 127.0.0.1:9222
-  (login agent + `opera-cdp start|restart|status`; the header states the trade-off).
+  `opera-prefs-drift` compares them read-only. `remoteDebugging` opens CDP on 127.0.0.1:9222
+  only while leased (`opera-cdp status|on|off|exec`, packages/opera-cdp.nix); the header says why.
 - **`opera-bookmarks.nix`** — `local.opera.bookmarks`: the CLI from the pinned kattakath/skills
   plugin, its `settings` options GENERATED from the plugin's `config.schema.json`. Writes a
   schema-validated `config.json` only for non-default values; `cdp.port` follows
