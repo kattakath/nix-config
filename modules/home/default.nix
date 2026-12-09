@@ -486,6 +486,10 @@ in
     # minute; the WebRTC pref merges only while Opera is quit.
     vpn.enable = true;
     vpn.socksPort = 25348;
+    # PAUSED 2026-12-09: the guard quit a just-launched Opera ~4 s in, mid-restore, and the
+    # tabs were lost. Re-enable with the settle-before-snapshot fix. Pages stay on the
+    # tunnel via the profile proxy pref meanwhile.
+    vpn.guard.enable = false;
     # The opera-bookmarks PLUGIN's settings and Node runtime (./opera-bookmarks.nix): options
     # generated from its schema; every setting stays at its default, so no config.json is written.
     bookmarks.enable = true;

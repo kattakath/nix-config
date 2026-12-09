@@ -193,6 +193,11 @@ in
         type = lib.types.port;
         description = "That instance's SOCKS5 port on 127.0.0.1 (its hand-placed config must listen there; `opera-vpn status` checks).";
       };
+      guard.enable =
+        lib.mkEnableOption "the launchd guard that relaunches a flag-less Opera through the VPN"
+        // {
+          default = true;
+        };
     };
   };
 
@@ -252,7 +257,7 @@ in
       ''
     );
 
-    launchd.agents.opera-cdp-guard = lib.mkIf vpn.enable {
+    launchd.agents.opera-cdp-guard = lib.mkIf (vpn.enable && vpn.guard.enable) {
       enable = true;
       config = {
         ProgramArguments = [
