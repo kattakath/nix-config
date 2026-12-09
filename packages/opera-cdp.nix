@@ -13,9 +13,9 @@
 #
 #   status            exit 0 open, 2 closed; prints live leases
 #   on | off [--force]  open / close (off refuses while a lease is live, unless --force)
-#   exec -- CMD…      take a LEASE, open if closed, run CMD, release; with
-#                     closeOnLastLease the last lease out closes the port. Wrap a WHOLE
-#                     batch run in one exec: a close between its steps restarts Opera.
+#   exec -- CMD…      take a LEASE, open if closed, run CMD, release. The port then STAYS
+#                     open for idle-close (closeOnLastLease = false, the default); with
+#                     it true, the last lease out closes it. Wrap a whole batch in one exec.
 #   idle-close        for the launchd tick: close only if no lease, the port has gone
 #                     unused for idleMinutes, AND the user has been idle that long
 #   restart           alias of `on` (opera-bookmarks <= 1.1.x self-heals with it)
@@ -40,7 +40,7 @@
   curl,
   coreutils,
   port ? 9222,
-  closeOnLastLease ? true,
+  closeOnLastLease ? false,
   idleMinutes ? 15,
 }:
 writeShellApplication {
