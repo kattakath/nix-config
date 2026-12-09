@@ -134,7 +134,8 @@ Smaller, single-purpose CLIs:
   ONE Chromium bookmark tree. Agents use it instead of ad-hoc CDP scripts: `roots|ls|tree|find|
   mkdir|add|mv|rm|dedupe|export`. Writes run `chrome.bookmarks` in the running Opera over CDP,
   so sync carries them. `rm` goes to Opera's Trash and `dedupe` previews until `--apply`.
-  Without CDP it reads the `Bookmarks` file only.
+  Without CDP it reads the `Bookmarks` file only. Agent writes to the operator's profile:
+  approved 2026-12-08, all verbs. CDP comes from `local.opera.remoteDebugging` (`opera-cdp`).
 - **The media packages are NOT here — they are in the `media-cli` capsule.** Every media
   package, plus the media-*adjacent* tool `obs-fb-setup.nix`,
   lives in `modules/features/media-cli/packages/` — read that directory, not a list here. The

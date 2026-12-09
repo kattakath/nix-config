@@ -164,7 +164,8 @@ in the repo can catch that; see that fixture file's header for the measurement.
   `android-phone kdeconnect-grants`.
 - **`opera.nix`** — `local.opera`, macOS-only. It merges Opera's NON-synced appearance keys
   into `Default/Preferences` with HM's `mkImpureConfigMerger`, only while Opera is closed.
-  `opera-prefs-drift` compares them read-only.
+  `opera-prefs-drift` compares them read-only. `remoteDebugging` keeps CDP on 127.0.0.1:9222
+  (login agent + `opera-cdp start|restart|status`; the header states the trade-off).
 - **`default-browser.nix`** — `local.defaultBrowser`, a fleet-level concern rather than one
   browser's: the HTTP/HTTPS handler is a LaunchServices property any installed browser can
   hold, so it lives apart from any one browser's module. Takes `defaultbrowser`'s SHORT name — the last dot-component of the
