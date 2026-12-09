@@ -452,10 +452,16 @@ in
     # marker test and never writes.
     system.activationScripts.checks.text = lib.mkAfter (lib.optionalString cfg.enable ownershipCheck);
 
-    # postActivation.text is `types.lines` and MERGES — core.nix and
-    # ollama-daemon.nix already define it. No mkBefore/mkAfter: ordering is
-    # irrelevant because nothing else in the fleet touches this path.
-    system.activationScripts.postActivation.text = if cfg.enable then installScript else removeScript;
+    # postActivation.text is `types.lines` and MERGES — core.nix, ollama-daemon.nix and
+    # home-manager's nix-darwin module (nix-darwin/default.nix, user activation) all define
+    # it. mkBefore: the policy must be live BEFORE home-manager runs, because HM's
+    # claudeCodeMarketplaceRepoint calls `claude plugin marketplace add <url>#<ref>`, and
+    # strictKnownMarketplaces only allows the pinned ref. Written after HM (measured
+    # 2026-12-09: HM at line 3875 of activate, this install at 3885), every pin bump was
+    # refused against the PREVIOUS allowlist, and the bumped plugin stopped loading.
+    system.activationScripts.postActivation.text = lib.mkBefore (
+      if cfg.enable then installScript else removeScript
+    );
 
     # The rendered policy, surfaced so `checks.<system>.claude-managed-settings`
     # can read the BYTES this module installs rather than re-deriving them — a
