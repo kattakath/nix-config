@@ -78,6 +78,46 @@ let
       /bin/launchctl kickstart -k system/org.nixos.ollama
     '';
   };
+
+  # `pullMissing`'s one-shot. Pulls each declared tag the daemon does not list, one
+  # at a time, and nothing once all are present, so the hourly run costs a single
+  # `ollama list`. Match on the captured list, not `ollama list | grep -q`: grep's
+  # early exit SIGPIPEs `ollama list` (141), which reads as "absent" and re-pulls
+  # every run (the trap local-rag's ollama-local-pull documents). A tag without
+  # ":" is Ollama's ":latest".
+  pullScript = pkgs.writeShellApplication {
+    name = "nix-ollama-pull";
+    runtimeInputs = [ cfg.package ];
+    text = ''
+      export OLLAMA_HOST=${lib.escapeShellArg "${cfg.host}:${toString cfg.port}"}
+      for _ in $(seq 1 60); do ollama list >/dev/null 2>&1 && break; sleep 2; done
+      if ! have="$(ollama list 2>/dev/null)"; then
+        echo "nix-ollama-pull: server not answering on $OLLAMA_HOST; next run retries" >&2
+        exit 0
+      fi
+      rc=0
+      for want in ${lib.escapeShellArgs cfg.models}; do
+        case "$want" in *:*) tag="$want" ;; *) tag="$want:latest" ;; esac
+        case $'\n'"$have" in
+          *$'\n'"$tag "* | *$'\n'"$tag"$'\t'*) continue ;;
+        esac
+        echo "nix-ollama-pull: pulling $tag" >&2
+        if ollama pull "$tag" >&2; then
+          echo "nix-ollama-pull: pulled $tag" >&2
+        else
+          echo "nix-ollama-pull: FAILED $tag; next run retries" >&2
+          rc=1
+        fi
+      done
+      exit "$rc"
+    '';
+  };
+
+  loopback = [
+    "127.0.0.1"
+    "::1"
+    "localhost"
+  ];
 in
 {
   options.local.ollamaDaemon = {
@@ -111,10 +151,24 @@ in
       type = lib.types.listOf lib.types.str;
       default = [ ];
       description = ''
-        Model tags a consumer on this Mac needs. DECLARED, not pulled: a pull at
-        activation would make `activate` depend on the network and on a
-        multi-GB download. /fleet-doctor § E18 reports a declared tag the
-        daemon lacks; `ollama pull <tag>` is the remedy.
+        Model tags a consumer on this Mac needs. Never pulled by `activate`: that
+        would make activation depend on the network and a multi-GB download.
+        With `pullMissing` (below), a background launchd one-shot pulls the ones
+        the daemon lacks. /fleet-doctor § E18 still reports a declared tag that
+        is missing.
+      '';
+    };
+
+    pullMissing = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = ''
+        Run `org.nixos.ollama-pull`: a launchd one-shot that pulls every declared
+        `models` tag the daemon does not have, at load and hourly (so a boot with
+        no network retries), and pulls nothing once all are present. It never runs
+        inside `activate`. Prior art: NixOS `services.ollama.loadModels` (pinned
+        nixpkgs nixos/modules/services/misc/ollama.nix, its
+        `systemd.services.ollama-model-loader`), which nix-darwin lacks.
       '';
     };
 
@@ -129,6 +183,19 @@ in
         Moving an existing store here is a RENAME, not a copy: /Users and
         /private/var are firmlinked onto the same APFS data volume, so 31 GB
         relocates instantly.
+      '';
+    };
+
+    noCloud = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        Set `OLLAMA_NO_CLOUD=1` ("Disable Ollama cloud features (remote inference and
+        web search)", `ollama serve --help` at 0.40.15). Local models keep working;
+        a `:cloud` tag stops working, and no consumer here uses one (grepped
+        2026-12-09). Forced like OLLAMA_HOST, so an `environmentVariables`
+        override cannot drop it by accident. Ollama itself documents no usage
+        telemetry; this closes the cloud half.
       '';
     };
 
@@ -234,13 +301,20 @@ in
 
         # Tuning first, then the two the module owns — so host/models cannot be
         # overridden out from under the daemon by an `environmentVariables` entry.
-        EnvironmentVariables = cfg.environmentVariables // {
-          OLLAMA_HOST = "${cfg.host}:${toString cfg.port}";
-          OLLAMA_MODELS = cfg.modelsPath;
-          # ollama writes non-model state (history, keys) next to HOME. Without
-          # this it would land in /var/root, which is both wrong and invisible.
-          HOME = builtins.dirOf cfg.modelsPath;
-        };
+        EnvironmentVariables =
+          cfg.environmentVariables
+          // {
+            OLLAMA_HOST = "${cfg.host}:${toString cfg.port}";
+            OLLAMA_MODELS = cfg.modelsPath;
+          }
+          // lib.optionalAttrs cfg.noCloud {
+            OLLAMA_NO_CLOUD = "1";
+          }
+          // {
+            # ollama writes non-model state (history, keys) next to HOME. Without
+            # this it would land in /var/root, which is both wrong and invisible.
+            HOME = builtins.dirOf cfg.modelsPath;
+          };
 
         StandardOutPath = cfg.logPath;
         StandardErrorPath = cfg.logPath;
@@ -267,5 +341,31 @@ in
         StandardErrorPath = cfg.logPath;
       };
     };
+
+    # `pullMissing`: pull declared models the daemon lacks, OUTSIDE activation.
+    # RunAtLoad covers a fresh declaration (a changed tag list changes the plist, so
+    # launchd reloads and runs it); StartInterval retries a boot with no network.
+    # launchd never runs two instances of one job, so a multi-GB pull cannot overlap
+    # the next tick. `command` for the boot-ordering reason the daemon above states.
+    launchd.daemons.ollama-pull = lib.mkIf (cfg.pullMissing && cfg.models != [ ]) {
+      command = "${pullScript}/bin/nix-ollama-pull";
+      serviceConfig = {
+        RunAtLoad = true;
+        StartInterval = 3600;
+        ProcessType = "Background";
+        StandardOutPath = cfg.logPath;
+        StandardErrorPath = cfg.logPath;
+      };
+    };
+
+    # The CLI, so `ollama list|run|pull` talk to this daemon (default host matches).
+    environment.systemPackages = [ cfg.package ];
+
+    assertions = [
+      {
+        assertion = lib.elem cfg.host loopback;
+        message = "local.ollamaDaemon.host = \"${cfg.host}\" is not loopback. The Ollama API has no authentication; binding it off-loopback exposes model execution to the network.";
+      }
+    ];
   };
 }
