@@ -214,7 +214,7 @@ in
         assertion =
           mp.ref != null && builtins.match "[0-9a-f]{40}" mp.ref != null
           -> lib.versionAtLeast config.local.claudeProfiles.package.version "2.1.324";
-        message = "local.claudePlugins.marketplaces.${name}.ref is a commit SHA, which needs Claude Code >= 2.1.324 (have ${config.local.claudeProfiles.package.version}); bump nixpkgs-claude-code.";
+        message = "local.claudePlugins.marketplaces.${name}.ref is a commit SHA, which needs Claude Code >= 2.1.324 (have ${config.local.claudeProfiles.package.version}); bump nixpkgs (update-flake-lock).";
       }) cfg.marketplaces;
 
     # EVERY declared marketplace lands here — this is the whole point of the

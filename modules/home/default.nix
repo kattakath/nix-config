@@ -30,8 +30,6 @@
   agent-skills-excalidraw,
   agent-skills-mac-automation,
   agent-skills-vercel-agent,
-  # Source-only nixpkgs checkout read for ONE package recipe (claudeCode below).
-  nixpkgs-claude-code,
   # github:kattakath/skills, read for ONE file: plugins/markup-lsp/servers.nix (the
   # language-server list below). Plugins themselves still arrive via the marketplace.
   kattakath-skills,
@@ -129,26 +127,10 @@ let
   # `nixpkgs.config.allowUnfree` — the input's `.extensions` output uses its own
   # nixpkgs with default config and ignores our unfree allowance.
   marketplace = pkgs.vscode-marketplace or null;
-  # Base package: on darwin, the `nixpkgs-claude-code` input's recipe (exit trigger next to
-  # the input in flake.nix), callPackage'd against our pkgs while it is newer than the weekly
-  # pin's, which lags upstream's near-daily bumps. Calling the whole package.nix, not
-  # overriding version+src, keeps upstream's wrapper changes too. The picker hands back to
-  # pkgs.claude-code once the weekly catches up — only because the weekly bot holds this
-  # input still; a manual `/update-input nixpkgs-claude-code` moves it ahead again.
-  # Linux keeps pkgs.claude-code, so raspberry's closure is untouched.
-  claudeCodeUnstable =
-    pkgs.callPackage "${nixpkgs-claude-code}/pkgs/by-name/cl/claude-code/package.nix"
-      { };
-  # No overrideAttrs: neither recipe sets __noChroot any more, and this one builds with
-  # `--option sandbox true`, versionCheckPhase passing (2026-11-28, at 2.1.332).
-  claudeCode =
-    if
-      pkgs.stdenv.hostPlatform.isDarwin
-      && lib.versionOlder pkgs.claude-code.version claudeCodeUnstable.version
-    then
-      claudeCodeUnstable
-    else
-      pkgs.claude-code;
+  # claude-code from the weekly nixpkgs. A newer-nixpkgs pin (`nixpkgs-claude-code`) bridged
+  # the weekly's lag until it carried the same version (2.1.332, 2026-12-09), then was
+  # dropped when checks.<system>.claude-code-pin-exit fired.
+  claudeCode = pkgs.claude-code;
 
   sshDir = "${config.home.homeDirectory}/.ssh";
   operatorPrivateKey = "${sshDir}/id_ed25519";
