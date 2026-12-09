@@ -31,6 +31,7 @@ case "$1" in
   open-plain) sleep 0.3; touch "$S/running"; rm -f "$S/cdp"; echo open-plain >>"$S/log"; shift; echo "open-plain $*" >>"$S/argv"; echo "Opera $*" >"$S/argvnow" ;;
   argv) cat "$S/argvnow" 2>/dev/null || echo Opera ;;
   proxy-pref) cat "$S/proxypref" 2>/dev/null || echo "|" ;;
+  age) cat "$S/age" 2>/dev/null || echo 999 ;;
   quit) echo quit >>"$S/log"; [ -e "$S/noquit" ] || rm -f "$S/running" "$S/cdp" ;;
   quit-warn) cat "$S/quitwarn" 2>/dev/null || echo false ;;
   user-idle) cat "$S/idle" 2>/dev/null || echo 0 ;;
@@ -230,6 +231,18 @@ reset
 echo "Opera" >"$S/argvnow"
 "$bin_vpn" guard 2>/dev/null
 grep -q 'pages were DIRECT (no profile pref)' "$ev" && ok "guard: no pref -> logged as pages DIRECT" || no "no-pref log line: $(cat "$ev" 2>/dev/null)"
+
+# 14c. a JUST-launched flag-less Opera (still restoring) is left alone until it is 20 s old
+reset
+echo "Opera" >"$S/argvnow"
+echo 4 >"$S/age"
+"$bin_vpn" guard 2>/dev/null
+[ "$(count quit)" = 0 ] && [ "$(count snapshot)" = 0 ] && grep -q 'only 4 s old; waiting for its restore' "$ev" \
+  && ok "guard: Opera 4 s old -> no snapshot, no quit (waits for restore), logged" || no "guard raced a fresh launch: $(tr '\n' ' ' <"$S/log")"
+echo 25 >"$S/age"
+"$bin_vpn" guard 2>/dev/null
+[ "$(count quit)" = 1 ] && grep -q 'snapshot taken after 25 s, tabs stable' "$ev" \
+  && ok "guard: same Opera at 25 s -> relaunched, logged 'snapshot taken after 25 s, tabs stable'" || no "guard did not act at 25 s: $(cat "$ev")"
 
 # 15. guard never relaunches under a live lease
 reset
