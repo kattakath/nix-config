@@ -125,6 +125,21 @@ writeShellApplication {
       fi
       [ "$v" = "fixed_servers|socks5://127.0.0.1:$proxy_port" ]
     }
+    # Seconds since the operator's Opera (main process) started; 0 when not found.
+    guard_min_age=20
+    opera_age_s() {
+      if [ -n "$stub" ]; then "$stub" age; return; fi
+      local pid c
+      for pid in $(/usr/bin/pgrep -x Opera); do
+        c="$(/bin/ps -o command= -p "$pid" 2>/dev/null)" || continue
+        case "$c" in *--user-data-dir=*) continue ;; esac
+        # etime is [[dd-]hh:]mm:ss
+        /bin/ps -o etime= -p "$pid" | awk '{n=split($1,a,/[-:]/); s=0; m[1]=1; m[2]=60; m[3]=3600; m[4]=86400;
+          for (i=n; i>=1; i--) s+=a[i]*m[n-i+1]; print s}'
+        return 0
+      done
+      echo 0
+    }
     # The command line of the operator's Opera: the main process WITHOUT --user-data-dir
     # (a throwaway test instance always has one).
     opera_argv() {
@@ -397,7 +412,16 @@ writeShellApplication {
             *)
               if [ "$(live_leases)" -gt 0 ]; then
                 echo "opera-cdp: guard: Opera runs WITHOUT the VPN proxy, but a lease is live; not relaunching" >&2
+              elif [ "$(opera_age_s)" -lt "$guard_min_age" ]; then
+                # A just-launched Opera may still be RESTORING its session: quitting it now
+                # saves a half-restored (measured: empty) session, which the relaunch then
+                # restores faithfully, so tabs are lost (2026-12-09, a Dock launch quit
+                # ~4 s in). Wait for the next tick; pages stay on the tunnel via the pref.
+                log_event "guard: flag-less Opera only $(opera_age_s) s old; waiting for its restore before relaunching"
               else
+                # And its tab count must hold still (the same settle() a relaunch uses).
+                settle
+                log_event "guard: snapshot taken after $(opera_age_s) s, tabs stable"
                 echo "opera-cdp: guard: Opera runs WITHOUT the VPN launch flag ($pages); relaunching it through the VPN" >&2
                 log_event "guard: flag-less Opera ($pages); relaunching with the proxy flag"
                 if cdp_up; then relaunch cdp || rc=1; else relaunch plain || rc=1; fi
