@@ -183,6 +183,19 @@ writeShellApplication {
       done
       echo "$n"
     }
+    # Live leases other than this process's own (exec takes its lease before do_on).
+    other_leases() {
+      local f n=0
+      for f in "$leases"/*; do
+        [ -e "$f" ] || continue
+        [ "$(basename "$f")" = "$$" ] && continue
+        if kill -0 "$(basename "$f")" 2>/dev/null; then n=$((n + 1)); fi
+      done
+      echo "$n"
+    }
+    # A durable record of every relaunch decision, COUNTS ONLY (never a URL): a caller's
+    # stderr is lost with its terminal, and the 11:25 incident could not be replayed.
+    log_event() { printf '%s pid=%s %s: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$$" "$cmd" "$1" >>"$state/events.log"; }
 
     wait_for() { # wait_for <up|down>
       for _ in $(seq 1 40); do
@@ -219,6 +232,7 @@ writeShellApplication {
           echo "opera-cdp: could not snapshot Opera's tabs (Automation consent for Opera?); not quitting" >&2
           return 1
         fi
+        log_event "relaunch $1: snapshot $snapped tab(s), per window $(jq -c 'map(length)' "$snapfile" 2>/dev/null), $(live_leases) live lease(s)"
         quit
         for _ in $(seq 1 60); do running || break; sleep 0.5; done
         if running; then
@@ -242,6 +256,7 @@ writeShellApplication {
       reopened="$(printf %s "$r" | sed -nE 's/.*"reopened":([0-9]+).*/\1/p')"
       failed="$(printf %s "$r" | sed -nE 's/.*"failed":([0-9]+).*/\1/p')"
       echo "opera-cdp: tabs after relaunch: $restored/$snapped restored by Opera, $reopened reopened, $failed failed" >&2
+      log_event "after relaunch: $restored/$snapped restored by Opera, $reopened reopened, $failed failed"
       if [ "''${reopened:-0}" -gt 0 ] || [ "''${failed:-0}" -gt 0 ]; then
         notify "Opera restored $restored of $snapped tabs; reopened $reopened, failed $failed."
       fi
@@ -250,6 +265,19 @@ writeShellApplication {
 
     do_on() {
       if cdp_up; then touch_use; return 0; fi
+      # A live lease held by ANOTHER caller means the port was open a moment ago: a failed
+      # probe is a busy Opera (the probe times out at 2 s), not a closed port. Relaunching
+      # then would kill that caller's CDP targets, so re-probe and fail rather than
+      # relaunch (found 2026-12-09: up to 3 overlapping lease cycles at 11:25).
+      if [ "$(other_leases)" -gt 0 ]; then
+        for _ in $(seq 1 20); do
+          sleep 1
+          if cdp_up; then touch_use; return 0; fi
+        done
+        echo "opera-cdp: CDP did not answer for 20 s, but $(other_leases) other lease(s) are live; NOT relaunching under them" >&2
+        log_event "refused relaunch: CDP probe failing under $(other_leases) other live lease(s)"
+        return 1
+      fi
       relaunch cdp || return 1
       if ! wait_for up; then echo "opera-cdp: Opera relaunched, but CDP did not come up on 127.0.0.1:$port" >&2; return 1; fi
       touch_use
