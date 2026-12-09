@@ -384,10 +384,13 @@ in
                 '(.[$n].source.url // "") + (if .[$n].source.ref then "#" + .[$n].source.ref else "" end)' \
                 "$known" 2>/dev/null || true)"
               if [ "$have" != ${lib.escapeShellArg want} ]; then
-                if run "$claude" plugin marketplace add ${lib.escapeShellArg want} >/dev/null 2>&1; then
+                if rp_out="$(run "$claude" plugin marketplace add ${lib.escapeShellArg want} 2>&1)"; then
                   echo "claude marketplace re-pointed: ${name}"
                 else
-                  rp_failed="$rp_failed "${lib.escapeShellArg name}
+                  # Keep the CLI's own reason (e.g. "blocked by enterprise policy"): a bare
+                  # "failed" hid the policy-ordering bug on 2026-12-09.
+                  rp_why="$(printf '%s\n' "$rp_out" | grep -E '✘|[Ee]rror|blocked' | head -1 | cut -c1-160)"
+                  rp_failed="$rp_failed "${lib.escapeShellArg name}" (''${rp_why:-no reason printed})"
                 fi
               fi
             ''
