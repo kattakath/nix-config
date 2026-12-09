@@ -1,7 +1,7 @@
 // opera-cdp's tab safety net, run by `osascript -l JavaScript` against Opera's own
 // scripting dictionary (Chromium's: windows, tabs, URL, mode). That works whether or not
-// the CDP port is open, which matters because `on`, `exec` and the VPN guard relaunch an
-// Opera that has no port.
+// the CDP port is open, which matters because `on` and `exec` relaunch an Opera that has
+// no port.
 //
 //   snapshot <file>   write the page URLs of every NORMAL window (private windows are
 //                     skipped: never recorded, never reopened) as [[url…]…], front-most
