@@ -358,6 +358,7 @@ declared in the table below, not closed.** Decision record: ADR-004 § 10
 | **Clipboard read-back** during the clear window | pb-conceal hides a value from history and other Macs, not from a reader. `pbpaste` / `osascript …clipboard…` are ask rules | `packages/pb-conceal.nix` header |
 | **Browser reads after a paste** | `evaluate_script`, network bodies and screenshots see the field. No agent fill flow is built (decision D5: re-check 1Password for Claude first) | here |
 | **Both factors on one Mac** | The password and the TOTP seed live in one login Keychain | ADR-004 § 10 |
+| **Opera's CDP port, always on** (127.0.0.1:9222) | Any local process can drive the signed-in Opera: read pages and cookies, run script in any origin, act on every logged-in site. Kept on so agents write bookmarks through Opera (sync carries them); bound to loopback only (operator decision, 2026-12-08) | `modules/home/opera.nix` § remote debugging |
 | **Recovery codes** | Human-only (decision D6); no agent verb, no storage yet | ADR-004 § 10 |
 
 ### Two documented behaviours (not bugs)
