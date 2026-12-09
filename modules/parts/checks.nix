@@ -1508,12 +1508,7 @@ in
                   bash ${src}/tests/file-mode.sh ${bin} \
                     && bash ${src}/tests/doctor-audit.sh ${bin} \
                     && bash ${src}/tests/pipe-drain.sh ${bin} \
-                    ${
-                      # darwin only: its symlink leg resolves the link with PATH=stub:/usr/bin:/bin,
-                      # and a linux build sandbox has no /usr/bin. The CLI only runs on macOS.
-                      lib.optionalString pkgs.stdenv.isDarwin
-                        "&& env -u OPERA_BOOKMARKS_NODE bash ${src}/tests/launcher-node.sh ${bin}"
-                    } \
+                    && bash ${src}/tests/launcher-node.sh ${bin} \
                     && node ${src}/tests/live-cdp.mjs ${bin}
                 } > "$out" 2>&1 \
                   || { cat "$out"; exit 1; }
