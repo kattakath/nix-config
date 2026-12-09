@@ -77,6 +77,14 @@ in
   # vanished whenever the operator logged out. The local-rag capsule serves no
   # ollama of its own, only pulls its embed model into this one.
   local.ollamaDaemon.enable = true;
+  # Pull declared models in the background (never in `activate`). The video-recs
+  # local-model trial (operator-approved 2026-12-09) needs an embedder and a
+  # 7B instruct model: ~5 GB in the shared store. Tags verified in the registry.
+  local.ollamaDaemon.pullMissing = true;
+  local.ollamaDaemon.models = [
+    "nomic-embed-text"
+    "qwen2.5:7b-instruct-q4_K_M"
+  ];
 
   # Undo macOS 27 turning on CLAT46 where no NAT64 exists (IPv4 dead, IPv6 fine).
   # Why and the measurements: modules/darwin/clat-guard.nix. 2026-10-16.
