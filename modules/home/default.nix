@@ -474,7 +474,9 @@ in
     # close-relaunch mid-work. ACTIVATE ONLY IN THE COORDINATED WINDOW: the first idle
     # tick on this profile relaunches Opera, and the tab/workspace restore is checked then.
     remoteDebugging.enable = true;
-    remoteDebugging.autoClose.enable = true;
+    # PAUSED 2026-12-09: a relaunch on this profile lost the open tabs (no restore on
+    # startup). Re-enable once the relaunch restores tabs.
+    remoteDebugging.autoClose.enable = false;
     # The opera-bookmarks CLI (./opera-bookmarks.nix): options generated from the plugin's
     # schema; every setting stays at its schema default, so no config.json is written.
     bookmarks.enable = true;
