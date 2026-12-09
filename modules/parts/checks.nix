@@ -1431,6 +1431,23 @@ in
                 cat "$out"
               '';
 
+          # ---- skills-cli-contracts: disk-report still offers what disk-cleanup uses ------
+          #
+          # The pinned kattakath/skills disk-cleanup plugin requires disk-report's flags and
+          # its per-item `cleaner` field; the contract is READ from the pinned plugin
+          # (packages/skills-cli-contracts.py). gif-meme's contract with media-gif lives in
+          # the media-cli capsule (media-cli-gif-meme-contract).
+          skills-cli-contracts =
+            pkgs.runCommand "skills-cli-contracts" { nativeBuildInputs = [ pkgs.python3 ]; }
+              ''
+                python3 -I ${../../packages/skills-cli-contracts.py} \
+                  ${inputs.kattakath-skills}/plugins \
+                  ${../../packages/disk-report.py} \
+                  ${pkgs.callPackage ../../packages/disk-report.nix { }}/bin/disk-report > "$out" \
+                  || { cat "$out"; exit 1; }
+                cat "$out"
+              '';
+
           # ---- opera-bookmarks, as PACKAGED here, against the plugin's own tests ---------
           #
           # The code and its tests live in the kattakath/skills plugin (packages/
