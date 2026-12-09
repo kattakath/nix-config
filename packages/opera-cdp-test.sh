@@ -21,7 +21,8 @@ case "$1" in
   running) [ -e "$S/running" ] ;;
   open-cdp) sleep 0.3; touch "$S/running" "$S/cdp"; echo open-cdp >>"$S/log"; shift; echo "open-cdp $*" >>"$S/argv" ;;
   open-plain) sleep 0.3; touch "$S/running"; rm -f "$S/cdp"; echo open-plain >>"$S/log"; shift; echo "open-plain $*" >>"$S/argv" ;;
-  quit) rm -f "$S/running" "$S/cdp"; echo quit >>"$S/log" ;;
+  quit) echo quit >>"$S/log"; [ -e "$S/noquit" ] || rm -f "$S/running" "$S/cdp" ;;
+  quit-warn) cat "$S/quitwarn" 2>/dev/null || echo false ;;
   user-idle) cat "$S/idle" 2>/dev/null || echo 0 ;;
   snapshot) [ -e "$S/snapfail" ] && exit 1; printf '[["u1","u2"]]' >"$2"; echo snapshot >>"$S/log"; echo 2 ;;
   count) echo 2 ;;
@@ -173,5 +174,21 @@ n_all="$(wc -l <"$S/argv")"
 n_flag="$(grep -c -- '--restore-last-session' "$S/argv")"
 [ "$n_all" -ge 3 ] && [ "$n_all" = "$n_flag" ] \
   && ok "every launch ($n_all: on, off, cold exec) carries --restore-last-session" || no "flag on $n_flag of $n_all launches"
+
+# 11. the "Quit Opera?" warning ON (or unset) -> no quit is ever sent
+for w in true null; do
+  reset
+  echo "$w" >"$S/quitwarn"
+  "$bin" on >/dev/null 2>&1; r=$?
+  [ "$r" = 1 ] && [ "$(count quit)" = 0 ] && [ "$(count snapshot)" = 0 ] && [ -e "$S/running" ] \
+    && ok "quit warning $w -> no quit sent, Opera untouched, exit 1" || no "warning $w: rc=$r $(tr '\n' ' ' <"$S/log")"
+done
+
+# 12. Opera refuses to quit (a dialog) -> ONE quit, no retry, no relaunch, notified, snapshot kept
+reset
+touch "$S/noquit"
+"$bin" on >/dev/null 2>&1; r=$?
+[ "$r" = 1 ] && [ "$(count quit)" = 1 ] && [ "$(count open-cdp)" = 0 ] && [ "$(count notify)" = 1 ] && [ -e "$snap" ] \
+  && ok "quit refused: exactly 1 quit, no retry, no relaunch, notified, snapshot kept" || no "give-up: rc=$r $(tr '\n' ' ' <"$S/log")"
 
 exit "$fail"
