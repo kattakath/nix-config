@@ -130,12 +130,6 @@ Smaller, single-purpose CLIs:
   staleness and duplicate-transport device listings. Its operator knowledge is also the
   `android-phone` plugin in
   [`kattakath/skills`](https://github.com/kattakath/skills).
-- **`opera-bookmarks.nix`** — packages the kattakath/skills `opera-bookmarks` plugin (the one source of the code and its tests). Opera's bookmarks, Speed Dial and Pinboards, which are
-  ONE Chromium bookmark tree. Agents use it instead of ad-hoc CDP scripts: `roots|ls|tree|find|
-  mkdir|add|mv|rm|dedupe|export`. Writes run `chrome.bookmarks` in the running Opera over CDP,
-  so sync carries them. `rm` goes to Opera's Trash and `dedupe` previews until `--apply`.
-  Without CDP it reads the `Bookmarks` file only. Agent writes to the operator's profile:
-  approved 2026-12-08, all verbs. Writes run under `opera-cdp exec -- …`, which opens the port.
 - **`opera-cdp.nix`** — Opera's CDP port, opened by a lease and closed when idle
   (`status|on|off|exec|idle-close`). Never relaunches Opera under a live lease;
   `checks.<system>.opera-cdp` counts relaunches against a stub Opera. Every relaunch
