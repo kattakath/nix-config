@@ -468,10 +468,13 @@ in
     enable = true;
     # CDP ON DEMAND (operator decision 2026-12-09), 127.0.0.1:9222: a tool opens it for
     # its run with `opera-cdp exec -- CMD`. Why not always on: ./opera.nix header.
-    # autoClose stays OFF until the operator's coordinated test window: its first real
-    # run relaunches Opera, and a long run may be in it. The first `opera-cdp off` on this
-    # profile (tab/workspace restore) happens in that window too.
+    # The last lease out leaves the port OPEN (closeOnLastLease = false, the default) and
+    # autoClose closes it once no lease is live, the port has gone unused 15 min and the
+    # user has been idle 15 min (operator decision 2026-12-09), so a run never pays a
+    # close-relaunch mid-work. ACTIVATE ONLY IN THE COORDINATED WINDOW: the first idle
+    # tick on this profile relaunches Opera, and the tab/workspace restore is checked then.
     remoteDebugging.enable = true;
+    remoteDebugging.autoClose.enable = true;
     # The opera-bookmarks CLI (./opera-bookmarks.nix): options generated from the plugin's
     # schema; every setting stays at its schema default, so no config.json is written.
     bookmarks.enable = true;
