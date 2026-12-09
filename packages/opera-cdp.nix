@@ -8,8 +8,17 @@
 # lasts until Opera quits). No flag closes that, so the port itself must be closed.
 #
 # The port needs a LAUNCH flag, so opening or closing it relaunches Opera: a graceful
-# quit, then `open -a Opera` with or without the flag. Tabs come back (measured on a
-# throwaway profile with Opera's default startup setting); in-page state does not.
+# quit, then `open -a Opera --args --restore-last-session` with or without the flag.
+#
+# EVERY RELAUNCH CARRIES A TAB SAFETY NET (operator decision 2026-12-09). A relaunch of
+# the operator's own profile came back with NO page tabs, although a throwaway profile
+# restored 2/2 under every quit path tried (the cause is still open). So before any quit,
+# relaunch() snapshots every normal window's page URLs through Opera's AppleScript
+# dictionary (./opera-cdp-tabs.js; it needs no CDP port) into a 0600 file in the state
+# dir. After the relaunch settles it reopens whatever did not come back, and posts a
+# notification with COUNTS only. If the snapshot fails (no Automation consent, say),
+# nothing quits. URLs are personal data: they are never printed or logged, and the file
+# is deleted once every tab is back.
 #
 #   status            exit 0 open, 2 closed; prints live leases
 #   on | off [--force]  open / close (off refuses while a lease is live, unless --force)
@@ -34,20 +43,26 @@
 # Leases are files named by PID under $XDG_STATE_HOME/opera-cdp/leases; a lease whose
 # PID is gone is pruned, so a crashed caller cannot hold the port open forever.
 # OPERA_CDP_STUB (tests only): a program called as `<stub> probe|running|open-cdp|
-# open-plain|quit|user-idle`, replacing Opera, curl and ioreg.
+# open-plain|quit|user-idle|snapshot FILE|count|reconcile FILE|notify MSG`, replacing
+# Opera, curl, ioreg and osascript.
 {
   writeShellApplication,
   curl,
   coreutils,
+  gnused,
   port ? 9222,
   closeOnLastLease ? false,
   idleMinutes ? 15,
 }:
+let
+  tabsJs = ./opera-cdp-tabs.js;
+in
 writeShellApplication {
   name = "opera-cdp";
   runtimeInputs = [
     curl
     coreutils
+    gnused
   ];
   text = ''
     port=${toString port}
@@ -64,11 +79,22 @@ writeShellApplication {
       curl -fsS --max-time 2 "http://127.0.0.1:$port/json/version" 2>/dev/null | grep -q 'OPR/'
     }
     running() { if [ -n "$stub" ]; then "$stub" running; else /usr/bin/pgrep -xq Opera; fi; }
+    # --restore-last-session: Chromium's switch to restore the previous session whatever
+    # the startup setting. The safety net below covers the case where it still does not.
     open_cdp() {
       if [ -n "$stub" ]; then "$stub" open-cdp; return; fi
-      /usr/bin/open -a Opera --args --remote-debugging-port="$port" --remote-debugging-address=127.0.0.1
+      /usr/bin/open -a Opera --args --restore-last-session --remote-debugging-port="$port" --remote-debugging-address=127.0.0.1
     }
-    open_plain() { if [ -n "$stub" ]; then "$stub" open-plain; else /usr/bin/open -a Opera; fi; }
+    open_plain() { if [ -n "$stub" ]; then "$stub" open-plain; else /usr/bin/open -a Opera --args --restore-last-session; fi; }
+    tabs() { # tabs snapshot FILE | count | reconcile FILE
+      if [ -n "$stub" ]; then "$stub" "$@"; return; fi
+      /usr/bin/osascript -l JavaScript ${tabsJs} "$@"
+    }
+    notify() {
+      if [ -n "$stub" ]; then "$stub" notify "$1"; return; fi
+      /usr/bin/osascript -e "display notification \"$1\" with title \"opera-cdp\"" >/dev/null 2>&1 || true
+    }
+    snapfile="$state/tabs.json"
     quit() { if [ -n "$stub" ]; then "$stub" quit; else /usr/bin/osascript -e 'tell application "Opera" to quit'; fi; }
     user_idle_s() {
       if [ -n "$stub" ]; then "$stub" user-idle; return; fi
@@ -112,13 +138,51 @@ writeShellApplication {
       return 1
     }
 
+    # After a relaunch: wait until the page-tab count holds still for 3 polls (restore
+    # loads windows one by one), up to 30 s.
+    settle() {
+      local last=-1 same=0 n
+      for _ in $(seq 1 30); do
+        n="$(tabs count 2>/dev/null || echo -1)"
+        if [ "$n" = "$last" ] && [ "$n" != -1 ]; then same=$((same + 1)); else same=0; fi
+        [ "$same" -ge 2 ] && return 0
+        last="$n"
+        sleep 1
+      done
+    }
+
     relaunch() { # relaunch <cdp|plain>
+      local had=0 snapped=0
       if running; then
+        had=1
+        # The snapshot comes FIRST and gates the quit: no snapshot, no quit.
+        if ! snapped="$( (umask 077; tabs snapshot "$snapfile") 2>/dev/null)"; then
+          echo "opera-cdp: could not snapshot Opera's tabs (Automation consent for Opera?); not quitting" >&2
+          return 1
+        fi
         quit
         for _ in $(seq 1 60); do running || break; sleep 0.5; done
         if running; then echo "opera-cdp: Opera did not quit (a dialog open?); nothing changed" >&2; return 1; fi
       fi
       if [ "$1" = cdp ]; then open_cdp; else open_plain; fi
+      [ "$had" = 1 ] || return 0
+      settle
+      local r
+      if ! r="$(tabs reconcile "$snapfile" 2>/dev/null)"; then
+        echo "opera-cdp: relaunched; could not check the $snapped tab(s), snapshot kept at $snapfile" >&2
+        notify "Relaunched Opera; could not verify $snapped tab(s). Snapshot kept."
+        return 0
+      fi
+      # Counts only, never a URL.
+      local restored reopened failed
+      restored="$(printf %s "$r" | sed -nE 's/.*"restored":([0-9]+).*/\1/p')"
+      reopened="$(printf %s "$r" | sed -nE 's/.*"reopened":([0-9]+).*/\1/p')"
+      failed="$(printf %s "$r" | sed -nE 's/.*"failed":([0-9]+).*/\1/p')"
+      echo "opera-cdp: tabs after relaunch: $restored/$snapped restored by Opera, $reopened reopened, $failed failed" >&2
+      if [ "''${reopened:-0}" -gt 0 ] || [ "''${failed:-0}" -gt 0 ]; then
+        notify "Opera restored $restored of $snapped tabs; reopened $reopened, failed $failed."
+      fi
+      if [ "''${failed:-1}" = 0 ]; then rm -f "$snapfile"; fi
     }
 
     do_on() {
