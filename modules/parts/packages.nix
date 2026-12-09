@@ -164,7 +164,9 @@ in
           # Opera's bookmarks, Speed Dial and Pinboards (one tree): CDP to the running
           # Opera for writes, the Bookmarks file read-only otherwise. Also in macos's
           # home.packages (modules/home/default.nix).
-          opera-bookmarks = pkgs.callPackage ../../packages/opera-bookmarks.nix { };
+          opera-bookmarks = pkgs.callPackage ../../packages/opera-bookmarks.nix {
+            src = "${inputs.kattakath-skills}/plugins/opera-bookmarks";
+          };
 
           # fal.ai: the vendor's own deploy CLI (`fal`) plus `fal-gen`, a thin
           # inference wrapper the vendor does not ship. Ephemeral uv
