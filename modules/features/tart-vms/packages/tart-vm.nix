@@ -291,6 +291,13 @@ writeShellApplication {
       done
       VM="$target"
 
+      # Validate OFFLINE first, so a typo'd HCL block fails here, not after the IPSW
+      # download. This was a flake check; it moved here because unfree packer is never
+      # on cache.nixos.org, and building it cost the darwin CI leg ~12 min per bump.
+      info "validating the Packer template"
+      CHECKPOINT_DISABLE=1 PACKER_NO_COLOR=1 PACKER_PLUGIN_PATH="$PACKER_PLUGINS" \
+        "$PACKER" validate "$template" || die "packer validate failed for $template"
+
       info "baking golden image with Packer (template: $template)"
       info "this boots Setup Assistant and types through it — takes a while, do not interfere with the VM window"
       CHECKPOINT_DISABLE=1 PACKER_PLUGIN_PATH="$PACKER_PLUGINS" \
