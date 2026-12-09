@@ -434,23 +434,6 @@
         "url": "https://flakehub.com/f/DeterminateSystems/nixpkgs-weekly/0.1"
       }
     },
-    "nixpkgs-claude-code": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1795875236,
-        "narHash": "sha256-I9o8qwG7xFdd6nc8TS+eW1VRAnIhCmAS7QS/mvzvz0U=",
-        "owner": "NixOS",
-        "repo": "nixpkgs",
-        "rev": "9fd1dee73d0f34d00df2110488fb5cef3ea00761",
-        "type": "github"
-      },
-      "original": {
-        "owner": "NixOS",
-        "ref": "master",
-        "repo": "nixpkgs",
-        "type": "github"
-      }
-    },
     "repo-kit": {
       "inputs": {
         "files": "files",
@@ -502,7 +485,6 @@
         "nix-vscode-extensions": "nix-vscode-extensions",
         "nixos-hardware": "nixos-hardware",
         "nixpkgs": "nixpkgs",
-        "nixpkgs-claude-code": "nixpkgs-claude-code",
         "repo-kit": "repo-kit",
         "terranix": "terranix",
         "treefmt-nix": "treefmt-nix"
