@@ -74,7 +74,8 @@ on:
 # "warm-raspberry-cache GREEN for the pushed sha", and the old per-ref group with
 # cancel-in-progress cancelled every superseded push's warm, which both broke that rule for
 # the sha being deployed and woke ci-watch with a false RED (2026-12-03). Warming is
-# idempotent, so a duplicate warm costs runner time, never correctness.
+# idempotent, so a duplicate warm costs runner time, never correctness, and the warm
+# job's first step serializes them so a later one substitutes instead of rebuilding.
 concurrency:
   group: warm-raspberry-cache-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
@@ -93,7 +94,39 @@ jobs:
     # short: run 45695482053 (2026-11-25) was still compiling linux-rpi at 86 min
     # when it timed out. 300 keeps headroom under the 360-min hosted-job cap.
     timeout-minutes: 300
+    # actions: read lists this workflow's own runs (the serialize step below).
+    permissions:
+      contents: read
+      actions: read
     steps:
+      # SERIALIZE, keeping the per-SHA group above (every pushed sha still gets its own
+      # green warm). After a nixpkgs bump the cold linux-rpi build takes ~60 min, and each
+      # push in that window rebuilt the SAME kernel in parallel: 4 builds on 2026-12-09
+      # (49032bb9's warm finished at 66 min, and three later warms were still compiling it).
+      # Waiting for any OLDER in-flight warm on this branch lets this one substitute the
+      # kernel from Cachix (~1 min). It waits only on older runs, so there is no cycle;
+      # the cap is 120 min, after which it builds anyway (timeout-minutes covers both).
+      - name: Wait for older in-flight warms (they push the kernel this run needs)
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ME: ${{ github.run_id }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          created=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ME" --jq .created_at)
+          deadline=$((SECONDS + 7200))
+          while :; do
+            older=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/warm-raspberry-cache.yml/runs?branch=$BRANCH&per_page=30" \
+              --jq "[.workflow_runs[] | select(.id != $ME and (.status == \"in_progress\" or .status == \"queued\" or .status == \"waiting\") and .created_at < \"$created\")] | length")
+            [ "$older" = 0 ] && break
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "::warning::older warm still running after 120 min; building anyway"
+              break
+            fi
+            echo "waiting on $older older warm run(s)"
+            sleep 60
+          done
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # UPSTREAM Nix, same pin as nix-ci-impl.yml (2026-11-27, ADR-018) — the Nix
