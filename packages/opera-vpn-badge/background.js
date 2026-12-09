@@ -48,6 +48,33 @@ function cross() {
   });
 }
 
+// DIRECT state: an exit in the HOME country means the traffic is not on the tunnel. The
+// home country is a marker activation writes beside this file (home.json, resolved from a
+// direct echo on the Mac; never in the repo). Read from the extension's own folder, so no
+// permission is needed. No marker: this state is simply never shown.
+async function homeCountry() {
+  try {
+    const r = await fetch(chrome.runtime.getURL("home.json"), { cache: "no-store" });
+    return r.ok ? ((await r.json()).home || "").toUpperCase() : "";
+  } catch (e) {
+    return "";
+  }
+}
+
+function bypassed() {
+  return icon((ctx, s) => {
+    ctx.fillStyle = "#bf8700";
+    ctx.beginPath();
+    ctx.arc(s / 2, s / 2, s / 2, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.font = `bold ${Math.round(s * 0.75)}px sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("!", s / 2, s / 2 + s * 0.04);
+  });
+}
+
 async function check() {
   const at = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   await chrome.action.setBadgeText({ text: "" });
@@ -56,6 +83,13 @@ async function check() {
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const { country, country_iso: iso } = await r.json();
     const cc = (iso || "").toUpperCase();
+    const home = await homeCountry();
+    if (home && cc === home) {
+      await bypassed();
+      await chrome.action.setTitle({ title: `VPN BYPASSED: the exit is your home country (${country || cc}), so this is DIRECT (checked ${at})` });
+      globalThis.lastState = { ok: false, direct: true, cc };
+      return;
+    }
     await emoji(flag(cc));
     await chrome.action.setTitle({ title: `VPN exit: ${country || cc || "unknown"} (checked ${at})` });
     globalThis.lastState = { ok: true, cc };
