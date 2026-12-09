@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # opera-cdp against a STUB Opera (OPERA_CDP_STUB): no browser, no port. The stub keeps
 # Opera's state in files and logs every relaunch, so the never-restart-under-a-lease
-# rule is asserted by COUNTING relaunches. Run by checks.<system>.opera-cdp with $1 = bin.
+# rule is asserted by COUNTING relaunches. Run by checks.<system>.opera-cdp with
+# $1 = the default build (closeOnLastLease = false) and $2 = a closeOnLastLease = true build.
 # SC2015 off: every assertion is `test && ok … || no …`, and ok() always returns 0.
 # SC2016 off: `sh -c '…$OPERA_CDP_URL…'` must expand in the CHILD, not here.
 # shellcheck disable=SC2015,SC2016
 set -uo pipefail
 bin="$1"
+bin_close="$2"
 root="$(mktemp -d)"
 export XDG_STATE_HOME="$root/state" S="$root/opera"
 mkdir -p "$S"
@@ -35,7 +37,8 @@ reset() { rm -rf "${XDG_STATE_HOME:?}" "${S:?}"/*; touch "$S/running"; : >"$S/lo
 reset
 "$bin" status >/dev/null; [ $? = 2 ] && ok "status: closed -> exit 2" || no "status closed rc"
 
-# 2. two OVERLAPPING leases: one relaunch to open, one to close, none in between
+# 2. two OVERLAPPING leases: ONE relaunch to open, none in between, and the port stays
+#    OPEN after the last lease (closeOnLastLease = false); idle-close closes it later.
 reset
 "$bin" exec -- sh -c 'sleep 3' &
 a=$!
@@ -45,8 +48,19 @@ url="$("$bin" exec -- sh -c 'printf %s "$OPERA_CDP_URL"')"
 [ "$(count quit)" = 1 ] && [ "$(count open-cdp)" = 1 ] && ok "second lease JOINED the open port: no relaunch" || no "second lease relaunched: $(tr '\n' ' ' <"$S/log")"
 [ -e "$S/cdp" ] && ok "port still open while the first lease runs" || no "second lease closed the port under the first"
 wait "$a"
-[ "$(count open-plain)" = 1 ] && [ ! -e "$S/cdp" ] && ok "last lease out closed the port (one relaunch)" || no "close on last lease: $(tr '\n' ' ' <"$S/log")"
-[ "$(count quit)" = 2 ] && ok "exactly 2 relaunches for 2 overlapping leases" || no "quit count $(count quit)"
+[ "$(count open-plain)" = 0 ] && [ -e "$S/cdp" ] && ok "last lease out LEAVES the port open (no close-relaunch)" || no "port closed on last lease: $(tr '\n' ' ' <"$S/log")"
+[ "$(count quit)" = 1 ] && ok "exactly 1 relaunch for 2 overlapping leases" || no "quit count $(count quit)"
+
+# 2b. the opt-in closeOnLastLease = true build: the last lease out closes (one relaunch)
+reset
+"$bin_close" exec -- sh -c 'sleep 2' &
+a=$!
+sleep 1
+"$bin_close" exec -- true
+[ -e "$S/cdp" ] && ok "closeOnLastLease: a non-last lease leaves it open" || no "closed under the first lease"
+wait "$a"
+[ "$(count open-plain)" = 1 ] && [ ! -e "$S/cdp" ] && [ "$(count quit)" = 2 ] \
+  && ok "closeOnLastLease: last lease out closes (2 relaunches total)" || no "close-on-last: $(tr '\n' ' ' <"$S/log")"
 
 # 3. cold-start RACE: two execs at once while closed -> exactly one open
 reset
@@ -85,7 +99,8 @@ sleep 1
 touch -d "@$(($(date +%s) - 3600))" "$XDG_STATE_HOME/opera-cdp/last-use"
 "$bin" idle-close; [ -e "$S/cdp" ] && ok "idle-close: lease live -> stays open" || no "idle-close under lease"
 wait "$a"
-"$bin" on >/dev/null 2>&1
+# The lease just released stamped last-use NOW: idle-close must wait for the idle window.
+"$bin" idle-close; [ -e "$S/cdp" ] && ok "idle-close: port just used -> stays open" || no "closed right after a lease"
 touch -d "@$(($(date +%s) - 3600))" "$XDG_STATE_HOME/opera-cdp/last-use"
 "$bin" idle-close; [ ! -e "$S/cdp" ] && ok "idle-close: no lease + port unused + user idle -> closed" || no "idle-close did not close"
 

@@ -136,7 +136,7 @@ Smaller, single-purpose CLIs:
   so sync carries them. `rm` goes to Opera's Trash and `dedupe` previews until `--apply`.
   Without CDP it reads the `Bookmarks` file only. Agent writes to the operator's profile:
   approved 2026-12-08, all verbs. Writes run under `opera-cdp exec -- …`, which opens the port.
-- **`opera-cdp.nix`** — Opera's CDP port, open only while a caller holds a lease
+- **`opera-cdp.nix`** — Opera's CDP port, opened by a lease and closed when idle
   (`status|on|off|exec|idle-close`). Never relaunches Opera under a live lease;
   `checks.<system>.opera-cdp` counts relaunches against a stub Opera.
 - **The media packages are NOT here — they are in the `media-cli` capsule.** Every media
