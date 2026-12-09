@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "VPN badge",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Shows the exit country of Opera's own connection (its VPN proxy) on the toolbar.",
   "background": { "service_worker": "background.js" },
   "action": { "default_title": "VPN: not checked yet" },
