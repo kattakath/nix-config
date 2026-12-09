@@ -109,6 +109,18 @@
           queueSrc = ./packages/media-queue.nix;
         };
 
+        # Drift check: every flag the pinned kattakath/skills `gif-meme` skill passes to
+        # media-gif still exists (the plugin ships no encoder of its own; this capsule is
+        # its one source). The contract is read from the pinned SKILL.md.
+        media-cli-gif-meme-contract =
+          pkgs.runCommand "media-cli-gif-meme-contract" { nativeBuildInputs = [ pkgs.python3 ]; }
+            ''
+              python3 -I ${./checks/gif-meme-contract.py} \
+                ${inputs.kattakath-skills}/plugins/gif-meme/skills/gif-meme/SKILL.md \
+                ${graph.media-gif}/bin/media-gif > "$out" || { cat "$out"; exit 1; }
+              cat "$out"
+            '';
+
         # The satellite's package outputs, folded into ONE derivation
         # that depends on all of them. Not ceremony: each is a
         # `writeShellApplication`, and BUILDING it is what runs shellcheck over
