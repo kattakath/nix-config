@@ -1443,16 +1443,10 @@ in
           opera-bookmarks =
             let
               src = "${inputs.kattakath-skills}/plugins/opera-bookmarks";
-              # darwin: the plugin's OWN launcher, as Claude Code runs it, on the Node that
-              # modules/home/opera-bookmarks.nix exports as OPERA_BOOKMARKS_NODE. linux: the
-              # same entry point without the /bin/sh launcher, whose dirname/readlink a
-              # PATH-stripped test leg (`PATH=node:/usr/bin:/bin`) cannot find in a sandbox
-              # that has no /usr/bin. The CLI only ever runs on macOS.
-              bin =
-                if pkgs.stdenv.isDarwin then
-                  "${src}/bin/opera-bookmarks"
-                else
-                  "${pkgs.writeShellScript "opera-bookmarks" ''exec ${pkgs.nodejs_22}/bin/node ${src}/lib/cli.mjs "$@"''}";
+              # The plugin's OWN launcher, as Claude Code runs it, on the Node that
+              # modules/home/opera-bookmarks.nix exports as OPERA_BOOKMARKS_NODE. Since
+              # 1.2.2 it uses shell builtins only, so it also runs in a linux sandbox.
+              bin = "${src}/bin/opera-bookmarks";
             in
             # node: doctor-audit.sh and pipe-drain.sh run it directly, beside the launcher.
             pkgs.runCommand "opera-bookmarks-check"
