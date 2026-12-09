@@ -358,7 +358,7 @@ declared in the table below, not closed.** Decision record: ADR-004 § 10
 | **Clipboard read-back** during the clear window | pb-conceal hides a value from history and other Macs, not from a reader. `pbpaste` / `osascript …clipboard…` are ask rules | `packages/pb-conceal.nix` header |
 | **Browser reads after a paste** | `evaluate_script`, network bodies and screenshots see the field. No agent fill flow is built (decision D5: re-check 1Password for Claude first) | here |
 | **Both factors on one Mac** | The password and the TOTP seed live in one login Keychain | ADR-004 § 10 |
-| **Opera's CDP port, while leased** (127.0.0.1:9222) | While open, any local process can drive the signed-in Opera (pages, cookies, script in any origin) AND load an unpacked extension (Chromium M149 dropped the gate; session-only, measured). So it is open only while `opera-cdp exec` holds a lease, loopback only (operator decision 2026-12-09, replacing always-on) | `modules/home/opera.nix` § remote debugging; `packages/opera-cdp.nix` |
+| **Opera's CDP port, on demand** (127.0.0.1:9222) | While open, any local process can drive the signed-in Opera (pages, cookies, script in any origin) AND load an unpacked extension (Chromium M149 dropped the gate; session-only, measured). So it opens only for `opera-cdp exec`, stays open after the last lease, and an idle tick closes it 15 min after last use once the user is idle too. Loopback only (operator decision 2026-12-09, replacing always-on) | `modules/home/opera.nix` § remote debugging; `packages/opera-cdp.nix` |
 | **Recovery codes** | Human-only (decision D6); no agent verb, no storage yet | ADR-004 § 10 |
 
 ### Two documented behaviours (not bugs)

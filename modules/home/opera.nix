@@ -137,10 +137,12 @@ in
       };
       closeOnLastLease = lib.mkOption {
         type = lib.types.bool;
-        default = true;
+        default = false;
         description = ''
-          Close the port (relaunch Opera without CDP) when the last `opera-cdp exec` lease
-          ends. Each open and close is a relaunch, so wrap a whole batch run in ONE exec.
+          Close the port (relaunch Opera without CDP) the moment the last `opera-cdp exec`
+          lease ends. Off by default (operator decision 2026-12-09): back-to-back runs would
+          each cost a relaunch, so the port stays open after the last lease and `autoClose`
+          closes it once nothing has used it and the user has been idle.
         '';
       };
       autoClose = {
