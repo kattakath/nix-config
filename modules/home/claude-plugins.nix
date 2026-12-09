@@ -356,5 +356,45 @@ in
         fi
       ''
     );
+
+    # INSTALL every declared plugin that is not installed yet (operator decision
+    # 2026-12-09), so a fresh Mac or a newly declared id needs no manual step.
+    # `enabledPlugins` alone does not install: c7dde179 enabled three ids, and none
+    # appeared in `claude plugin list` until `claude plugin install` ran by hand, because
+    # the local marketplace clone predated them. So, per declared id missing from
+    # installed_plugins.json: refresh its marketplace ONCE per activation, then install.
+    # Idempotent (an installed id is skipped). Never uninstalls, never touches an id Nix
+    # does not declare (UI toggles stay the UI's). A failure warns in ONE line and never
+    # fails activation.
+    home.activation.claudeCodePluginInstall = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+      export PATH="${pkgs.git}/bin:$PATH"
+      claude="${lib.getExe config.local.claudeProfiles.package}"
+      installed="${config.home.homeDirectory}/.claude/plugins/installed_plugins.json"
+      pi_failed=""
+      pi_refreshed=""
+      if [ -x "$claude" ]; then
+        for id in ${lib.escapeShellArgs (alwaysOnIds ++ operatorIds)}; do
+          if ${lib.getExe pkgs.jq} -e --arg id "$id" '(.plugins[$id] // []) | length > 0' "$installed" >/dev/null 2>&1; then
+            continue
+          fi
+          mp="''${id#*@}"
+          case " $pi_refreshed " in
+            *" $mp "*) ;;
+            *)
+              run "$claude" plugin marketplace update "$mp" >/dev/null 2>&1 || true
+              pi_refreshed="$pi_refreshed $mp"
+              ;;
+          esac
+          if run "$claude" plugin install "$id" >/dev/null 2>&1; then
+            echo "claude plugin installed: $id"
+          else
+            pi_failed="$pi_failed $id"
+          fi
+        done
+      fi
+      if [ -n "$pi_failed" ]; then
+        echo "WARNING: claude plugin install failed for:$pi_failed (run: claude plugin install <id>)" >&2
+      fi
+    '';
   };
 }
