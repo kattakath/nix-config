@@ -134,6 +134,8 @@ Smaller, single-purpose CLIs:
   (`status|on|off|exec|idle-close`). Never relaunches Opera under a live lease;
   `checks.<system>.opera-cdp` counts relaunches against a stub Opera. Every relaunch
   snapshots the tabs first (`opera-cdp-tabs.js`) and reopens any that do not come back.
+  With `proxyPort` every launch routes Opera through a SOCKS5, and `guard` relaunches an
+  Opera started without it. **`opera-vpn.nix`**: `opera-vpn status`, read-only.
 - **The media packages are NOT here — they are in the `media-cli` capsule.** Every media
   package, plus the media-*adjacent* tool `obs-fb-setup.nix`,
   lives in `modules/features/media-cli/packages/` — read that directory, not a list here. The

@@ -1,0 +1,85 @@
+# `opera-vpn status`: is the Opera-only VPN up, and is Opera actually on it? Wired by
+# modules/home/opera.nix (local.opera.vpn). Read-only: it changes nothing.
+#
+#   1. the wireproxy agent (local.wireproxyAgents.<instance>) is running;
+#   2. its hand-placed config listens where opera-cdp points Opera (one port, checked);
+#   3. egress THROUGH the tunnel answers, with its country, and its exit IP differs from
+#      the direct one (both shown only as hashes: an IP is never printed);
+#   4. the operator's Opera (the main process without --user-data-dir) carries the proxy
+#      flag, so it is not browsing direct.
+# Exit: 0 all good (or Opera not running), 1 the tunnel is down or misconfigured (Opera
+# then FAILS CLOSED: Chromium has no direct fallback), 2 Opera runs WITHOUT the proxy
+# (the opera-cdp guard relaunches it within a minute), 64 usage.
+#
+# The IP echo is ifconfig.co: neutral, JSON, and correct on this provider's Canadian exits
+# where ipinfo.io mislabels some (measured 2026-12-03).
+{
+  writeShellApplication,
+  curl,
+  jq,
+  coreutils,
+  socksPort,
+  instance,
+}:
+writeShellApplication {
+  name = "opera-vpn";
+  runtimeInputs = [
+    curl
+    jq
+    coreutils
+  ];
+  text = ''
+    port=${toString socksPort}
+    instance="${instance}"
+    label="org.nix-community.home.wireproxy-$instance"
+    conf="''${XDG_CONFIG_HOME:-$HOME/.config}/$instance/wireproxy.conf"
+    hash() { sha256sum | cut -c1-8; }
+
+    case "''${1:-status}" in
+      status) ;;
+      *) echo "usage: opera-vpn status" >&2; exit 64 ;;
+    esac
+
+    rc=0
+    if /bin/launchctl print "gui/$(id -u)/$label" 2>/dev/null | grep -q 'state = running'; then
+      echo "agent:   $label running"
+    else
+      echo "agent:   $label NOT running (launchctl print gui/$(id -u)/$label)"; rc=1
+    fi
+
+    # The listener line only; the config also names the WireGuard file, never shown.
+    bind="$(grep -iE '^[[:space:]]*BindAddress' "$conf" 2>/dev/null | head -1 | sed -E 's/.*=[[:space:]]*//')"
+    if [ "$bind" = "127.0.0.1:$port" ]; then
+      echo "config:  listens on 127.0.0.1:$port, as Opera is told"
+    else
+      echo "config:  $conf listens on '$bind', but Opera is pointed at 127.0.0.1:$port"; rc=1
+    fi
+
+    if j="$(curl -fsS --max-time 15 --socks5-hostname "127.0.0.1:$port" https://ifconfig.co/json 2>/dev/null)"; then
+      vpn_ip="$(jq -r .ip <<<"$j")"
+      direct_ip="$(curl -fsS --max-time 10 https://ifconfig.co/json 2>/dev/null | jq -r .ip 2>/dev/null || true)"
+      same=""
+      [ -n "$direct_ip" ] && [ "$vpn_ip" = "$direct_ip" ] && same=" SAME AS DIRECT"
+      echo "egress:  $(jq -r '.country // "?"' <<<"$j") (exit $(printf %s "$vpn_ip" | hash), direct $(printf %s "$direct_ip" | hash))$same"
+      [ -n "$same" ] && rc=1
+    else
+      echo "egress:  NO answer through the tunnel (Opera fails closed: pages do not load)"; rc=1
+    fi
+
+    opera=""
+    for pid in $(/usr/bin/pgrep -x Opera); do
+      c="$(/bin/ps -o command= -p "$pid" 2>/dev/null)" || continue
+      case "$c" in *--user-data-dir=*) continue ;; esac
+      opera="$c"; break
+    done
+    if [ -z "$opera" ]; then
+      echo "opera:   not running"
+    else
+      case "$opera" in
+        *"--proxy-server=socks5://127.0.0.1:$port"*) echo "opera:   on the VPN (proxy flag present)" ;;
+        *) echo "opera:   running WITHOUT the VPN proxy (the opera-cdp guard relaunches it)"; [ "$rc" = 0 ] && rc=2 ;;
+      esac
+    fi
+    exit "$rc"
+  '';
+}

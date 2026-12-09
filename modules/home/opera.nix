@@ -114,6 +114,28 @@ let
   opera-cdp = pkgs.callPackage ../../packages/opera-cdp.nix {
     inherit (rd) port closeOnLastLease;
     inherit (rd.autoClose) idleMinutes;
+    proxyPort = if vpn.enable then vpn.socksPort else null;
+  };
+
+  # ---- Opera-only VPN (operator decision 2026-12-09) ------------------------------------
+  #
+  # ONLY Opera goes through the provider's WireGuard; nothing else on the Mac changes.
+  # Engine: the fleet's existing userspace WireGuard, one local.wireproxyAgents instance
+  # (./wireproxy-agents.nix) with its own key (one key = one consumer), exposing SOCKS5 on
+  # loopback. Rejected: the system WireGuard.app tunnel (whole-Mac); Opera's built-in VPN
+  # (Opera's servers, not the provider's); sing-box (a second engine for the same job).
+  #
+  # Opera gets the proxy as a LAUNCH flag, so opera-cdp (the one launcher that owns Opera's
+  # flags) adds it to every launch, and a 60 s guard relaunches an Opera started from the
+  # Dock without it. Kill switch: Chromium's own (no direct fallback for a single
+  # command-line proxy). DNS stays in the tunnel by the resolver rule. WebRTC: the pref
+  # below, as Opera has no switch for it. All measured on throwaways; packages/opera-cdp.nix.
+  #
+  # WEAKEST ASSUMPTION: throughput. A heavy page loaded fully through the tunnel (47
+  # resources, 0 errors) but in 6.6 s against 1.25 s direct. A slow exit is the trade.
+  inherit (cfg) vpn;
+  opera-vpn = pkgs.callPackage ../../packages/opera-vpn.nix {
+    inherit (vpn) socksPort instance;
   };
 in
 {
@@ -157,10 +179,54 @@ in
         };
       };
     };
+    vpn = {
+      enable = lib.mkEnableOption "routing ONLY Opera through its own wireproxy SOCKS5 (see the header)";
+      instance = lib.mkOption {
+        type = lib.types.str;
+        default = "opera-egress";
+        description = "The local.wireproxyAgents instance whose loopback SOCKS5 Opera uses.";
+      };
+      socksPort = lib.mkOption {
+        type = lib.types.port;
+        description = "That instance's SOCKS5 port on 127.0.0.1 (its hand-placed config must listen there; `opera-vpn status` checks).";
+      };
+    };
   };
 
   config = lib.mkIf (cfg.enable && pkgs.stdenv.hostPlatform.isDarwin) {
-    home.packages = [ drift ] ++ lib.optional rd.enable opera-cdp;
+    home.packages = [ drift ] ++ lib.optional rd.enable opera-cdp ++ lib.optional vpn.enable opera-vpn;
+
+    assertions = lib.optionals vpn.enable [
+      {
+        assertion = rd.enable;
+        message = "local.opera.vpn needs local.opera.remoteDebugging.enable: opera-cdp is the launcher that adds the proxy flag.";
+      }
+      {
+        assertion = config.local.wireproxyAgents ? ${vpn.instance};
+        message = "local.opera.vpn.instance = \"${vpn.instance}\" is not a local.wireproxyAgents instance.";
+      }
+    ];
+
+    # WebRTC must not leak the real address around the proxy (Opera 141 has no switch for
+    # it). Measured on a throwaway through the tunnel: 0 ICE candidates with this pref.
+    local.opera.preferences = lib.mkIf vpn.enable {
+      webrtc.ip_handling_policy = "disable_non_proxied_udp";
+    };
+
+    # The Dock-launch guard: an Opera started without the proxy flag is relaunched through
+    # the VPN within a minute (never under a lease; the tab safety net applies).
+    launchd.agents.opera-cdp-guard = lib.mkIf vpn.enable {
+      enable = true;
+      config = {
+        ProgramArguments = [
+          (lib.getExe opera-cdp)
+          "guard"
+        ];
+        StartInterval = 60;
+        StandardOutPath = "${config.home.homeDirectory}/Library/Logs/opera-cdp.log";
+        StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/opera-cdp.log";
+      };
+    };
 
     home.sessionVariables = lib.mkIf rd.enable { OPERA_CDP_PORT = toString rd.port; };
 
