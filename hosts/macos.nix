@@ -238,13 +238,18 @@ in
         runnerName = "macos-tart";
         runnerId = 54669377;
         tokenFile = config.age.secrets."gitlab-runner-token".path;
-        concurrent = 2;
+        # ONE job at a time: each job is a clone that grows with guest writes, and the
+        # disk ran out on 2026-12-08. The slot budget (two guests) is shared with the
+        # GitHub lane anyway.
+        concurrent = 1;
         # A pipeline written for the SHELL runner this replaced names no `image:`
-        # in its jobs; every one failed in prepare
-        # until this existed (main red since 2026-08-04's last green). The same
-        # digest-pinned image the GitHub lane uses, so it is already on disk.
-        # Written as <repo>@<digest>, tag dropped: that is the name Tart stores it under.
-        defaultImage = "${builtins.head (builtins.split ":" fleetApp.image.oci)}@${fleetApp.image.digest}";
+        # in its jobs; every one failed in prepare until this existed.
+        # The LOCAL base the GitHub lane maintains, NOT the OCI ref: with the OCI ref
+        # every job re-pulled the whole image (~222 GB) whenever Tart's OCI cache was
+        # empty, which filled the disk on 2026-12-08. Cloning the local base is APFS
+        # copy-on-write (measured 0 s, 44 KB). A digest bump renames the base, and this
+        # follows it because the name is derived, not copied.
+        defaultImage = config.local.tart.githubBaseImages.dontsell-vm;
       };
     };
 

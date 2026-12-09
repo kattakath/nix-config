@@ -41,6 +41,7 @@
   shellcheck-minimal,
   coreutils,
   gnugrep,
+  findutils,
   tart,
   # ../slot-defaults.nix, passed in by both callers (a capsule leaf takes what it needs
   # as an argument; no `..` path literal).
@@ -109,6 +110,7 @@ let
       runtimeInputs = [
         coreutils
         gnugrep
+        findutils
         tart
       ];
       text = body;
@@ -117,6 +119,19 @@ let
   prepare = mkShim "prepare" ''
     ${slotEnvDefaults}
     vm="gitlab-''${CUSTOM_ENV_CI_JOB_ID:?}"
+    # FREE-SPACE GUARD, before the slot wait. A job clone grows with every guest
+    # write, and a job that names a remote `image:` pulls the whole image. On
+    # 2026-12-08 jobs ran the root volume down to ~1 GB and died in prepare with
+    # "tart: not enough space"; refusing up front keeps the Mac usable and reports
+    # the cause. A SYSTEM failure, as for the slot timeout below.
+    min_free_gb="''${TR_MIN_FREE_GB:-50}"
+    tart_home="''${TART_HOME:-$HOME/.tart}"
+    [ -d "$tart_home" ] || tart_home="$HOME"
+    free_kb="$(df -Pk "$tart_home" | { read -r _; read -r _ _ _ avail _; printf '%s' "$avail"; })"
+    if [ "$(( free_kb / 1048576 ))" -lt "$min_free_gb" ]; then
+      echo "nix-gitlab-tart-prepare: DISK-LOW: $(( free_kb / 1048576 )) GB free on $tart_home, below TR_MIN_FREE_GB=$min_free_gb; refusing $vm as runner_system_failure" >&2
+      exit "''${SYSTEM_FAILURE_EXIT_CODE:-1}"
+    fi
     echo "nix-gitlab-tart-prepare: waiting for a VM slot ($vm), <=''${TR_SLOT_WAIT}s" >&2
     if ! slot_acquire_vm "$vm"; then
       # FAIL FAST, and as a SYSTEM failure — not a build failure. The
@@ -159,6 +174,14 @@ let
     rc=0
     ${exe} cleanup "$@" || rc=$?
     slot_release_vm "$vm"
+    # Leftovers of an ABANDONED pull in Tart's tmp (a pull that died on a full disk
+    # left ~5-8 GB per job, 2026-12-08). Conservative: only entries untouched for 2 h,
+    # and only while no `tart pull`/`tart clone` runs (the GitHub lane's controller can
+    # be mid-pull for hours, and its file keeps a fresh mtime). Never fatal.
+    tart_tmp="''${TART_HOME:-$HOME/.tart}/tmp"
+    if [ -d "$tart_tmp" ] && ! /usr/bin/pgrep -f -- 'tart (pull|clone) ' >/dev/null 2>&1; then
+      find "$tart_tmp" -mindepth 1 -maxdepth 1 -mmin +120 -exec rm -rf -- {} + 2>/dev/null || true
+    fi
     exit "$rc"
   '';
 
