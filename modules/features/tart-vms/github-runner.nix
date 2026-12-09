@@ -257,6 +257,20 @@ in
       default = { };
       description = "Ephemeral Tart-VM GitHub Actions runner instances.";
     };
+    # The LOCAL base VM each enabled instance's controller keeps (baseNameFor, above).
+    # Read-only and derived, so a consumer (the GitLab lane in hosts/macos.nix) clones
+    # the very base this lane maintains instead of naming the OCI ref: an OCI ref makes
+    # every GitLab job re-pull the whole image (~222 GB for macos-runner:tahoe) when the
+    # OCI cache is empty, which filled the disk on 2026-12-08. A local clone is APFS
+    # copy-on-write: measured 0 s and 44 KB. The GitLab module may not read this lane's
+    # options, so the host wires the two.
+    githubBaseImages = lib.mkOption {
+      type = lib.types.attrsOf lib.types.str;
+      readOnly = true;
+      default = lib.mapAttrs (_: baseNameFor) enabled;
+      defaultText = lib.literalExpression ''{ <instance> = "tr-base-<12 hex of sha256(oci@digest)>"; }'';
+      description = "Local Tart base VM name per enabled GitHub runner instance (derived; clone it, never delete it by hand).";
+    };
   };
 
   config = lib.mkIf (enabled != { }) {
