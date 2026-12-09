@@ -292,6 +292,7 @@ in
     ./claude-code-settings.nix
     ./default-browser.nix # local.defaultBrowser — the macOS LaunchServices http/https claim
     ./opera.nix # local.opera — merges declared appearance prefs into Opera's Default/Preferences
+    ./opera-bookmarks.nix # local.opera.bookmarks — the opera-bookmarks CLI, options generated from its plugin's config.schema.json
     ./kdeconnect.nix # local.kdeConnect — merges declared keys into the kde-connect cask's INI files
     ./containers.nix # local.containers — per-user Colima (services.colima) replacing the Docker Desktop cask
     ./beancount.nix # local.beancount — Beancount CLIs + Fava (on demand) + LSP, one interpreter
@@ -468,6 +469,9 @@ in
     # CDP always on (operator decision 2026-12-08), 127.0.0.1:9222: opera-bookmarks and
     # agents write bookmarks through the running Opera. Trade-off: ./opera.nix header.
     remoteDebugging.enable = true;
+    # The opera-bookmarks CLI (./opera-bookmarks.nix): options generated from the plugin's
+    # schema; every setting stays at its schema default, so no config.json is written.
+    bookmarks.enable = true;
     preferences = {
       themes.selected_id = "bundled/default_dark_theme";
       # Opera DERIVES ui.dark_skin from the settings-page proxy on launch: with only
@@ -569,9 +573,10 @@ in
     # the remote decides what it contains. ADR-003 §10 records that
     # this moves the version decision out of flake.lock for plugins.
     #
-    # The `kattakath-skills` flake input still exists, but only for checks: grep
-    # `inputs.kattakath-skills` in modules/parts/checks.nix for the list. No plugin
-    # or skill is read from it here, and no home-manager module takes it at all.
+    # The `kattakath-skills` flake input is pinned for Nix-side reads only: the
+    # checks (grep `inputs.kattakath-skills` in modules/parts/checks.nix), markup-lsp's
+    # servers.nix below, and ./opera-bookmarks.nix (the CLI and its settings schema).
+    # Plugins themselves still install from the marketplace, not from this pin.
     #
     # Adding or changing a plugin = a merge IN THAT REPO; nothing to list here.
     kattakath = {
@@ -816,9 +821,6 @@ in
       poppler-utils # pdftoppm/pdftotext/pdfimages CLI — NOT `poppler` (that's the glib-bindings library, no binaries); moved here from the macos Homebrew `poppler` formula (nixpkgs is the single source per modules/darwin/homebrew.nix's dedup comment); backs the pdf/docx/pptx skills
     ]
     ++ lib.optionals isMacosHost [
-      (pkgs.callPackage ../../packages/opera-bookmarks.nix {
-        src = "${kattakath-skills}/plugins/opera-bookmarks";
-      }) # `opera-bookmarks roots|ls|tree|find|mkdir|add|mv|rm|dedupe|export|mode` — Opera's bookmarks, Speed Dial and Pinboards; writes via CDP to the running Opera, reads fall back to the Bookmarks file (packages/opera-bookmarks.nix)
       androidPhone # `android-phone list|pair|connect|disconnect|unpair|tcpip|wireless|mirror|doctor` — deterministic ADB wired/wireless operator + scrcpy mirroring for a PHYSICAL device (packages/android-phone.nix); unrelated to `android-emu` (virtual emulator, below)
       pkgs.gcx # `gcx` — Grafana's official Cloud CLI (public preview; supersedes grafanactl, archived 2026-06-01), for the operator's Grafana Cloud stack; ships agent skills Claude Code auto-detects
       pkgs.scrcpy # mirror/control a PHYSICAL Android phone. Was the `scrcpy` BREW until 2026-09-29 (hosts/macos.nix records the move). Its nixpkgs wrapper prepends its OWN android-tools adb to PATH, but `ADB` (set below to the SDK's platform-tools adb) overrides that, so scrcpy drives the same ONE adb as mobile-mcp, android-phone and Escrcpy (hosts/macos.nix "Android: one adb").

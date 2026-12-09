@@ -2,7 +2,7 @@ Part of the [repo map](../repo-map.md) — the full fleet architecture.
 
 ## `modules/home/`
 
-`modules/home/{default.nix,plugin-mcp.nix,pinned-chrome.nix,default-browser.nix,kdeconnect.nix,opera.nix,terminal-theme.nix,house-style.nix,terminal-app.nix,launchd-launcher.nix,containers.nix,beancount.nix,metube.nix,yt-dlp-web-ui.nix,wireproxy-agents.nix,macos-user-agents.nix,claude-otel.nix,fleet-gauges.nix,terranix-drift.nix,jobseek-weekly.nix,claude-bedrock-gate.nix,claude-brain.nix,claude-code-settings.nix,claude-plugins.nix,claude-guardrails.nix,claude-profiles.nix,tor-browser-backup-exclusion.nix}`
+`modules/home/{default.nix,plugin-mcp.nix,pinned-chrome.nix,default-browser.nix,kdeconnect.nix,opera.nix,opera-bookmarks.nix,terminal-theme.nix,house-style.nix,terminal-app.nix,launchd-launcher.nix,containers.nix,beancount.nix,metube.nix,yt-dlp-web-ui.nix,wireproxy-agents.nix,macos-user-agents.nix,claude-otel.nix,fleet-gauges.nix,terranix-drift.nix,jobseek-weekly.nix,claude-bedrock-gate.nix,claude-brain.nix,claude-code-settings.nix,claude-plugins.nix,claude-guardrails.nix,claude-profiles.nix,tor-browser-backup-exclusion.nix}`
 — the Home Manager profile loaded on every host, and **nothing else**: it is the `.nix` files,
 all home-manager, since `nix-cache.nix` and `nix-ld-libraries.nix` left on 2026-10-02
 (ADR-009 §9b) and `macos-user-agents.nix` arrived from `modules/darwin/core.nix` the
@@ -166,6 +166,10 @@ in the repo can catch that; see that fixture file's header for the measurement.
   into `Default/Preferences` with HM's `mkImpureConfigMerger`, only while Opera is closed.
   `opera-prefs-drift` compares them read-only. `remoteDebugging` keeps CDP on 127.0.0.1:9222
   (login agent + `opera-cdp start|restart|status`; the header states the trade-off).
+- **`opera-bookmarks.nix`** — `local.opera.bookmarks`: the CLI from the pinned kattakath/skills
+  plugin, its `settings` options GENERATED from the plugin's `config.schema.json`. Writes a
+  schema-validated `config.json` only for non-default values; `cdp.port` follows
+  `remoteDebugging.port`. `checks.<system>.opera-bookmarks-schema-parity` keeps it 1:1.
 - **`default-browser.nix`** — `local.defaultBrowser`, a fleet-level concern rather than one
   browser's: the HTTP/HTTPS handler is a LaunchServices property any installed browser can
   hold, so it lives apart from any one browser's module. Takes `defaultbrowser`'s SHORT name — the last dot-component of the
