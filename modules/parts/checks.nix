@@ -5152,6 +5152,29 @@ in
                         };
                       };
                   }
+                  # cdp.url overrides bind, so its host gets the same rule. The legs read
+                  # the pinned schema: they only run while it still has a url leaf.
+                  {
+                    name = "assertion fires: cdp.url host 0.0.0.0 (url overrides bind)";
+                    ok =
+                      !(opts.cdp ? url)
+                      || mentions "points at host" { local.opera.bookmarks.settings.cdp.url = "http://0.0.0.0:9222"; };
+                  }
+                  {
+                    name = "assertion quiet: cdp.url http://127.0.0.1:9222 and http://[::1]:9222";
+                    ok =
+                      !(opts.cdp ? url)
+                      || (
+                        !mentions "points at host" { local.opera.bookmarks.settings.cdp.url = "http://127.0.0.1:9222"; }
+                        && !mentions "points at host" { local.opera.bookmarks.settings.cdp.url = "http://[::1]:9222"; }
+                      );
+                  }
+                  {
+                    name = "assertion fires: cdp.url that does not parse (treated as its own host)";
+                    ok =
+                      !(opts.cdp ? url)
+                      || mentions "points at host" { local.opera.bookmarks.settings.cdp.url = "not a url"; };
+                  }
                   {
                     name = "assertion fires: cdp.port disagrees with remoteDebugging.port";
                     ok = mentions "disagrees with local.opera.remoteDebugging.port" {
