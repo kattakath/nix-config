@@ -1,0 +1,222 @@
+# `opera-cdp`: Opera's CDP port, OPEN ONLY WHILE SOMETHING NEEDS IT (operator decision
+# 2026-12-09, replacing always-on). Wired by modules/home/opera.nix
+# (local.opera.remoteDebugging), which states the threat model.
+#
+# Why on demand: Chromium M149 dropped the --enable-unsafe-extension-debugging gate on
+# Extensions.loadUnpacked, so any local process that reaches the port can load an
+# unpacked extension into the signed-in Opera (measured on Opera 141 = Chromium 158; it
+# lasts until Opera quits). No flag closes that, so the port itself must be closed.
+#
+# The port needs a LAUNCH flag, so opening or closing it relaunches Opera: a graceful
+# quit, then `open -a Opera` with or without the flag. Tabs come back (measured on a
+# throwaway profile with Opera's default startup setting); in-page state does not.
+#
+#   status            exit 0 open, 2 closed; prints live leases
+#   on | off [--force]  open / close (off refuses while a lease is live, unless --force)
+#   exec -- CMD…      take a LEASE, open if closed, run CMD, release; with
+#                     closeOnLastLease the last lease out closes the port. Wrap a WHOLE
+#                     batch run in one exec: a close between its steps restarts Opera.
+#   idle-close        for the launchd tick: close only if no lease, the port has gone
+#                     unused for idleMinutes, AND the user has been idle that long
+#   restart           alias of `on` (opera-bookmarks <= 1.1.x self-heals with it)
+# Exit: 0 ok/open, 1 failure, 2 closed (status), 64 usage. A CMD's own exit code passes
+# through `exec`.
+#
+# NEVER RESTART UNDER A LEASE. A relaunch closes every CDP target, which killed a 3-hour
+# run twice on 2026-12-09. So: `on` while open is a no-op; `off` and idle-close refuse
+# while any lease is live; and every open/close/lease decision happens inside one lock,
+# so an `exec` joining an already-open port only adds its lease. checks.<system>.opera-cdp
+# runs two overlapping leases against a stub and asserts exactly ONE relaunch.
+#
+# `exec` exports OPERA_CDP_PORT and OPERA_CDP_URL to CMD. From a launchd job with a
+# minimal PATH, call the stable profile path /etc/profiles/per-user/<user>/bin/opera-cdp.
+#
+# Leases are files named by PID under $XDG_STATE_HOME/opera-cdp/leases; a lease whose
+# PID is gone is pruned, so a crashed caller cannot hold the port open forever.
+# OPERA_CDP_STUB (tests only): a program called as `<stub> probe|running|open-cdp|
+# open-plain|quit|user-idle`, replacing Opera, curl and ioreg.
+{
+  writeShellApplication,
+  curl,
+  coreutils,
+  port ? 9222,
+  closeOnLastLease ? true,
+  idleMinutes ? 15,
+}:
+writeShellApplication {
+  name = "opera-cdp";
+  runtimeInputs = [
+    curl
+    coreutils
+  ];
+  text = ''
+    port=${toString port}
+    close_on_last=${if closeOnLastLease then "1" else "0"}
+    idle_s=$(( ${toString idleMinutes} * 60 ))
+    state="''${XDG_STATE_HOME:-$HOME/.local/state}/opera-cdp"
+    leases="$state/leases"
+    stamp="$state/last-use"
+    mkdir -p "$leases"
+    stub="''${OPERA_CDP_STUB:-}"
+
+    cdp_up() {
+      if [ -n "$stub" ]; then "$stub" probe; return; fi
+      curl -fsS --max-time 2 "http://127.0.0.1:$port/json/version" 2>/dev/null | grep -q 'OPR/'
+    }
+    running() { if [ -n "$stub" ]; then "$stub" running; else /usr/bin/pgrep -xq Opera; fi; }
+    open_cdp() {
+      if [ -n "$stub" ]; then "$stub" open-cdp; return; fi
+      /usr/bin/open -a Opera --args --remote-debugging-port="$port" --remote-debugging-address=127.0.0.1
+    }
+    open_plain() { if [ -n "$stub" ]; then "$stub" open-plain; else /usr/bin/open -a Opera; fi; }
+    quit() { if [ -n "$stub" ]; then "$stub" quit; else /usr/bin/osascript -e 'tell application "Opera" to quit'; fi; }
+    user_idle_s() {
+      if [ -n "$stub" ]; then "$stub" user-idle; return; fi
+      /usr/sbin/ioreg -c IOHIDSystem | /usr/bin/awk '/HIDIdleTime/ {print int($NF/1000000000); exit}'
+    }
+    touch_use() { : > "$stamp"; }
+
+    # ONE critical section for every open/close and lease decision. Without it two
+    # `exec`s arriving while the port is closed would BOTH relaunch Opera, and the
+    # second relaunch kills every CDP target of the first. A directory is an atomic
+    # lock on any POSIX filesystem; it carries its owner's PID so a crashed holder's
+    # lock is reclaimed instead of wedging every later caller.
+    lockdir="$state/lock"
+    lock() {
+      for _ in $(seq 1 600); do
+        if mkdir "$lockdir" 2>/dev/null; then echo "$$" > "$lockdir/pid"; return 0; fi
+        owner="$(cat "$lockdir/pid" 2>/dev/null || true)"
+        if [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null; then rm -rf "$lockdir"; continue; fi
+        sleep 0.2
+      done
+      echo "opera-cdp: lock held for 2 min by PID ''${owner:-?}; giving up" >&2
+      return 1
+    }
+    unlock() { rm -rf "$lockdir"; }
+
+    live_leases() {
+      local f n=0
+      for f in "$leases"/*; do
+        [ -e "$f" ] || continue
+        if kill -0 "$(basename "$f")" 2>/dev/null; then n=$((n + 1)); else rm -f "$f"; fi
+      done
+      echo "$n"
+    }
+
+    wait_for() { # wait_for <up|down>
+      for _ in $(seq 1 40); do
+        if [ "$1" = up ] && cdp_up; then return 0; fi
+        if [ "$1" = down ] && ! cdp_up; then return 0; fi
+        sleep 0.5
+      done
+      return 1
+    }
+
+    relaunch() { # relaunch <cdp|plain>
+      if running; then
+        quit
+        for _ in $(seq 1 60); do running || break; sleep 0.5; done
+        if running; then echo "opera-cdp: Opera did not quit (a dialog open?); nothing changed" >&2; return 1; fi
+      fi
+      if [ "$1" = cdp ]; then open_cdp; else open_plain; fi
+    }
+
+    do_on() {
+      if cdp_up; then touch_use; return 0; fi
+      relaunch cdp || return 1
+      if ! wait_for up; then echo "opera-cdp: Opera relaunched, but CDP did not come up on 127.0.0.1:$port" >&2; return 1; fi
+      touch_use
+      echo "opera-cdp: open on 127.0.0.1:$port" >&2
+    }
+
+    do_off() {
+      if ! cdp_up; then return 0; fi
+      relaunch plain || return 1
+      if ! wait_for down; then echo "opera-cdp: Opera relaunched, but the port is still open" >&2; return 1; fi
+      echo "opera-cdp: closed" >&2
+    }
+
+    cmd="''${1:-status}"
+    [ "$#" -gt 0 ] && shift
+    case "$cmd" in
+      status)
+        n="$(live_leases)"
+        if cdp_up; then echo "opera-cdp: OPEN on 127.0.0.1:$port ($n lease(s))"; exit 0; fi
+        echo "opera-cdp: closed ($n lease(s)); \`opera-cdp exec -- CMD\` opens it for CMD"
+        exit 2
+        ;;
+      on | restart)
+        lock || exit 1
+        rc=0
+        do_on || rc=1
+        unlock
+        exit "$rc"
+        ;;
+      off)
+        lock || exit 1
+        n="$(live_leases)"
+        if [ "$n" -gt 0 ] && [ "''${1:-}" != --force ]; then
+          unlock
+          echo "opera-cdp: $n live lease(s) hold the port open; not closing (--force overrides)" >&2
+          exit 1
+        fi
+        rc=0
+        do_off || rc=1
+        unlock
+        exit "$rc"
+        ;;
+      exec)
+        [ "''${1:-}" = -- ] && shift
+        [ "$#" -gt 0 ] || { echo "usage: opera-cdp exec -- CMD [ARGS]" >&2; exit 64; }
+        # Take the lease and open the port in ONE critical section: a caller that
+        # joins an already-open port only adds its lease, it never relaunches Opera.
+        lease="$leases/$$"
+        lock || exit 1
+        : > "$lease"
+        if ! do_on; then rm -f "$lease"; unlock; exit 1; fi
+        unlock
+        # shellcheck disable=SC2329 # invoked by `trap release EXIT` below
+        release() {
+          lock || return 0
+          rm -f "$lease"
+          touch_use
+          if [ "$close_on_last" = 1 ] && [ "$(live_leases)" -eq 0 ]; then do_off || true; fi
+          unlock
+        }
+        trap release EXIT
+        # The endpoint for the child, so no consumer hard-codes the port.
+        export OPERA_CDP_PORT="$port" OPERA_CDP_URL="http://127.0.0.1:$port"
+        set +e
+        "$@"
+        rc=$?
+        set -e
+        exit "$rc"
+        ;;
+      idle-close)
+        lock || exit 0
+        rc=0
+        if cdp_up && [ "$(live_leases)" -eq 0 ]; then
+          if [ ! -e "$stamp" ]; then
+            touch_use
+          else
+            unused=$(( $(date +%s) - $(stat -c %Y "$stamp") ))
+            idle="$(user_idle_s)"
+            if [ "$unused" -ge "$idle_s" ] && [ "''${idle:-0}" -ge "$idle_s" ]; then
+              echo "opera-cdp: idle-close (port unused ''${unused}s, user idle ''${idle}s)" >&2
+              do_off || rc=1
+            fi
+          fi
+        fi
+        unlock
+        exit "$rc"
+        ;;
+      -h | --help | help)
+        echo "usage: opera-cdp status | on | off [--force] | exec -- CMD... | idle-close | restart" >&2
+        ;;
+      *)
+        echo "usage: opera-cdp status | on | off [--force] | exec -- CMD... | idle-close | restart" >&2
+        exit 64
+        ;;
+    esac
+  '';
+}
