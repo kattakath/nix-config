@@ -92,11 +92,8 @@ jobs:
       # flake.nix input comment:
       #   nixos-hardware      carries the LIVE Pi's kernel; a weekly bump would move it
       #                       unannounced and cost a cold kernel build in warm-raspberry-cache.
-      #   nixpkgs-claude-code tracks nixpkgs MASTER (no Hydra gate) and feeds only darwin,
-      #                       which `gate` does not build. Drop it here when the input
-      #                       returns to nixpkgs-unstable (checks.<system>.claude-code-pin-exit).
       #   marketplace-*       the `marketplaces` job's human-review PR.
-      inputs-exclude: "nixos-hardware nixpkgs-claude-code ${{ needs.scan.outputs.marketplaces }}"
+      inputs-exclude: "nixos-hardware ${{ needs.scan.outputs.marketplaces }}"
       # Subject per .claude/rules/pr-title.md: a lock-only bump moves every output built
       # from an input, so it names each first-level `nix flake show` category with
       # derivations (lib, identity and templates are input-free data).

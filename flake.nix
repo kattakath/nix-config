@@ -190,22 +190,6 @@
     # (modules/home/default.nix, darwin-gated). Pinned in flake.lock, bumped via
     # `nix flake update` — the reproducible replacement for imperative
     # `npx skills add --global`, with NO vendored copies committed here.
-    # claude-code ONLY, from a newer nixpkgs than the weekly `nixpkgs` above — the weekly
-    # snapshot lags upstream's near-daily claude-code bumps (2026-11-07: weekly 2.1.308, the
-    # operator needed >= 2.1.318). flake = false: nothing here is EVALUATED as a second tree;
-    # modules/home/default.nix callPackages just pkgs/by-name/cl/claude-code/package.nix
-    # against OUR pkgs, darwin-gated, and only while it is newer than `pkgs.claude-code`.
-    # Tracks `master`, not `nixpkgs-unstable` (2026-11-28): the recipe only fetches a pinned
-    # upstream binary, so channel CI buys it nothing, and the channel lagged master's
-    # 2.1.332 (task-ID reuse + lost-task fixes) behind 2.1.330.
-    # EXIT: back to `nixpkgs-unstable` once it carries claude-code >= 2.1.332 (or drop
-    # the input once the weekly pin does; checks.<system>.claude-code-pin-exit goes RED
-    # then). Held out of the weekly update-flake-lock bump (its `inputs-exclude`)
-    # while it tracks master.
-    nixpkgs-claude-code = {
-      url = "github:NixOS/nixpkgs/master";
-      flake = false;
-    };
     # ---- Third-party Claude Code MARKETPLACES, pinned (operator 2026-11-25: a third-party
     # marketplace pins a reviewed ref, bumped by PR). flake = false and never evaluated:
     # only `.rev` is read, as the marketplace's `ref` (modules/home/default.nix). The weekly
