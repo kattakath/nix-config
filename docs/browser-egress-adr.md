@@ -1,6 +1,11 @@
 # ADR-020: browser egress, one browser per tunnel, fail closed
 
-**Status: APPROVED 2026-12-09, AMENDED the same day: NO GUARD.** The operator approved the
+**Status: DISCARDED 2026-12-09 (operator decision). Not to be built.** The Opera-only VPN
+stays as it is (local.opera.vpn: profile proxy pref + opera-egress tunnel + badge +
+`opera-vpn status`). This record is kept for its measured facts and its look-first results;
+do not re-propose a multi-browser component unless the operator asks.
+
+History: APPROVED 2026-12-09, AMENDED the same day: NO GUARD. The operator approved the
 design to build after the Opera restore issue, then retired the relaunch guard. It was
 custom (no prior art) and lost tabs three times: a plain launch of his profile does not
 restore its session, so quit-and-relaunch saved the wrong one. The component is now
