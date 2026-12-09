@@ -217,15 +217,19 @@ echo "Opera" >"$S/argvnow"
 "$bin_vpn" guard 2>/dev/null
 [ "$(count quit)" = 1 ] && ok "guard: Opera already on the VPN -> nothing" || no "guard relaunched a VPN Opera"
 
-# 14b. the profile's proxy pref already covers every launch -> guard leaves a flag-less Opera alone
+# 14b. the profile's proxy pref covers PAGES only, not Opera's own traffic -> a flag-less
+#      Opera is relaunched even with the pref; the log says the pages were covered.
+ev="$XDG_STATE_HOME/opera-cdp/events.log"
 reset
 echo "Opera" >"$S/argvnow"
 echo "fixed_servers|socks5://127.0.0.1:25348" >"$S/proxypref"
 "$bin_vpn" guard 2>/dev/null
-[ "$(count quit)" = 0 ] && ok "guard: proxy pref in the profile -> no relaunch of a Dock launch" || no "guard relaunched despite the pref"
-echo "fixed_servers|socks5://127.0.0.1:9999" >"$S/proxypref"
+[ "$(count quit)" = 1 ] && grep -qF -- "$px" "$S/argvnow" && grep -q 'pages were on the tunnel via the profile pref' "$ev" \
+  && ok "guard: pref present but no flag -> relaunched with the flag (logged: pages were covered)" || no "pref-only Opera not relaunched: $(tr '\n' ' ' <"$S/log")"
+reset
+echo "Opera" >"$S/argvnow"
 "$bin_vpn" guard 2>/dev/null
-[ "$(count quit)" = 1 ] && ok "guard: pref pointing at ANOTHER proxy -> relaunch through ours" || no "wrong-port pref accepted (quits $(count quit))"
+grep -q 'pages were DIRECT (no profile pref)' "$ev" && ok "guard: no pref -> logged as pages DIRECT" || no "no-pref log line: $(cat "$ev" 2>/dev/null)"
 
 # 15. guard never relaunches under a live lease
 reset
