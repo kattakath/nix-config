@@ -93,10 +93,21 @@ function run(argv) {
       try {
         if (target === null && spare.length > 0) target = spare.shift();
         if (target === null) {
-          // The specifier Window().make() returns cannot take `make new tab … at` (run 3:
-          // 0/3 into it). The new window is front-most, so re-fetch it by its id.
-          app.Window().make();
-          target = app.windows.byId(app.windows[0].id());
+          // Opera's `make new window` CREATES the window yet THROWS "AppleEvent handler
+          // failed" (-10000), and windows.byId() of it throws too (measured on the
+          // operator's Opera 2026-12-09, runs 3a/3b: 3/3 failed). So: ignore the throw,
+          // let the window appear, then take the fresh front window from windows() (an
+          // element of that array takes `make new tab … at`; measured OK) and check it
+          // is the new, empty one.
+          try {
+            app.Window().make();
+          } catch (e) {
+            // the window is created anyway
+          }
+          delay(0.5);
+          const front = app.windows()[0];
+          if (pageUrls(front).length !== 0) throw new Error("no new empty window");
+          target = front;
         }
         for (const u of p.missing) {
           // `make new tab … with properties {URL}`: Opera's dictionary rejects JXA's
