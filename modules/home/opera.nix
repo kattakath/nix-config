@@ -100,21 +100,21 @@ let
   # ExtensionInstallBlocklist ["*"], because Opera's honouring of Chromium policy is
   # undocumented and it would block every new extension install.
   #
-  # Opening or closing the port RELAUNCHES Opera (the switch is a launch flag): tabs come
-  # back with Opera's default startup setting (measured on a throwaway profile), and
-  # in-page state does not. Opera starts WITHOUT CDP: there is no login agent.
+  # Opening or closing the port RELAUNCHES Opera (the switch is a launch flag); in-page
+  # state does not survive. Tabs do: every opera-cdp launch carries --restore-last-session
+  # and a tab snapshot that reopens anything missing (packages/opera-cdp.nix), proven on
+  # the operator's profile. A PLAIN (Dock/Spotlight) launch of this profile does not
+  # restore (Chromium's sessions.event_log: start, no restore; cause unexplained). Opera
+  # starts WITHOUT CDP: there is no login agent.
   #
   # While a lease holds the port open, the 2026-12-08 trade-off still applies to that
   # window: any local process can drive the signed-in Opera (docs/secrets-and-keychain.md).
-  #
-  # WEAKEST ASSUMPTION: tab and workspace restore on the operator's real profile across a
-  # quit-and-relaunch. Measured on a fresh throwaway only; the first `opera-cdp off` on
-  # the real profile settles it, in a window the operator chooses.
   rd = cfg.remoteDebugging;
   opera-cdp = pkgs.callPackage ../../packages/opera-cdp.nix {
     inherit (rd) port closeOnLastLease;
     inherit (rd.autoClose) idleMinutes;
     proxyPort = if vpn.enable then vpn.socksPort else null;
+    prefsFile = "${profile}/Preferences";
   };
 
   # ---- Opera-only VPN (operator decision 2026-12-09) ------------------------------------
@@ -230,14 +230,22 @@ in
     # Opera. It does NOT cover Opera's own background calls (see the header).
     # `network_prediction_options = 2` turns off DNS prefetch/preconnect, the local-DNS
     # path Chromium documents for SOCKS (a plain launch has no resolver-rule flag).
-    local.opera.preferences = lib.mkIf vpn.enable {
-      webrtc.ip_handling_policy = "disable_non_proxied_udp";
-      proxy = {
-        mode = "fixed_servers";
-        server = "socks5://127.0.0.1:${toString vpn.socksPort}";
-      };
-      net.network_prediction_options = 2;
-    };
+    #
+    # No "Quit Opera?" dialog (operator decision 2026-12-09), owned here because opera-cdp's
+    # quit gate depends on it: with 3+ tabs it stalls every quit opera-cdp sends, and a later
+    # click on Quit exits with no relaunch. Throwaway AppleEvent quit, 3 tabs: unset or true
+    # -> dialog, false -> clean quit.
+    local.opera.preferences = lib.mkMerge [
+      (lib.mkIf vpn.enable {
+        webrtc.ip_handling_policy = "disable_non_proxied_udp";
+        proxy = {
+          mode = "fixed_servers";
+          server = "socks5://127.0.0.1:${toString vpn.socksPort}";
+        };
+        net.network_prediction_options = 2;
+      })
+      (lib.mkIf rd.enable { ui.warn_on_quitting_opera_with_multiple_tabs = false; })
+    ];
 
     # The VPN badge (packages/opera-vpn-badge): a toolbar badge with the exit country of
     # Opera's own connection, a red ✕ when the tunnel does not answer. Opera has no
@@ -279,7 +287,11 @@ in
       };
     };
 
-    home.sessionVariables = lib.mkIf rd.enable { OPERA_CDP_PORT = toString rd.port; };
+    home.sessionVariables = lib.mkMerge [
+      (lib.mkIf rd.enable { OPERA_CDP_PORT = toString rd.port; })
+      # Opera's tunnel for other tools (socks5h: names resolve through the proxy).
+      (lib.mkIf vpn.enable { OPERA_EGRESS_PROXY = "socks5h://127.0.0.1:${toString vpn.socksPort}"; })
+    ];
 
     # No login agent: Opera starts WITHOUT CDP. The only agent is the optional idle
     # closer. arg0 is nix-opera-cdp-idle (./launchd-launcher.nix). It never restarts
