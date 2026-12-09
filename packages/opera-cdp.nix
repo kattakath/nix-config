@@ -27,9 +27,10 @@
 #                     it true, the last lease out closes it. Wrap a whole batch in one exec.
 #   idle-close        for the launchd tick: close only if no lease, the port has gone
 #                     unused for idleMinutes, AND the user has been idle that long
-#   restart           alias of `on` (opera-bookmarks <= 1.1.x self-heals with it)
-# Exit: 0 ok/open, 1 failure, 2 closed (status), 64 usage. A CMD's own exit code passes
-# through `exec`.
+# Exit: 0 ok/open, 1 failure, 2 closed (status), 64 usage. `exec`: 75 (EX_TEMPFAIL) when NO
+# lease was obtained (lock timeout, or Opera could not be opened, e.g. CDP busy under
+# another caller's lease): CMD did not run, so a caller may retry later. Otherwise CMD's own
+# exit code passes through.
 #
 # NEVER RESTART UNDER A LEASE. A relaunch closes every CDP target, which killed a 3-hour
 # run twice on 2026-12-09. So: `on` while open is a no-op; `off` and idle-close refuse
@@ -56,6 +57,9 @@
   idleMinutes ? 15,
   # Opera-only VPN (local.opera.vpn): the loopback SOCKS5 port of its wireproxy, or null.
   proxyPort ? null,
+  # Opera's Default/Preferences (the module passes its one `profile` binding). null keeps
+  # the standard macOS path, resolved at run time (tests and standalone builds).
+  prefsFile ? null,
 }:
 let
   tabsJs = ./opera-cdp-tabs.js;
@@ -77,6 +81,12 @@ writeShellApplication {
     stamp="$state/last-use"
     mkdir -p "$leases"
     stub="''${OPERA_CDP_STUB:-}"
+    prefs_file=${
+      if prefsFile == null then
+        ''"$HOME/Library/Application Support/com.operasoftware.Opera/Default/Preferences"''
+      else
+        builtins.toJSON prefsFile
+    }
 
     cdp_up() {
       if [ -n "$stub" ]; then "$stub" probe; return; fi
@@ -132,8 +142,7 @@ writeShellApplication {
     # The bounded timeout keeps osascript from blocking for the default 120 s.
     quit_warning_off() {
       if [ -n "$stub" ]; then [ "$("$stub" quit-warn)" = false ]; return; fi
-      [ "$(jq -r '.ui.warn_on_quitting_opera_with_multiple_tabs' \
-        "$HOME/Library/Application Support/com.operasoftware.Opera/Default/Preferences" 2>/dev/null)" = false ]
+      [ "$(jq -r '.ui.warn_on_quitting_opera_with_multiple_tabs' "$prefs_file" 2>/dev/null)" = false ]
     }
     quit() {
       if [ -n "$stub" ]; then "$stub" quit; return; fi
@@ -229,7 +238,15 @@ writeShellApplication {
           return 1
         fi
       fi
-      if [ "$1" = cdp ]; then open_cdp; else open_plain; fi
+      local orc=0
+      if [ "$1" = cdp ]; then open_cdp || orc=$?; else open_plain || orc=$?; fi
+      if [ "$orc" != 0 ]; then
+        # Nothing launched: settling and reconciling would only time out. Keep the snapshot.
+        echo "opera-cdp: \`open -a Opera\` failed (exit $orc); Opera is NOT running. Tab snapshot kept at $snapfile" >&2
+        log_event "relaunch $1: open failed (exit $orc); snapshot kept"
+        notify "Opera could not be reopened (open exit $orc). Its tabs are snapshotted."
+        return 1
+      fi
       [ "$had" = 1 ] || return 0
       settle
       local r
@@ -288,7 +305,7 @@ writeShellApplication {
         echo "opera-cdp: closed ($n lease(s)); \`opera-cdp exec -- CMD\` opens it for CMD"
         exit 2
         ;;
-      on | restart)
+      on)
         lock || exit 1
         rc=0
         do_on || rc=1
@@ -314,9 +331,9 @@ writeShellApplication {
         # Take the lease and open the port in ONE critical section: a caller that
         # joins an already-open port only adds its lease, it never relaunches Opera.
         lease="$leases/$$"
-        lock || exit 1
+        lock || exit 75
         : > "$lease"
-        if ! do_on; then rm -f "$lease"; unlock; exit 1; fi
+        if ! do_on; then rm -f "$lease"; unlock; exit 75; fi
         unlock
         # shellcheck disable=SC2329 # invoked by `trap release EXIT` below
         release() {
@@ -354,10 +371,10 @@ writeShellApplication {
         exit "$rc"
         ;;
       -h | --help | help)
-        echo "usage: opera-cdp status | on | off [--force] | exec -- CMD... | idle-close | restart" >&2
+        echo "usage: opera-cdp status | on | off [--force] | exec -- CMD... | idle-close" >&2
         ;;
       *)
-        echo "usage: opera-cdp status | on | off [--force] | exec -- CMD... | idle-close | restart" >&2
+        echo "usage: opera-cdp status | on | off [--force] | exec -- CMD... | idle-close" >&2
         exit 64
         ;;
     esac

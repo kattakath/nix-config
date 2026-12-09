@@ -27,7 +27,7 @@ case "$1" in
     fi
     [ -e "$S/cdp" ] ;;
   running) [ -e "$S/running" ] ;;
-  open-cdp) sleep 0.3; touch "$S/running" "$S/cdp"; echo open-cdp >>"$S/log"; shift; echo "open-cdp $*" >>"$S/argv" ;;
+  open-cdp) [ -e "$S/openfail" ] && exit 1; sleep 0.3; touch "$S/running" "$S/cdp"; echo open-cdp >>"$S/log"; shift; echo "open-cdp $*" >>"$S/argv" ;;
   open-plain) sleep 0.3; touch "$S/running"; rm -f "$S/cdp"; echo open-plain >>"$S/log"; shift; echo "open-plain $*" >>"$S/argv" ;;
   quit) echo quit >>"$S/log"; [ -e "$S/noquit" ] || rm -f "$S/running" "$S/cdp" ;;
   quit-warn) cat "$S/quitwarn" 2>/dev/null || echo false ;;
@@ -220,8 +220,8 @@ echo 3 >"$S/probefail"
   && ok "busy Opera (probe fails 3x) under a lease: joined after re-probe, no relaunch" || no "flaky probe: rc=$r quits $before->$(count quit)"
 echo 99 >"$S/probefail"
 "$bin" exec -- true 2>/dev/null; r=$?
-[ "$r" = 1 ] && [ "$(count quit)" = "$before" ] && grep -q 'refused relaunch' "$ev" \
-  && ok "probe failing for 20 s under a lease: exit 1, NO relaunch, logged" || no "persistent probe failure: rc=$r quits $before->$(count quit)"
+[ "$r" = 75 ] && [ "$(count quit)" = "$before" ] && grep -q 'refused relaunch' "$ev" \
+  && ok "probe failing for 20 s under a lease: exec exit 75 (no lease), NO relaunch, logged" || no "persistent probe failure: rc=$r quits $before->$(count quit)"
 rm -f "$S/probefail"
 wait "$a"
 
@@ -231,6 +231,14 @@ reset
 grep -q 'relaunch cdp: snapshot 2 tab(s), per window \[2\]' "$ev" && grep -q 'after relaunch: 2/2 restored by Opera, 0 reopened, 0 failed' "$ev" \
   && ok "events.log records the relaunch and its counts" || no "events.log: $(cat "$ev" 2>/dev/null)"
 grep -qE 'u1|u2' "$ev" && no "a URL reached events.log" || ok "no URL in events.log"
+
+# 19. `open -a Opera` fails after the quit -> no settle/reconcile, snapshot kept, exec exit 75
+reset
+touch "$S/openfail"
+"$bin" exec -- true 2>/dev/null; r=$?
+[ "$r" = 75 ] && [ "$(count reconcile)" = 0 ] && [ -e "$snap" ] && grep -q 'open failed' "$ev" \
+  && ok "open fails -> no reconcile, snapshot kept, logged, exec exit 75" || no "open failure: rc=$r $(tr '\n' ' ' <"$S/log")"
+rm -f "$S/openfail"
 
 # 12. Opera refuses to quit (a dialog) -> ONE quit, no retry, no relaunch, notified, snapshot kept
 reset
