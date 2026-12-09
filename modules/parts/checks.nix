@@ -5008,6 +5008,173 @@ in
           #       pkgs (a buildEnv — the packages substitute from cache.nixos.org).
           # Same cost as mcp-launcher-parity: the pinned tree is what is read, so a server
           # added over there turns this RED at the next kattakath-skills bump, not sooner.
+          # ---- opera-bookmarks: options GENERATED from the plugin's schema, still 1:1 --------
+          #
+          # modules/home/opera-bookmarks.nix builds local.opera.bookmarks.settings from the
+          # pinned kattakath-skills plugin's config.schema.json. Read at EVAL time, like
+          # mcp-launcher-parity: the schema parses; every schema leaf has type/default/
+          # description/x-env; the generated option leaves and the schema leaves are the SAME
+          # set with the same defaults; the two assertions fire on a non-loopback bind and a
+          # port that disagrees with local.opera.remoteDebugging.port, and stay quiet with
+          # allowRemote; macos itself writes no config.json (every value at its default).
+          # Then, at BUILD time, one non-default value renders a config.json that passes
+          # check-jsonschema and holds ONLY that value. A schema change in kattakath/skills
+          # turns this RED at the pin bump, not in the operator's shell.
+          opera-bookmarks-schema-parity =
+            let
+              src = "${inputs.kattakath-skills}/plugins/opera-bookmarks";
+              schema = builtins.fromJSON (builtins.readFile "${src}/config.schema.json");
+              leaves =
+                prefix: node:
+                lib.concatLists (
+                  lib.mapAttrsToList (
+                    k: v: if v.type == "object" then leaves (prefix ++ [ k ]) v else [ (prefix ++ [ k ]) ]
+                  ) node.properties
+                );
+              schemaLeaves = leaves [ ] schema;
+              leafAt =
+                p:
+                lib.attrByPath (lib.concatMap (k: [
+                  "properties"
+                  k
+                ]) p) null schema;
+              key = lib.concatStringsSep ".";
+              # The REAL module under plain lib.evalModules, with stubs for the four options it
+              # writes or reads from outside. Not homeManagerConfiguration: that throws on
+              # the first failed assertion, and these legs must READ the assertions.
+              hmWith =
+                extra:
+                lib.evalModules {
+                  specialArgs = {
+                    inherit pkgs;
+                    inherit (inputs) kattakath-skills;
+                  };
+                  modules = [
+                    ../home/opera-bookmarks.nix
+                    {
+                      options = {
+                        local.opera.remoteDebugging = {
+                          enable = lib.mkEnableOption "stub";
+                          port = lib.mkOption {
+                            type = lib.types.port;
+                            default = 9222;
+                          };
+                        };
+                        home.packages = lib.mkOption {
+                          type = lib.types.listOf lib.types.package;
+                          default = [ ];
+                        };
+                        xdg.configFile = lib.mkOption {
+                          type = lib.types.attrsOf (
+                            lib.types.submodule { options.source = lib.mkOption { type = lib.types.path; }; }
+                          );
+                          default = { };
+                        };
+                        assertions = lib.mkOption {
+                          type = lib.types.listOf lib.types.unspecified;
+                          default = [ ];
+                        };
+                      };
+                      config.local.opera.bookmarks.enable = true;
+                    }
+                    extra
+                  ];
+                };
+              opts = (hmWith { }).options.local.opera.bookmarks.settings;
+              optLeaves = map (lib.splitString ".") (
+                lib.collect builtins.isString (lib.mapAttrsRecursiveCond (a: !(lib.isOption a)) (p: _: key p) opts)
+              );
+              failing =
+                extra: map (a: a.message) (builtins.filter (a: !a.assertion) (hmWith extra).config.assertions);
+              mentions = needle: extra: lib.any (lib.hasInfix needle) (failing extra);
+              hmMacos = config.flake.darwinConfigurations.macos.config.home-manager.users.${loginName};
+              contract = mkHostContract {
+                inherit pkgs;
+                name = "opera-bookmarks-schema-parity-eval";
+                subject = "local.opera.bookmarks.settings is generated 1:1 from the pinned plugin schema";
+                expect = [
+                  {
+                    name = "the schema parses at the pin and has leaves (${toString (builtins.length schemaLeaves)})";
+                    ok = schemaLeaves != [ ];
+                  }
+                  {
+                    name = "every schema leaf carries type, default, description and x-env";
+                    ok = lib.all (
+                      p:
+                      let
+                        l = leafAt p;
+                      in
+                      l ? type && l ? default && l ? description && l ? x-env
+                    ) schemaLeaves;
+                  }
+                  {
+                    name = "generated option leaves == schema leaves (both directions)";
+                    ok = lib.sort lib.lessThan (map key optLeaves) == lib.sort lib.lessThan (map key schemaLeaves);
+                  }
+                  {
+                    name = "every generated option default == its schema default";
+                    ok = lib.all (p: (lib.getAttrFromPath p opts).default == (leafAt p).default) schemaLeaves;
+                  }
+                  {
+                    name = "assertion fires: cdp.bind 0.0.0.0 without allowRemote";
+                    ok = mentions "is not loopback" { local.opera.bookmarks.settings.cdp.bind = "0.0.0.0"; };
+                  }
+                  {
+                    name = "assertion quiet: cdp.bind 0.0.0.0 WITH allowRemote";
+                    ok =
+                      !mentions "is not loopback" {
+                        local.opera.bookmarks.settings.cdp = {
+                          bind = "0.0.0.0";
+                          allowRemote = true;
+                        };
+                      };
+                  }
+                  {
+                    name = "assertion fires: cdp.port disagrees with remoteDebugging.port";
+                    ok = mentions "disagrees with local.opera.remoteDebugging.port" {
+                      local.opera.remoteDebugging = {
+                        enable = true;
+                        port = 9333;
+                      };
+                      local.opera.bookmarks.settings.cdp.port = 9444;
+                    };
+                  }
+                  {
+                    name = "cdp.port FOLLOWS remoteDebugging.port when not set by hand";
+                    ok =
+                      (hmWith {
+                        local.opera.remoteDebugging = {
+                          enable = true;
+                          port = 9333;
+                        };
+                      }).config.local.opera.bookmarks.settings.cdp.port == 9333;
+                  }
+                  {
+                    name = "macos: enabled, port 9222 from remoteDebugging, and NO config.json (all defaults)";
+                    ok =
+                      hmMacos.local.opera.bookmarks.enable
+                      && hmMacos.local.opera.bookmarks.settings.cdp.port == hmMacos.local.opera.remoteDebugging.port
+                      && !(hmMacos.xdg.configFile ? "opera-bookmarks/config.json");
+                  }
+                ];
+                advice = [
+                  "local.opera.bookmarks.settings is generated from the kattakath-skills plugin's"
+                  "config.schema.json (modules/home/opera-bookmarks.nix). A RED leg after a pin bump"
+                  "means the schema changed shape: map the new type in typeOf, or fix the plugin."
+                ];
+              };
+              rendered =
+                (hmWith { local.opera.bookmarks.settings.guard.previewThreshold = 9; })
+                .config.xdg.configFile."opera-bookmarks/config.json".source;
+            in
+            pkgs.runCommand "opera-bookmarks-schema-parity" { nativeBuildInputs = [ pkgs.jq ]; } ''
+              cat ${contract}
+              # check-jsonschema already ran when `rendered` was built; this pins its content.
+              [ "$(jq -cS . ${rendered})" = '{"guard":{"previewThreshold":9}}' ] \
+                || { echo "rendered config.json is not exactly the one non-default value:" >&2; cat ${rendered} >&2; exit 1; }
+              echo "rendered config.json: only the non-default value, schema-valid" | tee "$out"
+            '';
+
           markup-lsp-parity =
             let
               hm = config.flake.darwinConfigurations.macos.config.home-manager.users.${loginName};
