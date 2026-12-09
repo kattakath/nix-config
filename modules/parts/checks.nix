@@ -1431,6 +1431,28 @@ in
                 cat "$out"
               '';
 
+          # ---- opera-bookmarks, file mode, on a SYNTHETIC Bookmarks file ------------------
+          #
+          # Roots by key (Speed Dial, Pinboards, Trash), ls/tree/find/export, the dedupe
+          # preview (Trash ignored), HTML escaping, every write refusing with exit 3 when
+          # no Opera is reachable, and the usage codes. Every URL is *.example.invalid; the
+          # live CDP half runs only against a real Opera (packages/opera-bookmarks.mjs).
+          opera-bookmarks =
+            pkgs.runCommand "opera-bookmarks-check"
+              {
+                nativeBuildInputs = [
+                  pkgs.jq
+                  pkgs.shellcheck
+                ];
+              }
+              ''
+                shellcheck ${../../packages/opera-bookmarks-test.sh}
+                bash ${../../packages/opera-bookmarks-test.sh} \
+                  ${pkgs.callPackage ../../packages/opera-bookmarks.nix { }}/bin/opera-bookmarks > "$out" \
+                  || { cat "$out"; exit 1; }
+                cat "$out"
+              '';
+
           # ---- unpushed-report stays READ-ONLY -------------------------------------------
           #
           # Its only network call is `git ls-remote`, and every git argv pins
