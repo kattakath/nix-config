@@ -138,7 +138,8 @@ Smaller, single-purpose CLIs:
   approved 2026-12-08, all verbs. Writes run under `opera-cdp exec -- …`, which opens the port.
 - **`opera-cdp.nix`** — Opera's CDP port, opened by a lease and closed when idle
   (`status|on|off|exec|idle-close`). Never relaunches Opera under a live lease;
-  `checks.<system>.opera-cdp` counts relaunches against a stub Opera.
+  `checks.<system>.opera-cdp` counts relaunches against a stub Opera. Every relaunch
+  snapshots the tabs first (`opera-cdp-tabs.js`) and reopens any that do not come back.
 - **The media packages are NOT here — they are in the `media-cli` capsule.** Every media
   package, plus the media-*adjacent* tool `obs-fb-setup.nix`,
   lives in `modules/features/media-cli/packages/` — read that directory, not a list here. The
