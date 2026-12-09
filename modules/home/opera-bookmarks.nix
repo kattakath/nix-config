@@ -1,7 +1,12 @@
-# `local.opera.bookmarks`: the opera-bookmarks CLI on PATH, configured declaratively.
+# `local.opera.bookmarks`: settings and runtime for the opera-bookmarks plugin's CLI.
 #
-# The CLI, its settings and its tests are the kattakath/skills `opera-bookmarks` plugin
-# (pinned as `kattakath-skills`), which stays Nix-agnostic. This module is the Nix side.
+# The CLI, its settings and its tests are the kattakath/skills `opera-bookmarks` plugin,
+# enabled as a Claude Code plugin (./claude-plugins.nix operatorIds), which puts its bin/
+# on PATH in sessions. The plugin stays Nix-agnostic; this module is the Nix side: the
+# schema-generated config.json, and OPERA_BOOKMARKS_NODE, the Node 22 the plugin's
+# launcher runs on (the shell's `node` may be an older fnm version, which the CLI refuses).
+# The schema is read at the pinned rev (`kattakath-skills`), which must match the plugin
+# version the marketplace serves.
 #
 # ONE SOURCE FOR THE SETTINGS: the options are GENERATED from the plugin's own
 # config.schema.json (builtins.fromJSON) at the pinned rev. Type, default, bounds,
@@ -122,19 +127,13 @@ let
 in
 {
   options.local.opera.bookmarks = {
-    enable = lib.mkEnableOption "the opera-bookmarks CLI, configured from the plugin's schema";
-    package = lib.mkOption {
-      type = lib.types.package;
-      default = pkgs.callPackage ../../packages/opera-bookmarks.nix { src = pluginDir; };
-      defaultText = lib.literalExpression ''pkgs.callPackage ../../packages/opera-bookmarks.nix { src = "''${kattakath-skills}/plugins/opera-bookmarks"; }'';
-      description = "The opera-bookmarks package (default: packaged from the pinned kattakath/skills plugin).";
-    };
+    enable = lib.mkEnableOption "the opera-bookmarks plugin's settings (config.json) and its Node runtime";
     settings = toOptions [ ] schema;
   };
 
   config = lib.mkIf cfg.enable (
     lib.mkMerge [
-      { home.packages = [ cfg.package ]; }
+      { home.sessionVariables.OPERA_BOOKMARKS_NODE = "${pkgs.nodejs_22}/bin/node"; }
 
       # Follow the launcher's port (one source), unless set by hand.
       (lib.mkIf rd.enable { local.opera.bookmarks.settings.cdp.port = lib.mkDefault rd.port; })

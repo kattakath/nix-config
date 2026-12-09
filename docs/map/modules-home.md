@@ -167,10 +167,11 @@ in the repo can catch that; see that fixture file's header for the measurement.
   `opera-prefs-drift` compares them read-only. `remoteDebugging` opens CDP on 127.0.0.1:9222
   on demand (`opera-cdp exec`; closed by an idle tick after 15 min unused + user idle;
   packages/opera-cdp.nix); the header says why.
-- **`opera-bookmarks.nix`** — `local.opera.bookmarks`: the CLI from the pinned kattakath/skills
-  plugin, its `settings` options GENERATED from the plugin's `config.schema.json`. Writes a
-  schema-validated `config.json` only for non-default values; `cdp.port` follows
-  `remoteDebugging.port`. `checks.<system>.opera-bookmarks-schema-parity` keeps it 1:1.
+- **`opera-bookmarks.nix`** — `local.opera.bookmarks`: settings for the `opera-bookmarks`
+  PLUGIN (enabled in `claude-plugins.nix`; its CLI is the plugin's `bin/`, run on
+  `OPERA_BOOKMARKS_NODE` = Nix Node 22). `settings` options are GENERATED from the plugin's
+  `config.schema.json`; a schema-validated `config.json` is written only for non-default
+  values; `cdp.port` follows `remoteDebugging.port`. `checks.<system>.opera-bookmarks-schema-parity` keeps it 1:1.
 - **`default-browser.nix`** — `local.defaultBrowser`, a fleet-level concern rather than one
   browser's: the HTTP/HTTPS handler is a LaunchServices property any installed browser can
   hold, so it lives apart from any one browser's module. Takes `defaultbrowser`'s SHORT name — the last dot-component of the
