@@ -58,8 +58,10 @@ in
     # a mode change on a LAUNCHED app bundle (com.apple.macl) even to root —
     # though root may still delete it. Nix 2.36.0 skips that chmod for root on
     # Darwin (NixOS/nix#16626, ca82d93; issue NixOS/nix#6765); nixpkgs'
-    # `nix` (nixVersions.stable) is still 2.35.6. Backport only the libutil
-    # hunk (the test hunks do not apply to 2.35). nh-clean runs this Nix too:
+    # `nix` (nixVersions.stable) is still 2.35.6, so take nixpkgs' own nixVersions.nix_2_36
+    # (on cache.nixos.org) rather than backporting the hunk onto 2.35: a patched Nix
+    # compiles every component and its test suites from source (~20 min per cold build,
+    # darwin CI job 144854218218). nh-clean runs this Nix too:
     # nix-darwin's programs/nh.nix sets the daemon's `path = [ config.nix.package ]`.
     # grepped nix-darwin modules/programs/nh.nix for exclude/skip/gc options —
     # none exist, and no `programs.nh.clean` flag can step over a path.
@@ -67,16 +69,7 @@ in
     # adhoc-signed store binary changes identity on every Nix bump); deleting
     # the path by hand (the live tart is launched too, so it recurs).
     # Retires itself once `pkgs.nix` reaches 2.36; then delete this block.
-    nix.package =
-      lib.mkIf (lib.versionOlder pkgs.nix.version "2.36")
-        (pkgs.nixVersions.nixComponents_2_35.appendPatches [
-          (pkgs.fetchpatch {
-            name = "nix-darwin-root-delete-skips-chmod.patch";
-            url = "https://github.com/NixOS/nix/commit/ca82d934549cb96b5f3ba8d62b1ec97efa1cdda9.patch";
-            includes = [ "src/libutil/unix/file-system.cc" ];
-            hash = "sha256-objeqgxlu9VlZRqMMMaR24zIqCDg8outr/LKPzCE/I8=";
-          })
-        ]).nix-everything;
+    nix.package = lib.mkIf (lib.versionOlder pkgs.nix.version "2.36") pkgs.nixVersions.nix_2_36;
 
     # Virtualization.framework + Rosetta, boots on demand, stops after 10 idle
     # minutes. ADR-017 § 3a and ADR-018 G2 measured it against Determinate's
