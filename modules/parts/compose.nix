@@ -28,7 +28,6 @@ let
     agent-skills-excalidraw
     agent-skills-mac-automation
     agent-skills-vercel-agent
-    nixpkgs-claude-code
     kattakath-skills
     ;
 
@@ -107,7 +106,6 @@ let
             agent-skills-excalidraw
             agent-skills-mac-automation
             agent-skills-vercel-agent
-            nixpkgs-claude-code
             # kattakath-skills: modules/home/default.nix imports
             # plugins/markup-lsp/servers.nix from it (checks.nix also reads the input).
             kattakath-skills
