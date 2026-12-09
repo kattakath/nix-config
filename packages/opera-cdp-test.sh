@@ -27,11 +27,8 @@ case "$1" in
     fi
     [ -e "$S/cdp" ] ;;
   running) [ -e "$S/running" ] ;;
-  open-cdp) sleep 0.3; touch "$S/running" "$S/cdp"; echo open-cdp >>"$S/log"; shift; echo "open-cdp $*" >>"$S/argv"; echo "Opera $*" >"$S/argvnow" ;;
-  open-plain) sleep 0.3; touch "$S/running"; rm -f "$S/cdp"; echo open-plain >>"$S/log"; shift; echo "open-plain $*" >>"$S/argv"; echo "Opera $*" >"$S/argvnow" ;;
-  argv) cat "$S/argvnow" 2>/dev/null || echo Opera ;;
-  proxy-pref) cat "$S/proxypref" 2>/dev/null || echo "|" ;;
-  age) cat "$S/age" 2>/dev/null || echo 999 ;;
+  open-cdp) sleep 0.3; touch "$S/running" "$S/cdp"; echo open-cdp >>"$S/log"; shift; echo "open-cdp $*" >>"$S/argv" ;;
+  open-plain) sleep 0.3; touch "$S/running"; rm -f "$S/cdp"; echo open-plain >>"$S/log"; shift; echo "open-plain $*" >>"$S/argv" ;;
   quit) echo quit >>"$S/log"; [ -e "$S/noquit" ] || rm -f "$S/running" "$S/cdp" ;;
   quit-warn) cat "$S/quitwarn" 2>/dev/null || echo false ;;
   user-idle) cat "$S/idle" 2>/dev/null || echo 0 ;;
@@ -209,61 +206,6 @@ n_rr="$(grep -cF -- '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1' 
 grep -qF -- '--proxy-server' "$S/argv" && [ "$(grep -c 'socks5' <(reset; "$bin" on >/dev/null 2>&1; cat "$S/argv"))" = 0 ] \
   && ok "default build: no proxy flag" || no "default build carries a proxy flag"
 
-# 14. guard: an Opera started outside opera-cdp (no proxy flag) is relaunched ONCE through the VPN
-reset
-echo "Opera" >"$S/argvnow"
-"$bin_vpn" guard 2>/dev/null
-[ "$(count quit)" = 1 ] && grep -qF -- "$px" "$S/argvnow" && [ "$(count notify)" = 1 ] \
-  && ok "guard: flag-less Opera -> one relaunch through the VPN (safety net order: $(tr '\n' ' ' <"$S/log"))" || no "guard relaunch: $(tr '\n' ' ' <"$S/log")"
-"$bin_vpn" guard 2>/dev/null
-[ "$(count quit)" = 1 ] && ok "guard: Opera already on the VPN -> nothing" || no "guard relaunched a VPN Opera"
-
-# 14b. the profile's proxy pref covers PAGES only, not Opera's own traffic -> a flag-less
-#      Opera is relaunched even with the pref; the log says the pages were covered.
-ev="$XDG_STATE_HOME/opera-cdp/events.log"
-reset
-echo "Opera" >"$S/argvnow"
-echo "fixed_servers|socks5://127.0.0.1:25348" >"$S/proxypref"
-"$bin_vpn" guard 2>/dev/null
-[ "$(count quit)" = 1 ] && grep -qF -- "$px" "$S/argvnow" && grep -q 'pages were on the tunnel via the profile pref' "$ev" \
-  && ok "guard: pref present but no flag -> relaunched with the flag (logged: pages were covered)" || no "pref-only Opera not relaunched: $(tr '\n' ' ' <"$S/log")"
-reset
-echo "Opera" >"$S/argvnow"
-"$bin_vpn" guard 2>/dev/null
-grep -q 'pages were DIRECT (no profile pref)' "$ev" && ok "guard: no pref -> logged as pages DIRECT" || no "no-pref log line: $(cat "$ev" 2>/dev/null)"
-
-# 14c. a JUST-launched flag-less Opera (still restoring) is left alone until it is 20 s old
-reset
-echo "Opera" >"$S/argvnow"
-echo 4 >"$S/age"
-"$bin_vpn" guard 2>/dev/null
-[ "$(count quit)" = 0 ] && [ "$(count snapshot)" = 0 ] && grep -q 'only 4 s old; waiting for its restore' "$ev" \
-  && ok "guard: Opera 4 s old -> no snapshot, no quit (waits for restore), logged" || no "guard raced a fresh launch: $(tr '\n' ' ' <"$S/log")"
-echo 25 >"$S/age"
-"$bin_vpn" guard 2>/dev/null
-[ "$(count quit)" = 1 ] && grep -q 'snapshot taken after 25 s, tabs stable' "$ev" \
-  && ok "guard: same Opera at 25 s -> relaunched, logged 'snapshot taken after 25 s, tabs stable'" || no "guard did not act at 25 s: $(cat "$ev")"
-
-# 15. guard never relaunches under a live lease
-reset
-"$bin_vpn" exec -- sh -c 'sleep 3' &
-a=$!
-sleep 1.5
-echo "Opera" >"$S/argvnow"
-before="$(count quit)"
-"$bin_vpn" guard 2>/dev/null
-[ "$(count quit)" = "$before" ] && ok "guard: lease live -> no relaunch" || no "guard relaunched under a lease"
-wait "$a"
-
-# 16. guard: Opera not running, or no VPN configured -> nothing
-reset
-rm -f "$S/running"
-"$bin_vpn" guard 2>/dev/null; r=$?
-[ "$r" = 0 ] && [ "$(count quit)" = 0 ] && [ "$(count open-plain)" = 0 ] && ok "guard: Opera not running -> nothing" || no "guard launched Opera (rc=$r)"
-reset
-echo "Opera" >"$S/argvnow"
-"$bin" guard 2>/dev/null; r=$?
-[ "$r" = 0 ] && [ "$(count quit)" = 0 ] && ok "guard without a VPN proxy -> no-op" || no "default-build guard acted (rc=$r)"
 
 # 17. a CDP probe that fails while ANOTHER caller holds a lease never relaunches Opera
 ev="$XDG_STATE_HOME/opera-cdp/events.log"
