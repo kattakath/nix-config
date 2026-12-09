@@ -90,9 +90,13 @@ let
     runtimeInputs = [ cfg.package ];
     text = ''
       export OLLAMA_HOST=${lib.escapeShellArg "${cfg.host}:${toString cfg.port}"}
+      # launchd gives a daemon NO $HOME, and the ollama CLIENT panics without one
+      # ("panic: $HOME is not defined", exit 2; measured 2026-12-09, and this job
+      # pulled nothing until it was set). Same home as the daemon's own HOME.
+      export HOME=${lib.escapeShellArg (dirOf cfg.modelsPath)}
       for _ in $(seq 1 60); do ollama list >/dev/null 2>&1 && break; sleep 2; done
-      if ! have="$(ollama list 2>/dev/null)"; then
-        echo "nix-ollama-pull: server not answering on $OLLAMA_HOST; next run retries" >&2
+      if ! have="$(ollama list 2>&1)"; then
+        echo "nix-ollama-pull: 'ollama list' failed on $OLLAMA_HOST (next run retries): $have" >&2
         exit 0
       fi
       rc=0
