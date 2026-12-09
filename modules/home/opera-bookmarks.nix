@@ -102,6 +102,23 @@ let
     "::1"
     "localhost"
   ];
+
+  # `cdp.url` (schema 1.2.0+) overrides bind and port, so its HOST must pass the same
+  # loopback rule, or a URL would walk around the bind assertion. "" = unset. A value
+  # that does not parse as scheme://host[:port] is treated as its own host and fails.
+  url = cfg.settings.cdp.url or "";
+  # Two host forms: a bracketed IPv6 literal ([::1], which contains ':'), or a plain
+  # name/IPv4 (no ':' or '/'). Groups: 1 = either form, 2 = inside brackets, 3 = plain.
+  urlHost =
+    let
+      m = builtins.match "[a-zA-Z][a-zA-Z0-9+.-]*://(\\[([^]]*)]|([^]/:[]*))(:[0-9]+)?(/.*)?" url;
+    in
+    if m == null then
+      url
+    else if builtins.elemAt m 1 != null then
+      builtins.elemAt m 1
+    else
+      builtins.elemAt m 2;
 in
 {
   options.local.opera.bookmarks = {
@@ -131,6 +148,10 @@ in
           {
             assertion = cfg.settings.cdp.allowRemote || lib.elem cfg.settings.cdp.bind loopback;
             message = "local.opera.bookmarks.settings.cdp.bind = \"${cfg.settings.cdp.bind}\" is not loopback. CDP gives full control of the signed-in browser; set settings.cdp.allowRemote = true only if that exposure is intended.";
+          }
+          {
+            assertion = url == "" || cfg.settings.cdp.allowRemote || lib.elem urlHost loopback;
+            message = "local.opera.bookmarks.settings.cdp.url = \"${url}\" points at host \"${urlHost}\", which is not loopback; it overrides cdp.bind. Set settings.cdp.allowRemote = true only if that exposure is intended.";
           }
           {
             assertion = !rd.enable || cfg.settings.cdp.port == rd.port;
