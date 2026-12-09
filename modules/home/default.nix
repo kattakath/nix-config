@@ -481,15 +481,11 @@ in
     # that reopens anything missing, and the "Quit Opera?" gate (packages/opera-cdp.nix),
     # proven live on this profile in three test windows.
     remoteDebugging.autoClose.enable = true;
-    # Opera-only VPN (./opera.nix), switched on in the operator's window 2026-12-09. The
-    # guard relaunches an Opera started without the proxy through the tunnel within a
-    # minute; the WebRTC pref merges only while Opera is quit.
+    # Opera-only VPN (./opera.nix), switched on in the operator's window 2026-12-09. Pages
+    # go through the tunnel via the profile proxy pref on every launch; the prefs merge
+    # only while Opera is quit.
     vpn.enable = true;
     vpn.socksPort = 25348;
-    # Re-enabled 2026-12-09 with the settle-before-snapshot fix (after a pause: the guard
-    # had quit a just-launched Opera ~4 s in, mid-restore, and the tabs were lost). It now
-    # waits until Opera is >= 20 s old with a stable tab count (packages/opera-cdp.nix).
-    vpn.guard.enable = true;
     # The opera-bookmarks PLUGIN's settings and Node runtime (./opera-bookmarks.nix): options
     # generated from its schema; every setting stays at its default, so no config.json is written.
     bookmarks.enable = true;
