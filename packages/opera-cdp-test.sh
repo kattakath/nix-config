@@ -19,8 +19,8 @@ cat >>"$stub" <<'STUB'
 case "$1" in
   probe) [ -e "$S/cdp" ] ;;
   running) [ -e "$S/running" ] ;;
-  open-cdp) sleep 0.3; touch "$S/running" "$S/cdp"; echo open-cdp >>"$S/log" ;;
-  open-plain) sleep 0.3; touch "$S/running"; rm -f "$S/cdp"; echo open-plain >>"$S/log" ;;
+  open-cdp) sleep 0.3; touch "$S/running" "$S/cdp"; echo open-cdp >>"$S/log"; shift; echo "open-cdp $*" >>"$S/argv" ;;
+  open-plain) sleep 0.3; touch "$S/running"; rm -f "$S/cdp"; echo open-plain >>"$S/log"; shift; echo "open-plain $*" >>"$S/argv" ;;
   quit) rm -f "$S/running" "$S/cdp"; echo quit >>"$S/log" ;;
   user-idle) cat "$S/idle" 2>/dev/null || echo 0 ;;
   snapshot) [ -e "$S/snapfail" ] && exit 1; printf '[["u1","u2"]]' >"$2"; echo snapshot >>"$S/log"; echo 2 ;;
@@ -161,5 +161,17 @@ reset
 "$bin" off >/dev/null 2>&1
 [ "$(tr '\n' ' ' <"$S/log")" = "snapshot quit open-plain reconcile " ] \
   && ok "off: snapshot -> quit -> open -> reconcile" || no "off order: $(tr '\n' ' ' <"$S/log")"
+
+# 10. EVERY launch carries --restore-last-session (the profile restores nothing without it)
+reset
+rm -f "$S/argv"
+"$bin" on >/dev/null 2>&1
+"$bin" off >/dev/null 2>&1
+rm -f "$S/running"
+"$bin" exec -- true
+n_all="$(wc -l <"$S/argv")"
+n_flag="$(grep -c -- '--restore-last-session' "$S/argv")"
+[ "$n_all" -ge 3 ] && [ "$n_all" = "$n_flag" ] \
+  && ok "every launch ($n_all: on, off, cold exec) carries --restore-last-session" || no "flag on $n_flag of $n_all launches"
 
 exit "$fail"
