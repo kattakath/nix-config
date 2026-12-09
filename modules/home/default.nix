@@ -481,9 +481,10 @@ in
     # that reopens anything missing, and the "Quit Opera?" gate (packages/opera-cdp.nix),
     # proven live on this profile in three test windows.
     remoteDebugging.autoClose.enable = true;
-    # Opera-only VPN (./opera.nix). OFF until the operator's switch-over window: turning
-    # it on makes the guard relaunch Opera through the tunnel within a minute.
-    vpn.enable = false;
+    # Opera-only VPN (./opera.nix), switched on in the operator's window 2026-12-09. The
+    # guard relaunches an Opera started without the proxy through the tunnel within a
+    # minute; the WebRTC pref merges only while Opera is quit.
+    vpn.enable = true;
     vpn.socksPort = 25348;
     # The opera-bookmarks PLUGIN's settings and Node runtime (./opera-bookmarks.nix): options
     # generated from its schema; every setting stays at its default, so no config.json is written.
