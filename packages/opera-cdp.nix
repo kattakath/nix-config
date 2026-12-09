@@ -50,6 +50,7 @@
   curl,
   coreutils,
   gnused,
+  jq,
   port ? 9222,
   closeOnLastLease ? false,
   idleMinutes ? 15,
@@ -63,6 +64,7 @@ writeShellApplication {
     curl
     coreutils
     gnused
+    jq
   ];
   text = ''
     port=${toString port}
@@ -102,7 +104,22 @@ writeShellApplication {
       /usr/bin/osascript -e "display notification \"$1\" with title \"opera-cdp\"" >/dev/null 2>&1 || true
     }
     snapfile="$state/tabs.json"
-    quit() { if [ -n "$stub" ]; then "$stub" quit; else /usr/bin/osascript -e 'tell application "Opera" to quit'; fi; }
+    # A quit Apple Event that meets Opera's "Quit Opera?" dialog stays PENDING inside
+    # Opera after we give up: a later click on Quit (or a stray Return on the default
+    # button) then exits Opera with no relaunch. A sent event cannot be revoked, so the
+    # quit is never sent unless the profile has that warning OFF
+    # (ui.warn_on_quitting_opera_with_multiple_tabs = false, declared in local.opera;
+    # unset or true shows the dialog with 3+ tabs, measured on throwaways 2026-12-09).
+    # The bounded timeout keeps osascript from blocking for the default 120 s.
+    quit_warning_off() {
+      if [ -n "$stub" ]; then [ "$("$stub" quit-warn)" = false ]; return; fi
+      [ "$(jq -r '.ui.warn_on_quitting_opera_with_multiple_tabs' \
+        "$HOME/Library/Application Support/com.operasoftware.Opera/Default/Preferences" 2>/dev/null)" = false ]
+    }
+    quit() {
+      if [ -n "$stub" ]; then "$stub" quit; return; fi
+      /usr/bin/osascript -e 'with timeout of 20 seconds' -e 'tell application "Opera" to quit' -e 'end timeout' >/dev/null 2>&1 || true
+    }
     user_idle_s() {
       if [ -n "$stub" ]; then "$stub" user-idle; return; fi
       /usr/sbin/ioreg -c IOHIDSystem | /usr/bin/awk '/HIDIdleTime/ {print int($NF/1000000000); exit}'
@@ -162,6 +179,10 @@ writeShellApplication {
       local had=0 snapped=0
       if running; then
         had=1
+        if ! quit_warning_off; then
+          echo "opera-cdp: Opera's \"Quit Opera?\" warning is on, so a quit could stall and exit later with no relaunch; not quitting (local.opera.preferences.ui.warn_on_quitting_opera_with_multiple_tabs = false, then activate while Opera is quit)" >&2
+          return 1
+        fi
         # The snapshot comes FIRST and gates the quit: no snapshot, no quit.
         if ! snapped="$( (umask 077; tabs snapshot "$snapfile") 2>/dev/null)"; then
           echo "opera-cdp: could not snapshot Opera's tabs (Automation consent for Opera?); not quitting" >&2
@@ -169,7 +190,11 @@ writeShellApplication {
         fi
         quit
         for _ in $(seq 1 60); do running || break; sleep 0.5; done
-        if running; then echo "opera-cdp: Opera did not quit (a dialog open?); nothing changed" >&2; return 1; fi
+        if running; then
+          echo "opera-cdp: Opera did not quit (a dialog open?). Nothing relaunched; if it exits later, reopen with: open -a Opera --args --restore-last-session (tab snapshot kept)" >&2
+          notify "Opera did not quit. If it exits later, reopen it from opera-cdp's note; tabs are snapshotted."
+          return 1
+        fi
       fi
       if [ "$1" = cdp ]; then open_cdp; else open_plain; fi
       [ "$had" = 1 ] || return 0
