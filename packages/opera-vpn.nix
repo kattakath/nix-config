@@ -50,7 +50,31 @@ writeShellApplication {
 
     case "''${1:-status}" in
       status) ;;
-      *) echo "usage: opera-vpn status" >&2; exit 64 ;;
+      notify)
+        # For the launchd tick: run `status`, and post a macOS notification ONLY when its
+        # exit code changes (down once, recovered once; no repeats). State: the last code.
+        st="''${XDG_STATE_HOME:-$HOME/.local/state}/opera-vpn"
+        mkdir -p "$st"
+        set +e
+        out="$("$0" status 2>&1)"
+        now=$?
+        set -e
+        last="$(cat "$st/last-rc" 2>/dev/null || echo 0)"
+        echo "$now" >"$st/last-rc"
+        if [ "$now" != "$last" ]; then
+          case "$now" in
+            0) msg="Opera VPN recovered: all checks pass." ;;
+            1) msg="Opera VPN DOWN or misconfigured: $(printf '%s\n' "$out" | grep -m1 -E 'NOT running|NO answer|listens on|DIFFERS|SAME AS DIRECT' | cut -c1-110)" ;;
+            2) msg="Opera proxy pref missing: a launch without opera-cdp would browse DIRECT." ;;
+            3) msg="Declared Opera prefs not applied: quit Opera, then activate." ;;
+            *) msg="opera-vpn status exited $now." ;;
+          esac
+          /usr/bin/osascript -e "display notification \"''${msg//\"/}\" with title \"opera-vpn\"" >/dev/null 2>&1 || true
+          echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) rc $last -> $now: $msg"
+        fi
+        exit 0
+        ;;
+      *) echo "usage: opera-vpn status | notify" >&2; exit 64 ;;
     esac
 
     rc=0

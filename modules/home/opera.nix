@@ -254,8 +254,30 @@ in
         for f in manifest.json background.js; do
           run install -m 644 ${badgeSrc}/"$f" "$badge/$f"
         done
+        # The HOME country (a DIRECT echo, not through the tunnel), so the badge can tell
+        # "exit == home" (bypassed) from a real tunnel exit. Local only, never in the repo.
+        # Best-effort: offline or slow keeps the previous marker and never fails activate.
+        if home_cc="$(${lib.getExe pkgs.curl} -fsS --max-time 5 https://ifconfig.co/json 2>/dev/null \
+            | ${lib.getExe pkgs.jq} -r '.country_iso // empty' 2>/dev/null)" && [ -n "$home_cc" ]; then
+          [ -n "''${DRY_RUN:-}" ] || ${pkgs.coreutils}/bin/printf '{"home":"%s"}\n' "$home_cc" > "$badge/home.json" || true
+        fi
       ''
     );
+
+    # Down/up alerts: `opera-vpn notify` every 5 min posts a notification only when the
+    # status exit code changes (edge-triggered, no repeats). arg0 nix-opera-vpn-notify.
+    launchd.agents.opera-vpn-notify = lib.mkIf vpn.enable {
+      enable = true;
+      config = {
+        ProgramArguments = [
+          (lib.getExe opera-vpn)
+          "notify"
+        ];
+        StartInterval = 300;
+        StandardOutPath = "${config.home.homeDirectory}/Library/Logs/opera-vpn.log";
+        StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/opera-vpn.log";
+      };
+    };
 
     home.sessionVariables = lib.mkIf rd.enable { OPERA_CDP_PORT = toString rd.port; };
 
