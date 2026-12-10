@@ -226,7 +226,8 @@ these before acting in their area:
   implemented**), [`ADR-004`](docs/secrets-recovery-and-identity-adr.md) and
   [`ADR-005`](docs/iac-coverage-adr.md) (implemented), [`ADR-006`](docs/mcp-gateway-succession-adr.md)
   (**MOOT**), [`ADR-007`](docs/agent-interop-adr.md) (ACP is the rail; `claude mcp serve` is
-  **CLOSED** — it bypasses every deny rule and hook).
+  **CLOSED** — it bypasses every deny rule and hook), [`ADR-024`](docs/agent-parity-adr.md)
+  (Grok reads the guard layer live; **never `/import-claude`**).
 - [`docs/secrets-and-keychain.md`](docs/secrets-and-keychain.md) — read before touching `secrets/`.
 - [`docs/answer-shape-evidence.md`](docs/answer-shape-evidence.md) — a diagram carrying no
   data measurably HURTS.

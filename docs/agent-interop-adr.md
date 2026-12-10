@@ -3,7 +3,8 @@
 **Status:** **DECIDED 2026-09-29. Partially implemented** — `acpx` packaged and installed
 (§7a), the two stale agent pins bumped (§7b). The Antigravity lane is **closed on licensing**
 (§4) and the `claude mcp serve` lane is **closed on security** (§3). Nothing further is
-planned; §8 names the conditions that would reopen either.
+planned; §8 names the conditions that would reopen either. Guard parity across agents:
+[ADR-024](agent-parity-adr.md).
 
 **The ask, verbatim:** *"We have Grok Build and Antigravity CLI installed … Is there a way
 Claude Code can (or vice-versa) effectively utilize them when required? … By extending the AI
@@ -151,15 +152,12 @@ what it is for. What is closed is **driving it from another agent**.
 
 ## 5. OPEN and already solved: the Grok lane
 
-Claude→Grok delegation needs **no new code**. `xai-grok-build` — installed, and **authored by
-xAI** — already ships a 1,107-line bridge with a `grok-delegate` subagent, session transfer,
-`--resume`, background jobs, and `--permission-mode plan`, running under this repo's own
-`nix-agent-read-only` sandbox profile (`modules/home/default.nix`).
-
-That sandbox is the part worth keeping in view: it is **kernel-enforced** (macOS Seatbelt) and
-denies `~/.ssh`, `~/.aws`, `~/.docker`, `~/.config/gh`, `**/*.pem`, `**/*.age`, `**/.env`.
-**No equivalent profile exists for `agy`** — which is a second, independent reason §4 stays
-closed.
+> **Superseded in part (2026-12-10).** The xAI `grok-build` plugin, its bridge and the
+> `nix-agent-read-only` sandbox profile this section described were purged in `435ae7bc`;
+> the `grok` CLI stays. Grok now enforces the fleet's own guard layer (deny rules, the Bash
+> guard, the Stop gate) from the Claude files it reads live, proven by fired probes:
+> [ADR-024](agent-parity-adr.md). §4 no longer leans on the sandbox comparison; its own two
+> reasons stand.
 
 ### 5a. Images: delegate to the CLI, do NOT call the API
 

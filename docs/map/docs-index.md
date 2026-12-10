@@ -173,6 +173,8 @@ the ten docs CLAUDE.md alone used to name. Add a new `docs/*.md` row HERE.
   detector, `cf-tunnel-rotate`, token vault retired; MFA at the IdP. **B-lite DESIGNED, not built**: Mac client + short-lived SSH certs.)
   [`ADR-023`](../wireproxy-bind-adr.md) (**ACCEPTED 2026-12-10**, five lanes live, `wireproxyAgents` removed: `wg-egress`, a Nix-declared
   roster, agenix role keys, render at start, flock leases; `pairSharing = false` from T5; qBittorrent option B.)
+  [`ADR-024`](../agent-parity-adr.md) (**ACCEPTED 2026-12-10**, P1 Grok pilot: Grok enforces the deny rules, Bash guard and Stop gate
+  from the Claude files it reads live, proven by `scripts/grok-guard-smoke.sh`; un-enforced guards listed with backstops; never `/import-claude`.)
   [`ADR-022`](../raspberry-host-key-agenix-adr.md) (**PROPOSED 2026-12-10**: stable Pi host key in the Keychain, `debugfs`-injected
   into the image before `dd`; agenix for the ping key + Grafana env; token and Wi-Fi stay on FAT; caligula rejected.)
 - [`docs/workspace-runbook.md`](../workspace-runbook.md) — Workspace by hand (the provider is
