@@ -122,7 +122,7 @@ self-updates them). Why: [`docs/agent-resource-externalization.md`](docs/agent-r
 **Rules** (`.claude/rules/`): [`git-purity`](.claude/rules/git-purity.md),
 [`pr-title`](.claude/rules/pr-title.md), [`landing-changes`](.claude/rules/landing-changes.md),
 [`launchd-naming`](.claude/rules/launchd-naming.md), [`upstream-first`](.claude/rules/upstream-first.md),
-[`store-copied-trees`](.claude/rules/store-copied-trees.md).
+[`store-copied-trees`](.claude/rules/store-copied-trees.md), [`wg-egress`](.claude/rules/wg-egress.md).
 
 **Hooks** (`.claude/hooks/`): `stop-gate.js` and `pretooluse-bash-guard.js` live here, but the
 `superhook` and `nix-flake-kit` PLUGIN hooks invoke them, finding them by convention. **Do not wire them in
