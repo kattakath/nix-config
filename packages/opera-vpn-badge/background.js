@@ -75,20 +75,9 @@ function bypassed() {
   });
 }
 
-// OFF state: a grey "off" disc. Drawn, like the others, so nothing is bundled.
-function off() {
-  return icon((ctx, s) => {
-    ctx.fillStyle = "#6e7781";
-    ctx.beginPath();
-    ctx.arc(s / 2, s / 2, s / 2, 0, 2 * Math.PI);
-    ctx.fill();
-    ctx.fillStyle = "#fff";
-    ctx.font = `bold ${Math.round(s * 0.4)}px sans-serif`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("off", s / 2, s / 2 + s * 0.03);
-  });
-}
+// OFF state: the black flag emoji, so it keeps the rectangular flag shape of the ON state
+// (operator's choice, 2026-12-10).
+const off = () => emoji("\u{1F3F4}");
 
 // The toggle is Chromium's own proxy API. An extension-controlled proxy outranks both the
 // profile pref and the --proxy-server launch flag, so "off" = this extension sets DIRECT,
