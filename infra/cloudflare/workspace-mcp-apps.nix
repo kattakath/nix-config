@@ -320,9 +320,6 @@
         service = "forms-mcp";
         region = "us-central1";
         family = "forms";
-        # The IAP canary (infra/gcp/self-hosted-mcp.nix § IAP, STAGED): `true` turns IAP on
-        # for this service and drops its allUsers invoker. Absent elsewhere means off.
-        iap = false;
       };
       path = "/mcp";
       scopes = [
