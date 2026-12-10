@@ -344,6 +344,34 @@
   # A changed token still installs at the next boot, or by a manual restart over the LAN.
   systemd.services.firmware-file-cloudflared-token.restartIfChanged = false;
 
+  # Finish a tunnel-token rotation (cf-tunnel-rotate) that a reboot interrupted. Inert unless
+  # the rotation left a token in /var/lib/cf-tunnel-rotate: a PROVEN one is installed (FAT
+  # first) and the connector restarted; an UNPROVEN one is tried only if the installed token
+  # no longer connects, and the old one is put back if neither does. The body is the SAME
+  # script the Mac streams for a rotation (packages/cf-tunnel-rotate-remote.nix, verb
+  # `pending`), so there is one implementation, tested by checks.<system>.cf-tunnel-rotate.
+  # After the connector, because both cases judge by the connector's /ready.
+  systemd.services.cf-tunnel-rotate-pending = {
+    description = "Finish a tunnel-token rotation a reboot interrupted";
+    after = [
+      "cloudflared-connector.service"
+      "network-online.target"
+    ];
+    wants = [ "network-online.target" ];
+    wantedBy = [ "multi-user.target" ];
+    # A switch must not run it mid-deploy; it is for boot.
+    restartIfChanged = false;
+    unitConfig.ConditionPathExists = [
+      "|/var/lib/cf-tunnel-rotate/proven-token"
+      "|/var/lib/cf-tunnel-rotate/unproven-token"
+    ];
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${lib.getExe (pkgs.callPackage ../packages/cf-tunnel-rotate-remote.nix { })} pending";
+      TimeoutStartSec = "10min";
+    };
+  };
+
   # ADR-011 step 4-5: metrics + WARN+ journal to Grafana Cloud. The unit list
   # (modules/_lib/raspberry-units.nix, shared with the Grafana "service not active" alert) is
   # the services whose state is worth a panel or an alert.
