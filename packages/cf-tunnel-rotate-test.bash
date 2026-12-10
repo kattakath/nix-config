@@ -32,7 +32,7 @@ mkdir -p "$stubs"
 export FAKE="$work/fake" FAKE_PATH="$stubs:$PATH"
 # The Pi unit's waits, shortened (they are seams in the Pi script, captured into its unit).
 export CF_TUNNEL_ROTATE_MAIN_WAIT=4 CF_TUNNEL_ROTATE_HOLD_CAP=25
-tunnel=11111111-2222-3333-4444-555555555555
+tunnel=11111111-abcd-3333-4444-555555555555
 old_secret=$(printf 'fixture-old-secret-0123456789abcdefghij' | base64 -w0)
 api_token=fixture-cloudflare-api-token
 : >"$out"
@@ -481,7 +481,7 @@ ok "$case_name"
 
 case_name="an invalid new token (another tunnel): the Pi refuses before the PATCH"
 reset
-echo 99999999-2222-3333-4444-555555555555 >"$FAKE/state-tunnel"
+echo 99999999-abcd-3333-4444-555555555555 >"$FAKE/state-tunnel"
 run 2 --ready-timeout 20
 ! patched || fail "$case_name: it PATCHed"
 old_intact
