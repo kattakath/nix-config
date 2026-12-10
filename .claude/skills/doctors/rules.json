@@ -743,12 +743,12 @@
       "id": "FD-E15-qbittorrent-unproxied",
       "doctor": "fleet-doctor",
       "section": "fleet-doctor § E15",
-      "shortDescription": "qBittorrent is not on the VPN provider's SOCKS5 proxy (operator decision 2026-12-10): [Network] Proxy\\Type is not SOCKS5, the BitTorrent proxy profile or [BitTorrent] Session\\ProxyPeerConnections is off, hostname lookup is local, router port mapping is on, or auth/host is unset",
+      "shortDescription": "qBittorrent is not on the wg-egress torrent lane (decision D-B, option B, ADR-023): the [Network] proxy is not SOCKS5 at 127.0.0.1 on the roster's torrent port, auth is on or a credential key is stored, a BitTorrent/Misc/RSS proxy profile or peer proxying is off, hostname lookup is local, router port mapping is on, DHT/PeX/LSD is on, or anonymous mode is off",
       "statusOnFinding": "warn",
       "checkKey": "macos:qbittorrent-proxy",
-      "detect": "awk over the [Network] and [BitTorrent] sections of QBITTORRENT_INI (else ~/.config/qBittorrent/qBittorrent.ini) for qBittorrent 5.3.1's proxy keys; prints finding names only, never the host, username or password",
-      "evidence": ["NO-SOCKS5-PROXY / BT-NOT-PROXIED / PEERS-NOT-PROXIED (torrent traffic from the home IP)", "LOCAL-DNS (Proxy\\HostnameLookupEnabled not true)", "PORT-MAPPING-ON (PortForwardingEnabled not false; absent defaults to true)", "NO-AUTH / NO-PROXY-HOST (the proxy cannot work)"],
-      "vacuousWhen": "the ini is absent or unreadable (skipped)"
+      "detect": "awk over the [Network] and [BitTorrent] sections of QBITTORRENT_INI (else ~/.config/qBittorrent/qBittorrent.ini) for qBittorrent 5.3.1's proxy and session keys, against the expected port from a narrowed nix eval of darwinConfigurations.macos.config.local.wgEgress.consumers.torrent.listener.port (WG_ROSTER_JSON overrides it, E19's shape); Proxy\\Username and Proxy\\Password are tested for presence only; prints finding classes, key names and port numbers only",
+      "evidence": ["NO-SOCKS5-PROXY / NOT-LOOPBACK-PROXY / PORT-DRIFT (the proxy is not the roster's torrent listener)", "BT-NOT-PROXIED / MISC-NOT-PROXIED / RSS-NOT-PROXIED / PEERS-NOT-PROXIED (traffic from the home IP)", "LOCAL-DNS (Proxy\\HostnameLookupEnabled not true)", "PORT-MAPPING-ON (PortForwardingEnabled not false; absent defaults to true)", "DHT-ON / PEX-ON / LSD-ON (absent defaults to on)", "ANONYMOUS-MODE-OFF", "AUTH-ON / CREDENTIAL-KEY-PRESENT (option B has no credential)"],
+      "vacuousWhen": "the ini is absent or unreadable (skipped); for PORT-DRIFT only, the roster does not evaluate or has no torrent consumer"
     },
     {
       "id": "FD-E16-airplay-listener",
