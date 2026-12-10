@@ -228,6 +228,18 @@ in
       # against the budget, never read by Nix, so no .age.
       desktop.external = "wgApp";
     };
+    # One consumer per commit (C6+). Same loopback ports as the retired wireproxyAgents
+    # lanes, so the scrape harness and mail-cloak need no change.
+    consumers = {
+      scrape-c = {
+        role = "scrape";
+        server = "s3";
+        listener = {
+          kind = "http";
+          port = 25347;
+        };
+      };
+    };
   };
   local.tart =
     let
