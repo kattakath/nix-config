@@ -391,7 +391,9 @@ by pulling with **no** VM slot held (a first pull is **hundreds** of GB:
 `macos-runner:tahoe` measured 222 GB on 2026-09-06, and needed ~138 GB of free
 space while staging; the slimmer `macos-tahoe-xcode` image is 86.31 GB of non-zero
 chunks by its manifest, 2026-12-10), then takes a slot for the single throwaway pin boot. Only
-once every declared base and pin exist does it delete superseded `tr-base-*`;
+once every declared base and pin exist does it delete superseded `tr-base-*`,
+the declared images' OCI cache entries (the base is an APFS clone of one) and
+pins of images no longer declared;
 it fails closed on an empty live set or a failed `tart list`. GitHub controllers
 only wait for the base; the GitLab lane clones it by name
 (`gitlabRunner.defaultImage = config.local.tart.baseImageNames.<name>`). Watch
