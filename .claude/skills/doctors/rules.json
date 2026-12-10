@@ -740,14 +740,14 @@
       "vacuousWhen": "no transcript file was scanned (scanned: 0); skipped when no transcript location exists"
     },
     {
-      "id": "FD-E15-qbittorrent-unbound",
+      "id": "FD-E15-qbittorrent-unproxied",
       "doctor": "fleet-doctor",
       "section": "fleet-doctor § E15",
-      "shortDescription": "qBittorrent is not bound to the WireGuard tunnel (operator decision 2026-12-03): its [BitTorrent] Session\\Interface and Session\\InterfaceAddress are both empty, the interface names a non-utun (physical) interface, or the bound address is held right now by a non-utun interface",
+      "shortDescription": "qBittorrent is not on the VPN provider's SOCKS5 proxy (operator decision 2026-12-10): [Network] Proxy\\Type is not SOCKS5, the BitTorrent proxy profile or [BitTorrent] Session\\ProxyPeerConnections is off, hostname lookup is local, router port mapping is on, or auth/host is unset",
       "statusOnFinding": "warn",
-      "checkKey": "macos:qbittorrent-binding",
-      "detect": "awk over the [BitTorrent] section of QBITTORRENT_INI (else ~/.config/qBittorrent/qBittorrent.ini) for Session\\Interface and Session\\InterfaceAddress; prints the interface name and only set/empty for the address, never the address; then the name of the ifconfig interface holding that address now",
-      "evidence": ["UNBOUND when both keys are empty", "the non-utun interface name (NOT-TUNNEL)", "the non-utun interface holding the bound address (ADDR-NOT-TUNNEL)"],
+      "checkKey": "macos:qbittorrent-proxy",
+      "detect": "awk over the [Network] and [BitTorrent] sections of QBITTORRENT_INI (else ~/.config/qBittorrent/qBittorrent.ini) for qBittorrent 5.3.1's proxy keys; prints finding names only, never the host, username or password",
+      "evidence": ["NO-SOCKS5-PROXY / BT-NOT-PROXIED / PEERS-NOT-PROXIED (torrent traffic from the home IP)", "LOCAL-DNS (Proxy\\HostnameLookupEnabled not true)", "PORT-MAPPING-ON (PortForwardingEnabled not false; absent defaults to true)", "NO-AUTH / NO-PROXY-HOST (the proxy cannot work)"],
       "vacuousWhen": "the ini is absent or unreadable (skipped)"
     },
     {

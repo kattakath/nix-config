@@ -636,43 +636,45 @@ current, by a count or a hash, never by viewing the line. A current key means it
 **Scope:** WireGuard key shape only, Claude Code's own stores only (not the session scratchpad in
 the temp dir, Spotlight's index, or Drive's version history).
 
-### E15. qBittorrent not bound to the tunnel (macos) — `FD-E15-qbittorrent-unbound`
+### E15. qBittorrent not on the provider proxy (macos) — `FD-E15-qbittorrent-unproxied`
 
-Operator decision 2026-12-03: qBittorrent binds to the WireGuard tunnel, so it fails closed
-when the tunnel is down instead of showing peers the home IP. The binding lives in the app's
-own ini, which the app rewrites, so Nix cannot own it (`modules/home/default.nix`, beside the
-qBittorrent entry); this step watches it. It prints whether each key is set, never the address.
-Report only:
+Operator decision 2026-12-10 (it replaces the 2026-12-03 tunnel binding): qBittorrent goes
+through the VPN provider's SOCKS5 proxy, not a WireGuard tunnel. Why: wireproxy's SOCKS5 is
+CONNECT-only (UDP is on its upstream TODO), so a wireproxy lane would lose DHT, uTP and UDP
+trackers; the system tunnel shared its exit with the whole Mac. The hop to the proxy is
+cleartext SOCKS5 (accepted). The settings live in the app's own ini, which the app rewrites, so
+Nix cannot own them (`modules/home/default.nix`, beside the qBittorrent entry); this step watches
+them. Key names are qBittorrent 5.3.1's own (`proxyconfigurationmanager.cpp`, `preferences.cpp`,
+`sessionimpl.cpp`, `portforwarderimpl.cpp`). The proxy credentials are Keychain items
+(`secret`, `qbittorrent:<provider>:proxy-{username,password}`); no password key was found in
+the ini after setup. This step prints key names and booleans only, never the host, username or
+password. Report only:
 
 ```bash
 set -u
 ini=${QBITTORRENT_INI:-$HOME/.config/qBittorrent/qBittorrent.ini}
 [ -r "$ini" ] || { echo "skipped: no qBittorrent.ini"; exit 0; }
-# [BitTorrent] Session\Interface = Advanced → Network interface; Session\InterfaceAddress = the
-# optional IP to bind. Only that section counts; the key names hold a literal backslash.
-# The key goes in through ENVIRON: awk -v would eat the backslash as an escape.
-kv() { K=$1 awk -F= '/^\[/{s=($0=="[BitTorrent]")} s && $1==ENVIRON["K"] {sub(/^[^=]*=/,""); print; exit}' "$ini"; }
-if=$(kv 'Session\Interface'); ad=$(kv 'Session\InterfaceAddress')
+# One section's key; the names hold a literal backslash, so the key goes in through ENVIRON.
+kv() { S=$1 K=$2 awk -F= '/^\[/{s=($0=="["ENVIRON["S"]"]")} s && $1==ENVIRON["K"] {sub(/^[^=]*=/,""); print; exit}' "$ini"; }
 echo "examined: $ini"
-echo "interface: ${if:-empty}  address: $([ -n "$ad" ] && echo set || echo empty)"
-[ -n "$if$ad" ] || echo "UNBOUND"
-case $if in ''|utun*) ;; *) echo "NOT-TUNNEL: $if" ;; esac
-# Which interface holds the bound address NOW (its name only, never the address).
-on=$(/sbin/ifconfig -a | AD=$ad awk '/^[a-z]/{i=$1; sub(/:$/,"",i)} $1=="inet" && $2==ENVIRON["AD"] {print i; exit}')
-[ -z "$ad" ] || echo "address-on: ${on:-none}"
-case $on in ''|utun*) ;; *) echo "ADDR-NOT-TUNNEL: $on" ;; esac
+[ "$(kv Network 'Proxy\Type')" = SOCKS5 ]                    || echo "NO-SOCKS5-PROXY"
+[ "$(kv Network 'Proxy\Profiles\BitTorrent')" = true ]       || echo "BT-NOT-PROXIED"
+[ "$(kv BitTorrent 'Session\ProxyPeerConnections')" = true ] || echo "PEERS-NOT-PROXIED"
+[ "$(kv Network 'Proxy\HostnameLookupEnabled')" = true ]     || echo "LOCAL-DNS"
+[ "$(kv Network 'PortForwardingEnabled')" = false ]          || echo "PORT-MAPPING-ON"
+[ "$(kv Network 'Proxy\AuthEnabled')" = true ]               || echo "NO-AUTH"
+[ -n "$(kv Network 'Proxy\IP')" ]                            || echo "NO-PROXY-HOST"
 ```
 
-`skipped:` is VACUOUS, not clean (no ini, so nothing was read). `UNBOUND` is the finding the
-decision exists for: neither key is set, so qBittorrent uses every interface. `NOT-TUNNEL` is a
-binding to a physical interface (`en0`), which leaks the same way, and `ADDR-NOT-TUNNEL` is a
-bound address that a physical interface holds right now. A set address with an empty interface
-is otherwise a pass: WireGuard's `utunN` number is assigned at connect time, so the address is
-the stable binding and an interface name can go stale. `address-on: none` (tunnel down) is the
-expected state; that qBittorrent then fails closed on an address-only binding is not measured. The remedy is the operator's, in the app
-(Preferences → Advanced → Network interface / Optional IP address to bind to), never a hand
-edit of the ini while the app runs: it rewrites the file on exit. **Scope:** whether a binding is set, not whether the set
-address belongs to a live tunnel.
+`skipped:` is VACUOUS, not clean (no ini, so nothing was read). No finding line is a pass.
+`NO-SOCKS5-PROXY`, `BT-NOT-PROXIED` and `PEERS-NOT-PROXIED` are the findings the decision
+exists for: torrent traffic would leave from the home IP. `LOCAL-DNS` leaks the names it looks
+up, `PORT-MAPPING-ON` asks the home router to open a port (`PortForwardingEnabled` defaults to
+true when absent), and `NO-AUTH` / `NO-PROXY-HOST` mean the proxy cannot work. Verified live
+2026-12-10: ipleak.net's torrent detection showed the provider's exit, not the home IP. The remedy
+is the operator's, in the app (Settings → Connection → Proxy Server), never a hand edit of the
+ini while the app runs: it rewrites the file on exit. **Scope:** whether the settings are set,
+not whether the proxy answers or carries UDP (its UDP support is undocumented by the provider).
 
 ### E16. AirPlay listener and screen-lock grace (macos) — `FD-E16-airplay-listener`, `FD-E16-screenlock-grace`
 
