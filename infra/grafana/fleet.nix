@@ -584,7 +584,7 @@ in
           uid = "fleet-egress-proxy-down";
           name = "Egress proxy down";
           summary = "Egress through the {{ $labels.instance }} proxy failed its last {{ $values.A }} probes in a row";
-          description = "An HTTPS request through the local proxy did not return the probe's 204 twice in a row. Read ~/Library/Logs/wireproxy-<instance>.log (mail-cloak: the plugin's doctor.sh). A revoked or replaced WireGuard key looks exactly like this.";
+          description = "An HTTPS request through the local proxy did not return the probe's 204 twice in a row. Read ~/Library/Logs/wg-egress/<instance>.log (mail-cloak: the plugin's doctor.sh). A revoked or replaced WireGuard key looks exactly like this.";
           expr = "max by (instance) (last_over_time(egress_proxy_down_streak[${h.macHold}]))";
           op = "gt";
           threshold = 1;

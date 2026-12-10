@@ -1021,7 +1021,7 @@ in
               # substring would also count unrelated rules and inflate the total.
               secretRules = builtins.filter (
                 r:
-                builtins.match ".*(secret reveal|find-generic-password|find-internet-password|agenix|\\(age |/run/agenix|/\\.local/state/nix-config-|/\\.aws/sso/cache).*" r
+                builtins.match ".*(secret reveal|find-generic-password|find-internet-password|agenix|\\(age |/run/agenix|/\\.local/state/nix-config-|/\\.aws/sso/cache|/wg-egress/).*" r
                 != null
                 ||
                   builtins.match "Bash\\((env|printenv|set|export|export -p|declare -[xp]|typeset -[xp])\\)" r != null
@@ -1029,7 +1029,7 @@ in
               # Today's count, pinned. Raise it deliberately when the family grows;
               # a DROP means either a real retraction or a reworded rule the pattern
               # above no longer sees, and both deserve a human.
-              minSecretRules = 31;
+              minSecretRules = 37;
               # The SECOND hand-kept duplicate in that file: strictKnownMarketplaces'
               # exact `git` entries restate every non-store marketplace source the
               # home profile declares, and a source missing there is REFUSED at
