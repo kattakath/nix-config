@@ -392,7 +392,8 @@ ADR-011 step 11: [`observability-hub-adr.md`](../observability-hub-adr.md).
 
 Helpers a flake check runs: the check in `modules/parts/checks.nix` that names the file holds
 its purpose. Not check helpers: `scripts/bump-watch/` ([ci.md](ci.md)) and
-`scripts/nix-impl-switch.sh` (ADR-018, [`upstream-nix-migration-adr.md`](../upstream-nix-migration-adr.md)).
+`scripts/nix-impl-switch.sh` (ADR-018, [`upstream-nix-migration-adr.md`](../upstream-nix-migration-adr.md)),
+and `scripts/grok-guard-smoke.sh` + `scripts/agent-replay.sh` (ADR-024, [`agent-parity-adr.md`](../agent-parity-adr.md)).
 
 ### `secrets/secrets.nix`
 
