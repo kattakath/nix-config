@@ -16,6 +16,81 @@ let
     fleetSeries
     mkRule
     ;
+  # Appended LAST to fleet-health: the provider diffs `rule` blocks by position, so an
+  # append plans as pure adds where an insert re-plans every later rule.
+  wgEgressRules = [
+    # wg-egress (ADR-023): the render-at-start launcher (packages/wg-egress-run.nix)
+    # writes a non-secret status line per consumer, and fleet-gauges turns it into
+    # wg_render_failed / wg_stale_generation (packages/fleet-gauges.py wg_points). The
+    # labels are the consumer name only, never a server, host or exit IP. A missing or
+    # unparseable always-on status is fleet_gauges_source_errors{source="wg-egress:…"}
+    # and the source-errors rule, never a quiet 0 here. Both stay empty (NoData = OK)
+    # until the first roster consumer lands.
+    # The lease-rejection rule (plan: fleet-egress-lease-rejected) lands with wg-lease,
+    # which defines its metric; none exists before it.
+    (mkRule {
+      uid = "fleet-egress-render-failed";
+      name = "wg-egress render failed";
+      summary = "The wg-egress consumer {{ $labels.consumer }} failed its last render-at-start";
+      description = "From wg_render_failed (fleet-gauges, hourly). The failure class is the first field of ~/.local/state/wg-egress/status/<consumer>; launchctl print gui/$UID shows the agent's last exit (78). Never open the render or log directories: they are denied to agents.";
+      expr = "max by (consumer) (last_over_time(wg_render_failed[${h.macHold}]))";
+      op = "gt";
+      threshold = 0;
+      # Two hourly samples (as fleet-launchd-doctor): with last_over_time one sample
+      # holds for an hour, so a 1 h `for` would fire on one bad start that launchd's
+      # retry (ThrottleInterval 30 s) already fixed.
+      for = "2h0m0s";
+      labels = {
+        area = "egress-vpn";
+        domain = "infra";
+        host = "macos";
+        severity = "warning";
+      };
+    })
+    # A 1 means the running render read an agenix generation that is no longer current.
+    # agenix moves the link at every boot and on any secret's change, so it is also a 1
+    # after an unrelated rotation until the consumer restarts: info, weekly mail, 6 h.
+    (mkRule {
+      uid = "fleet-egress-stale-generation";
+      name = "wg-egress consumer on an old agenix generation";
+      summary = "The wg-egress consumer {{ $labels.consumer }} still runs a render from an earlier agenix generation";
+      description = "From wg_stale_generation (fleet-gauges, hourly). Restart that consumer's wireproxy agent (launchctl kickstart -k on its label from launchctl print gui/$UID) so it re-renders from the current secrets.";
+      expr = "max by (consumer) (last_over_time(wg_stale_generation[${h.macHold}]))";
+      op = "gt";
+      threshold = 0;
+      for = "6h0m0s";
+      labels = {
+        area = "egress-vpn";
+        domain = "infra";
+        host = "macos";
+        severity = "info";
+      };
+      repeat = "1w";
+    })
+    # agenix's own health: its daemon's last exit (launchd-doctor's units, re-sent by
+    # fleet-gauges as launchd_unit_last_exit) and whether its secrets link resolves
+    # (agenix_link_present). Each side is reduced to one unlabelled 0/1 with its own
+    # `or vector(0)`, so one absent series cannot empty the sum. abs(): a signal exit
+    # is negative. Rejected: one rule per signal (the same fault would mail twice).
+    # for = 2h: fleet-gauges pushes hourly, so a single transient sample (a gauge run while
+    # activation moves the link) must not fire; two samples must agree.
+    (mkRule {
+      uid = "fleet-agenix-failed";
+      name = "agenix failed on the Mac";
+      summary = "agenix on the Mac: the decrypt daemon exited non-zero or the secrets link does not resolve";
+      description = "From launchd_unit_last_exit{label=\"org.nixos.activate-agenix\"} and agenix_link_present (fleet-gauges, hourly). Read launchctl print system/org.nixos.activate-agenix and re-run activate. Every agenix consumer (wg-egress, the GitLab runner) starts without its secrets until it is fixed.";
+      expr = ''(max(abs(last_over_time(launchd_unit_last_exit{label="org.nixos.activate-agenix"}[${h.macHold}]))) > bool 0 or vector(0)) + (max(1 - last_over_time(agenix_link_present[${h.macHold}])) or vector(0))'';
+      op = "gt";
+      threshold = 0;
+      for = "2h0m0s";
+      labels = {
+        area = "secrets-expiry";
+        domain = "infra";
+        host = "macos";
+        severity = "warning";
+      };
+    })
+  ];
   # The top block (wallpaper.nix), then two collapsed rows, so the answer is the first
   # screen and the rest is one click away. A collapsed row holds its children in its own
   # `panels`; they are laid out from y = 0 here and shifted below their row.
@@ -673,7 +748,8 @@ in
           board = null;
         })
       ]
-      ++ addon.rules;
+      ++ addon.rules
+      ++ wgEgressRules;
     };
     free_tier = {
       disable_provenance = true;
