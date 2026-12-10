@@ -55,6 +55,9 @@ let
   # slots.nix would be collected twice. Named as the capsule spells them, then
   # used as bare paths below.
   inherit (config.capsuleModules.darwin) tart-github-runner tart-gitlab-runner;
+  # wg-egress (born in-tree 2026-12-10): writes `age.secrets` and the primary user's
+  # home-manager agents, so darwin class, same RAW seam.
+  inherit (config.capsuleModules.darwin) wg-egress;
 
   inherit (config.fleet)
     identityArgs
@@ -379,6 +382,9 @@ let
         # same Tart custom executor + slot budget). Same base-list rationale.
         # Inert unless a host enables it (hosts/macos.nix).
         tart-gitlab-runner
+        # local.wgEgress option surface (the WireGuard egress roster). Same base-list
+        # rationale; inert until a host enables it (checks.wg-egress-inert).
+        wg-egress
         hostModule
         home-manager.darwinModules.home-manager
         # `programs.nix-plist-manager` (System Settings as typed options) for the
