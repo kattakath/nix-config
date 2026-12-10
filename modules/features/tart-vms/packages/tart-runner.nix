@@ -442,11 +442,10 @@ let
           "$TR_VM_USER@$host" "$@"
       }
 
-      # --- reaper: ONLY this instance's prefixes — never siblings'. pin-tmp-*
-      # is in scope because the pin boot now runs from this KeepAlive
-      # controller (ensure_image), so a restart mid-pin can strand a RUNNING
-      # throwaway guest that carries no slot marker — invisible to
-      # _slot_stale, and permanently one of Apple's two guests.
+      # --- reaper: ONLY this instance's prefixes — never siblings'. The pin
+      # boot moved to the base-images owner (`baseImages` below, which reaps
+      # its own pin-tmp-base-*); pin-tmp-<name>-* stays in scope for a guest
+      # stranded by a pre-move controller, which no slot marker would reveal.
       reap_own_orphans() {
         local vm
         for vm in $("$TART" list --quiet 2>/dev/null | grep -e "^run-$TR_NAME-" -e "^pin-tmp-$TR_NAME-" || true); do
@@ -866,6 +865,15 @@ let
       # and nothing is deleted on this run.
       list_vms() { "$TART" list --quiet; }
       if ! vms=$(list_vms); then log "tart list failed; doing nothing this run"; exit 1; fi
+
+      # A reload mid-pin (activation, logout) strands a RUNNING throwaway pin
+      # guest with no slot marker: invisible to _slot_stale, and one of Apple's
+      # two guests until deleted. Only this owner's pin-tmp-base-* prefix.
+      for vm in $(printf '%s\n' "$vms" | grep '^pin-tmp-base-' || true); do
+        log "reaping orphan $vm"
+        "$TART" stop "$vm" >/dev/null 2>&1 || true
+        "$TART" delete "$vm" >/dev/null 2>&1 || log "WARNING: delete $vm failed"
+      done
 
       ready=1
       while IFS='|' read -r name oci digest base pin; do
