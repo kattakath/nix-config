@@ -203,6 +203,32 @@ in
     owner = loginName;
     mode = "0400";
   };
+  # wg-egress roster (modules/features/wg-egress, ADR-023): ROLE keys, opaque server labels.
+  # Roles and labels only in this commit; consumers move in one at a time (C6+). Which host
+  # each label is lives only in secrets/wg-endpoints.age. peerPublicKey and dns are the
+  # provider's server key and in-tunnel resolver: public and identical for every customer
+  # (gate M-PK: 1 distinct value each across all confs, 2026-12-10).
+  local.wgEgress = {
+    enable = true;
+    peerPublicKey = "W31EZNwNi1bhP+Y1L+8QU6Q5snHFJWg+neN7J7934wQ=";
+    dns = [ "10.35.53.1" ];
+    servers = [
+      "s1"
+      "s2"
+      "s3"
+      "s4"
+      "s5"
+    ];
+    endpointsFile = ../secrets/wg-endpoints.age;
+    roles = {
+      scrape.ageFile = ../secrets/wg-scrape.age;
+      mail.ageFile = ../secrets/wg-mail.age;
+      torrent.ageFile = ../secrets/wg-torrent.age;
+      # WireGuard.app's one key (several server entries, built by hand in the GUI): counted
+      # against the budget, never read by Nix, so no .age.
+      desktop.external = "wgApp";
+    };
+  };
   local.tart =
     let
       fleetApp = {

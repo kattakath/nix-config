@@ -107,5 +107,14 @@ builtins.listToAttrs (
     # browser keeps working across a rotation — it holds its own device token.
     # Content is the bare token, one line.
     "chrome-enrollment-token.age"
+    # wg-egress role keys (modules/features/wg-egress, ADR-023): one per ROLE, never a place.
+    # Content is exactly two lines from the provider's conf, `PrivateKey = …` and
+    # `Address = …`; the launcher renders the rest at start. Sealed by the operator.
+    "wg-scrape.age"
+    "wg-mail.age"
+    "wg-torrent.age"
+    # The label map: one `sN = host:port` line per opaque roster label (operator data: which
+    # server is which label stays out of the repo).
+    "wg-endpoints.age"
   ]
 )
