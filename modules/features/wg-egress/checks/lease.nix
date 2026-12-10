@@ -159,6 +159,12 @@ pkgs.runCommand "wg-egress-lease"
     expect 0 env-socks "$L" env od-b
     grep -qx 'export all_proxy=socks5h://127.0.0.1:18202' "$TMPDIR/out" || fail "env socks5"
     expect 64 env-tcp-forward "$L" env fwd
+    expect 0 mode-on-demand "$L" mode od-a
+    [ "$(cat "$TMPDIR/out")" = on-demand ] || fail "mode on-demand"
+    expect 0 mode-always-on "$L" mode ao
+    [ "$(cat "$TMPDIR/out")" = always-on ] || fail "mode always-on"
+    expect 64 mode-unknown "$L" mode nobody
+    expect 64 mode-no-arg "$L" mode
 
     # ---- a lease runs the command against a live listener, passes its exit code ----
     expect 0 run-true "$L" run od-a -- true
