@@ -166,9 +166,7 @@ in the repo can catch that; see that fixture file's header for the measurement.
   into `Default/Preferences` with HM's `mkImpureConfigMerger`, only while Opera is closed.
   `opera-prefs-drift` compares them read-only. `remoteDebugging` opens CDP on 127.0.0.1:9222
   on demand (`opera-cdp exec`; closed by an idle tick after 15 min unused + user idle;
-  packages/opera-cdp.nix); the header says why. `vpn` routes ONLY Opera through its own
-  `wireproxyAgents` SOCKS5 (the profile proxy pref for pages on every launch, launch flags on
-  opera-cdp's own launches, `opera-vpn status`; the Dock-launch guard was retired 2026-12-09).
+  packages/opera-cdp.nix); the header says why.
 - **`opera-bookmarks.nix`** — `local.opera.bookmarks`: settings for the `opera-bookmarks`
   PLUGIN (enabled in `claude-plugins.nix`; its CLI is the plugin's `bin/`, run on
   `OPERA_BOOKMARKS_NODE` = Nix Node 22). `settings` options are GENERATED from the plugin's
