@@ -353,7 +353,8 @@ Capsule README (the why; `ls` the directory for its files): [`modules/features/w
   writes `age.secrets`; it reaches the primary user's home-manager `launchd.agents` the way
   `tart-vms`' gitlab lane does. File options have no default: the host passes its `.age` paths.
 - **Checks, both systems:** `wg-egress-module`, `wg-egress-inert`, `wg-egress-admission`
-  (mutation cases A1–A7) and `wg-egress-launcher` (a sandbox run on keys made at build time).
+  (mutation cases A1–A7), `wg-egress-launcher` (a sandbox run on keys made at build time) and
+  `wg-egress-lease` (`wg-lease` against a real wireproxy: slots, pair lock, SIGKILL matrix).
 
 ## `modules/_lib/` — shared DATA, not modules
 
