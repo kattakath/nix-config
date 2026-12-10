@@ -30,6 +30,7 @@
   githubRunnerModule,
   gitlabRunnerModule,
   slotsModule,
+  baseImagesModule,
   # `pkgs.callPackage ./packages/tart-runner.nix { }`, likewise passed down —
   # the `state-dir` check greps the built controller/setup/api/poll scripts.
   tartRunner,
@@ -136,10 +137,11 @@ in
               appId = 1;
               installationId = 1;
               privateKeyPath = "/etc/github-runner/key.pem";
-              image = {
-                oci = "ghcr.io/cirruslabs/macos-runner:tahoe";
-                digest = "sha256:0000000000000000000000000000000000000000000000000000000000000000";
-              };
+              baseImage = "smoke";
+            };
+            local.tart.baseImages.smoke = {
+              oci = "ghcr.io/cirruslabs/macos-runner:tahoe";
+              digest = "sha256:0000000000000000000000000000000000000000000000000000000000000000";
             };
           }
         ];
@@ -255,8 +257,7 @@ in
   state-dir =
     let
       stateDir = "/Users/tester/.local/state/tart-runner";
-      # Two instances, ONE image — so exactly one must be elected
-      # the re-pin/pull owner.
+      # Two instances on ONE base image: neither may own its pull/pin/GC.
       sharedRunner = {
         scope = {
           type = "org";
@@ -265,10 +266,7 @@ in
         appId = 1;
         installationId = 1;
         privateKeyPath = "/etc/github-runner/key.pem";
-        image = {
-          oci = "ghcr.io/cirruslabs/macos-runner:tahoe";
-          digest = "sha256:0000000000000000000000000000000000000000000000000000000000000000";
-        };
+        baseImage = "smoke";
       };
       eval = lib.evalModules {
         modules = [
@@ -278,6 +276,10 @@ in
           {
             _module.args.pkgs = pkgs;
             local.tart.runnerStateDir = stateDir;
+            local.tart.baseImages.smoke = {
+              oci = "ghcr.io/cirruslabs/macos-runner:tahoe";
+              digest = "sha256:0000000000000000000000000000000000000000000000000000000000000000";
+            };
             local.tart.githubRunners = {
               alpha = sharedRunner;
               beta = sharedRunner;
@@ -296,6 +298,7 @@ in
       agents = homeAgents eval;
       gh = n: (agents."tart-runner-${n}" or absentUnit).config;
       gl = (agents.gitlab-runner or absentUnit).config;
+      bi = (agents.tart-base-images or absentUnit).config;
     in
     pkgs.runCommand "state-dir-eval"
       {
@@ -303,7 +306,10 @@ in
         alphaArg0 = builtins.head (gh "alpha").ProgramArguments;
         betaArg0 = builtins.head (gh "beta").ProgramArguments;
         glArg0 = builtins.head gl.ProgramArguments;
+        biArg0 = builtins.head bi.ProgramArguments;
         logPaths = [
+          bi.StandardOutPath
+          bi.StandardErrorPath
           (gh "alpha").StandardOutPath
           (gh "alpha").StandardErrorPath
           (gh "beta").StandardOutPath
@@ -329,7 +335,7 @@ in
         # (c) THE cross-lane invariant: one slots dir, or the
         # two-guest semaphore silently stops being shared and a third
         # guest fails inside Virtualization.framework mid-job.
-        for w in "$alphaArg0" "$betaArg0" "$glArg0"; do
+        for w in "$alphaArg0" "$betaArg0" "$glArg0" "$biArg0"; do
           grep -Eq "TR_SLOTS_DIR='?$stateDir/slots'?$" "$w" || fail "lane wrapper does not resolve $stateDir/slots: $w"
         done
 
@@ -368,12 +374,17 @@ in
           fail "setup pulls tag+digest together — tart's parser rejects that ref"
         fi
 
-        # (h) exactly one owner per distinct image.
-        owners=0
+        # (h) ONE owner of pull, pin and GC: the base-images agent. No GitHub
+        # lane carries an owner flag or a live-base set, and the controller
+        # deletes no tr-base-* (it may only wait for one).
         for w in "$alphaArg0" "$betaArg0"; do
-          if grep -Eq "TR_SETUP_OWNER='?1'?$" "$w"; then owners=$((owners + 1)); fi
+          if grep -Eq "TR_SETUP_OWNER|TR_LIVE_BASES" "$w"; then fail "a GitHub lane still carries base-image ownership: $w"; fi
         done
-        [ "$owners" = 1 ] || fail "expected exactly 1 re-pin owner for one shared image, got $owners"
+        grep -Eq "TR_LIVE_BASES='?tr-base-[0-9a-f]{12}'?$" "$biArg0" \
+          || fail "the base-images agent does not carry the live base set"
+        if grep -q 'tart-runner-setup\|gc_superseded_bases\|\^tr-base-' "$ctl"; then
+          fail "the controller pulls, pins or deletes base images again; base-images.nix owns that"
+        fi
 
         # (i) THE 2026-09-06 invariant: the controller must NOT wait
         # for work inside a pre-booted guest. Before this, every lane
@@ -447,6 +458,81 @@ in
         touch "$out"
       '';
 
+  # ---- THE LANE-NEUTRAL BASE OWNER (2026-12-10) ------------------------------
+  #
+  # The macos shape after `dontsell-vm` went: ZERO GitHub lanes, the GitLab lane,
+  # one base image. Before, the pull/pin/GC owner lived in the GitHub controller,
+  # so this shape had NO owner. Two legs: the owner exists with the GitLab base in
+  # its live set; and an empty `baseImages` renders no owner, so nothing can run a
+  # GC with an empty live set (which would delete every tr-base-*).
+  base-images =
+    let
+      # GOLDEN VECTOR: the live macos image. Its name must stay
+      # tr-base-bc7e3433ff71, or activation strands the 222 GB base and re-pulls.
+      tahoe = {
+        oci = "ghcr.io/cirruslabs/macos-runner:tahoe";
+        digest = "sha256:98acf50794306bc293f2e30e40115f1452772e4e17eb257968b7c98f39ebf231";
+      };
+      gitlab = {
+        enable = true;
+        runnerName = "smoke";
+        tokenFile = "/run/agenix/gitlab-runner-token";
+      };
+      mk =
+        extra:
+        lib.evalModules {
+          modules = [
+            githubRunnerModule
+            gitlabRunnerModule
+            darwinStubs
+            {
+              _module.args.pkgs = pkgs;
+              local.tart.gitlabRunner = gitlab;
+            }
+            extra
+          ];
+        };
+      eval = mk (
+        { config, ... }:
+        {
+          local.tart.baseImages.tahoe = tahoe;
+          local.tart.gitlabRunner.defaultImage = config.local.tart.baseImageNames.tahoe;
+        }
+      );
+      empty = mk { };
+      unit = (homeAgents eval).tart-base-images or absentUnit;
+    in
+    pkgs.runCommand "base-images-eval"
+      {
+        baseName = eval.config.local.tart.baseImageNames.tahoe;
+        pin = eval.config.local.tart.baseImagePins.tahoe;
+        defaultImage = eval.config.local.tart.gitlabRunner.defaultImage;
+        ghLanes = toString (builtins.length (builtins.attrNames eval.config.local.tart.githubRunners));
+        enabled = if unit.enable then "1" else "0";
+        label = unit.config.Label;
+        launcherName = unit.launcher.name;
+        arg0 = builtins.head unit.config.ProgramArguments;
+        emptyOwner = if (homeAgents empty) ? tart-base-images then "1" else "0";
+        engine = tartRunner.baseImages;
+      }
+      ''
+        fail() { echo "$*" >&2; exit 1; }
+        [ "$ghLanes" = 0 ] || fail "fixture should have zero GitHub lanes"
+        [ "$baseName" = tr-base-bc7e3433ff71 ] || fail "base name drifted off the live tr-base-bc7e3433ff71: $baseName"
+        case "$pin" in */pins/bc7e3433ff71.known_hosts) : ;; *) fail "pin path drifted: $pin" ;; esac
+        [ "$defaultImage" = tr-base-bc7e3433ff71 ] || fail "GitLab defaultImage is not the local base: $defaultImage"
+        [ "$enabled" = 1 ] || fail "no base-images owner with zero GitHub lanes"
+        [ "$label" = org.nixos.tart-base-images ] || fail "owner Label drifted: $label"
+        [ "$launcherName" = nix-tart-base-images ] || fail "owner launcher is not nix-<attr>: $launcherName"
+        grep -Eq "TR_LIVE_BASES='?tr-base-bc7e3433ff71'?$" "$arg0" || fail "owner's live set lacks the GitLab base"
+        grep -q 'bc7e3433ff71.known_hosts' "$arg0" || fail "owner does not carry the pin path"
+        [ "$emptyOwner" = 0 ] || fail "an empty baseImages still renders a GC owner"
+        bin="$engine/bin/tart-base-images"
+        grep -q 'GC refused' "$bin" || fail "the owner lost its empty-live-set GC guard"
+        grep -q 'tart list failed; doing nothing' "$bin" || fail "the owner no longer fails closed on tart list"
+        touch "$out"
+      '';
+
   # ---- THE KILL-SWITCH GATE (ADR-002 §2 anatomy, wave 5) -------------------
   #
   # NEW — the satellite never needed it, and this fleet does. Both runner modules
@@ -470,6 +556,7 @@ in
           githubRunnerModule
           gitlabRunnerModule
           slotsModule
+          baseImagesModule
           darwinStubs
           { _module.args.pkgs = pkgs; }
         ];

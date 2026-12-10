@@ -4986,8 +4986,8 @@ in
           # TCC-protected ~/Desktop and ~/Downloads at all
           # (.claude/rules/launchd-naming.md § TCC). For the two CI runners the
           # same pair preserves the arg0 BASENAME across the lane change —
-          # `nix-gitlab-runner` and `nix-tart-runner-dontsell-vm` are what BTM
-          # listed before it, and those names come from `launcher.name`, not from
+          # `nix-gitlab-runner` (and `nix-tart-runner-<name>` per GitHub lane) are
+          # what BTM listed before it, and those names come from `launcher.name`, not from
           # the inner script (which is deliberately named differently, so one
           # name does not end up on two store paths). The macos-user-agents
           # defaults come from modules/home/launchd-launcher.nix as `mkDefault`s,
@@ -5026,6 +5026,8 @@ in
               # `org.nix-community.home.<attr>`) or forgets `enable`.
               tartLanes =
                 lib.optional mac.local.tart.gitlabRunner.enable "gitlab-runner"
+                # The lane-neutral base-image owner (tart-vms base-images.nix).
+                ++ lib.optional (mac.local.tart.baseImages != { }) "tart-base-images"
                 ++ map (n: "tart-runner-${n}") (
                   lib.attrNames (lib.filterAttrs (_: r: r.enable) mac.local.tart.githubRunners)
                 );

@@ -112,8 +112,12 @@ let
 in
 {
   # Shares local.tart.runnerSlots / local.tart.runnerStateDir with the GitHub lane (the
-  # module system dedupes the double import when a consumer lists both lanes).
-  imports = [ ./slots.nix ];
+  # module system dedupes the double import when a consumer lists both lanes), and
+  # local.tart.baseImages, whose agent keeps the base `defaultImage` names.
+  imports = [
+    ./slots.nix
+    ./base-images.nix
+  ];
 
   options.local.tart.gitlabRunner = {
     enable = lib.mkEnableOption "declarative gitlab-runner with the Tart custom executor";
@@ -152,14 +156,16 @@ in
     defaultImage = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
-      example = "ghcr.io/cirruslabs/macos-runner@sha256:<digest>";
+      example = lib.literalExpression "config.local.tart.baseImageNames.tahoe";
       description = ''
         Tart image for a job whose .gitlab-ci.yml names no `image:`, passed to
         gitlab-tart-executor's prepare stage as `--default-image` through
         gitlab-runner's own `prepare_args`. Without it, such a job fails in
         prepare as runner_system_failure, with the executor's misleading
         "CUSTOM_ENV_CI_JOB_ID is missing and no --default-image was set".
-        Pin by digest, as the GitHub lane does: a tag would move under the job.
+        Name a LOCAL base from `local.tart.baseImageNames`, never an OCI ref:
+        with Tart's OCI cache empty, an OCI ref re-pulls the whole image per job
+        (~222 GB for macos-runner:tahoe; the 2026-12-08 full disk).
       '';
     };
     package = lib.mkOption {

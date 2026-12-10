@@ -145,8 +145,8 @@ in
   # ---- Self-hosted GitHub Actions runner(s) for dontsell-ai ------------------
   # The why/how: modules/darwin/github-runner.nix. Org-level registration serves every
   # dontsell-ai repo. count = 2: app's ci.yml fans one push into 7 parallel jobs.
-  # appId/installationId are the "ismailkattakath-ci" App (`fleetAppId`), the SAME App
-  # as the Tart lane below; neither value is secret.
+  # appId/installationId are the "ismailkattakath-ci" App (`fleetAppId`); neither
+  # value is secret.
   #
   # TWO agenix secrets for ONE App, on purpose: an agenix secret has one owner, and
   # these daemons read it as root while the Tart agents read theirs as the login user.
@@ -161,28 +161,15 @@ in
     count = 2;
   };
 
-  # ---- Ephemeral Tart-VM CI runners (local.tart.githubRunners.*, the tart-vms capsule) --
-  # Every job gets a disposable macOS VM; the VM is the isolation boundary. All
-  # instances share ONE fleet App ("ismailkattakath-ci", `fleetAppId`, operator-owned)
-  # and its agenix key below; each scope has its own installationId.
-  # Repository/Administration is deliberately NOT granted: only repo-scoped runner
-  # registration needs it, so `scope.type = "repo"` needs that grant first.
-  # THE COST: App permissions are App-GLOBAL, so any key for this App can push to every
-  # repo it is installed on; two DIFFERENT keys (agenix vs CI_BOT_APP_PRIVATE_KEY) buy
-  # independent revocation only. Story (the 2026-09-06 consolidation): secrets/secrets.nix.
+  # ---- Tart-VM CI (the tart-vms capsule, `local.tart` below) ---------------------
+  # Every job gets a disposable macOS VM clone of a local base; the VM is the isolation
+  # boundary. Apple caps concurrent macOS guests at TWO; the slot semaphore shares that
+  # budget across lanes (asserted at eval). Slots, pins and logs live in
+  # local.tart.runnerStateDir (~/.local/state/tart-runner), durable by assertion.
   #
-  # The two bare-metal dontsell runners
-  # above STAY for that org's nix/cachix/pgvector-heavy CI (the Cirrus guest
-  # image carries none of that toolchain) — dontsell workflows opt into VM
-  # isolation with `runs-on: [self-hosted, tart, dontsell-vm]`. Apple caps
-  # concurrent macOS guests at TWO; the module's slot semaphore shares that
-  # budget across every instance (asserted at eval).
-  # The base clone AND the SSH host-key pin are content-keyed by oci@digest, so
-  # bumping the digest below renames both — one elected instance re-pulls and
-  # re-pins itself on its next cycle; the others share that image/base/pin.
-  # `tart-runner-setup-dontsell-vm [image|pin|all]` pre-warms a bump by hand.
-  # Slots, pins and both lanes' logs live in local.tart.runnerStateDir
-  # (~/.local/state/tart-runner) — durable by assertion, never /tmp.
+  # The fleet App key below served the Tart GitHub lanes (`local.tart.githubRunners`),
+  # none enabled since 2026-12-10. It stays declared for a re-added lane; the App's
+  # permission story is in secrets/secrets.nix.
   age.secrets."gh-app-fleet-key" = {
     file = ../secrets/gh-app-fleet-key.age;
     owner = loginName;
@@ -285,60 +272,45 @@ in
       };
     };
   };
-  local.tart =
-    let
-      fleetApp = {
-        appId = fleetAppId;
-        privateKeyPath = config.age.secrets."gh-app-fleet-key".path;
-        image = {
-          oci = "ghcr.io/cirruslabs/macos-runner:tahoe";
-          # Resolved 2026-09-05; bump deliberately (a moving tag is refused).
-          digest = "sha256:98acf50794306bc293f2e30e40115f1452772e4e17eb257968b7c98f39ebf231";
-        };
-      };
-    in
-    {
-      githubRunners = {
-        # The `kattakath` org lane was deleted 2026-11-02 (a lane holds a guest slot for
-        # its whole long-poll wait); re-add only once the controller provisions on demand.
-        # Runner matching is case-insensitive and on a SUPERSET, so this lane once answered
-        # dontsell-ai/app jobs that need the HOST's nix; app's `runs-on:` now requires
-        # `nix` (dontsell-ai/app 1332beb), a label only the bare-metal lane carries.
-        # KEEP BOTH SIDES POSITIVE. Do not "simplify" by dropping `tart` here or
-        # `nix` there — GitHub has no negative selector, so a lane identified
-        # only by the ABSENCE of a label is exactly how this collision happened.
-        dontsell-vm = fleetApp // {
-          scope = {
-            type = "org";
-            value = dontsellOrg;
-          };
-          installationId = dontsellInstallationId;
-        };
-      };
-
-      # GitLab lane on the SAME slot budget: declarative
-      # gitlab-runner → Tart custom executor. Replaced the brew service +
-      # hand-edited ~/.gitlab-runner/config.toml on 2026-09-05; registration
-      # (minting the glrt- token) stays the one-time manual act.
-      gitlabRunner = {
-        enable = true;
-        runnerName = "macos-tart";
-        runnerId = 54669377;
-        tokenFile = config.age.secrets."gitlab-runner-token".path;
-        # ONE job at a time: each job is a clone that grows with guest writes, and the
-        # disk ran out on 2026-12-08. The slot budget (two guests) is shared with the
-        # GitHub lane anyway.
-        concurrent = 1;
-        # A pipeline written for the SHELL runner this replaced names no `image:`
-        # in its jobs; every one failed in prepare until this existed.
-        # The LOCAL base the GitHub lane maintains, NOT the OCI ref: with the OCI ref
-        # every job re-pulled the whole image (~222 GB) whenever Tart's OCI cache was
-        # empty, which filled the disk on 2026-12-08. Cloning the local base is APFS
-        # copy-on-write (measured 0 s, 44 KB). A digest bump renames the base, and this
-        # follows it because the name is derived, not copied.
-        defaultImage = config.local.tart.githubBaseImages.dontsell-vm;
-      };
+  local.tart = {
+    # The local base every Tart lane clones. The tart-base-images agent is its ONE
+    # owner (pull, pin, GC of superseded tr-base-*). The name is content-keyed by
+    # oci@digest, so bumping the digest renames base and pin and the agent re-pulls.
+    # `tart-base-image-setup-tahoe [image|pin|all]` pre-warms a bump by hand.
+    baseImages.tahoe = {
+      oci = "ghcr.io/cirruslabs/macos-runner:tahoe";
+      # Resolved 2026-09-05; bump deliberately (a moving tag is refused).
+      digest = "sha256:98acf50794306bc293f2e30e40115f1452772e4e17eb257968b7c98f39ebf231";
     };
+
+    # No GitHub Tart lane since 2026-12-10. `dontsell-vm` was deleted: no dontsell-ai
+    # workflow targets it, and 0 of ~305 jobs in the last 60 app runs used it. The
+    # `kattakath` org lane went 2026-11-02. If one comes back, keep labels positive on
+    # both sides (`tart` here, `nix` on the bare-metal lane): GitHub matches runners
+    # on a label SUPERSET and has no negative selector.
+
+    # GitLab lane on the SAME slot budget: declarative
+    # gitlab-runner → Tart custom executor. Replaced the brew service +
+    # hand-edited ~/.gitlab-runner/config.toml on 2026-09-05; registration
+    # (minting the glrt- token) stays the one-time manual act.
+    gitlabRunner = {
+      enable = true;
+      runnerName = "macos-tart";
+      runnerId = 54669377;
+      tokenFile = config.age.secrets."gitlab-runner-token".path;
+      # ONE job at a time: each job is a clone that grows with guest writes, and the
+      # disk ran out on 2026-12-08.
+      concurrent = 1;
+      # A pipeline written for the SHELL runner this replaced names no `image:`
+      # in its jobs; every one failed in prepare until this existed.
+      # The LOCAL base from baseImages above, NOT the OCI ref: with the OCI ref
+      # every job re-pulled the whole image (~222 GB) whenever Tart's OCI cache was
+      # empty, which filled the disk on 2026-12-08. Cloning the local base is APFS
+      # copy-on-write (measured 0 s, 44 KB). A digest bump renames the base, and this
+      # follows it because the name is derived, not copied.
+      defaultImage = config.local.tart.baseImageNames.tahoe;
+    };
+  };
 
   # The machine's declared name, so it's config-owned rather than manual scutil drift.
   # computerName is the Settings ▸ About ▸ Name. localHostName (the `.local` name) is

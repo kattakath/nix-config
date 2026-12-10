@@ -4,16 +4,17 @@
 # standalone github:kattakath/nix-tart-vms flake by PLAIN COPY — history stays
 # in the archived origin repo, per the operator's decision. Story: docs/monoflake-capsule-adr.md.
 #
-# The capsule with the most LIVE surface: `macos` declares two ephemeral Tart-VM GitHub
-# lanes (only `dontsell-vm` enabled) plus the enabled GitLab lane. Both runner modules sit
-# in mkDarwin's BASE list, so EVERY darwin composition evaluates them.
+# The capsule with the most LIVE surface: `macos` declares one local base image
+# (`local.tart.baseImages`, owned by ./base-images.nix) and the GitLab lane; it has no
+# GitHub Tart lane since 2026-12-10. Both runner modules sit in mkDarwin's BASE list,
+# so EVERY darwin composition evaluates them.
 #
 # ---- THE FOUR THINGS THAT ARE LOAD-BEARING HERE -----------------------------
 #
 # 1. PATH IDENTITY IN THE BASE LIST. `github-runner.nix` and `gitlab-runner.nix`
-#    both `imports = [ ./slots.nix ]`, and the module system dedupes modules by
-#    PATH identity, so a consumer listing both must not get two
-#    `local.tart.runnerSlots` declarations. They therefore go out through
+#    both import ./slots.nix and ./base-images.nix, and the module system dedupes
+#    modules by PATH identity, so a consumer listing both must not get two
+#    `local.tart.runnerSlots` or `local.tart.baseImages` declarations. They therefore go out through
 #    `capsuleModules` (`lazyAttrsOf raw`, passed UNCHANGED — modules/parts/capsules.nix
 #    § The RAW module seam) and NOT `flake.modules`, whose `deferredModule` wrap would
 #    hand compose.nix two anonymous wrappers instead of two deduplicable paths.
@@ -126,6 +127,7 @@
         githubRunnerModule = ./github-runner.nix;
         gitlabRunnerModule = ./gitlab-runner.nix;
         slotsModule = ./slots.nix;
+        baseImagesModule = ./base-images.nix;
       };
     in
     {
@@ -143,6 +145,7 @@
         tart-vms-runner-module = evalChecks.runner-module;
         tart-vms-gitlab-runner-module = evalChecks.gitlab-runner-module;
         tart-vms-state-dir = evalChecks.state-dir;
+        tart-vms-base-images = evalChecks.base-images;
         # The kill-switch gate (ADR-002 §2 anatomy): this capsule's modules in
         # mkDarwin's base list, with ZERO configuration, MUST contribute nothing —
         # anything they leak lands on every composition in the fleet.
@@ -153,6 +156,7 @@
         tart-vms-packages = pkgsTart.runCommand "tart-vms-packages" { } ''
           for bin in ${tart-vm}/bin/tart-vm \
                      ${tartRunner.controller}/bin/tart-runner-controller \
+                     ${tartRunner.baseImages}/bin/tart-base-images \
                      ${gitlabTart.printConfig}/bin/tart-gitlab-print-config; do
             test -x "$bin"
           done
