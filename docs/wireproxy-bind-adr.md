@@ -1,70 +1,105 @@
-# ADR-023: `wireproxy-bind`, one guarded writer for each consumer's WireGuard reference
+# ADR-023: `wg-egress` — Nix-declared roster, agenix role keys, render at start, flock leases
 
-**Status: PROPOSED 2026-12-10** (operator choices recorded; not built). Fleet-wide scope (other
-repos' consumers, the canon) goes to an SME agent-team pass before any build.
+**Status: PROPOSED 2026-12-10.** It becomes ACCEPTED when the first consumer moves onto the
+roster. Agent rule: [`.claude/rules/wg-egress.md`](../.claude/rules/wg-egress.md).
+
+> **Direction changed 2026-12-10.** The first draft proposed `wireproxy-bind`, one guarded
+> writer of each consumer's hand-placed `wireproxy.conf`. The measurements below (T0–T5) and an
+> SME (subject-matter expert) review replaced it with a roster declared in Nix. `wireproxy-bind`
+> is now a rejected alternative (§ Rejected). The file path stays, so existing links hold.
 
 ## Context
 
-- `local.wireproxyAgents.<consumer>` (modules/home/wireproxy-agents.nix) runs one supervised
-  wireproxy per consumer. Today's instances: `scrape-egress`, `-tor`, `-van` and `mail-cloak`.
-- Each hand-placed `~/.config/<consumer>/wireproxy.conf` holds only three things: an upstream
-  `WGConfig = <path>` import, one listener section, and its `BindAddress`. The credential is the
-  imported WireGuard conf in the operator's Drive. It is passed by path and never enters the store.
-  That is upstream's own pattern: NixOS `networking.wg-quick.interfaces.<n>.configFile` and
-  `…privateKeyFile` are path strings.
-- **The gap:** the `consumer → conf` reference is a mutable filename that crosses a sync
-  boundary, and nothing guards its writer.
-  - Renaming a conf (as happened on 2026-12-10) breaks every referrer.
-  - Eval, check and build can never see it: Nix never reads the file.
-  - The break stays silent until that agent next starts, then fails loud, long after the cause.
-  - fleet-doctor's WireGuard step detects it as `READER-MISSING-CONF`, but only on demand.
+- `local.wireproxyAgents.<consumer>` (`modules/home/wireproxy-agents.nix`) runs one supervised
+  wireproxy per consumer. Each consumer reads a hand-placed conf that imports a WireGuard conf
+  kept outside the repo, one provider key per consumer.
+- **Three problems:**
+  - The `consumer → conf` reference is a mutable filename that eval, check and build never
+    see. A rename breaks it silently until the agent next starts.
+  - Keys map 1:1 to consumers. The provider caps the account at **8 keys** (control-panel
+    cap) and **10 simultaneous devices** (provider FAQ), and the app and the phone share both.
+  - Several consumer names were location-like, which leaks operator data into a public repo.
+- Logs and the render directory are already secret-class. Logs moved to
+  `~/Library/Logs/wg-egress/`, and agents are denied that directory and
+  `~/Library/Caches/wg-egress/` (`underHome` in `modules/_lib/secret-read-paths.nix`), because
+  wireproxy echoes key text.
 
-- **Out of scope: qBittorrent** (decision 2026-12-10). It uses the VPN provider's SOCKS5 proxy,
-  not a wireproxy lane, because wireproxy's SOCKS5 is CONNECT-only (UDP is on its upstream TODO),
-  which drops DHT, uTP and UDP trackers. Watched by fleet-doctor § E15. Revisit if wireproxy
-  ships SOCKS5 UDP.
+## Measurements (2026-12-10, wireproxy 1.1.3)
 
-## Look-first (2026-12-10)
+Each test ran against temporary copies of the operator's confs; the copies were deleted
+afterwards. Servers here are opaque labels, and no host or exit address is recorded.
 
-No tool owns per-consumer reference management on macOS.
+| Test | Shape | Result | Tag |
+|---|---|---|---|
+| T0 | control: a key at its own endpoint | exits through that server | MEASURED |
+| T1 | one key, 5 other servers in turn | works at every server: a key is not bound to one server | MEASURED |
+| T2 | 3 keys, one server, concurrent, 3 rounds | all three share **one** exit address. Distinct exits need distinct servers | MEASURED |
+| T3 | one key, 2 servers, concurrent | 4 of 4 rounds both up with distinct exits; a 10-minute soak gave 10/10 on each | MEASURED (2 servers; 3 is gate M-3S) |
+| T4 | one key, 2 peers, same server, light probes | 6 of 6 rounds both up | MEASURED, light load only |
+| T5 arm X | one key, 2 peers, same server, a 20 MB download each, 3 rounds | **3 of 6 downloads timed out**, exactly one peer per round | MEASURED |
+| T5 arm Y (control) | 2 keys, same server, same load | **0 of 6 timed out**; full 20 MB downloads returned 200 | MEASURED |
 
-| Candidate | Verdict |
-|---|---|
-| wireproxy (nixpkgs 1.1.3) | single config per process; one instance per config is the documented pattern (kept) |
-| sing-box (nixpkgs 1.14.5) | keys inline in its JSON (the config becomes a credential); one failure domain |
-| nix-darwin `services.wg-quick` | whole-Mac interfaces through the `wg` CLI, against `hosts/macos.nix`'s no-`wg` posture |
-| vopono (nixpkgs 1.0.1) | Linux-only (`meta.platforms`) |
-| gluetun, wghttp, vpn-to-socks, docker-wireguard-socks-proxy | Docker or web dashboards, unvetted, not in nixpkgs |
-
-## Conventions inherited (read at the pinned sources)
-
-| Convention | Source | Adopted as |
-|---|---|---|
-| Validate before start: `wireproxy -n -c <conf>` | wireproxy `systemd/wireproxy.service` `ExecStartPre` | `set` validates the temp file before the rename |
-| Multi-instance layout: app directory + instance-named file (`/etc/wireguard/wg0.conf`) | wg-quick `darwin.bash` `CONFIG_SEARCH_PATHS` | `~/.config/wireproxy/<consumer>.conf` (module default; migrate 4 files) |
-| Interface-name rule `^[a-zA-Z0-9_=+.-]{1,15}\.conf$` | wg-quick `darwin.bash`, `wg-quick(8)` | `list` warns on names that aren't portable (one live conf name is 16 characters) |
-| Consumer contract `ALL_PROXY` / `HTTPS_PROXY`, with `socks5h://` | curl, Go `net/http` | `env <consumer>` prints it; consumers move off per-tool port settings |
-| Credential passed by path (`LoadCredential`, `*_FILE`) | wireproxy unit; Docker secrets | unchanged: keys stay runtime files |
+- **T5 decides, not T4.** Light probes hide the failure that load exposes.
+- **Reading of T5:** WireGuard endpoint roaming. Two peers on one key and one server displace
+  each other. INFERRED, n=3. The control arm proves the instrument is valid, since the same
+  URL served full downloads under arm Y.
+- **Gate M-PK** (operator-run, counts only): across all confs there is one distinct peer
+  public key and one distinct DNS value.
 
 ## Decision (proposed)
 
-`wireproxy-bind` becomes the only writer of `~/.config/wireproxy/<consumer>.conf`:
+A capsule, `modules/features/wg-egress/`, declares the whole egress roster under
+`local.wgEgress`.
 
-| Verb | Behaviour |
+| Part | Choice |
 |---|---|
-| `list` | Per consumer: the listener, the `WGConfig` name, whether the target exists, whether the name is portable, and the agent state. Read-only; never reads key material. |
-| `set <consumer> <CONF>` | The target must exist in the conf directory (`WIREGUARD_CONF_DIR`, else discovered). Write a temp file, run `wireproxy -n -c` on it, rename it into place, restart only that agent, probe its listener. Atomic; a no-op when unchanged. |
-| `referrers <CONF>` | Who uses a conf. Run it before any rename or retirement. |
-| `env <consumer>` | `ALL_PROXY=socks5h://127.0.0.1:<port>` (or `HTTPS_PROXY` for an http listener) |
+| Roster | Keys are **roles** (`scrape`, `mail`, `torrent`); consumers are lanes (`scrape-a`, `mail`, …) with a role, a server label, a mode (`always-on` or `on-demand`) and one loopback listener. Names are roles, never places |
+| Server identity | Opaque labels `sN` in Nix. The label-to-host map lives only in `secrets/wg-endpoints.age` |
+| Keys | One agenix file per role, `secrets/wg-<role>.age`: `PrivateKey` and `Address` only. Written by the operator with `agenix -e`; agents never decrypt |
+| Admission | Eval-time assertions with the numbers in each message: sessions (always-on + external + `reserve` + `headroom` ≤ `maxSessions`), keys (distinct roles ≤ `maxKeys`), unique ports. Operator values: `reserve = 2`, `headroom = 1` |
+| Render at start | A launcher renders one conf file-to-file under the denied render directory, validates it with `wireproxy -n` (classified by **exit code only**), writes a non-secret status class, then `exec`s wireproxy. It fails closed with exit 78. Secret bytes never reach argv or the environment |
+| Leases | On-demand consumers share `S_od = maxSessions − reserve − headroom − always-on − external` slots, through `wg-lease` on util-linux `flock`. The kernel frees a lock on any exit. `cooldownSeconds = 180` until gate M-DEV measures the provider's linger |
+| `pairSharing` | **`false`** (strict, from T5): one live peer per (role, server). It is one boolean; flipping it to `true` relaxes only the pair assertions |
+| qBittorrent | **Option B:** a roster `socks5` listener on role `torrent`. No provider proxy credential, no ini writer, no drift checker |
 
-- fleet-doctor's WireGuard step calls `list` instead of its own inline parse, so there is one
-  implementation.
-- City names and Drive paths stay operator data. They never enter the repo.
+- **Flip criterion for `pairSharing`:** gate M-T5b. Re-run T5 with at least 10 rounds and
+  reach parity with the control arm. Nothing else flips it.
+- **qBittorrent and UDP:** wireproxy's SOCKS5 is CONNECT-only (UDP is on its upstream TODO),
+  so option B carries TCP only. DHT, uTP and UDP trackers are lost. Option A (the provider's
+  SOCKS5 relay through a tunnelled TCP forward) would not do better: libtorrent sends proxied
+  UDP from the host's own socket, outside the tunnel. Until the C10 commit lands, today's
+  provider-proxy setup and fleet-doctor § E15 stand.
+- **Accepted risk:** the loopback listeners are unauthenticated. Any process of the same user
+  can use them. That matches the threat model of a single-user Mac.
+
+## Rejected
+
+| Alternative | Why it lost |
+|---|---|
+| `wireproxy-bind` (this ADR's first draft) | It guards a hand-placed reference that Nix still cannot see, and keeps one key per consumer, so the 8-key cap stays binding |
+| `/usr/bin/lockf` for leases | If its parent is SIGKILLed, the lock frees while the child still runs (MEASURED twice) |
+| GNU `sem`; discoteq `flock` | PID reuse and timeout over-admission; discoteq has no `-F` |
+| `PrivateKey` from an environment variable | `ps eww` shows it to any same-user process (MEASURED) |
+| a whole-conf `.age` | it hides DNS and the endpoint from eval |
+| a sharing mode with a peers-per-pair cap | T5 refuted it |
+| mihomo (nixpkgs 1.19.34) now | one process for every lane loses per-consumer crash release, and the key sits in YAML. **Reopen** at the first need for UDP in the tunnel, or above about 6 concurrent consumers |
+| sing-box (nixpkgs 1.14.5), onetun (nixpkgs 0.3.10) | **Unexamined.** Same reopen trigger as mihomo |
+| nix-darwin `services.wg-quick` | whole-Mac interfaces through the `wg` CLI, against `hosts/macos.nix`'s no-`wg` posture |
+| vopono | Linux-only (`meta.platforms`) |
+| consul, Vault, Kubernetes leases | a server for a one-host problem |
+| literal server codes in Nix | breaks the no-data rule, and no gate can catch them |
+
+## Gates before the first consumer
+
+M1 (wireproxy keeps the inherited lock fd), M-REBOOT (`PathState` follows `/run/agenix` after
+a reboot), M-TAG (the age header check), M-3S (one key on 3 servers, 10-minute soak) and M-PK
+(done). M-DEV sets the cool-down; M-ROT comes before old keys are revoked.
 
 ## Weakest assumptions
 
-1. `wireproxy -n` fails on a missing `WGConfig` target. Likely (`ini.LoadSources` errors), but
-   unmeasured.
-2. The consumers (the scrape harness, mail-cloak) can take a standard proxy env var. This is a
-   change in other repos.
-3. The layout migration moves 4 live tunnels. Each move needs a restart and a probe.
+1. One live (key, server) session counts as one provider device and lingers about 180 s.
+   ASSUMED; the provider does not define "device". Settled by M-DEV.
+2. `KeepAlive.PathState` follows `/run/agenix` across the RAM-disk remount. INFERRED; M-REBOOT.
+3. Go's wireproxy keeps an inherited, non-CLOEXEC lock fd. INFERRED; M1.
+4. The T5 reading rests on n=3 rounds. It only matters if someone proposes flipping
+   `pairSharing` (M-T5b).
