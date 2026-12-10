@@ -192,7 +192,8 @@ for w in true null; do
     && ok "quit warning $w -> no quit sent, Opera untouched, exit 1" || no "warning $w: rc=$r $(tr '\n' ' ' <"$S/log")"
 done
 
-# 13. VPN build: every launch carries the proxy and the resolver rule; the default build none
+# 13. VPN build: every launch carries the proxy and NO resolver rule (it broke DIRECT mode);
+#     the default build carries neither
 px='--proxy-server=socks5://127.0.0.1:25348'
 reset
 rm -f "$S/argv"
@@ -200,9 +201,9 @@ rm -f "$S/argv"
 "$bin_vpn" off >/dev/null 2>&1
 n_all="$(wc -l <"$S/argv")"
 n_px="$(grep -cF -- "$px" "$S/argv")"
-n_rr="$(grep -cF -- '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1' "$S/argv")"
-[ "$n_all" -ge 2 ] && [ "$n_px" = "$n_all" ] && [ "$n_rr" = "$n_all" ] \
-  && ok "VPN build: every launch ($n_all) carries the proxy + resolver rule" || no "vpn flags: $n_px/$n_rr of $n_all"
+n_rr="$(grep -cF -- '--host-resolver-rules' "$S/argv")"
+[ "$n_all" -ge 2 ] && [ "$n_px" = "$n_all" ] && [ "$n_rr" = 0 ] \
+  && ok "VPN build: every launch ($n_all) carries the proxy, none a resolver rule" || no "vpn flags: proxy $n_px, resolver $n_rr of $n_all"
 grep -qF -- '--proxy-server' "$S/argv" && [ "$(grep -c 'socks5' <(reset; "$bin" on >/dev/null 2>&1; cat "$S/argv"))" = 0 ] \
   && ok "default build: no proxy flag" || no "default build carries a proxy flag"
 

@@ -100,10 +100,12 @@ writeShellApplication {
     #
     # VPN (proxyPort set): every launch also routes Opera through the loopback SOCKS5 of
     # its own wireproxy. Measured on throwaway profiles 2026-12-09:
-    #   - socks5:// resolves names PROXY-SIDE; the resolver rule maps every other name to
-    #     NOTFOUND, so no local DNS query can leak (Chromium's documented fix for the DNS
-    #     prefetcher). EXCLUDE 127.0.0.1 is load-bearing: without it the rule captured
-    #     the proxy's own address and every request failed ERR_PROXY_CONNECTION_FAILED.
+    #   - socks5:// resolves names PROXY-SIDE. NO --host-resolver-rules: its MAP * ~NOTFOUND
+    #     also killed the badge's DIRECT mode (a launch flag no extension can lift).
+    #     Measured 2026-12-10 via NetLog on a throwaway profile, prediction ON: page hosts
+    #     (navigation, image, preconnect) got 0 local resolver jobs on the proxy vs 3/3
+    #     direct; only Opera's own speed-dial/merchandise hosts resolved locally (accepted,
+    #     like the vendor traffic below).
     #   - a single command-line proxy has NO implicit direct fallback: with the proxy dead,
     #     requests fail ERR_PROXY_CONNECTION_FAILED (the kill switch is Chromium's own).
     #   - Opera 141 has no --force-webrtc-ip-handling-policy switch; WebRTC is covered by
@@ -112,7 +114,7 @@ writeShellApplication {
     proxy_flag="--proxy-server=socks5://127.0.0.1:$proxy_port"
     proxy_args=()
     if [ -n "$proxy_port" ]; then
-      proxy_args=("$proxy_flag" "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1")
+      proxy_args=("$proxy_flag")
     fi
     open_cdp() {
       local a=(--restore-last-session "''${proxy_args[@]}" --remote-debugging-port="$port" --remote-debugging-address=127.0.0.1)
