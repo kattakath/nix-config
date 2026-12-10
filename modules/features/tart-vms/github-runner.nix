@@ -162,19 +162,14 @@ let
             one repository by construction.
           '';
         };
-        image = lib.mkOption {
-          type = lib.types.submodule {
-            options = {
-              oci = lib.mkOption {
-                type = lib.types.str;
-                example = "ghcr.io/cirruslabs/macos-runner:tahoe";
-              };
-              digest = lib.mkOption {
-                type = lib.types.strMatching "sha256:[0-9a-f]{64}";
-                description = "Mandatory digest pin — moving tags are refused.";
-              };
-            };
-          };
+        baseImage = lib.mkOption {
+          type = lib.types.str;
+          example = "tahoe";
+          description = ''
+            Name of a `local.tart.baseImages` entry. The lane clones that local
+            base and trusts its pin; the base-images agent (./base-images.nix)
+            pulls, pins and garbage-collects it, never this lane.
+          '';
         };
         cpu = lib.mkOption {
           type = lib.types.ints.positive;
@@ -195,30 +190,15 @@ let
 
   enabled = lib.filterAttrs (_: r: r.enable) cfg.githubRunners;
 
-  # One base image + host-key pin per DISTINCT image (instances share them).
-  # BOTH are content-keyed by sha256(oci@digest), so a digest bump renames
-  # BOTH — that is the correct invalidation story (a new image genuinely has a
-  # new host key, and a fixed pin path would let a stale pin authenticate a
-  # new guest), but it means the controller must be able to re-create them.
-  imageKey = r: builtins.hashString "sha256" "${r.image.oci}@${r.image.digest}";
-  baseNameFor = r: "tr-base-${lib.substring 0 12 (imageKey r)}";
-  pinPathFor = r: "${cfg.runnerStateDir}/pins/${lib.substring 0 12 (imageKey r)}.known_hosts";
-
-  # Re-pin/pull ownership, elected AT EVAL: exactly one instance per DISTINCT
-  # image is the owner. lib.attrNames is sorted, so the choice is deterministic
-  # and no runtime lock is needed — the lanes sharing one image can never race
-  # to `tart pull` the same digest or write the same pin file.
-  setupOwners = lib.mapAttrs (_: lib.head) (
-    lib.groupBy (n: imageKey enabled.${n}) (lib.attrNames enabled)
-  );
-  isSetupOwner = name: setupOwners.${imageKey enabled.${name}} == name;
-
-  # Every base image still wanted on this host — the owner GCs any other
-  # tr-base-* (a bump would otherwise strand a whole superseded image — 222 GB
-  # for macos-runner:tahoe, measured 2026-09-06 — and the operator's natural
-  # remedy, deleting a base by hand, is exactly what leaves a pin with no base
-  # behind it).
-  liveBases = lib.concatStringsSep " " (lib.unique (lib.mapAttrsToList (_: baseNameFor) enabled));
+  # The base, its pin and its OCI coordinates all come from ./base-images.nix,
+  # the single owner of pull, pin and GC. `or` keeps an undeclared name an
+  # assertion failure below instead of an attribute-missing throw.
+  img =
+    r:
+    cfg.baseImages.${r.baseImage} or {
+      oci = "<undeclared>";
+      digest = "<undeclared>";
+    };
 
   mkEnv = name: r: {
     TR_NAME = name;
@@ -229,14 +209,12 @@ let
     TR_KEY_PATH = r.privateKeyPath;
     TR_LABELS = lib.concatStringsSep "," r.labels;
     TR_RUNNER_GROUP = r.runnerGroup;
-    TR_BASE_IMAGE = baseNameFor r;
-    TR_OCI_IMAGE = r.image.oci;
-    TR_OCI_DIGEST = r.image.digest;
+    TR_BASE_IMAGE = cfg.baseImageNames.${r.baseImage} or "<undeclared>";
+    TR_OCI_IMAGE = (img r).oci;
+    TR_OCI_DIGEST = (img r).digest;
     TR_CPU = toString r.cpu;
     TR_MEMORY_MB = toString r.memoryMB;
-    TR_KNOWN_HOSTS = pinPathFor r;
-    TR_SETUP_OWNER = if isSetupOwner name then "1" else "0";
-    TR_LIVE_BASES = liveBases;
+    TR_KNOWN_HOSTS = cfg.baseImagePins.${r.baseImage} or "<undeclared>";
     TR_SLOTS_DIR = "${cfg.runnerStateDir}/slots";
     TR_SLOTS_MAX = toString cfg.runnerSlots;
     TR_RUNNER_DIR = r.runnerDirInGuest;
@@ -249,28 +227,15 @@ let
     lib.concatStringsSep "\n" (lib.mapAttrsToList (k: v: "export ${k}=${lib.escapeShellArg v}") env);
 in
 {
-  imports = [ ./slots.nix ];
+  imports = [
+    ./slots.nix
+    ./base-images.nix
+  ];
 
-  options.local.tart = {
-    githubRunners = lib.mkOption {
-      type = lib.types.attrsOf runnerType;
-      default = { };
-      description = "Ephemeral Tart-VM GitHub Actions runner instances.";
-    };
-    # The LOCAL base VM each enabled instance's controller keeps (baseNameFor, above).
-    # Read-only and derived, so a consumer (the GitLab lane in hosts/macos.nix) clones
-    # the very base this lane maintains instead of naming the OCI ref: an OCI ref makes
-    # every GitLab job re-pull the whole image (~222 GB for macos-runner:tahoe) when the
-    # OCI cache is empty, which filled the disk on 2026-12-08. A local clone is APFS
-    # copy-on-write: measured 0 s and 44 KB. The GitLab module may not read this lane's
-    # options, so the host wires the two.
-    githubBaseImages = lib.mkOption {
-      type = lib.types.attrsOf lib.types.str;
-      readOnly = true;
-      default = lib.mapAttrs (_: baseNameFor) enabled;
-      defaultText = lib.literalExpression ''{ <instance> = "tr-base-<12 hex of sha256(oci@digest)>"; }'';
-      description = "Local Tart base VM name per enabled GitHub runner instance (derived; clone it, never delete it by hand).";
-    };
+  options.local.tart.githubRunners = lib.mkOption {
+    type = lib.types.attrsOf runnerType;
+    default = { };
+    description = "Ephemeral Tart-VM GitHub Actions runner instances.";
   };
 
   config = lib.mkIf (enabled != { }) {
@@ -279,7 +244,11 @@ in
         assertion = cfg.runnerSlots <= slotDefaults.max;
         message = "local.tart.runnerSlots must be <= ${toString slotDefaults.max}: Apple's Virtualization framework refuses a third concurrent macOS guest.";
       }
-    ];
+    ]
+    ++ lib.mapAttrsToList (name: r: {
+      assertion = cfg.baseImages ? ${r.baseImage};
+      message = "local.tart.githubRunners.${name}.baseImage = \"${r.baseImage}\" names no local.tart.baseImages entry.";
+    }) enabled;
 
     # RE-REGISTERED BY HAND, because the lane change below dropped it. Pinned
     # nix-darwin modules/launchd/default.nix:199 maps every
@@ -392,25 +361,6 @@ in
           StandardOutPath = "${cfg.runnerStateDir}/${name}.log";
           StandardErrorPath = "${cfg.runnerStateDir}/${name}.log";
         };
-      }
-    ) enabled;
-
-    # Per-instance setup helpers on PATH: tart-runner-setup-<name> does the
-    # digest-pinned pull + base clone + host-key pin for that instance's image
-    # (optional stage argument: `image`, `pin`, or `all` — the default). It is
-    # no longer a mandatory one-shot: the elected owner's controller runs the
-    # same engine itself whenever the base or the pin is missing. Keep it for
-    # pre-warming a bump, and for diagnosing one by hand.
-    environment.systemPackages = lib.mapAttrsToList (
-      name: r:
-      # writeShellApplication for ShellCheck; `set -euo pipefail` is safe for the
-      # same reason as the `-run` script above (`"$@"` is exempt from -u).
-      pkgs.writeShellApplication {
-        name = "tart-runner-setup-${name}";
-        text = ''
-          ${envExports (mkEnv name r)}
-          exec ${lib.getExe' engine.setup "tart-runner-setup"} "$@"
-        '';
       }
     ) enabled;
   };

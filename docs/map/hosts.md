@@ -105,17 +105,14 @@ they bite any future second account:
 - **`macos.nix`** — the darwin client host. Imports `../modules/darwin/github-runner.nix` and
   enables `local.macosGithubRunner` (its `count` is set here) for the **`dontsell-ai`** org (see [`modules-darwin.md`](modules-darwin.md)
   § `github-runner.nix`) — nix-config's *own* CI is fully GitHub-hosted and uses no runner, but
-  this Mac is not runner-free. Also configures **`local.tart.githubRunners.*`** (the `tart-vms` capsule's
-  `capsuleModules.darwin.tart-github-runner`, in `mkDarwin`'s BASE module list): ephemeral **Tart-VM-per-job**
-  GitHub Actions runners for `dontsell-ai` (label
-  `dontsell-vm` — the bare-metal pair keeps that org's nix-toolchain CI), one fleet GitHub App
-  (`ismailkattakath-ci`, `fleetAppId` — it replaced the retired `kattakath-fleet-ci` on
-  2026-09-06; key = agenix `gh-app-fleet-key.age`, host-decrypted), digest-pinned
-  Cirrus runner image, and Apple's 2-concurrent-VM budget shared by a slot semaphore. The base
-  clone and the host-key pin are content-keyed by `oci@digest`, so a digest bump renames both;
-  one elected instance per image re-pulls and re-pins itself on its next cycle
-  (`tart-runner-setup-dontsell-vm [image|pin|all]` pre-warms that by hand). Slots, pins and both
-  lanes' logs live under `local.tart.runnerStateDir` — `~/.local/state/tart-runner` by default,
+  this Mac is not runner-free. Also configures the `tart-vms` capsule (in `mkDarwin`'s BASE module
+  list): **`local.tart.baseImages.tahoe`**, a digest-pinned Cirrus runner image kept as a local base
+  by ONE owner, the `tart-base-images` agent (pull, host-key pin, GC of superseded `tr-base-*`).
+  Base and pin are content-keyed by `oci@digest`, so a digest bump renames both
+  (`tart-base-image-setup-tahoe [image|pin|all]` pre-warms it). No Tart GitHub lane
+  (`local.tart.githubRunners.*`) is enabled since 2026-12-10, when idle `dontsell-vm` was deleted.
+  Apple's 2-concurrent-VM budget is shared by a slot semaphore. Slots, pins and
+  logs live under `local.tart.runnerStateDir` — `~/.local/state/tart-runner` by default,
   durable and user-writable; a volatile root now fails at eval, after the old `/tmp` default
   was purged and darked all three lanes on 2026-09-05. The **GitLab** runner shares the
   same VM budget declaratively since 2026-09-05: **`local.tart.gitlabRunner`** (the same capsule's `gitlab-runner.nix`,

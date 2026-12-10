@@ -176,7 +176,7 @@ let
     slot_release_vm "$vm"
     # Leftovers of an ABANDONED pull in Tart's tmp (a pull that died on a full disk
     # left ~5-8 GB per job, 2026-12-08). Conservative: only entries untouched for 2 h,
-    # and only while no `tart pull`/`tart clone` runs (the GitHub lane's controller can
+    # and only while no `tart pull`/`tart clone` runs (the base-images agent can
     # be mid-pull for hours, and its file keeps a fresh mtime). Never fatal.
     tart_tmp="''${TART_HOME:-$HOME/.tart}/tmp"
     if [ -d "$tart_tmp" ] && ! /usr/bin/pgrep -f -- 'tart (pull|clone) ' >/dev/null 2>&1; then

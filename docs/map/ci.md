@@ -91,9 +91,8 @@ Linux builder. The ruleset's required checks:
 
 Do **not** read that as "the Mac has no runners": `macos` declares **five** runners — two
 bare-metal ephemeral runners on the **`dontsell-ai`** org
-(`modules/darwin/github-runner.nix`, [`modules-darwin.md`](modules-darwin.md)), two ephemeral Tart-VM-per-job lanes
-(`local.tart.githubRunners.*` — `dontsell-vm`, plus `kattakath` declared `enable = false`), and one GitLab runner
-(`local.tart.gitlabRunner`). None of them serve *this* repo's CI. The facts are about different repos.
+(`modules/darwin/github-runner.nix`, [`modules-darwin.md`](modules-darwin.md)) and one Tart-VM GitLab runner
+(`local.tart.gitlabRunner`); no Tart GitHub lane (`local.tart.githubRunners.*`) since 2026-12-10. None of them serve *this* repo's CI. The facts are about different repos.
 
 Also in `.github/workflows/`: `auto-merge.yml`, `status-labels.yml` (the shared derived
 `auto-merge`/`merge-queue` labels), `build-devcontainer.yml` (its job body is the reusable

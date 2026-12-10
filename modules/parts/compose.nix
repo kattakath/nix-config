@@ -376,7 +376,8 @@ let
         # in the BASE list, not per-call extraModules, so EVERY mkDarwin
         # composition has the options (a per-call wire broke an external caller's
         # eval once — the PR #452 lesson).
-        # Inert unless a host sets local.tart.githubRunners (hosts/macos.nix).
+        # Inert unless a host sets local.tart.githubRunners or local.tart.baseImages
+        # (hosts/macos.nix sets baseImages).
         tart-github-runner
         # local.tart.gitlabRunner option surface (declarative gitlab-runner on the
         # same Tart custom executor + slot budget). Same base-list rationale.

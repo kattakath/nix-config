@@ -200,13 +200,13 @@ Capsule README (the why; `ls` the directory for its files): [`modules/features/k
 Capsule README (the why; `ls` the directory for its files): [`modules/features/tart-vms/README.md`](../../modules/features/tart-vms/README.md).
 `slot-defaults.nix` is the one spelling of the two-guest slot budget's defaults.
 
-`macos` declares two Tart-VM GitHub lanes (only `dontsell-vm` enabled) and a GitLab lane off this capsule, and both runner
+`macos` declares one local base image and a GitLab lane off this capsule (no GitHub lane), and both runner
 modules sit in `mkDarwin`'s **base list**, so EVERY `mkDarwin` composition evaluates them —
 the one exported host (`macos`) and the stranger-identity Mac that
 `checks.<system>.template-consumer` composes alike, not just the host that enables them.
 
 - **Owns:** `local.tart.githubRunners.*` (ephemeral Tart-VM-per-job runners), `local.tart.gitlabRunner`,
-  `local.tart.runnerSlots` / `local.tart.runnerStateDir`, and five packages.
+  `local.tart.runnerSlots` / `local.tart.runnerStateDir`, `local.tart.baseImages` (one pull/pin/GC owner), and five packages.
 - **Seam:** `capsuleModules.darwin` — the RAW seam, for a reason independent of `home.packages`
   ordering: both runner modules do `imports = [ ./slots.nix ]`, and **the module system dedupes
   by PATH identity**. `deferredModule` would hand the base list two anonymous

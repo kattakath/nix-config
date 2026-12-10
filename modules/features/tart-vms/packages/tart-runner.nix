@@ -88,8 +88,10 @@ let
   #   TR_NAME TR_SCOPE_TYPE(org|repo) TR_SCOPE TR_APP_ID TR_INSTALLATION_ID
   #   TR_KEY_PATH TR_LABELS TR_RUNNER_GROUP TR_BASE_IMAGE TR_OCI_IMAGE
   #   TR_OCI_DIGEST TR_CPU TR_MEMORY_MB TR_VM_USER TR_VM_PASS TR_KNOWN_HOSTS
-  #   TR_SETUP_OWNER TR_LIVE_BASES TR_SLOTS_DIR TR_SLOTS_MAX TR_RUNNER_DIR
-  #   TR_BOOT_TIMEOUT TR_PULL_TIMEOUT TR_POLL_INTERVAL TR_WATCH_REPOS
+  #   TR_SLOTS_DIR TR_SLOTS_MAX TR_RUNNER_DIR TR_BOOT_TIMEOUT TR_POLL_INTERVAL
+  #   TR_WATCH_REPOS
+  # The base image and its pin are NOT this controller's to create or delete:
+  # `baseImages` below (the capsule's base-images.nix agent) owns both.
   api = writeShellApplication {
     name = "tart-runner-api";
     runtimeInputs = [
@@ -340,10 +342,6 @@ let
       sshpass
       api
       poll
-      # The controller SELF-HEALS a missing base image / host-key pin by
-      # running the same idempotent engine the operator would (see
-      # ensure_image below), so `setup` must be on its PATH.
-      setup
     ];
     # Deliberately NOT errexit for the loop body (one bad iteration must not
     # kill the agent); pipefail+nounset stay.
@@ -361,15 +359,6 @@ let
       TR_RUNNER_GROUP="''${TR_RUNNER_GROUP:-Default}"
       TR_RUNNER_DIR="''${TR_RUNNER_DIR:-/Users/admin/actions-runner}"
       TR_BOOT_TIMEOUT="''${TR_BOOT_TIMEOUT:-180}"
-      # A first pull of a Cirrus macOS runner image is HUNDREDS of GB, not the
-      # "tens" earlier revisions of this comment claimed: macos-runner:tahoe
-      # measured 222 GB on 2026-09-06 (`tart list` Size column), and consumed
-      # ~138 GB of free space while staging into ~/.tart/tmp before dedup.
-      # Hours on a home link, against the ~180s a pin boot costs — which is why
-      # the pull deliberately holds NO slot. Bounded so a wedged pull cannot
-      # hold the loop forever; 4h is generous for a warm link and tight for a
-      # cold one, so raise TR_PULL_TIMEOUT rather than assume it is enough.
-      TR_PULL_TIMEOUT="''${TR_PULL_TIMEOUT:-14400}"
       # Slot-wait ceiling (tart-slots.sh). GitHub is the FORGIVING lane: with no
       # runner registered a queued job simply waits at the forge — free, for up
       # to 24h — so a timeout here costs nothing but a loop iteration, and the
@@ -467,27 +456,6 @@ let
         done
       }
 
-      # --- GC: a digest bump renames the base clone (both it and the pin are
-      # keyed by sha256(oci@digest)), so superseded tr-base-* would accumulate
-      # at ~222 GB each (macos-runner:tahoe, measured 2026-09-06). TR_LIVE_BASES is the set EVERY enabled instance on
-      # this host still needs, computed in the capsule's github-runner.nix, so this
-      # can never delete a sibling's base.
-      #
-      # ORDERING IS LOAD-BEARING: this runs ONLY from mark_ready(), i.e. only
-      # once the CURRENT base and pin are both confirmed present — never at
-      # startup. Deleting first and pulling second means a well-formed but
-      # WRONG digest (a typo, or a tag deleted upstream) strands the host with
-      # no base at all, and reverting hosts/macos.nix then costs a multi-hour
-      # re-pull. Delete-after-successful-pull has no such hole.
-      gc_superseded_bases() {
-        local vm
-        for vm in $("$TART" list --quiet 2>/dev/null | grep '^tr-base-' || true); do
-          case " ''${TR_LIVE_BASES:-} " in *" $vm "*) continue ;; esac
-          log "deleting superseded base image $vm"
-          "$TART" delete "$vm" >/dev/null 2>&1 || log "WARNING: delete $vm failed"
-        done
-      }
-
       # --- pre-flight: a digest bump renames BOTH the base clone AND the pin,
       # so BOTH must be checked. 2026-09-05: only the pin was checked, and
       # from INSIDE the job function below the trap armed at its top — so a
@@ -495,63 +463,28 @@ let
       # cloned, every ~60s, for a day, with 0 runners registered. Gating the
       # pin alone would merely move that loop downstream to `tart clone`.
       # Fail-closed throughout: never falls back to StrictHostKeyChecking=no.
+      #
+      # WAIT-ONLY since 2026-12-10. Pulling, pinning and deleting superseded
+      # tr-base-* belong to ONE owner, the capsule's lane-neutral base-images
+      # agent (`baseImages` below), because the GitLab lane clones the same
+      # base and must not depend on a GitHub lane existing.
       base_present() { "$TART" list --quiet 2>/dev/null | grep -qx "$TR_BASE_IMAGE"; }
       pin_present() { [ -s "$TR_KNOWN_HOSTS" ]; }
 
       heal_fails=0
       heal_wait=30
-      gc_done=0
-      # Single success path, so GC can never be reached with the current base
-      # missing. Idempotent-once: TR_LIVE_BASES is fixed for this process, so a
-      # second sweep would always be a no-op.
-      mark_ready() {
-        heal_fails=0
-        heal_wait=30
-        if [ "''${TR_SETUP_OWNER:-0}" = "1" ] && [ "$gc_done" = "0" ]; then
-          gc_superseded_bases
-          gc_done=1
-        fi
-      }
       ensure_image() {
         if base_present && pin_present; then
-          mark_ready
+          heal_fails=0
+          heal_wait=30
           return 0
         fi
-        if [ "''${TR_SETUP_OWNER:-0}" != "1" ]; then
-          log "base/pin for $TR_OCI_DIGEST not ready — the owning lane for this image re-creates them; retry in ''${heal_wait}s"
-        else
-          if ! base_present; then
-            log "base image $TR_BASE_IMAGE absent (digest $TR_OCI_DIGEST) — pulling; NO slot held, this can take hours on a first pull"
-            timeout "$TR_PULL_TIMEOUT" tart-runner-setup image || log "image pull FAILED ($TR_OCI_IMAGE@$TR_OCI_DIGEST)"
-          fi
-          if base_present && ! pin_present; then
-            # The pin boots a throwaway guest, so it must respect Apple's
-            # host-wide 2-guest cap — the pull must not.
-            log "host-key pin $TR_KNOWN_HOSTS absent — re-pinning in a slot (one guest boot, <=''${TR_BOOT_TIMEOUT}s)"
-            if slot_acquire_pid; then
-              tart-runner-setup pin || log "re-pin FAILED ($TR_OCI_IMAGE@$TR_OCI_DIGEST)"
-              slot_release
-            else
-              # No slot, so no pin: `tart-runner-setup pin` boots a REAL
-              # throwaway guest, and running it unslotted would be a third
-              # macOS guest. Nothing is registered at the forge at this point,
-              # so deferring costs nothing — fall through to the backoff below
-              # and try again on the next cycle.
-              log "SLOT-WAIT-TIMEOUT after ''${TR_SLOT_WAIT}s — re-pin deferred, all $TR_SLOTS_MAX guest slots busy"
-            fi
-          fi
-          if base_present && pin_present; then
-            mark_ready
-            return 0
-          fi
-        fi
+        log "base/pin for $TR_OCI_DIGEST not ready — the tart-base-images agent creates them; retry in ''${heal_wait}s"
         heal_fails=$((heal_fails + 1))
         if [ "$heal_fails" -ge 5 ]; then
-          log "ESCALATION: $heal_fails consecutive failures preparing $TR_OCI_IMAGE@$TR_OCI_DIGEST (base=$TR_BASE_IMAGE pin=$TR_KNOWN_HOSTS); 0 runners registered for $TR_SCOPE — try tart-runner-setup-$TR_NAME by hand"
+          log "ESCALATION: $heal_fails consecutive checks without $TR_BASE_IMAGE + $TR_KNOWN_HOSTS; 0 runners registered for $TR_SCOPE — see <runnerStateDir>/base-images.log or run tart-base-image-setup-<image> by hand"
         fi
         sleep "$heal_wait"
-        # Exponential backoff, capped: a genuinely broken digest must not
-        # re-attempt a multi-GB pull every 30s forever.
         heal_wait=$((heal_wait * 2))
         [ "$heal_wait" -le 900 ] || heal_wait=900
         return 1
@@ -760,7 +693,7 @@ let
       esac
       mkdir -p "$TR_SLOTS_DIR"
       reap_own_orphans
-      log "controller up (scope=$TR_SCOPE_TYPE:$TR_SCOPE slots<=$TR_SLOTS_MAX poll=''${TR_POLL_INTERVAL}s setup_owner=''${TR_SETUP_OWNER:-0})"
+      log "controller up (scope=$TR_SCOPE_TYPE:$TR_SCOPE slots<=$TR_SLOTS_MAX poll=''${TR_POLL_INTERVAL}s base=$TR_BASE_IMAGE)"
       while :; do
         # Pre-flight OUTSIDE run_one_job: no trap armed, no slot held, so a
         # missing base/pin costs neither a bogus teardown warning nor one of
@@ -852,7 +785,11 @@ let
       case "''${ociRef##*/}" in *:*) ociRef="''${ociRef%:*}" ;; esac
       pinnedRef="$ociRef@$TR_OCI_DIGEST"
 
-      if [ "$stage" != pin ] && ! "$TART" list --quiet 2>/dev/null | grep -qx "$TR_BASE_IMAGE"; then
+      # FAIL CLOSED on the listing: a `tart list` that errors must read as
+      # "unknown", never as "base absent" — that misreading is the one route to
+      # a needless ~222 GB re-pull.
+      vms=$("$TART" list --quiet) || { echo "tart list failed; refusing to decide whether $TR_BASE_IMAGE exists" >&2; exit 1; }
+      if [ "$stage" != pin ] && ! printf '%s\n' "$vms" | grep -qx "$TR_BASE_IMAGE"; then
         echo "pulling $pinnedRef" >&2
         "$TART" pull "$pinnedRef"
         "$TART" clone "$pinnedRef" "$TR_BASE_IMAGE"
@@ -896,6 +833,82 @@ let
       echo "setup ok: base=$TR_BASE_IMAGE pin=$TR_KNOWN_HOSTS" >&2
     '';
   };
+
+  # THE SINGLE OWNER of every local base image (since 2026-12-10): pull, pin,
+  # and delete superseded tr-base-*. Run by the capsule's base-images.nix agent,
+  # lane-neutral, so the GitLab lane's base survives with zero GitHub lanes.
+  # Env: TR_BASE_SPECS (lines `name|oci|digest|base|pin`), TR_LIVE_BASES,
+  # TR_SLOTS_DIR, TR_SLOTS_MAX [TR_PULL_TIMEOUT TR_SLOT_WAIT].
+  # Exit 0 = every declared base and pin present (and GC ran); 1 = not yet.
+  baseImages = writeShellApplication {
+    name = "tart-base-images";
+    runtimeInputs = [
+      coreutils
+      gnugrep
+      setup
+    ];
+    text = ''
+      set +e
+      set -uo pipefail
+      : "''${TR_BASE_SPECS:?}" "''${TR_SLOTS_DIR:?}" "''${TR_SLOTS_MAX:?}"
+      TART=${tartBin}
+      # A first pull of a Cirrus macOS runner image is HUNDREDS of GB:
+      # macos-runner:tahoe measured 222 GB on 2026-09-06 (`tart list` Size
+      # column) and staged ~138 GB in ~/.tart/tmp. Hours on a home link, so the
+      # pull holds NO slot; bounded so a wedged pull cannot hold the agent forever.
+      TR_PULL_TIMEOUT="''${TR_PULL_TIMEOUT:-14400}"
+      TR_SLOT_WAIT="''${TR_SLOT_WAIT:-1800}"
+      log() { echo "[$(date -u +%FT%TZ)] [base-images] $*" >&2; }
+      # shellcheck disable=SC1091
+      source ${slotsLib}
+
+      # FAIL CLOSED: a failed listing means "unknown", so nothing is pulled
+      # and nothing is deleted on this run.
+      list_vms() { "$TART" list --quiet; }
+      if ! vms=$(list_vms); then log "tart list failed; doing nothing this run"; exit 1; fi
+
+      ready=1
+      while IFS='|' read -r name oci digest base pin; do
+        [ -n "$name" ] || continue
+        export TR_NAME="base-$name" TR_OCI_IMAGE="$oci" TR_OCI_DIGEST="$digest" \
+          TR_BASE_IMAGE="$base" TR_KNOWN_HOSTS="$pin"
+        if ! printf '%s\n' "$vms" | grep -qx "$base"; then
+          log "$name: base $base absent ($oci@$digest) — pulling; NO slot held"
+          timeout "$TR_PULL_TIMEOUT" tart-runner-setup image || log "$name: pull FAILED"
+          vms=$(list_vms) || { log "tart list failed after pull"; exit 1; }
+        fi
+        if printf '%s\n' "$vms" | grep -qx "$base" && [ ! -s "$pin" ]; then
+          # The pin boots one throwaway guest, so it takes a slot.
+          log "$name: pin $pin absent — re-pinning in a slot"
+          if slot_acquire_pid; then
+            tart-runner-setup pin || log "$name: re-pin FAILED"
+            slot_release
+          else
+            log "$name: SLOT-WAIT-TIMEOUT after ''${TR_SLOT_WAIT}s — re-pin deferred"
+          fi
+        fi
+        if printf '%s\n' "$vms" | grep -qx "$base" && [ -s "$pin" ]; then
+          log "$name: ready ($base, $pin)"
+        else
+          ready=0
+        fi
+      done <<< "$TR_BASE_SPECS"
+
+      # GC ORDER IS LOAD-BEARING: only once EVERY declared base and pin exist.
+      # Deleting first means a wrong digest strands the host with no base, and
+      # reverting costs a multi-hour re-pull.
+      [ "$ready" = 1 ] || exit 1
+      # Never with an empty live set: that would delete every tr-base-*.
+      live=" ''${TR_LIVE_BASES:-} "
+      [ -n "''${TR_LIVE_BASES:-}" ] || { log "TR_LIVE_BASES empty; GC refused"; exit 1; }
+      for vm in $(printf '%s\n' "$vms" | grep '^tr-base-' || true); do
+        case "$live" in *" $vm "*) continue ;; esac
+        log "deleting superseded base image $vm"
+        "$TART" delete "$vm" >/dev/null 2>&1 || log "WARNING: delete $vm failed"
+      done
+      exit 0
+    '';
+  };
 in
 {
   inherit
@@ -903,5 +916,6 @@ in
     api
     poll
     setup
+    baseImages
     ;
 }
