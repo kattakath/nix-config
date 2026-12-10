@@ -51,6 +51,10 @@ Results are appended here as each fires (pass, fail or observed, with the Grok v
 
 | Probe | Meaning | Result |
 |---|---|---|
+| P10a | A benign Bash command is not denied with the enforced wrapper in place, and the `/etc/grok` hook fires | **ok**, Grok 1.0.92, `grok -p` default and `--yolo` (2026-12-10). First time any hook has fired from `/etc/grok`. Observe mode only, so this does NOT yet prove `{}` survives `failClosed`; that is the phase 1b run. |
+| P10c | Observe mode logs the would-block verdict (Rule 1d shape) | **ok**, default and `--yolo`: one `block` line logged; the command did not run because the plugin (superhook) copy of the guard refused it in the trusted worktree |
+| P12b | The enforced wrapper runs once per Bash call | **ok**, default and `--yolo`: exactly one wrapper line per call; superhook.log also grew (+3 lines), as expected until K1 makes it stand down under `enforce` |
+| soak | Zero would-block verdicts on benign commands across 2 repos | **ok**: 40 wrapper lines over two `grok -p` runs of 20 read-only commands each (one trusted checkout, one folder Grok did not trust): 40 `none`, 0 `block`/`ask`/`crash`. The hook also fired in the untrusted folder, consistent with "before trust" (D). |
 
 ## Gaps
 
