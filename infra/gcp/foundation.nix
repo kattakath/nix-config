@@ -121,10 +121,10 @@ let
     # Enabling run + artifactregistry ALSO turns on pubsub and containerregistry as
     # dependencies (measured in the audit log: no enable event of their own).
     "run.googleapis.com" = "the self-hosted MCP servers (./self-hosted-mcp.nix, 2026-11-18)";
-    "iap.googleapis.com" =
-      "Identity-Aware Proxy on the self-hosted MCP services (./self-hosted-mcp.nix)";
-    "workloadidentity.googleapis.com" =
-      "creates the IAP service agent declaratively (google_workload_identity_service_agent, ./self-hosted-mcp.nix)";
+    # Kept after the IAP attempt was torn down (2026-12-10, ./self-hosted-mcp.nix § WHY
+    # PUBLIC): removing an enabled API is the shared-state hazard this list exists to avoid.
+    "iap.googleapis.com" = "IAP attempt on the self-hosted MCP services (torn down; kept enabled)";
+    "workloadidentity.googleapis.com" = "IAP service agent (torn down with it; kept enabled)";
     "orgpolicy.googleapis.com" = "the project-scoped org policies below (default network, default SA)";
     "artifactregistry.googleapis.com" =
       "the ghcr.io pull-through repo the self-hosted MCP servers' image comes through";

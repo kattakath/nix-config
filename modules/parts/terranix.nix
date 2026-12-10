@@ -1211,7 +1211,7 @@ let
             stateBucket = gcpStateBucket;
             stateBucketLocation = gcpStateBucketLocation;
             rollupRepo = "${orgName}/${repoName}";
-            inherit rollupWriterAccountId wsDomainAdminAccountId domainName;
+            inherit rollupWriterAccountId wsDomainAdminAccountId;
           };
         }
       ];
@@ -1230,9 +1230,8 @@ let
       # Pinned PATH only (measured: everything it executes is in runtimeInputs).
       inheritPath = false;
       inherit name;
-      # ADC (which packages/terranix-drift.nix scopes for every stack), plus the portal's
-      # OAuth client id that IAP allowlists: the SAME Keychain item cf-mcp-portals reads.
-      passthru.terranixDriftEnv.TF_VAR_google_oauth_client_id = items.workspaceGateway.oauthClientId;
+      # No Keychain credential: ADC, which packages/terranix-drift.nix scopes for every stack.
+      passthru.terranixDriftEnv = { };
       runtimeInputs = [
         pkgs.opentofu
         pkgs.coreutils
@@ -1244,11 +1243,6 @@ let
         if [ ! -f "$adc" ]; then
           echo "ERROR: no Application Default Credentials at $adc" >&2
           echo "  Inside 'nix develop':  gcloud auth application-default login" >&2
-          exit 1
-        fi
-        if [ -z "''${TF_VAR_google_oauth_client_id:-}" ]; then
-          echo "ERROR: TF_VAR_google_oauth_client_id must be set (IAP's programmatic client, Keychain):" >&2
-          echo "  nix develop -c secret exec TF_VAR_google_oauth_client_id=${items.workspaceGateway.oauthClientId} -- nix run .#${name}" >&2
           exit 1
         fi
         echo "ADC: $adc" >&2
