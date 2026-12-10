@@ -269,6 +269,17 @@ in
           port = 25348;
         };
       };
+      # Tor Browser's first hop (Tor over a WireGuard lane): replaces a provider HTTP proxy
+      # whose Basic-auth login crossed the wire in cleartext. Reuses the mail key on s5, a
+      # (key, server) pair nothing else holds (pairSharing = false). Tor's obfs4 bridges stay on.
+      tor = {
+        role = "mail";
+        server = "s5";
+        listener = {
+          kind = "socks5";
+          port = 25349;
+        };
+      };
       scrape-c = {
         role = "scrape";
         server = "s3";
