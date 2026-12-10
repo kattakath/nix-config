@@ -39,6 +39,7 @@ in
     ../modules/darwin/claude-managed-settings.nix
     ../modules/darwin/core.nix
     ../modules/darwin/github-runner.nix
+    ../modules/darwin/grok-managed-config.nix
     ../modules/darwin/launchd-reconcile.nix
     ../modules/darwin/logging.nix
     ../modules/darwin/ollama-daemon.nix
@@ -125,36 +126,11 @@ in
     (pkgs.callPackage ../packages/fal.nix { })
   ];
 
-  # grok's own fleet-default layer (its docs: /etc/grok/managed_config.toml, "ship a
-  # starting point to a fleet"; ~/.grok/config.toml overrides it). It names the kattakath
-  # marketplace and turns page-tools on, so a fresh Mac's grok gets the browser rails
-  # without a hand-run `grok plugin` step. superhook and nix-flake-kit carry the guard
-  # layer: superhook wires pretooluse-bash-guard.js and stop-gate.js (found by convention
-  # under a repo's .claude/hooks/), nix-flake-kit the autostage and home-path lint. grok
-  # reads the Claude settings and hooks live, so this enables the one source, it copies
-  # nothing. Root-owned, read-only: defaults, not policy. No /etc/grok/requirements.toml
-  # on purpose (docs/agent-parity-adr.md, ADR-024).
-  #
-  # `[skills]` backs the two Skill() denies in claude-guardrails.nix, which grok lists as
-  # "skipped" (it has no Skill tool). `ignore` hides the two sources grok loads them from:
-  # its own bundled `docx` -> Skill(anthropic-skills:docx), and the `.trash` under
-  # ~/.claude/skills, which grok walks like any dot-directory and which holds
-  # `google-workspace` -> Skill(anthropic-skills:google-workspace). `disabled` by name
-  # covers every other copy, such as the claude.ai-synced ones under ~/.claude/skills/synced
-  # (listed, but inactive and not invocable), so the rest of `synced` stays usable. Paired
-  # with the deny, not replacing it. Nothing under ~/.claude/skills is deleted.
-  environment.etc."grok/managed_config.toml".text = ''
-    [[marketplace.sources]]
-    name = "kattakath"
-    git = "https://github.com/kattakath/skills.git"
-
-    [plugins]
-    enabled = ["page-tools", "superhook", "nix-flake-kit"]
-
-    [skills]
-    ignore = ["~/.grok/bundled/skills/docx", "~/.claude/skills/.trash"]
-    disabled = ["google-workspace", "docx"]
-  '';
+  # grok's fleet layer at /etc/grok/managed_config.toml: the kattakath marketplace, the
+  # enabled guard plugins, `[skills]`, and a `[permission]` section derived from the Claude
+  # rule lists. Rendered by modules/darwin/grok-managed-config.nix (ADR-025; the one source
+  # stays the Claude lists, nothing is copied by hand). Observe-only guard mode for now.
+  local.grokManagedConfig.enable = true;
 
   # System-wide, into /Library/Fonts/Nix Fonts (nix-darwin's fonts.packages,
   # verified 2026-09-30 by building the derivation and checking: pkgs.noto-fonts
