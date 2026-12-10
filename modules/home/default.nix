@@ -282,7 +282,6 @@ in
     # agent that left its launchd domain and the system tier does not (see either header).
     ./metube.nix # local.meTube — MeTube on 127.0.0.1 (local.meTube.port) for the Chrome extension
     ./yt-dlp-web-ui.nix # local.ytDlpWebUi — yt-dlp-web-ui on 127.0.0.1:3033
-    ./wireproxy-agents.nix # local.wireproxyAgents.<name> — one supervised wireproxy per hand-placed config
     # The two inbox Trash sweeps; their Labels are pinned to the live ones (BTM toggle
     # state is keyed to the Label). macos-gated internally, on osConfig.
     ./macos-user-agents.nix
@@ -396,25 +395,8 @@ in
   local.claudeOtel.grafana.enable = isMacosHost;
   local.claudeOtel.liRuns.enable = isMacosHost;
 
-  # The scraping harness's own egress: a loopback HTTP proxy over its own WireGuard key,
-  # so no provider login ever crosses the wire in cleartext. The config (which tunnel,
-  # which port) is hand-placed operator data: modules/home/wireproxy-agents.nix.
-  # One exit per key (one key = one consumer), so the harness can spread a crawl.
-  local.wireproxyAgents = lib.mkIf isMacosHost {
-    # Retired: its lane is wg-egress consumer scrape-a (hosts/macos.nix local.wgEgress).
-    scrape-egress.enable = false;
-    # Retired: its lane is wg-egress consumer scrape-b (hosts/macos.nix local.wgEgress).
-    scrape-egress-tor.enable = false;
-    # Retired: its lane is wg-egress consumer scrape-c (hosts/macos.nix local.wgEgress).
-    scrape-egress-van.enable = false;
-    # mail-cloak's SOCKS proxy, supervised here instead of the plugin's on-demand
-    # `nohup wireproxy` (which outlived its shell as an orphan and was down after a
-    # reboot until the first send). Its egress-check starts one only when the port is
-    # closed (kattakath/skills plugins/mail-cloak scripts/egress-check.sh), so the two
-    # never run together while this agent is up.
-    # Retired: its lane is wg-egress consumer mail (hosts/macos.nix local.wgEgress).
-    mail-cloak.enable = false;
-  };
+  # The scraping harness's and mail-cloak's egress lanes are wg-egress consumers
+  # (hosts/macos.nix local.wgEgress, ADR-023).
   local.fleetGauges = {
     enable = isMacosHost;
     cloudflareItems = with (import ../_lib/keychain-items.nix).cloudflare; [
@@ -771,7 +753,7 @@ in
     # OPERATOR-ONLY: the tools the smtp-egress plugin (github:kattakath/skills) drives —
     # SMTP through a local SOCKS5 proxy, so the Mac's own IP never lands in a Received:
     # header. Packages only, on purpose: HM's programs.msmtp would write the account (an
-    # address) into this public repo, so the msmtprc, the wireproxy config and the plugin's
+    # address) into this public repo, so the msmtprc and the plugin's
     # own config stay hand-placed files outside it, like ~/.config/git/local.inc.
     ++ lib.optionals isMacosHost [
       msmtp # SMTP client with native SOCKS5 (proxy_host/proxy_port) and passwordeval

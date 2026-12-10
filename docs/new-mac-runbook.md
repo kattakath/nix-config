@@ -256,9 +256,9 @@ is for writing one from scratch.
 | the login Keychain's secrets | never in Nix | `macos` runs `local.keychainSecrets.backend.type = "gcp"` (since 2026-10-17): `gcloud auth login` → `secrets-rehydrate`, both under `CLOUDSDK_CONFIG=~/.config/gcloud-nix-config`. Or `secret set …` by hand |
 | the PGP secret key (GnuPG keyring) | a private key; it travels as a Keychain entry instead | AFTER `secrets-rehydrate`: `secret exec V=<pgp-key-entry> -- sh -c 'printf %s "$V" \| base64 -d \| gpg --import'` (find the entry with `secret ls`; swap `--import` for `--show-keys` to check the entry without importing — that is the form tested 2026-10-17; the `pgp-ops` plugin's skill carries the full procedure). `~/.gnupg/gpg-agent.conf` is DECLARED (`hosts/macos.nix`) and comes back by itself |
 | `~/.config/nix-config/raspberry-wifi-roster.json` | the household SSIDs and which one is the failover are the operator's alone | **Drive** (`Machine Config/raspberry/wifi-roster.json`). `{"networks":[{"ssid":"…","role":"primary"},{"ssid":"…","role":"failover"}]}`, most-preferred FIRST; SSIDs only, PSKs stay in the Keychain. Without it `raspberry-wifi-creds`/`raspberry-provision --wifi`/`raspberry-flash` REFUSE (by design) — `packages/raspberry-provision.nix` § THE ROSTER |
-| WireGuard tunnel confs | each holds a private key | **Drive** (`Machine Config/WireGuard/<NAME>.conf`, mode **0600**), with NO local symlink: import each into WireGuard.app straight from that folder, except a conf a proxy reads (one key, one consumer). The `nixos` guest has no WireGuard (`hosts/nixos.nix`). Adding or retiring one: § WireGuard confs below |
-| `~/.config/mail-cloak` (a symlink into Drive's `Machine Config`) | the SMTP-egress config: mailboxes and which tunnel carries them | **Drive.** Its `wireproxy` config holds no key: it reads ONE WireGuard conf from `Machine Config/WireGuard/` **by path**. Without the symlink (or with that conf renamed or retired) the SMTP proxy is silently absent |
-| `~/.config/<name>` (each `local.wireproxyAgents` instance; a symlink into Drive's `Machine Config`, like mail-cloak) | which tunnel and which loopback port | **Drive.** Mode 0600; `WGConfig =` names ONE conf in `Machine Config/WireGuard/` by path, never one that WireGuard.app also runs. Without it the agent retries every 30 s and logs why |
+| WireGuard tunnel confs | each holds a private key | **Drive** (`Machine Config/WireGuard/<NAME>.conf`, mode **0600**), with NO local symlink: import each into WireGuard.app straight from that folder, except the archived download of a key that is now a wg-egress role (one key, one consumer). The `nixos` guest has no WireGuard (`hosts/nixos.nix`). Adding or retiring one: § WireGuard confs below |
+| `~/.config/mail-cloak` (a symlink into Drive's `Machine Config`) | the SMTP-egress config: mailboxes and the SOCKS port | **Drive.** No WireGuard conf is read from it: the SMTP proxy is the wg-egress consumer `mail` (agenix role key, `hosts/macos.nix` `local.wgEgress`, ADR-023) |
+| the wg-egress role keys (`secrets/wg-<role>.age`) | private keys | **agenix**, written by the operator with `agenix -e` (`.claude/rules/wg-egress.md`). They come back with the agenix host key; no `~/.config` file and no Drive conf is read by a lane |
 | `~/.config/nix-config/claude-state-archive-dest` (a symlink) | where the Claude archive lands is the operator's Drive | **Drive, a symlink to the FOLDER** `Backups/claude-state`, then mark that folder **Online only** (§ Restoring Claude state). Absent or dangling, the daily archive fails loudly and its freshness alert fires |
 | `~/.gnupg/gpg.conf` | names the key id, and the public repo must not | **Drive.** `encrypt-to <your fingerprint>` + `default-key <your fingerprint>` — `encrypt-to` makes every message also readable by you later |
 
@@ -284,27 +284,29 @@ changes too, and an Endpoint-only edit gives a handshake that silently never com
 3. Import the Drive file into WireGuard.app, connect once, and check the exit in Display My IP.
    A freshly generated key can take ~20 s to its first handshake: wait ~30 s (or retry once)
    before calling the exit dead. "Connected" alone proves nothing, so a dead key shows it too.
-   A conf a proxy reads (below) skips this import: check its exit through the proxy instead.
+   A key that becomes a wg-egress role (below) skips this import: check its exit through its
+   lane's listener instead.
 4. Delete the `~/Downloads` copy only once Drive has the file: a local, checkable signal is
    a Drive item-id extended attribute on the Drive copy
    (`xattr <file> | grep -q '^com\.google\.drivefs\.item-id'` succeeds; the attribute's full
    name carries a `#S` suffix, so `xattr -p` with the bare name fails). Never keep a copy there.
 
-**One key, one consumer.** A key read by a proxy (mail-cloak's wireproxy) is **never imported**
-into WireGuard.app, not even as a standby that is never started: WireGuard roams each key to its
-last authenticated endpoint, so two live peers on one key knock each other's egress off, and an
-imported tunnel is one click from being live. A proxy that needs a slot gets its own. `/fleet-doctor`
-§ E13 must report nothing for these confs: a `SHARED-KEY` line is a fault to fix (remove the app
-import, or give the proxy its own slot), never a standing reminder.
+**One key, one consumer.** A key that is a wg-egress role (`secrets/wg-<role>.age`) is **never
+imported** into WireGuard.app, not even as a standby that is never started: WireGuard roams each
+key to its last authenticated endpoint, so two live peers on one key knock each other's egress
+off, and an imported tunnel is one click from being live. A lane that needs a slot gets its own
+role. Its downloaded conf may stay in Drive as an archive; `/fleet-doctor` § E13 then lists it as
+`DRIVE-ONLY`, which is never cleared by importing it. E13 compares names only, so it cannot see an
+app tunnel that shares a role's key: keeping them apart is this routine's job.
 
 **Verify a provider-panel change by reload AND slot count.** After deleting or generating a slot
 in the provider's web panel, reload the page fresh and count the slots against what you expect:
 the page can lag the server (measured 2026-12-03: one reload still showed a deleted slot and
 lacked a newly created one). Do not file or retire a conf on a single page view.
 
-**Retire** — first check that nothing reads the conf by path (`~/.config/mail-cloak`'s
-and every `local.wireproxyAgents` instance's wireproxy config do), and repoint it the same day. Then remove the tunnel in WireGuard.app and
-move the conf to the Trash. The same check applies before a rename. `/fleet-doctor` § E13
+**Retire** — no lane reads a Drive conf by path (wg-egress reads its role keys from agenix), so
+retiring a role's key is a roster change first (`agenix -e` and `hosts/macos.nix`). Then remove
+the tunnel in WireGuard.app, if any, and move the conf to the Trash. The same check applies before a rename. `/fleet-doctor` § E13
 reports app-only and Drive-only names, and any conf not at mode 0600.
 
 ## Restoring Claude state from the archive

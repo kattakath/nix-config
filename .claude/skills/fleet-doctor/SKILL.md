@@ -549,7 +549,9 @@ holds the one durable copy of each conf (`docs/new-mac-runbook.md` § WireGuard 
 keeps the two in step: a tunnel imported from `~/Downloads` and never filed has no backup, and
 a conf retired in the app but left in Drive looks restorable when its key is dead. This step
 compares NAMES only. **It never reads a conf's contents** (they hold private keys), only
-basenames and modes. Report only:
+basenames and modes. No proxy reads a Drive conf by path any more: the wg-egress roster's
+consumers read their role keys from agenix (ADR-023, `docs/wireproxy-bind-adr.md`), so a
+Drive conf's only reader is WireGuard.app. Report only:
 
 ```bash
 set -u
@@ -561,33 +563,22 @@ dir=${WIREGUARD_CONF_DIR:-$(find "$HOME"/Library/CloudStorage/GoogleDrive-*/"My 
 [ -n "$dir" ] && [ -d "$dir" ] || { echo "skipped: no Drive WireGuard folder"; exit 0; }
 app=$(scutil --nc list | grep -F '(com.wireguard.macos)' | sed -E 's/.*\(com\.wireguard\.macos\) "([^"]*)".*/\1/' | sort -u)
 drive=$(find "$dir" -maxdepth 1 -type f -name '*.conf' -exec basename {} .conf \; | sort -u)
-# A conf a userspace client reads BY PATH is accounted for without being in the app (mail-cloak's
-# wireproxy). Derived at run time from each wireproxy config's WGConfig line (a path, no key).
-readers=$(cat "$HOME"/.config/*/wireproxy*.conf 2>/dev/null \
-  | sed -n -E 's#^[[:space:]]*WGConfig[[:space:]]*=[[:space:]]*.*/([^/]+)\.conf[[:space:]]*$#\1#p' | sort -u)
-comm -12 <(printf '%s\n' "$readers") <(printf '%s\n' "$drive") | sed -n 's/^./PATH-READER (accounted for): &/p'
 comm -23 <(printf '%s\n' "$app") <(printf '%s\n' "$drive") | sed -n 's/^./APP-ONLY: &/p'
-comm -13 <(printf '%s\n' "$app") <(printf '%s\n' "$drive") \
-  | comm -23 - <(printf '%s\n' "$readers") | sed -n 's/^./DRIVE-ONLY: &/p'
-comm -23 <(printf '%s\n' "$readers") <(printf '%s\n' "$drive") | sed -n 's/^./READER-MISSING-CONF: &/p'
-# One key, two live consumers: WireGuard roams to the last authenticated endpoint per key, so the
-# app's tunnel and a path reader running together keep knocking each other off.
-comm -12 <(printf '%s\n' "$readers") <(printf '%s\n' "$app") | sed -n 's/^./SHARED-KEY: &/p'
+comm -13 <(printf '%s\n' "$app") <(printf '%s\n' "$drive") | sed -n 's/^./DRIVE-ONLY: &/p'
 find "$dir" -maxdepth 1 -type f -name '*.conf' ! -perm 600 -exec /usr/bin/stat -f 'MODE %Lp: %N' {} \;   # BSD stat: Nix's GNU one shadows it on PATH
 ```
 
 Both lists empty is VACUOUS, not clean (scutil listed no WireGuard service and the folder has
 no conf). The remedy is the operator's, by the runbook routine: an APP-ONLY tunnel gets its
-conf filed into Drive with `install -m 600` (or is removed if retired); a DRIVE-ONLY conf is
-imported or moved to the Trash, after checking that nothing reads it by path
-(`~/.config/mail-cloak`); a `MODE` line gets `chmod 600`. A `PATH-READER` line is informational:
-that conf is in use without being imported. A `READER-MISSING-CONF` line is a real finding, the
-worst one here: a wireproxy config points at a conf Drive no longer has, so that proxy cannot start.
-A `SHARED-KEY` line is a fault, never a standing reminder: a conf both imported in the app and read by
-a proxy breaks the runbook's one-key-one-consumer rule (`docs/new-mac-runbook.md` § WireGuard confs),
-even when the app's tunnel is never started. Fix it by removing the app import, or by giving the proxy
-its own slot. **Scope:** WireGuard only. An OpenVPN or IKEv2 tunnel, or any other path reader, is invisible to
-this step, so a quiet run says nothing about those.
+conf filed into Drive with `install -m 600` (or is removed if retired); a `MODE` line gets
+`chmod 600`. A DRIVE-ONLY conf is **never imported to clear the line**: it may be the archived
+download of a key that is now a wg-egress role (`secrets/wg-<role>.age`), and importing it
+would give one key two live peers (WireGuard roams each key to its last endpoint, so they
+knock each other off). The operator keeps it as an archive or, once its key is retired in the
+provider's panel, moves it to the Trash. **Scope:** names and modes only. An app tunnel that
+shares a key with a roster role is invisible here (that needs the keys, which no agent reads);
+the roster's role enum only stops Nix from declaring the app's own key as a consumer role. An
+OpenVPN or IKEv2 tunnel is invisible too, so a quiet run says nothing about those.
 
 ### E14. WireGuard keys in Claude Code transcripts (macos) — `FD-E14-transcript-key`
 
