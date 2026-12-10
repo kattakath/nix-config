@@ -1,6 +1,6 @@
 # `fleet-gauges` — hourly fleet-health gauges (credential expiry, open security alerts,
 # workflow health, unarmed pull requests, healthchecks.io status, launchd-doctor, Time
-# Machine, the terranix drift summary, the doctors' finding counts, the egress proxies' end-to-end probes, the wg-egress launcher status, agenix's generation link, the unpushed-work RPO counts) pushed to Grafana Cloud as OTLP JSON. ADR-011 step 7. The family list is
+# Machine, the terranix drift summary, the doctors' finding counts, the egress proxies' end-to-end probes, the wg-egress launcher status and lease slots, agenix's generation link, the unpushed-work RPO counts) pushed to Grafana Cloud as OTLP JSON. ADR-011 step 7. The family list is
 # fleet-gauges.py's docstring.
 #
 # The shape copies agentic-jobseek's scripts/evidence-metrics.py: a deterministic script,
@@ -50,6 +50,8 @@
   mailCloakConfig ? null,
   # wg-egress consumer name -> mode, whose launcher status files are read; empty = none.
   wgEgressConsumers ? { },
+  # wg-lease's slot count (the roster's S_od); null = the lease gauges are not probed.
+  wgLeaseSlots ? null,
   # agenix's generation link (age.secretsDir); null = agenix health is not probed.
   agenixSecretsDir ? null,
 }:
@@ -117,6 +119,7 @@ writeShellApplication {
     export CURL=${curl}/bin/curl
     export EGRESS_WIREPROXY=${lib.escapeShellArg (builtins.toJSON egressWireproxy)}
     export WG_EGRESS=${lib.escapeShellArg (builtins.toJSON wgEgressConsumers)}
+    ${optEnv "WG_LEASE_SLOTS" (if wgLeaseSlots == null then null else toString wgLeaseSlots)}
     ${optEnv "AGENIX_SECRETS_DIR" (
       if agenixSecretsDir == null then null else lib.escapeShellArg agenixSecretsDir
     )}

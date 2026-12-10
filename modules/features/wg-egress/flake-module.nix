@@ -28,6 +28,15 @@
         inherit lib;
         inherit (pkgs) writeShellApplication coreutils wireproxy;
       };
+      mkLease = import ./packages/wg-lease.nix {
+        inherit lib;
+        inherit (pkgs)
+          writeShellApplication
+          coreutils
+          curl
+          util-linux
+          ;
+      };
     in
     {
       checks = {
@@ -35,6 +44,7 @@
         wg-egress-inert = evalChecks.inert;
         wg-egress-admission = evalChecks.admission;
         wg-egress-launcher = import ./checks/launcher.nix { inherit pkgs mkLauncher; };
+        wg-egress-lease = import ./checks/lease.nix { inherit pkgs mkLauncher mkLease; };
       };
     };
 }

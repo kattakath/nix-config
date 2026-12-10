@@ -231,7 +231,8 @@ in
     # One consumer per commit (C6+). Same loopback ports as the retired wireproxyAgents
     # lanes, so the scrape harness and mail-cloak need no change.
     consumers = {
-      # Always-on until wg-lease lands (C9), then on-demand (decision D-C). Same SOCKS5 port
+      # Always-on until the mail-cloak plugin calls `wg-lease run mail --`, then on-demand
+      # (decision D-C; wg-lease itself is built). Same SOCKS5 port
       # the mail-cloak plugin already uses.
       mail = {
         role = "mail";

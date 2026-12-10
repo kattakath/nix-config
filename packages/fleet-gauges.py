@@ -95,8 +95,8 @@ source that errors is skipped and counted in fleet_gauges_source_errors, never f
       is the first [http] or [Socks5] BindAddress (no other line of it is used); a
       wg-egress consumer carries its listener URL from the Nix roster, so no conf is
       read. Only `always-on` entries are probed: an `on-demand` one has no listener
-      unless it holds a lease (wg-lease, not built yet), so it gets no point at all,
-      never a 0 that would start a down streak. Plus `mail-cloak`, whose
+      unless it holds a wg-lease slot, so it gets no point at all, never a 0 that would
+      start a down streak (wg-lease probes it itself before its command runs). Plus `mail-cloak`, whose
       SOCKS5 listener is SOCKS_HOST/SOCKS_PORT in the plugin's own config
       (EGRESS_MAIL_CLOAK_CONFIG; the plugin's defaults 127.0.0.1:25344). An instance
       whose config is missing or names no listener is an `egress` source error, never
@@ -112,6 +112,12 @@ source that errors is skipped and counted in fleet_gauges_source_errors, never f
       includes an unrelated secret's rotation. A missing or unparseable status file of an
       always-on consumer is a `wg-egress` error, never a 0; an on-demand one that was
       never leased has none and is skipped.
+  wg_slots_total, wg_slots_held, wg_lease_age_seconds{consumer}, wg_lease_rejections_total
+      wg-lease's slots (WG_LEASE_SLOTS = S_od from the roster; unset = not probed): how
+      many exist, how many are locked (held or cooling; a read-only flock probe of
+      ~/.local/state/wg-egress/slots/<i>, never creating one), the oldest held lease's
+      age per consumer, and the count of exit-75 rejections ever logged (a counter;
+      the rule reads its increase).
   agenix_link_present
       1/0 = AGENIX_SECRETS_DIR is a symlink to an existing generation directory. Only the
       link and the directory's existence are read, never a file under it. agenix's daemon
@@ -134,13 +140,14 @@ GH_TOKEN_<n> pairs, one fine-grained PAT per owner, named by GH_TOKEN_NAMES and 
 by GH_TOKEN_OWNERS (same order; an owner without a token is not probed). Scope, from the Nix module (space-separated, unset = probe none): GCOM_REGIONS,
 GH_ORGS, GH_USERS, SD_RELEASE_REPO (owner/repo), LAUNCHD_DOCTOR (an executable path),
 DOCTOR_REPORT_DIR (the doctors' state dir), UNPUSHED_REPORT (an executable path), CLAUDE_ARCHIVE_STATUS (a path), EGRESS_WIREPROXY (a JSON object, instance
--> {mode, config | url}), EGRESS_MAIL_CLOAK_CONFIG (a path), WG_EGRESS (a JSON object, consumer -> mode),
+-> {mode, config | url}), EGRESS_MAIL_CLOAK_CONFIG (a path), WG_EGRESS (a JSON object, consumer -> mode), WG_LEASE_SLOTS (an integer),
 AGENIX_SECRETS_DIR (a path) and CURL (an executable).
 Prints counts only; never a token.
 """
 
 import base64
 import datetime
+import fcntl
 import json
 import os
 import re
@@ -734,7 +741,7 @@ def egress_targets():
         if not isinstance(entry, dict):
             fail(f"egress:{name}", ValueError("entry is not an object"))
         elif entry.get("mode") != "always-on":
-            continue  # on-demand: probed only under a lease (wg-lease, not built yet)
+            continue  # on-demand: no listener outside a wg-lease slot
         elif entry.get("url"):
             targets[name] = entry["url"]  # the roster's listener: no conf to read
         else:
@@ -849,6 +856,71 @@ def wg_and_agenix():
         fail(f"wg-egress:{key}", RuntimeError("no usable status"))
 
 
+# wg-lease's state (modules/features/wg-egress/packages/wg-lease.nix): slots/<i> are the
+# lock files, holders/<i> is `held|cooling <consumer> <pid> <epoch>`, rejections gets one
+# `<epoch> <consumer>` line per exit 75. All non-secret by construction.
+WG_LEASE_DIR = os.path.join(os.path.expanduser("~"), ".local", "state", "wg-egress")
+
+
+def slot_busy(path):
+    """True when someone holds the slot's flock. The same flock(2) util-linux flock takes;
+    a missing file is a free slot and is never created here."""
+    try:
+        f = open(path, "rb")
+    except FileNotFoundError:
+        return False
+    with f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        fcntl.flock(f, fcntl.LOCK_UN)
+        return False
+
+
+def wg_lease_points(slots, busy, holders, rejections, now):
+    """slot count (from the roster), busy slot indices, slot index -> holder text, the
+    rejection line count, now -> [(metric, value, attrs)]. A lease's age is per consumer
+    (the oldest held lease), so no label set repeats; a cooling slot counts as held."""
+    points = [("wg_slots_total", slots, {}),
+              ("wg_slots_held", sum(1 for i in range(slots) if i in busy), {}),
+              ("wg_lease_rejections_total", rejections, {})]
+    ages = {}
+    for i in sorted(busy):
+        parts = (holders.get(i) or "").split()
+        if len(parts) == 4 and parts[0] == "held" and parts[3].isdigit():
+            ages[parts[1]] = max(ages.get(parts[1], 0), max(0, now - int(parts[3])))
+    for consumer, age in sorted(ages.items()):
+        points.append(("wg_lease_age_seconds", age, {"consumer": consumer}))
+    return points
+
+
+def wg_lease():
+    raw = os.environ.get("WG_LEASE_SLOTS", "")
+    if not raw:
+        return
+    try:
+        slots = int(raw)
+        busy = {i for i in range(slots) if slot_busy(os.path.join(WG_LEASE_DIR, "slots", str(i)))}
+        holders = {}
+        for i in busy:
+            try:
+                with open(os.path.join(WG_LEASE_DIR, "holders", str(i))) as f:
+                    holders[i] = f.read()
+            except FileNotFoundError:
+                holders[i] = None
+        try:
+            with open(os.path.join(WG_LEASE_DIR, "rejections")) as f:
+                rejections = sum(1 for line in f if line.strip())
+        except FileNotFoundError:
+            rejections = 0
+    except Exception as e:  # noqa: BLE001
+        fail("wg-egress:lease", e)
+        return
+    for name, value, attrs in wg_lease_points(slots, busy, holders, rejections, int(time.time())):
+        gauge(name, value, **attrs)
+
+
 def pages(url, tok):
     # Follow Link rel="next": the Dependabot alerts endpoint is cursor-paged and answers
     # HTTP 400 to `page=` (measured 2026-11-03); the other endpoints accept either.
@@ -944,6 +1016,7 @@ def main():
     unpushed()
     claude_archive()
     wg_and_agenix()
+    wg_lease()
     egress()
     save_streaks()
     doctors()
