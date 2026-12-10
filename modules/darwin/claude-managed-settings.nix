@@ -245,6 +245,9 @@ let
       "Read(~/.local/state/nix-config-cf-tunnel/**)"
       "Read(~/.local/state/nix-config-mcp-public/**)"
       "Read(~/.aws/sso/cache/**)"
+      # WireGuard egress: the logs can echo key text; the render dir holds keyed confs.
+      "Read(~/Library/Logs/wg-egress/**)"
+      "Read(~/Library/Caches/wg-egress/**)"
       # Both flag positions, because `-i/--identity` may precede the verb.
       "Bash(agenix -d*)"
       "Bash(agenix --decrypt*)"

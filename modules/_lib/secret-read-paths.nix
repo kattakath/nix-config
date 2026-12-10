@@ -47,6 +47,10 @@
     ".local/state/nix-config-cf-tunnel"
     ".local/state/nix-config-mcp-public"
     ".aws/sso/cache"
+    # WireGuard egress logs: a wireproxy key-decode error quotes the key text.
+    "Library/Logs/wg-egress"
+    # The wg-egress render directory: each rendered conf holds a private key.
+    "Library/Caches/wg-egress"
   ];
 
   # Globs that match a secret file WHEREVER it sits, rendered verbatim as

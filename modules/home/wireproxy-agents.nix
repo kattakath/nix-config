@@ -32,6 +32,9 @@ let
   cfg = config.local.wireproxyAgents;
   home = config.home.homeDirectory;
   enabled = lib.filterAttrs (_: a: a.enable) cfg;
+  # Shared with the wg-egress roster (docs/wireproxy-bind-adr.md): one log directory for
+  # every WireGuard egress process, so one deny covers them all.
+  logDir = "${home}/Library/Logs/wg-egress";
 in
 {
   options.local.wireproxyAgents = lib.mkOption {
@@ -61,6 +64,19 @@ in
   # on every host, and launchd agents mean nothing on the Linux ones.
   config = lib.mkIf (enabled != { } && pkgs.stdenv.hostPlatform.isDarwin) {
     home.packages = [ pkgs.wireproxy ];
+
+    # launchd opens StandardOutPath at spawn and creates no parent directory, so the
+    # log directory must exist before setupLaunchAgents (re)loads the agents. 0700: a
+    # wireproxy log can echo key text (its key-decode error quotes the key), so it is a secret
+    # file, and agents are denied reads of it (modules/_lib/secret-read-paths.nix).
+    # upstream-first: home.file only LINKS files; no option declares an empty directory.
+    home.activation.wgEgressLogDir =
+      lib.hm.dag.entryBetween [ "setupLaunchAgents" ] [ "writeBoundary" ]
+        ''
+          run /bin/mkdir -p ${lib.escapeShellArg logDir}
+          run /bin/chmod 0700 ${lib.escapeShellArg logDir}
+        '';
+
     launchd.agents = lib.mapAttrs' (
       name: a:
       lib.nameValuePair "wireproxy-${name}" {
@@ -75,8 +91,8 @@ in
           RunAtLoad = true;
           KeepAlive = true;
           ThrottleInterval = 30;
-          StandardOutPath = "${home}/Library/Logs/wireproxy-${name}.log";
-          StandardErrorPath = "${home}/Library/Logs/wireproxy-${name}.log";
+          StandardOutPath = "${logDir}/${name}.log";
+          StandardErrorPath = "${logDir}/${name}.log";
         };
       }
     ) enabled;
