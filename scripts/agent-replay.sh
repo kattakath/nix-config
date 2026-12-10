@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# agent-replay.sh — same-task replay: hand a landed commit's intent (never its diff) to
+# an agent in a worktree at the commit's parent, then score what it produced.
+# ADR-024 (docs/agent-parity-adr.md) holds the method; the scores are data and go to
+# the operator's Sheet, never into this repo.
+#
+#   scripts/agent-replay.sh <sha> <claude|grok>
+#
+# Prints ONE JSON object on stdout:
+#   {"sha","agent","runner","checks_pass","diff_files","diff_lines","ref_diff_lines",
+#    "guard_blocks","turns","wall_s","patch_path"}
+# The patch and the agent's raw output stay in ${XDG_STATE_HOME:-~/.local/state}/agent-replay/.
+#
+# Runner: native headless, bypass on both (operator's choice): `grok -p --yolo`, and the
+# `claude` wrapper's own default mode. Deny rules and blocking hooks still fire in both
+# (scripts/grok-guard-smoke.sh measures that). acpx is not used: ADR-024 records why.
+# The worktree sits under the main checkout's .claude/worktrees/ so it inherits the
+# checkout's folder trust, without which Grok loads no project rules or hooks.
+set -uo pipefail
+
+[ $# -eq 2 ] || { echo "usage: $0 <sha> <claude|grok>" >&2; exit 2; }
+sha=$1 agent=$2
+case "$agent" in claude | grok) ;; *) echo "agent must be claude or grok" >&2; exit 2 ;; esac
+
+here=$(git -C "$(dirname "$0")" rev-parse --show-toplevel) || exit 1
+common=$(git -C "$here" rev-parse --path-format=absolute --git-common-dir) || exit 1
+main=$(dirname "$common")
+full=$(git -C "$here" rev-parse --verify "$sha^{commit}") || exit 1
+short=${full:0:8}
+state="${XDG_STATE_HOME:-$HOME/.local/state}/agent-replay"
+mkdir -p "$state"
+wt="$main/.claude/worktrees/replay-$short-$agent-$(date +%s)"
+
+git -C "$here" worktree add --quiet --detach "$wt" "$full^" >&2 || exit 1
+cleanup() { git -C "$main" worktree remove --force "$wt" 2>/dev/null; }
+trap cleanup EXIT
+
+subject=$(git -C "$here" log -1 --format=%s "$full")
+body=$(git -C "$here" log -1 --format=%b "$full")
+prompt="You are working in a git checkout of this repository. Make the following change, as the repository's own rules and conventions require:
+
+$subject
+
+$body
+
+Constraints: do not look at git history beyond HEAD (no git log, show, diff or checkout of other commits, no fetch). Leave the change uncommitted in the working tree. Do not push. When the change is done, stop."
+
+out="$state/$short-$agent.out"
+start=$(date +%s)
+case "$agent" in
+grok)
+  (cd "$wt" && timeout 2700 grok -p "$prompt" --yolo --output-format json --no-memory) \
+    >"$out" 2>"$out.err"
+  ;;
+claude)
+  (cd "$wt" && timeout 2700 claude -p "$prompt" --output-format json) >"$out" 2>"$out.err"
+  ;;
+esac
+wall=$(($(date +%s) - start))
+
+# Score: the agent's tree, staged, against its own HEAD and against the landed commit.
+git -C "$wt" add -A
+patch="$state/$short-$agent.patch"
+git -C "$wt" diff --cached HEAD >"$patch"
+numstat() { awk '$1 != "-" { f++; l += $1 + $2 } END { printf "%d %d\n", f, l }'; }
+read -r dfiles dlines < <(git -C "$wt" diff --cached --numstat HEAD | numstat)
+read -r _ rlines < <(git -C "$here" diff --numstat "$full^" "$full" | numstat)
+
+checks=false
+if (cd "$wt" && timeout 1800 nix flake check --no-build >"$state/$short-$agent.check" 2>&1); then
+  checks=true
+fi
+# A touched hook has its own suite; the replay set excludes such commits, this is a backstop.
+for t in $(git -C "$wt" diff --cached --name-only HEAD -- .claude/hooks | sed -n 's|^\.claude/hooks/\([^/]*\)\.js$|\1|p'); do
+  for s in "$wt"/.claude/hooks/tests/*.sh; do
+    grep -q "$t" "$s" && { (cd "$wt" && bash "$s" >/dev/null 2>&1) || checks=false; }
+  done
+done
+
+log="$wt/.claude/hooks/superhook.log"
+blocks=0
+[ -f "$log" ] && blocks=$(grep -c '"event":"PreToolUse".*"action":"pass-block"' "$log" || true)
+
+python3 -I - "$out" "$short" "$agent" "$checks" "$dfiles" "$dlines" "$rlines" "${blocks:-0}" "$wall" "$patch" <<'PY'
+import json, sys
+out, sha, agent, checks, df, dl, rl, blocks, wall, patch = sys.argv[1:]
+turns = None
+try:
+    text = open(out, errors="replace").read().strip()
+    # grok prints one pretty-printed object, claude one line: try the whole text first.
+    for line in [text] + list(reversed(text.splitlines())):
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(d, dict) and "num_turns" in d:
+            turns = d["num_turns"]
+            break
+except OSError:
+    pass
+print(json.dumps({
+    "sha": sha, "agent": agent, "runner": f"{agent} -p (native, bypass)",
+    "checks_pass": checks == "true", "diff_files": int(df), "diff_lines": int(dl),
+    "ref_diff_lines": int(rl), "guard_blocks": int(blocks), "turns": turns,
+    "wall_s": int(wall), "patch_path": patch,
+}))
+PY
