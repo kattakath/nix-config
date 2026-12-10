@@ -636,45 +636,78 @@ current, by a count or a hash, never by viewing the line. A current key means it
 **Scope:** WireGuard key shape only, Claude Code's own stores only (not the session scratchpad in
 the temp dir, Spotlight's index, or Drive's version history).
 
-### E15. qBittorrent not on the provider proxy (macos) — `FD-E15-qbittorrent-unproxied`
+### E15. qBittorrent not on the torrent lane (macos) — `FD-E15-qbittorrent-unproxied`
 
-Operator decision 2026-12-10 (it replaces the 2026-12-03 tunnel binding): qBittorrent goes
-through the VPN provider's SOCKS5 proxy, not a WireGuard tunnel. Why: wireproxy's SOCKS5 is
-CONNECT-only (UDP is on its upstream TODO), so a wireproxy lane would lose DHT, uTP and UDP
-trackers; the system tunnel shared its exit with the whole Mac. The hop to the proxy is
-cleartext SOCKS5 (accepted). The settings live in the app's own ini, which the app rewrites, so
-Nix cannot own them (`modules/home/default.nix`, beside the qBittorrent entry); this step watches
-them. Key names are qBittorrent 5.3.1's own (`proxyconfigurationmanager.cpp`, `preferences.cpp`,
-`sessionimpl.cpp`, `portforwarderimpl.cpp`). The proxy credentials are Keychain items
-(`secret`, `qbittorrent:<provider>:proxy-{username,password}`); no password key was found in
-the ini after setup. This step prints key names and booleans only, never the host, username or
-password. Report only:
+Decision D-B, option B (ADR-023, `docs/wireproxy-bind-adr.md`): qBittorrent's only egress is the
+wg-egress roster's `torrent` consumer, a loopback `socks5` listener inside WireGuard. No
+provider proxy credential exists anywhere (`.claude/rules/wg-egress.md`). wireproxy's SOCKS5 is
+CONNECT-only, so DHT, PeX and LSD are off: they would go out direct or not at all. The settings
+live in the app's own ini, which the app rewrites, so Nix cannot own them
+(`modules/home/default.nix`, beside the qBittorrent entry); this step watches them. Key names are
+qBittorrent 5.3.1's own (`proxyconfigurationmanager.cpp`, `preferences.cpp`, `sessionimpl.cpp`,
+`portforwarderimpl.cpp`). The expected port is the roster's, read by a narrowed eval (as E19
+does); `WG_ROSTER_JSON` (E19's shape) overrides it for a test. The credential keys are tested
+for presence only, never read. This step prints finding classes, key names and port numbers
+only. Report only:
 
 ```bash
 set -u
 ini=${QBITTORRENT_INI:-$HOME/.config/qBittorrent/qBittorrent.ini}
 [ -r "$ini" ] || { echo "skipped: no qBittorrent.ini"; exit 0; }
+# The roster's torrent port, narrowed at eval: one int, never the attrset.
+if [ -n "${WG_ROSTER_JSON:-}" ]; then
+  want=$(printf '%s' "$WG_ROSTER_JSON" | jq -r '.consumers.torrent.port // empty'); src=WG_ROSTER_JSON
+else
+  want=$(nix eval "$snap#darwinConfigurations.macos.config.local.wgEgress.consumers.torrent.listener.port" 2>/dev/null) || want=""
+  src="the macos roster"
+fi
 # One section's key; the names hold a literal backslash, so the key goes in through ENVIRON.
 kv() { S=$1 K=$2 awk -F= '/^\[/{s=($0=="["ENVIRON["S"]"]")} s && $1==ENVIRON["K"] {sub(/^[^=]*=/,""); print; exit}' "$ini"; }
+# Presence only: exit 0 when the key exists, without capturing its value.
+has() { S=$1 K=$2 awk -F= '/^\[/{s=($0=="["ENVIRON["S"]"]")} s && $1==ENVIRON["K"] {f=1; exit} END {exit !f}' "$ini"; }
 echo "examined: $ini"
 [ "$(kv Network 'Proxy\Type')" = SOCKS5 ]                    || echo "NO-SOCKS5-PROXY"
+[ "$(kv Network 'Proxy\IP')" = 127.0.0.1 ]                   || echo "NOT-LOOPBACK-PROXY"
+port=$(kv Network 'Proxy\Port'); case $port in ''|*[!0-9]*) port=unread ;; esac
+case $want in
+  ''|*[!0-9]*) echo "skipped: no torrent port from $src (port drift)" ;;
+  *) echo "torrent port: $want (from $src)"
+     [ "$port" = "$want" ] || echo "PORT-DRIFT: ini :$port, roster :$want" ;;
+esac
+[ "$(kv Network 'Proxy\AuthEnabled')" != true ]              || echo "AUTH-ON"   # absent = false
 [ "$(kv Network 'Proxy\Profiles\BitTorrent')" = true ]       || echo "BT-NOT-PROXIED"
+[ "$(kv Network 'Proxy\Profiles\Misc')" = true ]             || echo "MISC-NOT-PROXIED"
+[ "$(kv Network 'Proxy\Profiles\RSS')" = true ]              || echo "RSS-NOT-PROXIED"
 [ "$(kv BitTorrent 'Session\ProxyPeerConnections')" = true ] || echo "PEERS-NOT-PROXIED"
 [ "$(kv Network 'Proxy\HostnameLookupEnabled')" = true ]     || echo "LOCAL-DNS"
 [ "$(kv Network 'PortForwardingEnabled')" = false ]          || echo "PORT-MAPPING-ON"
-[ "$(kv Network 'Proxy\AuthEnabled')" = true ]               || echo "NO-AUTH"
-[ -n "$(kv Network 'Proxy\IP')" ]                            || echo "NO-PROXY-HOST"
+[ "$(kv BitTorrent 'Session\DHTEnabled')" = false ]          || echo "DHT-ON"
+[ "$(kv BitTorrent 'Session\PeXEnabled')" = false ]          || echo "PEX-ON"
+[ "$(kv BitTorrent 'Session\LSDEnabled')" = false ]          || echo "LSD-ON"
+[ "$(kv BitTorrent 'Session\AnonymousModeEnabled')" = true ] || echo "ANONYMOUS-MODE-OFF"
+for k in 'Proxy\Username' 'Proxy\Password'; do
+  ! has Network "$k" || echo "CREDENTIAL-KEY-PRESENT: $k"
+done
 ```
 
-`skipped:` is VACUOUS, not clean (no ini, so nothing was read). No finding line is a pass.
-`NO-SOCKS5-PROXY`, `BT-NOT-PROXIED` and `PEERS-NOT-PROXIED` are the findings the decision
-exists for: torrent traffic would leave from the home IP. `LOCAL-DNS` leaks the names it looks
-up, `PORT-MAPPING-ON` asks the home router to open a port (`PortForwardingEnabled` defaults to
-true when absent), and `NO-AUTH` / `NO-PROXY-HOST` mean the proxy cannot work. Verified live
-2026-12-10: ipleak.net's torrent detection showed the provider's exit, not the home IP. The remedy
-is the operator's, in the app (Settings → Connection → Proxy Server), never a hand edit of the
-ini while the app runs: it rewrites the file on exit. **Scope:** whether the settings are set,
-not whether the proxy answers or carries UDP (its UDP support is undocumented by the provider).
+`skipped: no qBittorrent.ini` is VACUOUS, not clean (nothing was read); `skipped: no torrent
+port` is VACUOUS for `PORT-DRIFT` only (the roster did not evaluate, or has no `torrent`
+consumer). No finding line is a pass. Each class is a finding:
+
+| Class | Meaning |
+|---|---|
+| `NO-SOCKS5-PROXY`, `NOT-LOOPBACK-PROXY`, `PORT-DRIFT` | the proxy is not the roster's torrent listener, so traffic leaves outside the lane (or fails) |
+| `BT-`, `MISC-`, `RSS-NOT-PROXIED`, `PEERS-NOT-PROXIED` | that traffic class bypasses the proxy, from the home IP |
+| `LOCAL-DNS` | hostnames resolve locally, leaking the names looked up |
+| `PORT-MAPPING-ON` | UPnP/NAT-PMP asks the home router to open a port (absent defaults to on) |
+| `DHT-ON`, `PEX-ON`, `LSD-ON` | UDP or LAN discovery the CONNECT-only lane cannot carry (absent defaults to on) |
+| `ANONYMOUS-MODE-OFF` | the client advertises its identity to peers and trackers |
+| `AUTH-ON`, `CREDENTIAL-KEY-PRESENT` | option B has no credential; a stored username or password key is one at rest |
+
+The remedy is the operator's, in the app (Settings → Connection and BitTorrent), never a hand
+edit of the ini while the app runs: it rewrites the file on exit. **Scope:** whether the
+settings are set, not whether the lane answers (E19's `PORT-DOWN` covers the listener), and
+not the app's own UDP listen socket, which stays open with DHT, PeX and LSD off.
 
 ### E16. AirPlay listener and screen-lock grace (macos) — `FD-E16-airplay-listener`, `FD-E16-screenlock-grace`
 
