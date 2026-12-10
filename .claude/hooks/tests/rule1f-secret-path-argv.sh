@@ -10,7 +10,7 @@
 # what it parsed; the per-path loop below asserts every one of them blocks, so a
 # path added to the Nix file is covered with no edit to this suite.
 set -uo pipefail
-H=.claude/hooks/pretooluse-bash-guard.js
+H=${GUARD_PATH:-.claude/hooks/pretooluse-bash-guard.js}
 NIXFILE=modules/_lib/secret-read-paths.nix
 pass=0; fail=0
 

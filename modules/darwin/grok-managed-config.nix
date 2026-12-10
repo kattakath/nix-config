@@ -19,6 +19,19 @@ let
   cfg = config.local.grokManagedConfig;
   tr = (import ../_lib/grok-translate.nix { inherit lib; }).translate;
 
+  # The enforced Bash guard: a store tree (guard + its secret-path data, one layout) run through
+  # a `{}`-normalising wrapper, because failClosed denies empty output (ADR-025).
+  guardTree = pkgs.callPackage ../../packages/grok-guard-tree.nix { };
+  guardRun = pkgs.callPackage ../../packages/grok-guard-run.nix {
+    grokGuardTree = guardTree;
+    inherit (cfg) guardMode;
+  };
+  guardOn = cfg.guardMode != "off";
+  # The marker K1's superhook reads to stand down: it skips its own copy only on "enforce".
+  markerFile = pkgs.writeText "grok-enforced-hooks.json" (
+    builtins.toJSON { "pretooluse-bash-guard.js" = cfg.guardMode; }
+  );
+
   perms =
     config.home-manager.users.${config.system.primaryUser}.programs.claude-code.settings.permissions;
 
@@ -71,6 +84,17 @@ let
   };
 
   rendered = settings // {
+    hooks.PreToolUse = lib.optional guardOn {
+      matcher = "Bash";
+      hooks = [
+        {
+          type = "command";
+          command = "${guardRun}/bin/grok-guard-run";
+          timeout = 10;
+          failClosed = cfg.guardMode == "enforce";
+        }
+      ];
+    };
     permission = {
       deny = deny.out;
       ask = ask.out;
@@ -99,7 +123,14 @@ in
   config = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
     environment.etc."grok/managed_config.toml" = lib.mkIf cfg.enable { source = file; };
 
+    environment.etc."grok/enforced-hooks.json" = lib.mkIf (cfg.enable && guardOn) {
+      source = markerFile;
+    };
+
     # Defined unconditionally so the byte-level check keeps asking when `enable` flips.
     system.build.grokManagedConfig = file;
+    system.build.grokGuardTree = guardTree;
+    system.build.grokGuardRun = guardRun;
+    system.build.grokEnforcedMarker = markerFile;
   };
 }

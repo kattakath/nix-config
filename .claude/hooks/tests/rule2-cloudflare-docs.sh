@@ -6,7 +6,7 @@
 # execution-shaped, so carrying them in an argv would trip the rule under test.
 # Until this suite existed Rule 2 was the only guard rule with no test.
 set -uo pipefail
-H=.claude/hooks/pretooluse-bash-guard.js
+H=${GUARD_PATH:-.claude/hooks/pretooluse-bash-guard.js}
 pass=0; fail=0
 
 # Assembled rather than written literally, so this file's own text does not read
