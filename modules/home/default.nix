@@ -410,8 +410,6 @@ in
     # closed (kattakath/skills plugins/mail-cloak scripts/egress-check.sh), so the two
     # never run together while this agent is up.
     mail-cloak = { };
-    # Opera's own egress (local.opera.vpn): a loopback SOCKS5 over its own key.
-    opera-egress = { };
   };
   local.fleetGauges = {
     enable = isMacosHost;
@@ -463,11 +461,6 @@ in
     # that reopens anything missing, and the "Quit Opera?" gate (packages/opera-cdp.nix),
     # proven live on this profile in three test windows.
     remoteDebugging.autoClose.enable = true;
-    # Opera-only VPN (./opera.nix), switched on in the operator's window 2026-12-09. Pages
-    # go through the tunnel via the profile proxy pref on every launch; the prefs merge
-    # only while Opera is quit.
-    vpn.enable = true;
-    vpn.socksPort = 25348;
     # The opera-bookmarks PLUGIN's settings and Node runtime (./opera-bookmarks.nix): options
     # generated from its schema; every setting stays at its default, so no config.json is written.
     bookmarks.enable = true;

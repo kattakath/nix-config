@@ -140,8 +140,7 @@ Smaller, single-purpose CLIs:
   (`status|on|off|exec|idle-close`). Never relaunches Opera under a live lease;
   `checks.<system>.opera-cdp` counts relaunches against a stub Opera. Every relaunch
   snapshots the tabs first (`opera-cdp-tabs.js`) and reopens any that do not come back.
-  With `proxyPort` every opera-cdp launch routes Opera through a SOCKS5 (flag). `exec`
-  exits 75 when no lease was obtained. **`opera-vpn.nix`**: `opera-vpn status|notify`.
+  `exec` exits 75 when no lease was obtained.
 - **`opera-bookmarks.nix`** — `opera-bookmarks` on the user PATH (LaunchAgents, shells): a
   wrapper that runs the marketplace-installed plugin copy, else the flake pin.
 - **The media packages are NOT here — they are in the `media-cli` capsule.** Every media
