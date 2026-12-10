@@ -96,6 +96,7 @@ writeShellApplication {
     usage: wg-lease run  <consumer> [-w SECS] -- <cmd...>
            wg-lease hold <consumer> [-w SECS]
            wg-lease env  <consumer>
+           wg-lease mode <consumer>
            wg-lease status
     EOF
       exit 64
@@ -123,6 +124,14 @@ writeShellApplication {
         socks5) echo "socks5h://127.0.0.1:$port" ;;
         *) echo "" ;;
       esac
+    }
+
+    # Print-only: `always-on` or `on-demand`, so a caller can pick `run` vs the always-on port
+    # deterministically (run's 64 cannot tell usage from always-on). Unknown consumer: 64.
+    cmd_mode() {
+      [ "$#" -eq 1 ] || usage
+      lookup "$1"
+      echo "$mode"
     }
 
     cmd_env() {
@@ -342,6 +351,7 @@ writeShellApplication {
       run) cmd_run "$@" ;;
       hold) cmd_hold "$@" ;;
       env) cmd_env "$@" ;;
+      mode) cmd_mode "$@" ;;
       status) cmd_status "$@" ;;
       *) usage ;;
     esac
