@@ -1,0 +1,56 @@
+# wg-egress
+
+**A Nix-declared roster of WireGuard egress lanes on one provider account.** Roles are keys,
+consumers are loopback listeners, servers are opaque `sN` labels. The decision record is
+ADR-023 ([`docs/wireproxy-bind-adr.md`](../../../docs/wireproxy-bind-adr.md)); the agent rule is
+`.claude/rules/wg-egress.md`.
+
+> **Status (2026-12-10):** the capsule exists, with no role, consumer or secret declared on any
+> host. `local.wireproxyAgents` (`modules/home/wireproxy-agents.nix`) still runs the live lanes.
+
+## Shape
+
+```nix
+local.wgEgress = {
+  enable = true;
+  dns = [ "<in-tunnel resolver>" ];
+  servers = [ "s1" "s2" "s3" ];
+  endpointsFile = ../secrets/wg-endpoints.age;      # sN = host:port [socks=host:port] [pub=b64]
+  roles.scrape.ageFile = ../secrets/wg-scrape.age;  # exactly: PrivateKey = …, Address = …
+  roles.desktop.external = "wgApp";                 # counted, never read
+  consumers.scrape-a = { role = "scrape"; server = "s1"; listener = { kind = "http"; port = <p>; }; };
+};
+```
+
+## Admission (eval-time, `config.assertions`)
+
+| # | Rule | Strict (`pairSharing = false`, default) |
+|---|---|---|
+| A1 | `AO + EXT + reserve + headroom ≤ maxSessions`; `S_od ≥ 1` with any on-demand consumer | on |
+| A2 | roles (external included) `≤ maxKeys` | on |
+| A3 | roster listener ports unique | on |
+| A4 | `socksTarget` exactly when `kind = "tcp-forward"` | on |
+| A5 | a key role has an `ageFile`, an external role has none | on |
+| A6 | `(role, server)` unique among always-on consumers | on only |
+| A7 | no on-demand consumer on an always-on `(role, server)` | on only |
+| A8 | runtime: two labels on one host → `render-invalid:endpoint-dup` | on only |
+
+`EXT = (wgApp ? 1 : 0) + max(0, devices − reserve)`; `S_od = maxSessions − reserve − headroom −
+AO − EXT` is the lease-slot count (`local.wgEgress.derived`). A consumer on an external role and a
+non-`sN` label are type errors. A9 (the runtime pair lock) lands with `wg-lease`.
+
+## The launcher
+
+`wg-egress-run [--check] <consumer>` renders one conf into `~/Library/Caches/wg-egress/run/<c>/`
+(0700), runs `wireproxy -n` (exit code only), writes `ok <epoch> gen=<agenix link>` or
+`render-invalid:<class> <epoch>` to `~/.local/state/wg-egress/status/<c>`, and `exec`s
+wireproxy. Failures exit 78. `--check` stops before the exec and removes the render.
+
+Classes: `role-missing`, `role-keys`, `endpoints-missing`, `endpoints-syntax`, `label`,
+`endpoint-dup`, `pub-missing`, `pub-ambiguous`, `socks-missing`, `wireproxy-n`, `internal`.
+
+## Checks
+
+`wg-egress-module` (wiring), `wg-egress-inert` (unconfigured contributes nothing),
+`wg-egress-admission` (mutation cases), `wg-egress-launcher` (sandbox run, keys made at build
+time). Both systems.
