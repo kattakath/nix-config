@@ -319,7 +319,7 @@ in
           location = h.region;
           role = "roles/run.invoker";
           member = "serviceAccount:service-${projectNumber}@gcp-sa-iap.iam.gserviceaccount.com";
-          depends_on = [ iapApi ];
+          depends_on = [ "google_workload_identity_service_agent.iap" ];
         }
       ) gated;
 
@@ -339,6 +339,18 @@ in
     # Project-wide IAP settings: the portal's OAuth client ("Kattakath MCP Gateway") may
     # call IAP programmatically, so the token it already forwards is accepted. Its id is
     # fed exactly as cf-mcp-portals feeds it (the same Keychain item, same variable name).
+    # The IAP service agent the _iap_agent bindings name. A Google service agent appears
+    # only "at some point after you activate and use the API", so a binding right after
+    # enabling iap.googleapis.com can 400 on a missing member. This creates it as code
+    # (cloud.google.com/iam/docs/create-service-agents; GA provider, no google-beta pin).
+    google_workload_identity_service_agent.iap = {
+      parent = "projects/${projectNumber}/locations/global/serviceProducers/iap.googleapis.com";
+      depends_on = [
+        iapApi
+        "google_project_service.workloadidentity_googleapis_com"
+      ];
+    };
+
     google_iap_settings.iap_web = {
       name = "projects/${projectId}/iap_web";
       access_settings.oauth_settings.programmatic_clients = [ "\${var.google_oauth_client_id}" ];
@@ -349,6 +361,8 @@ in
   variable.google_oauth_client_id = {
     type = "string";
     description = "The \"Kattakath MCP Gateway\" Google OAuth client id (Keychain).";
+    # Kept out of plan/apply output (an identifier, but it is Keychain-sourced on purpose).
+    sensitive = true;
   };
 
   output.mcp_urls.value = lib.mapAttrs (

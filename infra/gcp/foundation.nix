@@ -123,6 +123,8 @@ let
     "run.googleapis.com" = "the self-hosted MCP servers (./self-hosted-mcp.nix, 2026-11-18)";
     "iap.googleapis.com" =
       "Identity-Aware Proxy on the self-hosted MCP services (./self-hosted-mcp.nix)";
+    "workloadidentity.googleapis.com" =
+      "creates the IAP service agent declaratively (google_workload_identity_service_agent, ./self-hosted-mcp.nix)";
     "orgpolicy.googleapis.com" = "the project-scoped org policies below (default network, default SA)";
     "artifactregistry.googleapis.com" =
       "the ghcr.io pull-through repo the self-hosted MCP servers' image comes through";
