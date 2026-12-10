@@ -26,7 +26,7 @@ functionality at least" · plugin-bundled connectors primary (menu click, provis
 ## 2. Evidence that shapes the design
 | Fact | Label |
 |---|---|
-| `/etc/grok/managed_config.toml` is Nix-placed, read-only (root:wheel → store) and loads today | M (`grok inspect`, hosts/macos.nix:146-157) |
+| `/etc/grok/managed_config.toml` is Nix-placed, read-only (root:wheel → store) and loads today | M (`grok inspect`, hosts/macos.nix environment.etc grok managed_config block) |
 | Hooks from `/etc/grok/requirements.toml` and `/etc/grok/managed_config.toml` are enforced: `[policy]` badge, undisableable, run before folder trust; `~/.grok/*` hooks are distribution only | D 10:397-408 (read) |
 | Hook TOML shape `[[hooks.PreToolUse]] matcher=…; hooks=[{type,command,timeout,failClosed}]`; `failClosed` denies on crash/timeout/unreadable reply | D 10:372-396, 10:238 (read) |
 | A hook `ask` reaches the prompt **even under always-approve**; an `ask` *rule* on a non-shell tool does not prompt under always-approve | D 10:472 and 22:142 (read) |
@@ -41,7 +41,7 @@ functionality at least" · plugin-bundled connectors primary (menu click, provis
 | **`failClosed` + a successful run with EMPTY output ⇒ the call is denied** (the guard allows with empty stdout, as its tests show) | D 10:151 (read) — **lock-out risk** |
 | The guard reads `../../modules/_lib/secret-read-paths.nix` relative to its own `__dirname`; if absent it loads empty lists and prints a loud "DISARMED" message on every call (not a block) | M (guard lines ~456-516) |
 | A hook `ask` beats always-approve **configured as a permission mode**, but a client that auto-answers every prompt (`--yolo`) still auto-approves it, "matching Claude Code's bypassPermissions" | D 10:472 (read in full) |
-| The repo keeps the managed deny list as a RESTATED copy on purpose (a derived/filtered list could silently go empty); CLAUDE.md: "that duplication is deliberate" | M (`claude-managed-settings.nix:183-196`, `CLAUDE.md:134`) |
+| The repo keeps the managed deny list as a RESTATED copy on purpose (a derived/filtered list could silently go empty); CLAUDE.md: "that duplication is deliberate" | M (`claude-managed-settings.nix` managed deny list, CLAUDE.md § Navigating the Codebase (Hooks paragraph)) |
 | Sandbox today is `off` (unrestricted); built-in `devbox` = read everywhere, write everywhere except `/data`; a custom profile that does not extend `devbox` loses write access to files Grok's tools use | D 18:22-60 (read) |
 | Rendered permission shapes — managed deny 38 (Bash 28, `Read(//…)` 5, other Read/Edit 5); project: 3 Bash asks + 40 allows (left to live-read); no `Edit(//…)` anywhere | M |
 | `requirements.toml` loading through the nix-darwin `/etc/static` symlink | **A — unmeasured** |
