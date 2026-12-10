@@ -412,7 +412,8 @@ in
     # reboot until the first send). Its egress-check starts one only when the port is
     # closed (kattakath/skills plugins/mail-cloak scripts/egress-check.sh), so the two
     # never run together while this agent is up.
-    mail-cloak = { };
+    # Retired: its lane is wg-egress consumer mail (hosts/macos.nix local.wgEgress).
+    mail-cloak.enable = false;
   };
   local.fleetGauges = {
     enable = isMacosHost;
