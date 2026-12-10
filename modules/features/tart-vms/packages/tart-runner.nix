@@ -802,13 +802,21 @@ let
         "$TART" clone "$TR_BASE_IMAGE" "$pin"
         "$TART" run --no-graphics "$pin" >/dev/null 2>&1 &
         rp=$!
-        ip=""; waited=0
-        while [ -z "$ip" ] && [ "$waited" -lt 180 ]; do
-          sleep 3; waited=$((waited + 3)); ip=$("$TART" ip "$pin" 2>/dev/null || true)
+        # An IP is NOT readiness: `tart ip` reads the host's DHCP leases, and a
+        # cirruslabs image reuses its MAC, so a lease left by an earlier guest
+        # answers before this one has booted. A single keyscan then wrote an empty
+        # pin (the xcode base's first pin, 2026-12-10, failed in 12 s). Retry the
+        # IP and the scan together until a real ed25519 key line comes back.
+        mkdir -p "$(dirname "$TR_KNOWN_HOSTS")"
+        keyline=""; waited=0
+        while [ -z "$keyline" ] && [ "$waited" -lt 300 ]; do
+          sleep 3; waited=$((waited + 3))
+          ip=$("$TART" ip "$pin" 2>/dev/null || true)
+          [ -n "$ip" ] || continue
+          keyline=$(ssh-keyscan -T 5 -t ed25519 "$ip" 2>/dev/null | grep -E "^$ip ssh-ed25519 [A-Za-z0-9+/=]+$" || true)
         done
-        if [ -n "$ip" ]; then
-          mkdir -p "$(dirname "$TR_KNOWN_HOSTS")"
-          ssh-keyscan -t ed25519 "$ip" 2>/dev/null | sed "s/^$ip/*/" > "$TR_KNOWN_HOSTS"
+        if [ -n "$keyline" ]; then
+          printf '%s\n' "$keyline" | sed "s/^$ip/*/" > "$TR_KNOWN_HOSTS"
         fi
         # `tart stop` returns before the guest has actually gone, and `tart
         # delete` REFUSES a running VM — so the old stop-then-delete-then-|| true
