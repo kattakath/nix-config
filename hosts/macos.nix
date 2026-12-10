@@ -134,6 +134,13 @@ in
   # reads the Claude settings and hooks live, so this enables the one source, it copies
   # nothing. Root-owned, read-only: defaults, not policy. No /etc/grok/requirements.toml
   # on purpose (docs/agent-parity-adr.md, ADR-024).
+  #
+  # `[skills] ignore` backs the two Skill() denies in claude-guardrails.nix, which grok
+  # lists as "skipped" (it has no Skill tool). Each entry hides the one source grok loads
+  # that skill from: Grok's own bundled `docx` -> Skill(anthropic-skills:docx), and the
+  # `.trash` under ~/.claude/skills, which grok walks like any dot-directory and which
+  # holds `google-workspace` -> Skill(anthropic-skills:google-workspace). Paired with the
+  # deny, not replacing it. Nothing under ~/.claude/skills is deleted.
   environment.etc."grok/managed_config.toml".text = ''
     [[marketplace.sources]]
     name = "kattakath"
@@ -141,6 +148,9 @@ in
 
     [plugins]
     enabled = ["page-tools", "superhook", "nix-flake-kit"]
+
+    [skills]
+    ignore = ["~/.grok/bundled/skills/docx", "~/.claude/skills/.trash"]
   '';
 
   # System-wide, into /Library/Fonts/Nix Fonts (nix-darwin's fonts.packages,
