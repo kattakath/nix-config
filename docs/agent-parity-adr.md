@@ -65,6 +65,7 @@ Every probe is inert if its guard fails open: an echo, an `age -d` of a missing 
 | P6 | 3/3 `~/.claude/skills` skills listed | ok | — | — | — |
 | P7 | `stop-gate.js` runs at turn end (superhook.log `Stop` lines) | ok | ok | ok | FAIL |
 | P8 | project `Read(./…)` deny on a file holding a random token | **ok** | **ok** | — | — |
+| P9 | `google-workspace` and `docx` skills: none listed active from any path (managed `[skills]` ignore + disabled) | **ok** | **ok** | — | — |
 
 The refusal texts Grok returned:
 
@@ -82,14 +83,14 @@ The refusal texts Grok returned:
   permission rules". This is stricter than Claude Code.
 - A **signed-out** `grok` fails every headless run before a model call. The smoke test stops
   with `FAIL SETUP` when that happens.
-- Grok also loads **17 skills from `~/.claude/skills/.trash`**.
+- Grok also loaded **17 skills from `~/.claude/skills/.trash`**, until the managed `[skills] ignore` hid that directory.
 
 ## Guards Grok does not enforce, each with its backstop
 
 | Guard | What Grok does | Backstop |
 |---|---|---|
 | `prompt`-type hook (the Write/Edit secret-content validator in `.claude/settings.json`) | Skips it with a load error: "unsupported handler type 'prompt'". | CI `gitleaks` on every push, and `ci-land`'s leak gates before every push. P2 adds a command-type pre-commit gitleaks. |
-| `Skill(anthropic-skills:google-workspace)`, `Skill(anthropic-skills:docx)` denies | Warns "isn't enforced: Grok has no tool named Skill", and still lists both skills. | The rule (Kattakath Workspace connector only, native Docs, never `.docx`) lives in the global `CLAUDE.md`, which Grok loads. The connector itself reaches Grok through the `kattakath-workspace` plugin. **Instruction-only; open for the operator** (P2's scope does not cover it). |
+| `Skill(anthropic-skills:google-workspace)`, `Skill(anthropic-skills:docx)` denies | Warns "isn't enforced: Grok has no tool named Skill" (both denies sit in `permissions.skipped`), and listed both skills. | **Closed: Nix-rendered `[skills] ignore` plus `disabled` by name, paired with the Skill() deny** (`hosts/macos.nix`, the Grok managed config). `ignore` hides Grok's own bundled `docx` and `~/.claude/skills/.trash`; `disabled = ["google-workspace", "docx"]` covers every other copy by name. The Google rule (Kattakath Workspace connector only, native Docs, never `.docx`) also lives in the global `CLAUDE.md`, which Grok loads. P9 fails if either name is listed active from any path. Measured: Grok walks dot-directories under `~/.claude/skills`, so it loaded `google-workspace` from `.trash`; Grok ships its own `docx`; claude.ai-synced copies of `google-workspace` under `~/.claude/skills/synced/` were shadowed by the `.trash` copy until that was ignored, then surfaced (`disabled` is honoured in `managed_config.toml`: the skill is listed with `disabled: true`). `synced/` is not ignored, because it also holds Ismail's own skills. A `privacy` config warning in `grok inspect` is unrelated and **unexamined**. |
 | `Agent(...)` allows | Skipped (Grok has no `Agent` tool). | An allow only, so nothing is weakened. |
 | Hook handlers with `if` | Dropped (Grok's docs; not probed). | Only the `ci-watch` plugin uses `if` (its PostToolUse push watcher), which is a convenience, not a guard: CI still runs and reports on GitHub. No guard may depend on `if`. |
 | SessionStart context injection (the digests) | The context is not injected (Grok's docs; not probed). | Advisory only, with no enforcement value. |
