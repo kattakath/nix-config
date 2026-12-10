@@ -1,6 +1,6 @@
 # `wg-egress-run [--check] <consumer>` — the render-at-start launcher (ADR-023,
 # docs/wireproxy-bind-adr.md). One script for every consumer in the roster: launchd runs it
-# for an always-on consumer, and `wg-lease` (later) runs it for an on-demand one.
+# for an always-on consumer, and `wg-lease` runs it for an on-demand one.
 #
 # Two-stage function: `import` this file with the tools, then call the result with the
 # roster. The module passes the agenix paths; the launcher check passes fixture paths. No

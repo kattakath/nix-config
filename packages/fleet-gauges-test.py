@@ -207,6 +207,7 @@ check("200 is not up (a portal or the proxy answering itself)", fg.probe_verdict
 check("curl failure (proxy refused) -> down", fg.probe_verdict(7, "000 0.0") == (0, None))
 check("garbage output -> down", fg.probe_verdict(0, "") == (0, None))
 
+import fcntl  # noqa: E402
 import json  # noqa: E402
 import os  # noqa: E402
 import tempfile  # noqa: E402
@@ -283,6 +284,37 @@ with tempfile.TemporaryDirectory() as d:
     check("a dangling link -> 0 (agenix removed the generation it names)", fg.agenix_link(dangling)[0] == 0)
     check("no link at all -> 0, no target", fg.agenix_link(os.path.join(d, "absent")) == (0, None))
     check("a plain directory is not agenix's link -> 0", fg.agenix_link(gen_dir) == (0, None))
+
+# ---- wg-lease: wg_slots_total / wg_slots_held / wg_lease_age_seconds / rejections --
+# Holder lines in wg-lease's own format (packages/wg-lease.nix start/release).
+NOW = 1800000600
+pts = fg.wg_lease_points(3, {0, 2}, {0: "held mail 4242 1800000000\n", 2: "cooling mail 4343 1800000500\n"}, 5, NOW)
+P = {(n, a.get("consumer")): v for n, v, a in pts}
+check("lease: slots total from the roster, held counts cooling too",
+      P[("wg_slots_total", None)] == 3 and P[("wg_slots_held", None)] == 2)
+check("lease: age only for a held (not cooling) slot", P[("wg_lease_age_seconds", "mail")] == 600)
+check("lease: rejections passed through as the counter", P[("wg_lease_rejections_total", None)] == 5)
+pts = fg.wg_lease_points(2, {0, 1}, {0: "held scrape-b 1 1800000000", 1: "held scrape-b 2 1800000300"}, 0, NOW)
+ages = [(a, v) for n, v, a in pts if n == "wg_lease_age_seconds"]
+check("lease: one age point per consumer (the oldest), so no label set repeats",
+      ages == [({"consumer": "scrape-b"}, 600)])
+pts = fg.wg_lease_points(2, {1}, {1: None}, 0, NOW)
+check("lease: a busy slot with no holder file counts held, no age, no error",
+      dict(((n, v) for n, v, a in pts if not a))["wg_slots_held"] == 1
+      and not any(n == "wg_lease_age_seconds" for n, _, _ in pts))
+check("lease: a busy slot past the slot count is ignored (count shrank)",
+      dict(((n, v) for n, v, a in fg.wg_lease_points(1, {0, 3}, {}, 0, NOW) if not a))["wg_slots_held"] == 1)
+
+with tempfile.TemporaryDirectory() as d:
+    slot = os.path.join(d, "0")
+    check("lease: a missing slot file is free, and the probe does not create it",
+          fg.slot_busy(slot) is False and not os.path.exists(slot))
+    open(slot, "w").close()
+    check("lease: an unlocked slot file is free", fg.slot_busy(slot) is False)
+    with open(slot) as holder:
+        fcntl.flock(holder, fcntl.LOCK_EX)
+        check("lease: a slot another descriptor holds is busy", fg.slot_busy(slot) is True)
+    check("lease: freed once the holder closes", fg.slot_busy(slot) is False)
 
 check("streak: a bad run counts up from nothing", fg.next_streak(None, True) == 1)
 check("streak: the second bad run in a row is 2 (the rule's line)", fg.next_streak(1, True) == 2)

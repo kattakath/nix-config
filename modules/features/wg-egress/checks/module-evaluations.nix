@@ -448,6 +448,7 @@ in
         sOd = toString cfgOut.local.wgEgress.derived.S_od;
         activation = (cfgOut.home-manager.users.tester.home.activation.wgEgressDirs or { data = ""; }).data;
         assertionsOk = if lib.all (a: a.assertion) cfgOut.assertions then "1" else "0";
+        homePackages = map toString (cfgOut.home-manager.users.tester.home.packages or [ ]);
       }
       ''
         fail() { echo "$*" >&2; exit 1; }
@@ -475,6 +476,13 @@ in
         for n in scrape-a scrape-b mail; do
           grep -q "^ *$n)" "$arg0" || fail "launcher has no arm for $n"
         done
+        # wg-lease is on PATH, built from the same S_od and the same launcher.
+        lease=""
+        for p in $homePackages; do [ -x "$p/bin/wg-lease" ] && lease="$p/bin/wg-lease"; done
+        [ -n "$lease" ] || fail "wg-lease not in home.packages"
+        grep -qx ' *slots=4' "$lease" || fail "wg-lease slot count is not S_od 4"
+        grep -qF "launcher=$(dirname "$arg0")/wg-egress-run" "$lease" || fail "wg-lease runs another launcher"
+        grep -q "^ *mail)" "$lease" || fail "wg-lease has no arm for mail"
         touch "$out"
       '';
 
