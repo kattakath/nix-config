@@ -125,7 +125,8 @@ Subagents routes to it.
 ### `.claude/rules/`
 
 `pr-title` and `landing-changes` are unscoped (loaded in every session). The others load by path: `git-purity`,
-`launchd-naming` and `upstream-first` for `**/*.nix`, `store-copied-trees` for `sites/**` — each
+`launchd-naming` and `upstream-first` for `**/*.nix`, `store-copied-trees` for `sites/**`,
+`wg-egress` for the wg-egress capsule, `secrets/wg-*.age` and `hosts/macos.nix` — each
 file's `paths:` frontmatter is the source of truth.
 
 - [`git-purity.md`](../../.claude/rules/git-purity.md) — stage `.nix` files before eval.
@@ -152,6 +153,9 @@ file's `paths:` frontmatter is the source of truth.
 - [`store-copied-trees.md`](../../.claude/rules/store-copied-trees.md) — scoped to `sites/**`: a
   directory path literal copies the whole tree into the store, so check for stray `.DS_Store` and
   the like before committing.
+- [`wg-egress.md`](../../.claude/rules/wg-egress.md) — the WireGuard egress roster: role names
+  (never places), `agenix -e` is the operator's, secret bytes file-to-file only, no
+  out-of-band wireproxy. Why: [ADR-023](../wireproxy-bind-adr.md).
 
 ### `.claude/hooks/`
 
