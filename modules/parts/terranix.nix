@@ -271,11 +271,8 @@ let
 
   # writeShellApplication wrapper around `tofu <action>` for the rendered
   # raspberry tunnel config (guards on CLOUDFLARE_API_TOKEN, copies the read-only
-  # rendered config out of the store first). On `apply`, it additionally prints the
-  # SENSITIVE connector token (a sensitive tofu output) to STDOUT, clearly
-  # labeled, so the operator can store it in the vault (`agenix -e`,
-  # docs/secrets-and-keychain.md § 1) and plant it on raspberry's FIRMWARE partition. The token
-  # is NEVER written to git or the /nix/store — only echoed to the terminal.
+  # rendered config out of the store first). It never prints the connector token: the one
+  # reader of it is cf-tunnel-token below, which writes it to a FILE.
   mkCfTunnelTofu =
     {
       system,
@@ -285,17 +282,6 @@ let
     }:
     let
       pkgs = pkgsFor system;
-      printToken = ''
-
-        echo "----- CONNECTOR TOKEN for raspberry (SECRET) -----"
-        echo "TUNNEL_TOKEN=$(tofu output -raw raspberry_connector_token)"
-        echo ""
-        echo "Store it (repo root, inside nix develop): copy the TUNNEL_TOKEN= line above, then"
-        echo "  pbpaste | AGENIX_RULES=secrets/secrets.nix agenix -e cloudflared-token.age"
-        echo "then plant it on a mounted card with"
-        echo "  nix run .#raspberry-provision -- --token     # (or reflash)"
-        echo "----- end raspberry -----"
-      '';
     in
     pkgs.writeShellApplication {
       # Pinned PATH only (measured: everything it executes is in runtimeInputs).
@@ -486,8 +472,98 @@ let
         # guards above: those run before tofu ${action} is invoked at all, and
         # refusing exits the script rather than falling through to this line.
         ${savedPlanRun pkgs action name}
-      ''
-      + nixpkgs.lib.optionalString (action == "apply") printToken;
+      '';
+    };
+
+  # cf-tunnel-token: the ONE reader of raspberry's connector token, and the cf-tunnel
+  # state's only consumer outside the plan/apply wrappers. It replaced the operator-only
+  # agenix vault (secrets/cloudflared-token.age, retired 2026-12-10): the state already held
+  # the token (a data source), so the vault was a second copy that went stale on every
+  # rotation. Two verbs:
+  #   --tunnel-id   the tunnel's id, from state, on stdout (no secret; no API call)
+  #   --out FILE    REFRESH the token data source, then write `TUNNEL_TOKEN=<token>` to FILE
+  #                 (0600, renamed into place). Never stdout. Callers: raspberry-provision,
+  #                 raspberry-flash and cf-tunnel-rotate.
+  # WHY THE REFRESH. The token is a data source, so a rotation leaves state holding the OLD
+  # value: `tofu output` keeps returning it and every plan shows "Changes to Outputs"
+  # (measured 2026-12-10 against pinned OpenTofu: a changed data source makes plan exit 2,
+  # and `tofu output` stays stale until a refresh). A refresh-only apply TARGETED at the data
+  # source writes only that read into state and touches nothing at Cloudflare, so its
+  # -auto-approve skips nothing the plan/apply guards exist for (they guard writes).
+  mkCfTunnelToken =
+    {
+      system,
+      hostedSites ? [ ],
+    }:
+    let
+      pkgs = pkgsFor system;
+      dataSource = "data.cloudflare_zero_trust_tunnel_cloudflared_token.raspberry";
+    in
+    pkgs.writeShellApplication {
+      inheritPath = false;
+      name = "cf-tunnel-token";
+      runtimeInputs = [
+        pkgs.opentofu
+        pkgs.coreutils
+        pkgs.gnugrep
+      ];
+      meta.mainProgram = "cf-tunnel-token";
+      text = ''
+        usage="usage: cf-tunnel-token --tunnel-id | --out FILE   (FILE gets TUNNEL_TOKEN=<token>, 0600)"
+        mode="" dest=""
+        case "''${1:-}" in
+          --tunnel-id) mode=id ;;
+          --out) mode=out; dest="''${2:?$usage}" ;;
+          -h | --help) echo "$usage"; exit 0 ;;
+          *) echo "$usage" >&2; exit 1 ;;
+        esac
+        if [ "$mode" = out ]; then
+          if [ -z "''${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "cf-tunnel-token: CLOUDFLARE_API_TOKEN is unset; the token is refreshed from Cloudflare first:" >&2
+            echo "  nix develop -c secret exec CLOUDFLARE_API_TOKEN=${cfTokenItem} -- <the command>" >&2
+            exit 1
+          fi
+          # A file, never a terminal or a pipe: the value must not be shown.
+          if [ -e "$dest" ] && [ ! -f "$dest" ]; then
+            echo "cf-tunnel-token: --out must name a regular file." >&2
+            exit 1
+          fi
+          dest=$(realpath -m -- "$dest")
+        fi
+        # The SAME pinned state dir as the cf-tunnel wrappers (mkCfTunnelTofu has the why).
+        state_dir="''${XDG_STATE_HOME:-$HOME/.local/state}/${stacks.stateDirName "cf-tunnel"}"
+        mkdir -p "$state_dir"
+        chmod 700 "$state_dir"
+        cd "$state_dir"
+        umask 077
+        rm -f config.tf.json
+        cp ${cfTunnelConfig { inherit system hostedSites; }} config.tf.json
+        ${tofuRemoteStatePrelude}
+        tofu init -input=false >/dev/null
+        if [ "$mode" = id ]; then
+          tofu output -raw raspberry_tunnel_id
+          echo
+          exit 0
+        fi
+        # Its output is not shown: on success it is noise, and only `Error` lines are kept
+        # on failure (the token is a sensitive attribute, but the log is not needed).
+        if ! tofu apply -refresh-only -auto-approve -input=false -no-color \
+          -target=${dataSource} >.token-refresh.log 2>&1; then
+          echo "cf-tunnel-token: the refresh of ${dataSource} failed:" >&2
+          grep -A3 'Error' .token-refresh.log >&2 || true
+          rm -f .token-refresh.log
+          exit 1
+        fi
+        rm -f .token-refresh.log
+        tmp_out=$(mktemp "$(dirname "$dest")/.cf-tunnel-token.XXXXXX")
+        { printf 'TUNNEL_TOKEN='; tofu output -raw raspberry_connector_token; echo; } >"$tmp_out"
+        if ! grep -qE '^TUNNEL_TOKEN=[A-Za-z0-9+/]{40,}={0,2}$' "$tmp_out"; then
+          rm -f "$tmp_out"
+          echo "cf-tunnel-token: the state holds no well-formed connector token." >&2
+          exit 1
+        fi
+        mv -f "$tmp_out" "$dest"
+      '';
     };
 
   # The cf-tunnel ADOPTION import, as an APP rather than a paragraph in a runbook
@@ -3001,6 +3077,14 @@ in
           name = "cf-tunnel-apply";
           action = "apply";
         };
+        cf-tunnel-token = mkCfTunnelToken { inherit system hostedSites; };
+        # Rotation of the Pi's tunnel token (packages/cf-tunnel-rotate.nix). Its test is
+        # checks.<system>.cf-tunnel-rotate (modules/parts/checks.nix).
+        cf-tunnel-rotate = pkgs.callPackage ../../packages/cf-tunnel-rotate.nix {
+          tokenHelper = config.packages.cf-tunnel-token;
+          accountId = cloudflareAccountId;
+          sshHost = (import ../_lib/derived-names.nix).raspberrySshHostname domainName;
+        };
         cf-zones-apply = mkCfZonesTofu {
           inherit system;
           name = "cf-zones-apply";
@@ -3157,9 +3241,8 @@ in
       # `nix run .#cf-tunnel-apply` / `.#cf-tunnel-destroy` — render
       # infra/cloudflare/raspberry-tunnel.nix (terranix) then `tofu init` + apply
       # (destroy). Provisions raspberry's remotely-managed tunnel + ingress +
-      # proxied CNAME; cf-tunnel-apply additionally PRINTS the connector token to
-      # be stored in the vault (`agenix -e`) and planted on the
-      # FIRMWARE partition (never written to git/store). The token's scopes are
+      # proxied CNAME. The connector token is never printed: cf-tunnel-token writes it to a
+      # file for raspberry-provision, and cf-tunnel-rotate rotates it. The token's scopes are
       # enumerated in ONE place — mkCfTunnelTofu's unset-token message above. This
       # comment carried a second, shorter copy ("Account Cloudflare Tunnel:Edit +
       # Zone DNS:Edit") which was already missing four of the six; a pointer cannot
@@ -3176,7 +3259,12 @@ in
         cf-tunnel-apply = {
           type = "app";
           program = "${config.packages.cf-tunnel-apply}/bin/cf-tunnel-apply";
-          meta.description = "Render infra/cloudflare/raspberry-tunnel.nix (terranix), tofu apply it, and print the connector token (needs CLOUDFLARE_API_TOKEN)";
+          meta.description = "Render infra/cloudflare/raspberry-tunnel.nix (terranix) and tofu apply it; never prints the connector token (needs CLOUDFLARE_API_TOKEN)";
+        };
+        cf-tunnel-rotate = {
+          type = "app";
+          program = "${config.packages.cf-tunnel-rotate}/bin/cf-tunnel-rotate";
+          meta.description = "Rotate raspberry's tunnel token: the Pi proves and installs the new token in a detached unit armed before the PATCH (hygiene), or PATCH + drop every connection + LAN-only delivery (--compromise); needs CLOUDFLARE_API_TOKEN";
         };
         gcp-foundation-plan = {
           type = "app";

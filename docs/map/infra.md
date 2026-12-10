@@ -226,9 +226,11 @@ shape/default as `mkNixos`); `cf-tunnel-plan`/`cf-tunnel-apply` pass the fleet's
 keeps the `[ ]` default so tearing the real stack down still needs the explicit
 `CF_TUNNEL_ALLOW_SITE_FREE=1` override (`modules/parts/terranix.nix`). Applied/destroyed via the
 `cf-tunnel-apply`/`cf-tunnel-destroy`
-flake apps (an API credential must be exported first — never in Nix); `cf-tunnel-apply` prints
-the token to stdout to be stored via `agenix -e` into
-`secrets/cloudflared-token.age`, never written to git/store in plaintext.
+flake apps (an API credential must be exported first — never in Nix). Nothing prints the
+connector token: `cf-tunnel-token --out FILE` is its one reader (a targeted refresh-only apply
+of the token data source, then the output, to a 0600 file), and `cf-tunnel-rotate` rotates it
+in place and ends with that refresh, so `cf-tunnel-plan` stays at "No changes". The resource's
+`tunnel_secret` stays undeclared: provider v5.29.0 never reads it back, so a rotation is no drift.
 
 **`cf-tunnel-import` — run it before the next apply, once.** #737 DECLARED
 `cloudflare_zero_trust_access_policy.raspberry_ssh_operator` (the SSH gate's allow rule, previously

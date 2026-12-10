@@ -133,8 +133,8 @@ Capsule README (the why; `ls` the directory for its files): [`modules/features/f
 - **Why it cannot be agenix:** agenix and sops-nix decrypt at activation using the machine's
   **SSH host key**, and re-flashing an SD card **mints a new host key** — so a headless Pi whose
   only remote path is a tunnel whose token *is* one of those secrets is bricked-until-console
-  after one reflash. This is the fleet's answer, and `secrets/cloudflared-token.age` is
-  operator-only for exactly this reason.
+  after one reflash. This is the fleet's answer; the tunnel token itself has no vault (the
+  cf-tunnel state holds it).
 - **Seam:** `flake.modules.nixos.firmware-secrets`. `module.nix` is **byte-identical** to the
   satellite's `modules/firmware-provisioning.nix` (verified with `diff` after `nix fmt`).
 - **Checks:** `checks.aarch64-linux.firmware-secrets-module`, carried over verbatim but taking

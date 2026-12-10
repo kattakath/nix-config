@@ -156,8 +156,8 @@ gateway is DELETED ([`claude-code.md`](docs/map/claude-code.md) § MCP after the
 
 - **No plaintext secret in any `.nix`** — the store is world-readable.
 - **Never display a secret value** — using one is fine; echoing, logging or committing it is not.
-- **agenix, two models** (`secrets/secrets.nix`): `cloudflared-token.age` is operator-only and
-  **`raspberry` never decrypts it**; the rest are host-decrypted on `macos` to `/run/agenix/`.
+- **agenix** (`secrets/secrets.nix`): every file is host-decrypted on `macos` to `/run/agenix/`.
+  `raspberry`'s tunnel token has NO vault: the cf-tunnel state holds it (`cf-tunnel-token`).
 - **Edit one inside `nix develop`** with `AGENIX_RULES=secrets/secrets.nix agenix -e <name>.age`
   (the sanctioned path); re-key with `-r`.
 - **The two `gh-app-*` files hold identical key material:** rotate **both**, with `age -R`, never `agenix -e`.

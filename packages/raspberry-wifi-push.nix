@@ -23,9 +23,13 @@
   wifiCreds ? null,
 }:
 let
+  # The SSH-ingress helper is shared with cf-tunnel-rotate's Pi half; prepended, since the
+  # whole text is streamed to the Pi and nothing there can be sourced.
   remote = writeShellApplication {
     name = "raspberry-wifi-push-remote";
-    text = builtins.readFile ./raspberry-wifi-push-remote.bash;
+    text =
+      builtins.readFile ./raspberry-ssh-ingress.bash
+      + builtins.readFile ./raspberry-wifi-push-remote.bash;
   };
 in
 writeShellApplication {
