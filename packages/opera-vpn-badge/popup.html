@@ -1,0 +1,21 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; padding: 10px; font: 12px system-ui, sans-serif; color-scheme: light dark; }
+  .row { display: flex; gap: 8px; }
+  button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 8px;
+           border: 2px solid transparent; border-radius: 8px; background: none; color: inherit; cursor: pointer; }
+  button:hover { background: rgba(127, 127, 127, 0.15); }
+  button.on { border-color: #0969da; }
+  canvas { width: 32px; height: 32px; }
+  #note { margin-top: 8px; max-width: 260px; opacity: 0.75; }
+</style>
+</head>
+<body>
+<div class="row" id="flags"></div>
+<div id="note"></div>
+<script type="module" src="popup.js"></script>
+</body>
+</html>

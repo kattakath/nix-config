@@ -139,7 +139,28 @@ let
   # WEAKEST ASSUMPTION: throughput. A heavy page loaded fully through the tunnel (47
   # resources, 0 errors) but in 6.6 s against 1.25 s direct. A slow exit is the trade.
   inherit (cfg) vpn;
-  badgeSrc = ../../packages/opera-vpn-badge;
+  # The badge as Opera loads it: the extension's source plus profiles.json, DERIVED here from
+  # local.opera.vpn (one tunnel flag per declared tunnel; Blocked's loopback port). The
+  # extension and `opera-vpn status` both read this one file, so nothing is typed twice.
+  badgeSrc = pkgs.runCommand "opera-vpn-badge" { } ''
+    cp -r ${../../packages/opera-vpn-badge} "$out"
+    chmod u+w "$out"
+    cp ${
+      pkgs.writeText "opera-vpn-badge-profiles.json" (
+        builtins.toJSON {
+          # 9 is "discard": nothing listens on it, so a proxy there fails every request.
+          blockPort = 9;
+          tunnels = [
+            {
+              id = "vpn-${vpn.instance}";
+              label = "VPN";
+              port = vpn.socksPort;
+            }
+          ];
+        }
+      )
+    } "$out/profiles.json"
+  '';
   badgeDir = "${config.xdg.dataHome}/opera-vpn-badge";
   opera-vpn = pkgs.callPackage ../../packages/opera-vpn.nix {
     inherit (vpn) socksPort instance;
@@ -247,8 +268,8 @@ in
       (lib.mkIf rd.enable { ui.warn_on_quitting_opera_with_multiple_tabs = false; })
     ];
 
-    # The VPN badge (packages/opera-vpn-badge): a toolbar badge with the exit country of
-    # Opera's own connection, a red ✕ when the tunnel does not answer. Opera has no
+    # The VPN badge (packages/opera-vpn-badge): a flag picker for Opera's connection
+    # (Unprotected, Blocked, or a tunnel shown with its exit country). Opera has no
     # declarative extension lane (no policy, and macOS Chromium refuses off-store external
     # CRX), so it is loaded ONCE by hand via opera://extensions → Load unpacked → this
     # folder, which persists across restarts. COPIED, not home.file: Chromium realpath()s an
@@ -262,9 +283,10 @@ in
         # Skip when unchanged; otherwise temp file + rename(2). GNU install unlinks the target
         # first (measured: 3000 copies left it missing 9327 times to a watcher), so a plain
         # install could let an Opera launch find the unpacked extension's files absent.
-        for f in manifest.json background.js; do
-          ${pkgs.diffutils}/bin/cmp -s ${badgeSrc}/"$f" "$badge/$f" && continue
-          run install -m 644 ${badgeSrc}/"$f" "$badge/.$f.tmp"
+        for src in ${badgeSrc}/*; do
+          f="''${src##*/}"
+          ${pkgs.diffutils}/bin/cmp -s "$src" "$badge/$f" && continue
+          run install -m 644 "$src" "$badge/.$f.tmp"
           run mv -f "$badge/.$f.tmp" "$badge/$f"
         done
         # The HOME country (a DIRECT echo, not through the tunnel), so the badge can tell

@@ -81,10 +81,39 @@ writeShellApplication {
     # Keep the MOST severe code: 1 (tunnel) > 2 (proxy pref missing) > 3 (other prefs).
     sev() { case "$1" in 1) echo 3 ;; 2) echo 2 ;; 3) echo 1 ;; *) echo 0 ;; esac; }
     worst() { if [ "$(sev "$1")" -gt "$(sev "$rc")" ]; then rc="$1"; fi; }
+
+    # The ACTIVE flag: the badge's extension-controlled proxy (Secure Preferences, read only)
+    # wins over the profile pref, as in Chromium; no override = the profile pref's tunnel.
+    # A dead tunnel is an outage (code 1) only while the tunnel is the chosen flag.
+    ${
+      if badgeSrc == null then
+        "mode=vpn"
+      else
+        ''
+          sel="$(jq -r --arg p ${builtins.toJSON badgeDir} '
+              [.extensions.opsettings // {} | to_entries[] | select(.value.path == $p)][0].value.preferences.proxy
+              // empty | "\(.mode // "")|\(.server // "")"' ${builtins.toJSON "${profileDir}/Secure Preferences"} 2>/dev/null || true)"
+          block="$(jq -r '.blockPort // empty' ${badgeSrc}/profiles.json)"
+          case "$sel" in
+            "") mode=vpn ;;
+            "direct|"*) mode=direct ;;
+            "fixed_servers|socks5://127.0.0.1:$port") mode=vpn ;;
+            "fixed_servers|socks5://127.0.0.1:$block") mode=blocked ;;
+            *) mode=other ;;
+          esac
+        ''
+    }
+    case "$mode" in
+      vpn) echo "mode:    VPN flag (tunnel on 127.0.0.1:$port)"; tsev=1 ;;
+      direct) echo "mode:    Unprotected flag: Opera browses DIRECT (chosen in the badge)"; tsev=0 ;;
+      blocked) echo "mode:    Blocked flag: Opera's requests all fail (chosen in the badge)"; tsev=0 ;;
+      *) echo "mode:    the badge set a proxy no flag describes ($sel)"; tsev=0; worst 3 ;;
+    esac
+
     if /bin/launchctl print "gui/$(id -u)/$label" 2>/dev/null | grep -q 'state = running'; then
       echo "agent:   $label running"
     else
-      echo "agent:   $label NOT running (launchctl print gui/$(id -u)/$label)"; worst 1
+      echo "agent:   $label NOT running (launchctl print gui/$(id -u)/$label)"; worst "$tsev"
     fi
 
     # The listener line only; the config also names the WireGuard file, never shown.
@@ -93,7 +122,7 @@ writeShellApplication {
     if [ "$bind" = "127.0.0.1:$port" ]; then
       echo "config:  listens on 127.0.0.1:$port, as Opera is told"
     else
-      echo "config:  $conf listens on '$bind', but Opera is pointed at 127.0.0.1:$port"; worst 1
+      echo "config:  $conf listens on '$bind', but Opera is pointed at 127.0.0.1:$port"; worst "$tsev"
     fi
 
     if j="$(curl -fsS --max-time 15 --socks5-hostname "127.0.0.1:$port" https://ifconfig.co/json 2>/dev/null)"; then
@@ -102,9 +131,9 @@ writeShellApplication {
       same=""
       [ -n "$direct_ip" ] && [ "$vpn_ip" = "$direct_ip" ] && same=" SAME AS DIRECT"
       echo "egress:  $(jq -r '.country // "?"' <<<"$j") (exit $(printf %s "$vpn_ip" | hash), direct $(printf %s "$direct_ip" | hash))$same"
-      [ -n "$same" ] && worst 1
+      [ -n "$same" ] && worst "$tsev"
     else
-      echo "egress:  NO answer through the tunnel (Opera fails closed: pages do not load)"; worst 1
+      echo "egress:  NO answer through the tunnel (Opera fails closed: pages do not load)"; worst "$tsev"
     fi
 
     opera=""
@@ -121,8 +150,9 @@ writeShellApplication {
           # The badge folder Opera loads unpacked must match the package byte for byte
           # (a manual edit there would run unreviewed code in the signed-in Opera).
           badge_drift=""
-          for f in manifest.json background.js; do
-            cmp -s "${badgeSrc}/$f" "${badgeDir}/$f" 2>/dev/null || badge_drift="$badge_drift $f"
+          for src in ${badgeSrc}/*; do
+            f="''${src##*/}"
+            cmp -s "$src" "${badgeDir}/$f" 2>/dev/null || badge_drift="$badge_drift $f"
           done
           if [ -z "$badge_drift" ]; then
             echo "badge:   ${badgeDir} matches the package"
@@ -164,6 +194,8 @@ writeShellApplication {
     esac
     if [ -z "$opera" ]; then
       echo "opera:   not running"
+    elif [ "$mode" != vpn ]; then
+      echo "opera:   running; the badge's chosen flag overrides the launch flag and the profile pref"
     else
       case "$opera" in
         *"--proxy-server=socks5://127.0.0.1:$port"*) echo "opera:   on the VPN (proxy flag present)" ;;
