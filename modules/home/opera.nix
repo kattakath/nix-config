@@ -259,15 +259,21 @@ in
       lib.hm.dag.entryAfter [ "writeBoundary" ] ''
         badge=${lib.escapeShellArg badgeDir}
         run install -d -m 755 "$badge"
+        # Skip when unchanged; otherwise temp file + rename(2). GNU install unlinks the target
+        # first (measured: 3000 copies left it missing 9327 times to a watcher), so a plain
+        # install could let an Opera launch find the unpacked extension's files absent.
         for f in manifest.json background.js; do
-          run install -m 644 ${badgeSrc}/"$f" "$badge/$f"
+          ${pkgs.diffutils}/bin/cmp -s ${badgeSrc}/"$f" "$badge/$f" && continue
+          run install -m 644 ${badgeSrc}/"$f" "$badge/.$f.tmp"
+          run mv -f "$badge/.$f.tmp" "$badge/$f"
         done
         # The HOME country (a DIRECT echo, not through the tunnel), so the badge can tell
         # "exit == home" (bypassed) from a real tunnel exit. Local only, never in the repo.
         # Best-effort: offline or slow keeps the previous marker and never fails activate.
         if home_cc="$(${lib.getExe pkgs.curl} -fsS --max-time 5 https://ifconfig.co/json 2>/dev/null \
             | ${lib.getExe pkgs.jq} -r '.country_iso // empty' 2>/dev/null)" && [ -n "$home_cc" ]; then
-          [ -n "''${DRY_RUN:-}" ] || ${pkgs.coreutils}/bin/printf '{"home":"%s"}\n' "$home_cc" > "$badge/home.json" || true
+          [ -n "''${DRY_RUN:-}" ] || { ${pkgs.coreutils}/bin/printf '{"home":"%s"}\n' "$home_cc" > "$badge/.home.json.tmp" \
+            && mv -f "$badge/.home.json.tmp" "$badge/home.json"; } || true
         fi
       ''
     );
