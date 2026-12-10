@@ -42,38 +42,26 @@ Encrypted secrets are committed via **agenix**: recipients are declared in
 `secrets/secrets.nix` (pure age/SSH, **no `ssh-to-age`**), ciphertext lives in
 `./secrets/<name>.age`.
 
-The committed secrets (`secrets/secrets.nix` is the list) follow **two different models** — one
-operator-only, the rest host-decrypted. Assuming one model covers all of them is the mistake to avoid.
+The committed secrets (`secrets/secrets.nix` is the list) are all **host-decrypted on `macos`**
+(below). The one operator-only file, `cloudflared-token.age`, was retired on 2026-12-10.
 
-### 1. `cloudflared-token.age` — operator-only
+### `raspberry`'s tunnel token — no vault: the cf-tunnel state holds it
 
-`raspberry`'s Cloudflare tunnel token, encrypted to the **operator's keys alone**: `operatorKeys` in `secrets/operator-recipients.nix`, the one
-list of them (§ Recovery).
-This is the **operator-only vault** model: the operator decrypts it on the Mac and plants it on
-`raspberry`'s SD card FIRMWARE partition, where the in-tree `modules/features/firmware-secrets/`
-capsule's
-`local.firmwareProvisioning` copies it into a `/run` file at boot. **`raspberry` never decrypts it
-on-device.**
+The token is not committed anywhere. The cf-tunnel OpenTofu state already held it (the
+`raspberry_connector_token` output, a data source, encrypted at rest with `tofu:state:passphrase`),
+so the old operator-only vault was a second copy that went stale on every rotation. Now:
 
-Why not host-decrypt it? agenix binds a secret to the host's SSH host key, and a fresh SD flash
-**rotates that key** — which would break decryption and kill the tunnel, the sole remote path
-into `raspberry`. For this secret, host-decryption is a lockout risk.
+- **Read it** only through `cf-tunnel-token --out FILE` (`modules/parts/terranix.nix`), which
+  refreshes the data source from Cloudflare and writes `TUNNEL_TOKEN=<token>` to a 0600 file.
+  `raspberry-provision` and `raspberry-flash` call it; nothing prints the token, `cf-tunnel-apply`
+  included.
+- **Rotate it** with `cf-tunnel-rotate` ([`raspberry-sd-flashing-runbook.md`](raspberry-sd-flashing-runbook.md) §4b).
+- **Plant it** on the card's FIRMWARE partition, where the in-tree
+  `modules/features/firmware-secrets/` capsule copies it into a `/run` file at boot. **`raspberry`
+  never decrypts anything with its host key** for it: a fresh SD flash rotates that key, so a
+  host-decrypted token would lock out the tunnel, the sole remote path in.
 
-**Storing a rotated token.** The plaintext is ONE line, `TUNNEL_TOKEN=<token>` — the line
-`cf-tunnel-apply` prints, and the shape `raspberry-provision` refuses to plant without. From the
-repo root, inside `nix develop`, with `age-plugin-yubikey` on PATH (it is on `macos`; age needs it
-to encrypt to the YubiKey recipient, never the device):
-
-```bash
-pbpaste | AGENIX_RULES=secrets/secrets.nix agenix -e cloudflared-token.age   # the copied TUNNEL_TOKEN= line
-```
-
-Piped stdin replaces the cleartext and needs no decrypt identity (agenix's `agenix.sh`: "Piped
-input replaces the cleartext without needing a decryption identity"); without the pipe it opens
-`$EDITOR` on the decrypted file instead. agenix encrypts to every `operatorKeys` recipient, so the
-YubiKey stays on it. Commit the `.age`, then re-plant (`raspberry-provision -- --token`).
-
-### 2–5. `gh-app-dontsell-ai-key.age`, `gh-app-fleet-key.age`, `gitlab-runner-token.age`, `chrome-enrollment-token.age` — host-decrypted on `macos`
+### 1–4. `gh-app-dontsell-ai-key.age`, `gh-app-fleet-key.age`, `gitlab-runner-token.age`, `chrome-enrollment-token.age` — host-decrypted on `macos`
 
 The three credentials the `macos` CI runner lanes need, plus Chrome's browser enrollment token.
 Recipients are the operator **plus the `macos` SSH host key**, so these *are* decrypted at
@@ -162,7 +150,7 @@ proves the YubiKey itself decrypts.
 - **Both lost:** back to vendor re-issue (the runbook's posture).
 
 The 2026-11-28 re-key was verified two ways. Every file's header gained one `piv-p256` stanza
-with its SSH stanzas intact. A decrypt of `cloudflared-token.age` to /dev/null with only the
+with its SSH stanzas intact. A decrypt of `cloudflared-token.age` (since retired) to /dev/null with only the
 stub (PIN + touch) passed. `agenix -c` cannot check non-SSH recipients, so it reports the
 YubiKey line as ✗ by design.
 

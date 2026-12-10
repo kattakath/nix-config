@@ -2,14 +2,13 @@
 # Consumed ONLY by the `agenix` CLI (agenix -e/-r), never imported into a system
 # config. Recipients are SSH public keys directly (age's SSH support, no
 # ssh-to-age step), plus the operator's YubiKeys (age-plugin-yubikey PIV recipients,
-# `yubikeys` in ./operator-recipients.nix) on every file. TWO MODELS live here and the split is 1/4 — assume neither:
-# `cloudflared-token.age` ALONE is OPERATOR-ONLY (the operator's keys, never
-# decrypted on any host). The other FOUR — both `gh-app-*-key` files,
-# `gitlab-runner-token.age` and `chrome-enrollment-token.age` — are
+# `yubikeys` in ./operator-recipients.nix) on every file. Every file here is
 # HOST-DECRYPTED on `macos` at activation, via `age.secrets.*` (hosts/macos.nix,
-# modules/darwin/github-runner.nix, modules/darwin/chrome-enterprise.nix), so they
-# also carry the `macos` host-key recipient below. A secret added without
-# picking a model explicitly is one the host silently cannot decrypt.
+# modules/darwin/github-runner.nix, modules/darwin/chrome-enterprise.nix), so each
+# also carries the `macos` host-key recipient below; a secret added without it is one
+# the host silently cannot decrypt. (The one OPERATOR-ONLY file, raspberry's tunnel
+# token `cloudflared-token.age`, was retired 2026-12-10: the cf-tunnel state holds that
+# token, and `cf-tunnel-token` reads it from there.)
 #
 # Edit / re-key: docs/secrets-and-keychain.md § agenix (the AGENIX_RULES form,
 # inside `nix develop`; a bare `agenix -e secrets/<name>.age` fails).
@@ -25,12 +24,6 @@ let
   macos = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMh/Us9PkRc8ZegkaoES6/AZNo10Iw8sxGq9uniLpHOK root@macos.local";
 in
 {
-  # raspberry's Cloudflare Tunnel connector token (TUNNEL_TOKEN=…). OPERATOR-ONLY: the
-  # operator decrypts it on the Mac to plant on the card's FIRMWARE partition (via
-  # `nix run .#raspberry-provision -- --token`); raspberry never decrypts it on-device (a fresh
-  # SD flash rotates the host key — see the firmware-secrets capsule,
-  # modules/features/firmware-secrets/).
-  "cloudflared-token.age".publicKeys = operatorKeys;
   # macos self-hosted GitHub Actions runner's GitHub App private key, for the
   # `dontsell-ai` org (modules/darwin/github-runner.nix, local.macosGithubRunner).
   # 2026-08-23: upgraded from a static PAT to a GitHub App — every registration

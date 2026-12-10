@@ -286,6 +286,9 @@ A **full-tunnel VPN** (MTU 1420) blackholes its TLS 1.3 source fetches: disconne
   over the tunnel: activation STOPPED `cloudflared-connector` + `caddy`, cutting its own ssh
   (`exit status 255`); magic rollback restored the old generation but left both units stopped —
   tunnel down ~13 min until started by hand over the LAN. The LAN retry confirmed cleanly.
+- **Rotate the tunnel token with `cf-tunnel-rotate`, never between deploys.** It refuses while a
+  deploy or `cloudflared-connector-refresh` runs, and the Pi switches itself in a detached unit
+  (runbook §4b). `--compromise` delivers over the LAN only.
 - **Run an ad-hoc tool on the Pi without building there.** Rule 1d blocks every
   `ssh <pi> nix build`/`nix shell` shape — even a substitute-only one. Realise the
   `aarch64-linux` package on the Mac and push the closure instead:

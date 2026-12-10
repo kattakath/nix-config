@@ -63,6 +63,11 @@ Core package set:
   unless the session rides `end0`. Package darwin-only; `checks.<system>.raspberry-wifi-push`
   drives it on every system against a fake Pi (stub ssh + systemctl/wpa_cli);
   `checks.aarch64-darwin.raspberry-wifi-push-generate` covers its no-`--conf` path.
+- **`cf-tunnel-rotate.nix`** (+ `-remote.bash`, `-test.bash`) — rotates the Pi's tunnel
+  secret: arms a DETACHED Pi unit (a replica proves the token, then FAT, cache, `/run`, restart)
+  BEFORE the PATCH; `--compromise` is LAN-only. Built in `terranix.nix` beside `cf-tunnel-token`.
+  `checks.<system>.cf-tunnel-rotate`: fake Cloudflare + fake Pi, a fault at every step.
+  `raspberry-ssh-ingress.bash` is the SSH-ingress test both Pi halves prepend.
 - `key-recovery.nix` — **removed 2026-09-15**, with its `key-backup`/`key-recover` apps and
   the iCloud kit. Early-days scaffolding: key custody is the operator's choice, and this
   fleet's posture is that a lost machine's keypair stays lost, because every agenix secret is
