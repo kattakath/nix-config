@@ -55,8 +55,6 @@
   port ? 9222,
   closeOnLastLease ? false,
   idleMinutes ? 15,
-  # Opera-only VPN (local.opera.vpn): the loopback SOCKS5 port of its wireproxy, or null.
-  proxyPort ? null,
   # Opera's Default/Preferences (the module passes its one `profile` binding). null keeps
   # the standard macOS path, resolved at run time (tests and standalone builds).
   prefsFile ? null,
@@ -97,32 +95,13 @@ writeShellApplication {
     # restore tabs on a plain `open -a Opera` relaunch (measured 2026-12-09: 0 of 4 web tabs
     # back without it, 1/1 with it). The safety net below covers a case where it still
     # does not. The stub gets the same argv, so checks.<system>.opera-cdp asserts the flag.
-    #
-    # VPN (proxyPort set): every launch also routes Opera through the loopback SOCKS5 of
-    # its own wireproxy. Measured on throwaway profiles 2026-12-09:
-    #   - socks5:// resolves names PROXY-SIDE. NO --host-resolver-rules: its MAP * ~NOTFOUND
-    #     also killed the badge's DIRECT mode (a launch flag no extension can lift).
-    #     Measured 2026-12-10 via NetLog on a throwaway profile, prediction ON: page hosts
-    #     (navigation, image, preconnect) got 0 local resolver jobs on the proxy vs 3/3
-    #     direct; only Opera's own speed-dial/merchandise hosts resolved locally (accepted,
-    #     like the vendor traffic below).
-    #   - a single command-line proxy has NO implicit direct fallback: with the proxy dead,
-    #     requests fail ERR_PROXY_CONNECTION_FAILED (the kill switch is Chromium's own).
-    #   - Opera 141 has no --force-webrtc-ip-handling-policy switch; WebRTC is covered by
-    #     the webrtc.ip_handling_policy pref (modules/home/opera.nix): 0 ICE candidates.
-    proxy_port="${if proxyPort == null then "" else toString proxyPort}"
-    proxy_flag="--proxy-server=socks5://127.0.0.1:$proxy_port"
-    proxy_args=()
-    if [ -n "$proxy_port" ]; then
-      proxy_args=("$proxy_flag")
-    fi
     open_cdp() {
-      local a=(--restore-last-session "''${proxy_args[@]}" --remote-debugging-port="$port" --remote-debugging-address=127.0.0.1)
+      local a=(--restore-last-session --remote-debugging-port="$port" --remote-debugging-address=127.0.0.1)
       if [ -n "$stub" ]; then "$stub" open-cdp "''${a[@]}"; return; fi
       /usr/bin/open -a Opera --args "''${a[@]}"
     }
     open_plain() {
-      local a=(--restore-last-session "''${proxy_args[@]}")
+      local a=(--restore-last-session)
       if [ -n "$stub" ]; then "$stub" open-plain "''${a[@]}"; return; fi
       /usr/bin/open -a Opera --args "''${a[@]}"
     }

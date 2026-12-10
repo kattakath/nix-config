@@ -113,62 +113,7 @@ let
   opera-cdp = pkgs.callPackage ../../packages/opera-cdp.nix {
     inherit (rd) port closeOnLastLease;
     inherit (rd.autoClose) idleMinutes;
-    proxyPort = if vpn.enable then vpn.socksPort else null;
     prefsFile = "${profile}/Preferences";
-  };
-
-  # ---- Opera-only VPN (operator decision 2026-12-09) ------------------------------------
-  #
-  # ONLY Opera goes through the provider's WireGuard; nothing else on the Mac changes.
-  # Engine: the fleet's existing userspace WireGuard, one local.wireproxyAgents instance
-  # (./wireproxy-agents.nix) with its own key (one key = one consumer), exposing SOCKS5 on
-  # loopback. Rejected: the system WireGuard.app tunnel (whole-Mac); Opera's built-in VPN
-  # (Opera's servers, not the provider's); sing-box (a second engine for the same job).
-  #
-  # Every launch reads Chromium's own `proxy` pref (below), so every PAGE goes through the
-  # tunnel from the first request, and fails closed when it is down (no direct fallback).
-  # opera-cdp's own launches also carry the proxy LAUNCH flag, which additionally covers
-  # Opera's own background calls (update, news, start page). A plain Dock/Spotlight launch
-  # has no flag, so those vendor calls (Opera, Akamai, Google) go direct; pages do not.
-  # RETIRED 2026-12-09 (operator decision): a launchd guard that relaunched flag-less Operas
-  # to add the flag. Custom (no prior art), and it lost tabs three times: a plain launch of
-  # this profile does not restore its session, so its quit-and-relaunch saved the wrong
-  # one. Escalation path if vendor traffic must not go direct: a per-app firewall (LuLu).
-  # WebRTC: the pref below, as Opera has no switch for it. Measured on throwaways.
-  #
-  # WEAKEST ASSUMPTION: throughput. A heavy page loaded fully through the tunnel (47
-  # resources, 0 errors) but in 6.6 s against 1.25 s direct. A slow exit is the trade.
-  inherit (cfg) vpn;
-  # The badge as Opera loads it: the extension's source plus profiles.json, DERIVED here from
-  # local.opera.vpn (one tunnel flag per declared tunnel; Blocked's loopback port). The
-  # extension and `opera-vpn status` both read this one file, so nothing is typed twice.
-  badgeSrc = pkgs.runCommand "opera-vpn-badge" { } ''
-    cp -r ${../../packages/opera-vpn-badge} "$out"
-    chmod u+w "$out"
-    cp ${
-      pkgs.writeText "opera-vpn-badge-profiles.json" (
-        builtins.toJSON {
-          # 9 is "discard": nothing listens on it, so a proxy there fails every request.
-          blockPort = 9;
-          tunnels = [
-            {
-              id = "vpn-${vpn.instance}";
-              label = "VPN";
-              port = vpn.socksPort;
-            }
-          ];
-        }
-      )
-    } "$out/profiles.json"
-  '';
-  badgeDir = "${config.xdg.dataHome}/opera-vpn-badge";
-  opera-vpn = pkgs.callPackage ../../packages/opera-vpn.nix {
-    inherit (vpn) socksPort instance;
-    inherit badgeSrc badgeDir;
-    # Passed in, not retyped: the tunnel's config file and the profile dir have one source.
-    confFile = config.local.wireproxyAgents.${vpn.instance}.configFile;
-    profileDir = profile;
-    prefsDrift = lib.getExe drift;
   };
 in
 {
@@ -212,114 +157,20 @@ in
         };
       };
     };
-    vpn = {
-      enable = lib.mkEnableOption "routing ONLY Opera through its own wireproxy SOCKS5 (see the header)";
-      instance = lib.mkOption {
-        type = lib.types.str;
-        default = "opera-egress";
-        description = "The local.wireproxyAgents instance whose loopback SOCKS5 Opera uses.";
-      };
-      socksPort = lib.mkOption {
-        type = lib.types.port;
-        description = "That instance's SOCKS5 port on 127.0.0.1 (its hand-placed config must listen there; `opera-vpn status` checks).";
-      };
-    };
   };
 
   config = lib.mkIf (cfg.enable && pkgs.stdenv.hostPlatform.isDarwin) {
-    home.packages = [ drift ] ++ lib.optional rd.enable opera-cdp ++ lib.optional vpn.enable opera-vpn;
+    home.packages = [ drift ] ++ lib.optional rd.enable opera-cdp;
 
-    assertions = lib.optionals vpn.enable [
-      {
-        assertion = rd.enable;
-        message = "local.opera.vpn needs local.opera.remoteDebugging.enable: opera-cdp is the launcher that adds the proxy flag.";
-      }
-      {
-        assertion = config.local.wireproxyAgents ? ${vpn.instance};
-        message = "local.opera.vpn.instance = \"${vpn.instance}\" is not a local.wireproxyAgents instance.";
-      }
-    ];
-
-    # WebRTC must not leak the real address around the proxy (Opera 141 has no switch for
-    # it). Measured on a throwaway through the tunnel: 0 ICE candidates with this pref.
-    #
-    # FAIL CLOSED FROM THE FIRST REQUEST, however Opera is launched (Dock, a link, login):
-    # Chromium's own `proxy` pref (ProxyConfigDictionary, the pref the proxy policy and
-    # extensions write) is read at startup. Measured on throwaways, PLAIN launch with no
-    # flags, first page the IP echo: no pref -> direct; pref -> dead proxy -> fails; pref
-    # -> tunnel -> the tunnel's country. So no page ever loads direct, whatever launched
-    # Opera. It does NOT cover Opera's own background calls (see the header).
-    # `network_prediction_options = 2` turns off DNS prefetch/preconnect, the local-DNS
-    # path Chromium documents for SOCKS (a plain launch has no resolver-rule flag).
-    #
     # No "Quit Opera?" dialog (operator decision 2026-12-09), owned here because opera-cdp's
     # quit gate depends on it: with 3+ tabs it stalls every quit opera-cdp sends, and a later
     # click on Quit exits with no relaunch. Throwaway AppleEvent quit, 3 tabs: unset or true
     # -> dialog, false -> clean quit.
-    local.opera.preferences = lib.mkMerge [
-      (lib.mkIf vpn.enable {
-        webrtc.ip_handling_policy = "disable_non_proxied_udp";
-        proxy = {
-          mode = "fixed_servers";
-          server = "socks5://127.0.0.1:${toString vpn.socksPort}";
-        };
-        net.network_prediction_options = 2;
-      })
-      (lib.mkIf rd.enable { ui.warn_on_quitting_opera_with_multiple_tabs = false; })
-    ];
-
-    # The VPN badge (packages/opera-vpn-badge): a flag picker for Opera's connection
-    # (Unprotected, Blocked, or a tunnel shown with its exit country). Opera has no
-    # declarative extension lane (no policy, and macOS Chromium refuses off-store external
-    # CRX), so it is loaded ONCE by hand via opera://extensions → Load unpacked → this
-    # folder, which persists across restarts. COPIED, not home.file: Chromium realpath()s an
-    # unpacked extension, so a home.file symlink would pin a /nix/store path that the next
-    # GC deletes (home-manager's files.nix only ever `ln -s`; grepped, no copy option).
-    # Opera reads the copy at its next launch.
-    home.activation.operaVpnBadge = lib.mkIf vpn.enable (
-      lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-        badge=${lib.escapeShellArg badgeDir}
-        run install -d -m 755 "$badge"
-        # Skip when unchanged; otherwise temp file + rename(2). GNU install unlinks the target
-        # first (measured: 3000 copies left it missing 9327 times to a watcher), so a plain
-        # install could let an Opera launch find the unpacked extension's files absent.
-        for src in ${badgeSrc}/*; do
-          f="''${src##*/}"
-          ${pkgs.diffutils}/bin/cmp -s "$src" "$badge/$f" && continue
-          run install -m 644 "$src" "$badge/.$f.tmp"
-          run mv -f "$badge/.$f.tmp" "$badge/$f"
-        done
-        # The HOME country (a DIRECT echo, not through the tunnel), so the badge can tell
-        # "exit == home" (bypassed) from a real tunnel exit. Local only, never in the repo.
-        # Best-effort: offline or slow keeps the previous marker and never fails activate.
-        if home_cc="$(${lib.getExe pkgs.curl} -fsS --max-time 5 https://ifconfig.co/json 2>/dev/null \
-            | ${lib.getExe pkgs.jq} -r '.country_iso // empty' 2>/dev/null)" && [ -n "$home_cc" ]; then
-          [ -n "''${DRY_RUN:-}" ] || { ${pkgs.coreutils}/bin/printf '{"home":"%s"}\n' "$home_cc" > "$badge/.home.json.tmp" \
-            && mv -f "$badge/.home.json.tmp" "$badge/home.json"; } || true
-        fi
-      ''
-    );
-
-    # Down/up alerts: `opera-vpn notify` every 5 min posts a notification only when the
-    # status exit code changes (edge-triggered, no repeats). arg0 nix-opera-vpn-notify.
-    launchd.agents.opera-vpn-notify = lib.mkIf vpn.enable {
-      enable = true;
-      config = {
-        ProgramArguments = [
-          (lib.getExe opera-vpn)
-          "notify"
-        ];
-        StartInterval = 300;
-        StandardOutPath = "${config.home.homeDirectory}/Library/Logs/opera-vpn.log";
-        StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/opera-vpn.log";
-      };
+    local.opera.preferences = lib.mkIf rd.enable {
+      ui.warn_on_quitting_opera_with_multiple_tabs = false;
     };
 
-    home.sessionVariables = lib.mkMerge [
-      (lib.mkIf rd.enable { OPERA_CDP_PORT = toString rd.port; })
-      # Opera's tunnel for other tools (socks5h: names resolve through the proxy).
-      (lib.mkIf vpn.enable { OPERA_EGRESS_PROXY = "socks5h://127.0.0.1:${toString vpn.socksPort}"; })
-    ];
+    home.sessionVariables = lib.mkIf rd.enable { OPERA_CDP_PORT = toString rd.port; };
 
     # No login agent: Opera starts WITHOUT CDP. The only agent is the optional idle
     # closer. arg0 is nix-opera-cdp-idle (./launchd-launcher.nix). It never restarts

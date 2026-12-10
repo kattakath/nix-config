@@ -169,8 +169,6 @@ the ten docs CLAUDE.md alone used to name. Add a new `docs/*.md` row HERE.
   the switch is scripted and rehearsed (§ 4b), and the cost is evaluation speed (§ 4c).)
   [`ADR-019`](../project-sessions-adr.md) (**DECIDED 2026-11-28**: one named background session per
   Claude Code project, created or resumed by `<host>:<owner>/<repo>`; resume only by bare full id. § 6: hooks create it, `/ps` hands work over — auto-handover measured ~1 in 3.)
-  [`ADR-020`](../browser-egress-adr.md) (**DISCARDED 2026-12-09** by the operator; kept for its measured facts. Was: generalise the Opera-only VPN into
-  `local.browserEgress.<name>`: per-browser adapters, one `browser-egress` CLI, pref + badge + `/readyz` alerts; the relaunch guard was retired the same day.)
   [`ADR-021`](../zero-trust-client-access-adr.md) (**A+ IMPLEMENTED 2026-12-10**: rogue-connector
   detector, `cf-tunnel-rotate`, token vault retired; MFA at the IdP. **B-lite DESIGNED, not built**: Mac client + short-lived SSH certs.)
   [`ADR-022`](../raspberry-host-key-agenix-adr.md) (**PROPOSED 2026-12-10**: stable Pi host key in the Keychain, `debugfs`-injected

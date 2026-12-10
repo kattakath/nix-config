@@ -1526,9 +1526,8 @@ in
             shellcheck ${../../packages/opera-cdp-test.sh}
             bash ${../../packages/opera-cdp-test.sh} \
               ${pkgs.callPackage ../../packages/opera-cdp.nix { }}/bin/opera-cdp \
-              ${pkgs.callPackage ../../packages/opera-cdp.nix { closeOnLastLease = true; }}/bin/opera-cdp \
               ${
-                pkgs.callPackage ../../packages/opera-cdp.nix { proxyPort = 25348; }
+                pkgs.callPackage ../../packages/opera-cdp.nix { closeOnLastLease = true; }
               }/bin/opera-cdp > "$out" 2>&1 \
               || { cat "$out"; exit 1; }
             cat "$out"
