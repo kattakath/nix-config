@@ -128,14 +128,19 @@ in
   # grok's own fleet-default layer (its docs: /etc/grok/managed_config.toml, "ship a
   # starting point to a fleet"; ~/.grok/config.toml overrides it). It names the kattakath
   # marketplace and turns page-tools on, so a fresh Mac's grok gets the browser rails
-  # without a hand-run `grok plugin` step. Root-owned, read-only: defaults, not policy.
+  # without a hand-run `grok plugin` step. superhook and nix-flake-kit carry the guard
+  # layer: superhook wires pretooluse-bash-guard.js and stop-gate.js (found by convention
+  # under a repo's .claude/hooks/), nix-flake-kit the autostage and home-path lint. grok
+  # reads the Claude settings and hooks live, so this enables the one source, it copies
+  # nothing. Root-owned, read-only: defaults, not policy. No /etc/grok/requirements.toml
+  # on purpose (docs/agent-parity-adr.md, ADR-008).
   environment.etc."grok/managed_config.toml".text = ''
     [[marketplace.sources]]
     name = "kattakath"
     git = "https://github.com/kattakath/skills.git"
 
     [plugins]
-    enabled = ["page-tools"]
+    enabled = ["page-tools", "superhook", "nix-flake-kit"]
   '';
 
   # System-wide, into /Library/Fonts/Nix Fonts (nix-darwin's fonts.packages,
