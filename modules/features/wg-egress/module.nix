@@ -12,7 +12,7 @@
 #
 # UPSTREAM FIRST:
 #   * grepped pinned nixpkgs, home-manager and nix-darwin modules/ for `wireproxy`:
-#     no module (modules/home/wireproxy-agents.nix records the same, 2026-12-03) → custom.
+#     no module (the retired local.wireproxyAgents module recorded the same, 2026-12-03) → custom.
 #   * upstream option home-manager launchd.agents.<name>.restartTriggers exists (pinned
 #     modules/launchd/default.nix `restartTriggers`) → using it for the `.age` paths.
 #   * upstream option launchd.agents.<name>.config.KeepAlive.PathState exists → the
@@ -20,8 +20,8 @@
 #   * upstream option age.secrets.<name>.{file,owner,mode,path} (pinned agenix
 #     modules/age.nix) → the role and endpoint files, decrypted to `age.secretsDir`.
 #
-# PLAN GAPS, stated: A3 counts roster ports only (the legacy local.wireproxyAgents confs
-# carry their ports in hand-placed files, which Nix cannot read). A5's "warning when
+# PLAN GAPS, stated: A3 counts roster ports only; a port another program binds is invisible to
+# Nix. A5's "warning when
 # pairSharing" cannot arise: a consumer's role is an enum of non-external roles, so a
 # consumer on WireGuard.app's or the phone's key is a type error in both modes. A9 (the
 # runtime pair lock) is wg-lease's, on `<role>@<sN>` rather than the plan's host hash: in
@@ -365,7 +365,7 @@ in
       # launchd opens StandardOutPath at spawn and creates no parent directory. Both
       # directories hold secrets (logs can echo key text; the render is a whole conf), so
       # 0700. upstream-first: home.file only LINKS files; no option declares an empty
-      # directory (same finding as modules/home/wireproxy-agents.nix). A raw DAG entry:
+      # directory. A raw DAG entry:
       # `lib.hm` does not exist in a nix-darwin module.
       home.activation.wgEgressDirs = {
         after = [ "writeBoundary" ];

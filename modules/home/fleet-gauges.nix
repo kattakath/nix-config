@@ -28,7 +28,6 @@ let
       socks5 = "socks5h://127.0.0.1:${toString c.listener.port}";
     }
     .${c.listener.kind} or null;
-  legacyWireproxy = lib.filterAttrs (_: a: a.enable) config.local.wireproxyAgents;
   # agenix's generation link: present when the host decrypts anything at all.
   agenixSecretsDir = if (osConfig.age.secrets or { }) != { } then osConfig.age.secretsDir else null;
   pkg = pkgs.callPackage ../../packages/fleet-gauges.nix {
@@ -51,18 +50,12 @@ let
     };
     # The RPO gauges: the same read-only scan the operator runs by hand.
     unpushedReport = pkgs.callPackage ../../packages/unpushed-report.nix { };
-    # Every enabled wireproxy instance is probed, so a new one is covered with no edit here:
-    # a legacy agent by its hand-placed conf, a roster consumer by its Nix listener URL.
-    # `mode` lets the script skip on-demand consumers that hold no lease.
-    egressWireproxy =
-      lib.mapAttrs (_: a: {
-        mode = "always-on";
-        config = a.configFile;
-      }) legacyWireproxy
-      // lib.mapAttrs (_: c: {
-        inherit (c) mode;
-        url = wgUrl c;
-      }) (lib.filterAttrs (_: c: wgUrl c != null) wgConsumers);
+    # Every roster consumer is probed by its Nix listener URL, so a new one is covered with
+    # no edit here. `mode` lets the script skip on-demand consumers that hold no lease.
+    egressWireproxy = lib.mapAttrs (_: c: {
+      inherit (c) mode;
+      url = wgUrl c;
+    }) (lib.filterAttrs (_: c: wgUrl c != null) wgConsumers);
     wgEgressConsumers = lib.mapAttrs (_: c: c.mode) wgConsumers;
     # S_od, the one source of the slot count (wg-lease is built from the same value).
     wgLeaseSlots = if wgOn then lib.max 0 wg.derived.S_od else null;
@@ -121,7 +114,7 @@ in
     mailCloakConfig = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
-      description = "The mail-cloak plugin's hand-placed config; its SOCKS_HOST/SOCKS_PORT (plugin defaults 127.0.0.1:25344) is the egress probe's listener. null = mail-cloak is not probed. The local.wireproxyAgents instances are probed regardless.";
+      description = "The mail-cloak plugin's hand-placed config; its SOCKS_HOST/SOCKS_PORT (plugin defaults 127.0.0.1:25344) is the egress probe's listener. null = mail-cloak is not probed. The wg-egress consumers are probed regardless.";
     };
     sdReleaseRepo = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
@@ -134,14 +127,8 @@ in
     # One instance label per probe: a duplicate label set makes Mimir reject the whole push.
     assertions = [
       {
-        assertion =
-          let
-            clash = lib.intersectLists (lib.attrNames legacyWireproxy ++ [ "mail-cloak" ]) (
-              lib.attrNames wgConsumers
-            );
-          in
-          clash == [ ];
-        message = "fleet-gauges: a wg-egress consumer shares its name with a local.wireproxyAgents instance or mail-cloak; disable the legacy agent in the same change";
+        assertion = !(wgConsumers ? mail-cloak);
+        message = "fleet-gauges: a wg-egress consumer is named mail-cloak, the instance label of the plugin's own probe; pick another consumer name";
       }
     ];
     home.packages = [ pkg ];

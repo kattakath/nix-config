@@ -2,7 +2,7 @@ Part of the [repo map](../repo-map.md) — the full fleet architecture.
 
 ## `modules/home/`
 
-`modules/home/{default.nix,plugin-mcp.nix,pinned-chrome.nix,default-browser.nix,kdeconnect.nix,opera.nix,opera-bookmarks.nix,terminal-theme.nix,house-style.nix,terminal-app.nix,launchd-launcher.nix,containers.nix,beancount.nix,metube.nix,yt-dlp-web-ui.nix,wireproxy-agents.nix,macos-user-agents.nix,claude-otel.nix,fleet-gauges.nix,terranix-drift.nix,jobseek-weekly.nix,claude-bedrock-gate.nix,claude-brain.nix,claude-code-settings.nix,claude-plugins.nix,claude-guardrails.nix,claude-profiles.nix,tor-browser-backup-exclusion.nix}`
+`modules/home/{default.nix,plugin-mcp.nix,pinned-chrome.nix,default-browser.nix,kdeconnect.nix,opera.nix,opera-bookmarks.nix,terminal-theme.nix,house-style.nix,terminal-app.nix,launchd-launcher.nix,containers.nix,beancount.nix,metube.nix,yt-dlp-web-ui.nix,macos-user-agents.nix,claude-otel.nix,fleet-gauges.nix,terranix-drift.nix,jobseek-weekly.nix,claude-bedrock-gate.nix,claude-brain.nix,claude-code-settings.nix,claude-plugins.nix,claude-guardrails.nix,claude-profiles.nix,tor-browser-backup-exclusion.nix}`
 — the Home Manager profile loaded on every host, and **nothing else**: it is the `.nix` files,
 all home-manager, since `nix-cache.nix` and `nix-ld-libraries.nix` left on 2026-10-02
 (ADR-009 §9b) and `macos-user-agents.nix` arrived from `modules/darwin/core.nix` the
@@ -534,12 +534,6 @@ in the repo can catch that; see that fixture file's header for the measurement.
   The inner wrapper dropped its `nix-` prefix (`metube-run`, not `nix-metube`):
   `launchd-launcher.nix` already renames arg0 to `nix-<agent>`, so the old spelling produced
   two store paths with one name.
-
-- **`wireproxy-agents.nix`** (macos only) — `local.wireproxyAgents.<name>`: one `KeepAlive` agent
-  per hand-placed wireproxy config (`nix-wireproxy-<name>`, default path
-  `$XDG_CONFIG_HOME/<name>/wireproxy.conf`). The config names its WireGuard conf by path, so no
-  key, tunnel or port is in the repo. No pinned input ships a wireproxy module (grepped
-  2026-12-03). mail-cloak's wireproxy is NOT declared here yet: its plugin starts one itself.
 
 - **`beancount.nix`** (macos only, since 2026-11-01) — `local.beancount`: ONE
   `python3.withPackages` env (members and measured versions: the module header)

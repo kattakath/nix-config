@@ -5,8 +5,8 @@ consumers are loopback listeners, servers are opaque `sN` labels. The decision r
 ADR-023 ([`docs/wireproxy-bind-adr.md`](../../../docs/wireproxy-bind-adr.md)); the agent rule is
 `.claude/rules/wg-egress.md`.
 
-> **Status (2026-12-10):** the capsule exists, with no role, consumer or secret declared on any
-> host. `local.wireproxyAgents` (`modules/home/wireproxy-agents.nix`) still runs the live lanes.
+> **Status (2026-12-10):** live on `macos` with five consumers (`hosts/macos.nix`); ADR-023 is
+> accepted, and the legacy `local.wireproxyAgents` module is removed.
 
 ## Shape
 
