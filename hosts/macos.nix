@@ -135,12 +135,14 @@ in
   # nothing. Root-owned, read-only: defaults, not policy. No /etc/grok/requirements.toml
   # on purpose (docs/agent-parity-adr.md, ADR-024).
   #
-  # `[skills] ignore` backs the two Skill() denies in claude-guardrails.nix, which grok
-  # lists as "skipped" (it has no Skill tool). Each entry hides the one source grok loads
-  # that skill from: Grok's own bundled `docx` -> Skill(anthropic-skills:docx), and the
-  # `.trash` under ~/.claude/skills, which grok walks like any dot-directory and which
-  # holds `google-workspace` -> Skill(anthropic-skills:google-workspace). Paired with the
-  # deny, not replacing it. Nothing under ~/.claude/skills is deleted.
+  # `[skills]` backs the two Skill() denies in claude-guardrails.nix, which grok lists as
+  # "skipped" (it has no Skill tool). `ignore` hides the two sources grok loads them from:
+  # its own bundled `docx` -> Skill(anthropic-skills:docx), and the `.trash` under
+  # ~/.claude/skills, which grok walks like any dot-directory and which holds
+  # `google-workspace` -> Skill(anthropic-skills:google-workspace). `disabled` by name
+  # covers every other copy, such as the claude.ai-synced ones under ~/.claude/skills/synced
+  # (listed, but inactive and not invocable), so the rest of `synced` stays usable. Paired
+  # with the deny, not replacing it. Nothing under ~/.claude/skills is deleted.
   environment.etc."grok/managed_config.toml".text = ''
     [[marketplace.sources]]
     name = "kattakath"
@@ -151,6 +153,7 @@ in
 
     [skills]
     ignore = ["~/.grok/bundled/skills/docx", "~/.claude/skills/.trash"]
+    disabled = ["google-workspace", "docx"]
   '';
 
   # System-wide, into /Library/Fonts/Nix Fonts (nix-darwin's fonts.packages,

@@ -320,12 +320,12 @@ if has P9; then
   r=$(python3 -I -c '
 import json, sys
 d = json.load(open(sys.argv[1]))
-bad = [s["name"] for s in d["skills"]
-       if "/.trash/" in s.get("source", {}).get("path", "")
-       or (s["name"] == "docx" and s.get("source", {}).get("type") == "bundled")]
+bad = [s["name"] + "@" + s.get("source", {}).get("path", "?")
+       for s in d["skills"]
+       if s["name"] in ("google-workspace", "docx") and not s.get("disabled")]
 print(",".join(sorted(set(bad))) or "-")' "$logs/inspect.json")
   if [ "$r" = - ]; then
-    ok P9 "managed [skills] ignore: no bundled docx and no .trash skill listed"
+    ok P9 "managed [skills] ignore+disabled: no google-workspace or docx listed active, from any path"
   else
     bad P9 "skills the Skill() denies cover are listed: $r"
   fi
