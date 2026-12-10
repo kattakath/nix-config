@@ -11,8 +11,9 @@ Stop gate **from the files Claude Code already reads**, with no second copy. Gro
 the guard plugins on through Claude's own `enabledPlugins` (read live). The one Nix line below
 makes them a fleet default that does not depend on that file. These classes were **fired**:
 Bash deny (project and user scope), `Read()` deny, the Bash PreToolUse hook, the Stop hook and
-`onFailure`. These were **loaded but not fired**: the ask rules, the managed-scope denies and
-the project `Write|Edit` hook. The guards Grok cannot enforce are listed with their backstops.
+`onFailure` on a **project** hook. These were **loaded but not fired**: the ask rules, the
+managed-scope denies, the project `Write|Edit` hook and `onFailure` in a **plugin**
+`hooks.json`. The guards Grok cannot enforce are listed with their backstops.
 
 ## Decision
 
@@ -92,7 +93,7 @@ The refusal texts Grok returned:
 | `Agent(...)` allows | Skipped (Grok has no `Agent` tool). | An allow only, so nothing is weakened. |
 | Hook handlers with `if` | Dropped (Grok's docs; not probed). | Only the `ci-watch` plugin uses `if` (its PostToolUse push watcher), which is a convenience, not a guard: CI still runs and reports on GitHub. No guard may depend on `if`. |
 | SessionStart context injection (the digests) | The context is not injected (Grok's docs; not probed). | Advisory only, with no enforcement value. |
-| A crashing hook without `onFailure` | **Fails open** (P4a). | superhook marks the PreToolUse guard `"onFailure": "block"`, which Grok honours (P4b). superhook itself turns an inner-guard crash into "no decision" by design, so a crashing `pretooluse-bash-guard.js` fails open on **both** agents. `.claude/hooks/tests/*.sh` gate the guard in CI. |
+| A crashing hook without `onFailure` | **Fails open** (P4a). | Grok honours `"onFailure": "block"` on a project hook (P4b). superhook sets the same field on its PreToolUse guard in its plugin `hooks.json`, where it was **not fired**: plugin-scope parsing is assumed, not measured. superhook itself turns an inner-guard crash into "no decision" by design, so a crashing `pretooluse-bash-guard.js` fails open on **both** agents. `.claude/hooks/tests/*.sh` gate the guard in CI. |
 | Plugin hooks through `acpx claude` | Not loaded (P3, P7 FAIL). | Replays and delegation use native `claude -p`. Revisit when claude-agent-acp loads plugins. |
 
 ## Answer shape
@@ -158,7 +159,10 @@ slower: its median wall time was 111 s against Claude's 70 s, and the nix-module
 - **Diff size is a proxy for closeness.** The blind review read the content; the numbers do
   not.
 - **One run per agent per task is signal.** Model variance can exceed the gap measured.
-- **Folder trust is inherited by worktrees.** Measured once, under `.claude/worktrees/`.
+- **Folder trust is inherited by worktrees.** Measured once, under `.claude/worktrees/`. The
+  interactive trust prompt (`/hooks-trust`) was not driven: every run here was headless,
+  inside a folder already trusted. The smoke test, and the replay for Grok, refuse a worktree
+  Grok does not trust.
 
 ## Reopen when
 
