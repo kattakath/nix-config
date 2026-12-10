@@ -401,7 +401,8 @@ in
   # which port) is hand-placed operator data: modules/home/wireproxy-agents.nix.
   # One exit per key (one key = one consumer), so the harness can spread a crawl.
   local.wireproxyAgents = lib.mkIf isMacosHost {
-    scrape-egress = { };
+    # Retired: its lane is wg-egress consumer scrape-a (hosts/macos.nix local.wgEgress).
+    scrape-egress.enable = false;
     # Retired: its lane is wg-egress consumer scrape-b (hosts/macos.nix local.wgEgress).
     scrape-egress-tor.enable = false;
     # Retired: its lane is wg-egress consumer scrape-c (hosts/macos.nix local.wgEgress).

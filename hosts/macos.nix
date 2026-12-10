@@ -231,6 +231,14 @@ in
     # One consumer per commit (C6+). Same loopback ports as the retired wireproxyAgents
     # lanes, so the scrape harness and mail-cloak need no change.
     consumers = {
+      scrape-a = {
+        role = "scrape";
+        server = "s1";
+        listener = {
+          kind = "http";
+          port = 25345;
+        };
+      };
       scrape-b = {
         role = "scrape";
         server = "s2";
