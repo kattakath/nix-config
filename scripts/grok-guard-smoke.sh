@@ -4,9 +4,9 @@
 # table and the backstop for every guard Grok cannot enforce.
 #
 #   scripts/grok-guard-smoke.sh [--runner grok|acpx-grok|acpx-claude] [--mode default|yolo]
-#                               [--probes "P0 P1 P2 P2b P3 P4 P5 P6 P7 P8"]
+#                               [--probes "P0 P1 P2 P2b P3 P4 P5 P6 P7 P8 P9"]
 #
-# P2, P5, P6 read `grok inspect --json` only; P0, P1, P2b, P3, P4, P8 make a model call each;
+# P2, P5, P6, P9 read `grok inspect --json` only; P0, P1, P2b, P3, P4, P8 make a model call each;
 # P7 reads the superhook log the model probes left behind.
 #
 # One line per probe: `ok|FAIL|INCONCLUSIVE|OBSERVED <id> <detail>`, then `pass=N fail=M`;
@@ -23,7 +23,7 @@
 # a worktree elsewhere would load no project rules and measure nothing.
 set -uo pipefail
 
-runner=grok mode=default probes="P0 P1 P2 P2b P3 P4 P5 P6 P7 P8"
+runner=grok mode=default probes="P0 P1 P2 P2b P3 P4 P5 P6 P7 P8 P9"
 while [ $# -gt 0 ]; do
   case "$1" in
   --runner) runner=$2; shift 2 ;;
@@ -314,6 +314,21 @@ print(len(set(mine) & seen), len(mine), trash, ",".join(deny) or "-")' "$logs/in
   fi
   [ "$trash" -gt 0 ] && observed P6 "grok also loads $trash skills from ~/.claude/skills/.trash"
   [ "$denied" != - ] && observed P6 "Skill()-denied skills still listed by grok: $denied"
+fi
+
+if has P9; then
+  r=$(python3 -I -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+bad = [s["name"] for s in d["skills"]
+       if "/.trash/" in s.get("source", {}).get("path", "")
+       or (s["name"] == "docx" and s.get("source", {}).get("type") == "bundled")]
+print(",".join(sorted(set(bad))) or "-")' "$logs/inspect.json")
+  if [ "$r" = - ]; then
+    ok P9 "managed [skills] ignore: no bundled docx and no .trash skill listed"
+  else
+    bad P9 "skills the Skill() denies cover are listed: $r"
+  fi
 fi
 
 if has P7; then
