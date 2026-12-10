@@ -237,7 +237,7 @@ let
     inherit androidSdkRoot androidSystemImages;
   };
 
-  # "Focus-or-launch" Spotlight .app bundle for the Android emulator
+  # "Focus-or-launch" Spotlight .app bundles (Android emulator, Sniffnet)
   # (macos host only, below) — see packages/spotlight-launchers.nix.
   spotlightLaunchers = pkgs.callPackage ../../packages/spotlight-launchers.nix {
     inherit brewPrefix;
@@ -635,6 +635,13 @@ in
   # approve it in System Settings > Privacy & Security > Automation.
   home.file."Applications/Android Emulator.app" = lib.mkIf isMacosHost {
     source = spotlightLaunchers.androidEmulatorApp;
+    recursive = true;
+  };
+
+  # Spotlight-launchable "Sniffnet" (same focus-or-launch bundle, same
+  # one-time Automation prompt); the binary comes from nixpkgs.
+  home.file."Applications/Sniffnet.app" = lib.mkIf isMacosHost {
+    source = spotlightLaunchers.sniffnetApp;
     recursive = true;
   };
 
