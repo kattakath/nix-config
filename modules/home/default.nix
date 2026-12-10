@@ -403,7 +403,8 @@ in
   local.wireproxyAgents = lib.mkIf isMacosHost {
     scrape-egress = { };
     scrape-egress-tor = { };
-    scrape-egress-van = { };
+    # Retired: its lane is wg-egress consumer scrape-c (hosts/macos.nix local.wgEgress).
+    scrape-egress-van.enable = false;
     # mail-cloak's SOCKS proxy, supervised here instead of the plugin's on-demand
     # `nohup wireproxy` (which outlived its shell as an orphan and was down after a
     # reboot until the first send). Its egress-check starts one only when the port is
