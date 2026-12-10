@@ -1216,11 +1216,13 @@ in
           IdentityFile = operatorPrivateKey;
         };
 
-        # Local NixOS hosts (mDNS .local) — agent forwarding on for interactive
-        # admin work over SSH from the Mac.
+        # Local NixOS hosts (mDNS .local). NO agent forwarding (OpenSSH's default, so it is
+        # not restated): an mDNS name is spoofable on any LAN, and a cloned Pi card carries
+        # the real host key, so a forwarded agent would hand over every key in it, the git
+        # signing key included (Zero Trust review 2026-12-09). It lives here, not in
+        # `raspberry.local`: ssh_config takes the FIRST match and `*.local` renders first.
         "*.local" = {
           User = config.home.username;
-          ForwardAgent = true;
         };
 
         # The Pi over the Cloudflare Tunnel — the ONLY way in off its LAN (no public IP).
