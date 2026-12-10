@@ -322,10 +322,12 @@ local.tart.githubRunners.myorg = {
   appId = 123456;              # one GitHub App (public) serves many installs
   installationId = 7890123;    # this scope's installation of that App
   privateKeyPath = "/run/agenix/gh-app-key";    # consumer delivers the PEM
-  image = {
-    oci = "ghcr.io/cirruslabs/macos-runner:tahoe";
-    digest = "sha256:…";       # digest pin is mandatory
-  };
+  baseImage = "tahoe";         # a local.tart.baseImages entry (below)
+};
+# Lane-neutral: the GitLab lane clones the same base (its defaultImage).
+local.tart.baseImages.tahoe = {
+  oci = "ghcr.io/cirruslabs/macos-runner:tahoe";
+  digest = "sha256:…";         # digest pin is mandatory
 };
 ```
 
@@ -383,15 +385,17 @@ requirement — there is deliberately no daemon mode).
 content-keyed by `sha256(oci@digest)`, so **bumping the digest renames both** —
 by design (a new image genuinely has a new host key, and a fixed pin path would
 let a stale pin authenticate a new guest). It is therefore not a one-time
-setup: on a bump, one elected instance per distinct image re-creates them by
-itself on its next cycle — pulling with **no** VM slot held (a first pull is
-**hundreds** of GB: `macos-runner:tahoe` measured 222 GB on 2026-09-06, and
-needed ~138 GB of free space while staging), then taking a slot for the single
-throwaway pin boot. Watch
-`<runnerStateDir>/<owning-instance>.log`; the other instances on that image
-just log that they are waiting. `tart-runner-setup-<name> [image|pin|all]`
-still exists to pre-warm a bump or to debug one by hand. Superseded
-`tr-base-*` images are garbage-collected by the same owner at startup.
+setup. **One owner, lane-neutral** (`base-images.nix`, since 2026-12-10): the
+`tart-base-images` agent runs at load and hourly, and re-creates a missing base
+by pulling with **no** VM slot held (a first pull is **hundreds** of GB:
+`macos-runner:tahoe` measured 222 GB on 2026-09-06, and needed ~138 GB of free
+space while staging), then takes a slot for the single throwaway pin boot. Only
+once every declared base and pin exist does it delete superseded `tr-base-*`;
+it fails closed on an empty live set or a failed `tart list`. GitHub controllers
+only wait for the base; the GitLab lane clones it by name
+(`gitlabRunner.defaultImage = config.local.tart.baseImageNames.<name>`). Watch
+`<runnerStateDir>/base-images.log`. `tart-base-image-setup-<name> [image|pin|all]`
+pre-warms a bump or debugs one by hand.
 
 Provenance: hardened bones from
 [a1678991/github-tart-runner](https://github.com/a1678991/github-tart-runner)
