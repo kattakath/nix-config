@@ -129,6 +129,19 @@ writeShellApplication {
           else
             echo "badge:   ${badgeDir} DIFFERS from the package:$badge_drift (activate restores it)"; worst 1
           fi
+          # Registration is Opera's state (Secure Preferences, extensions.opsettings), read
+          # only. A dropped registration was found by eye once (2026-12-09); this surfaces it.
+          reg="$(jq -r --arg p ${builtins.toJSON badgeDir} '
+              [.extensions.opsettings // {} | to_entries[] | select(.value.path == $p)]
+              | if length == 0 then "none"
+                elif ((.[0].value.disable_reasons // []) | length) > 0 then "disabled"
+                else "ok" end' ${builtins.toJSON "${profileDir}/Secure Preferences"} 2>/dev/null || echo unreadable)"
+          case "$reg" in
+            ok) echo "badge:   registered in Opera" ;;
+            disabled) echo "badge:   registered in Opera but DISABLED (opera://extensions)"; worst 3 ;;
+            none) echo "badge:   NOT registered in Opera (opera://extensions -> Load unpacked -> ${badgeDir})"; worst 3 ;;
+            *) echo "badge:   registration unknown (Secure Preferences unreadable)"; worst 3 ;;
+          esac
         ''
     }
     pref="$(jq -r '"\(.proxy.mode // "")|\(.proxy.server // "")"' "$prefs" 2>/dev/null || true)"
