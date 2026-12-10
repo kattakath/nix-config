@@ -124,8 +124,11 @@ writeShellApplication {
     case "$ready_s" in "" | *[!0-9]*) die 1 "--ready-timeout takes whole seconds." ;; esac
     # The Pi's hard stop is ready + 240 s, under the rogue-connector detector's 10-minute
     # settle (infra/cloudflare/tunnel-connector-probe.js): the replica never looks like a clone.
-    if [ "$ready_s" -lt 20 ] || [ "$ready_s" -gt 300 ]; then
-      die 1 "--ready-timeout must be 20..300 s, so the Pi's unit ends inside 10 minutes."
+    # At least 90 s: a replica's first connect to the edge after the PATCH must fit. The floor
+    # is lowered only by checks.<system>.cf-tunnel-rotate (CF_TUNNEL_ROTATE_MIN_READY).
+    min_ready="''${CF_TUNNEL_ROTATE_MIN_READY:-90}"
+    if [ "$ready_s" -lt "$min_ready" ] || [ "$ready_s" -gt 300 ]; then
+      die 1 "--ready-timeout must be $min_ready..300 s, so the replica has time and the Pi's unit ends inside 10 minutes."
     fi
     max_s=$((ready_s + 240))
     if [ "$mode" = compromise ]; then
@@ -283,7 +286,11 @@ writeShellApplication {
     }
 
     if [ -n "$discard" ]; then
-      remote discard <"$tmp/script"
+      # The Pi refuses to drop a token Cloudflare already holds: send it the live one.
+      ${tokenHelper}/bin/cf-tunnel-token --out "$tmp/live-token" \
+        || die 2 "could not read the live token from Cloudflare to check the discard against; nothing changed."
+      cat "$tmp/script" "$tmp/live-token" >"$tmp/discard-payload"
+      remote discard <"$tmp/discard-payload"
       [ "$remote_rc" = 0 ] || die 2 "the Pi refused to discard (exit $remote_rc)."
       say "the Pi's unproven token is discarded."
       exit 0
@@ -333,7 +340,10 @@ writeShellApplication {
     rm -f "$tmp/token.json"
     cat "$tmp/script" "$tmp/token" >"$tmp/payload"
 
-    # arm MODE: 0 the Pi waits with its replica running; 2 it refused; 4 not armed (disarmed).
+    # arm MODE: 0 the Pi waits with its replica running; 2 it refused; 4 not armed (in hygiene,
+    # disarmed). Compromise mode NEVER disarms: its PATCH is already done, and an arm that
+    # landed before the session died is the only copy of the new token on the Pi.
+    disarm() { if [ "$mode" = hygiene ]; then remote abort <"$tmp/script" || true; fi; }
     arm() {
       local out
       remote arm "$1" "$ready_s" "$max_s" <"$tmp/payload"
@@ -343,7 +353,7 @@ writeShellApplication {
         *)
           # The arm may have landed before the session died: disarm it. If that fails too,
           # the unit ends by itself at its ready timeout, never committed, having changed nothing.
-          remote abort <"$tmp/script" || true
+          disarm
           return 4
           ;;
       esac
@@ -356,7 +366,7 @@ writeShellApplication {
         esac
         sleep 1
       done
-      remote abort <"$tmp/script" || true
+      disarm
       return 4
     }
     commit() { # tell the Pi the token must never be discarded; retried, it matters
@@ -424,7 +434,7 @@ writeShellApplication {
     rc=0
     arm compromise || rc=$?
     if [ "$rc" != 0 ]; then
-      die 5 "the secret IS rotated, but the Pi could not be armed over $host (exit $remote_rc). Plant the token on the card: raspberry-provision -- --token."
+      die 5 "the secret IS rotated, but the arm over $host was not confirmed (exit $remote_rc). If it reached the Pi, the Pi finishes on its own (it was never disarmed; cf-tunnel-rotate --resume --host $host picks it up). Otherwise plant the token on the card: raspberry-provision -- --token."
     fi
     commit
     say "the Pi is armed over $host (not the tunnel)."
