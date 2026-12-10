@@ -396,6 +396,9 @@ start_unit() { # UNIT-NAME MAX_SECS WORKER-ARGS...
 cmd_rehearse() { # SSHC
   local deadline
   preflight "${1:-}" hygiene || return
+  # However this ends (a dropped SSH session included), the rehearsal replica goes.
+  trap 'systemctl stop "$replica.service" >/dev/null 2>&1 || true' EXIT
+  trap 'exit 40' HUP INT TERM
   if ! start_replica "$runtok" 120; then
     say "REHEARSAL: the replica unit did not start (systemd-run refused its properties)."
     return 40
@@ -422,6 +425,16 @@ cmd_arm() { # SSHC MODE READY_SECS MAX_SECS
   if ! validate_token "$staged" "$runtok"; then
     rm -f "$staged"
     return 20
+  fi
+  # Compromise mode arms AFTER its PATCH, so the token is committed from the start.
+  if [ "${2:-}" = compromise ]; then
+    persist "$staged" "$unproven" || say "could not persist the token to $unproven (it stays in /run)."
+    touch "$committed"
+  fi
+  # A replica left by an interrupted --rehearse would hold :20249 and the unit name.
+  if replica_active; then
+    say "stopping a leftover replica (an interrupted --rehearse)."
+    systemctl stop "$replica.service" || true
   fi
   hold_timers
   set_status armed
@@ -478,56 +491,80 @@ cmd_resume() { # SSHC MAX_SECS
   say "resume started."
 }
 
+# stdin: the token Cloudflare holds NOW (the Mac's cf-tunnel-token refresh). An unproven token
+# equal to it is LIVE, and dropping it would leave the Pi with no working token after a flap.
 cmd_discard() {
+  local live="$st/live-check"
   if [ -e "$proven" ]; then
     say "refusing: that token is PROVEN; run cf-tunnel-rotate --resume."
     return 41
   fi
   busy && { say "a rotation is running."; return 41; }
-  rm -f "$unproven" "$staged" "$committed"
+  private_dir "$st"
+  (umask 077 && head -c 4096 >"$live")
+  if ! grep -qE '^TUNNEL_TOKEN=[A-Za-z0-9+/]{40,}={0,2}$' "$live"; then
+    rm -f "$live"
+    say "refusing: no current token from Cloudflare to compare with."
+    return 41
+  fi
+  if [ -s "$unproven" ] && cmp -s "$live" "$unproven"; then
+    rm -f "$live"
+    say "refusing: Cloudflare holds THIS token, so the PATCH landed. Run cf-tunnel-rotate --resume."
+    return 41
+  fi
+  rm -f "$live" "$unproven" "$staged" "$committed"
   set_status aborted "the unproven token was discarded by the operator"
   say "discarded the unproven token."
 }
 
 # The boot unit (hosts/raspberry.nix): finish what a reboot interrupted.
+# PROVEN and UNPROVEN are treated alike: a token left on disk may be STALE (a recovery that
+# went round the Pi, e.g. --compromise --no-push and a card re-plant), so nothing is written to
+# FAT until the edge has accepted the candidate. At boot every connection is new, so a connector
+# up on the INSTALLED token proves that one valid, and the candidate is set aside, never deleted.
 cmd_pending() {
-  local id prev
+  local cand id prev
   private_dir "$st"
   if [ -s "$proven" ]; then
-    hold_timers
-    if finish "$proven"; then
-      set_status "done" "$(cat "$st/connector-id")"
-      release_timers
-      return 0
-    fi
-    set_status pending-failed "boot: the proven token did not install or connect"
-    release_timers
-    return 1
+    cand="$proven"
+  elif [ -s "$unproven" ]; then
+    cand="$unproven"
+  else
+    return 0
   fi
-  [ -s "$unproven" ] || return 0
-  # Whichever token the edge accepts wins. At boot every connection is new, so a connector up
-  # on the INSTALLED token proves it valid.
+  # Already the FAT token (the install got that far): only align the cache and /run.
+  if cmp -s "$fat" "$cand"; then
+    place_root "$cand" "$cache" 0400 || true
+    if ! cmp -s "$runtok" "$cand"; then
+      place_root "$cand" "$runtok" 0600 && systemctl restart "$connector"
+    fi
+    rm -f "$cand"
+    set_status "done" "boot: the pending token was already on FAT"
+    return 0
+  fi
   if id=$(wait_main "" ""); then
-    if cmp -s "$runtok" "$unproven"; then
-      install_all "$unproven" && rm -f "$unproven"
+    if cmp -s "$runtok" "$cand"; then
+      install_all "$cand" && rm -f "$cand"
     else
-      rm -f "$unproven"
-      say "boot: the installed token connects; the unproven one was never live: discarded."
+      mv -f "$cand" "$cand.stale"
+      say "boot: the INSTALLED token connects; the pending one is stale, kept as $cand.stale."
     fi
     set_status "done" "$id"
     return 0
   fi
+  # The installed token does not connect: try the candidate in /run only, and write FAT and
+  # the cache only after its /ready. Otherwise put the previous token back.
   hold_timers
   prev="$st/previous-token"
   install -m 0600 "$runtok" "$prev"
-  if place_root "$unproven" "$runtok" 0600 && systemctl restart "$connector" && id=$(wait_main "" ""); then
-    install_all "$unproven" && rm -f "$unproven"
+  if place_root "$cand" "$runtok" 0600 && systemctl restart "$connector" && id=$(wait_main "" ""); then
+    install_all "$cand" && rm -f "$cand"
     set_status "done" "$id"
     release_timers
     return 0
   fi
   place_root "$prev" "$runtok" 0600 && systemctl restart "$connector"
-  set_status pending-failed "boot: neither the installed nor the unproven token connects"
+  set_status pending-failed "boot: neither the installed nor the pending token connects"
   release_timers
   return 1
 }
