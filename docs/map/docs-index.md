@@ -173,6 +173,8 @@ the ten docs CLAUDE.md alone used to name. Add a new `docs/*.md` row HERE.
   `local.browserEgress.<name>`: per-browser adapters, one `browser-egress` CLI, pref + badge + `/readyz` alerts; the relaunch guard was retired the same day.)
   [`ADR-021`](../zero-trust-client-access-adr.md) (**A+ IMPLEMENTED 2026-12-10**: rogue-connector
   detector, `cf-tunnel-rotate`, token vault retired; MFA at the IdP. **B-lite DESIGNED, not built**: Mac client + short-lived SSH certs.)
+  [`ADR-022`](../raspberry-host-key-agenix-adr.md) (**PROPOSED 2026-12-10**: stable Pi host key in the Keychain, `debugfs`-injected
+  into the image before `dd`; agenix for the ping key + Grafana env; token and Wi-Fi stay on FAT; caligula rejected.)
 - [`docs/workspace-runbook.md`](../workspace-runbook.md) — Workspace by hand (the provider is
   archived, ADR-005 §3.3): inventory, verify, and the delegation table no CLI can read.
 - [`docs/identity-and-offboarding.md`](../identity-and-offboarding.md) — the single lever:
