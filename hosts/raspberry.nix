@@ -365,10 +365,15 @@
       "|/var/lib/cf-tunnel-rotate/proven-token"
       "|/var/lib/cf-tunnel-rotate/unproven-token"
     ];
+    # A boot network can be slow: each connector wait gets 180 s (two waits fit the timeout).
+    environment.CF_TUNNEL_ROTATE_MAIN_WAIT = "180";
     serviceConfig = {
       Type = "oneshot";
       ExecStart = "${lib.getExe (pkgs.callPackage ../packages/cf-tunnel-rotate-remote.nix { })} pending";
       TimeoutStartSec = "10min";
+      # The script holds these two timers while it tries a token; a kill at TimeoutStartSec
+      # must not leave them stopped. Starting an already-running timer is a no-op.
+      ExecStopPost = "${config.systemd.package}/bin/systemctl start cloudflared-connector-refresh.timer uplink-watchdog.timer";
     };
   };
 

@@ -366,15 +366,17 @@ nix run .#raspberry-provision -- --wifi       # just refresh Wi-Fi (no API token
   replica active. A 4xx with a JSON refusal disarms the Pi (nothing changed); any other answer
   (5xx, HTML, timeout) may have landed, so the Pi is told `committed` and the token is never
   thrown away again: kept as `/var/lib/cf-tunnel-rotate/unproven-token` if the replica never
-  connects (`--resume` re-proves it, `--discard` drops it). Proven: the unit keeps it as
+  connects (`--resume` re-proves it; `--discard` drops it, and refuses when Cloudflare holds
+  that very token). Proven: the unit keeps it as
   `proven-token`, writes FAT FIRST (temp, sync, `cmp`, rename, `cmp`), and only then the cache
   and `/run`, restarts `cloudflared-connector` (retried once; a NEW pid and connector id are
   required) and stops the replica. If the FAT write fails nothing else is touched (**do not
   reboot**: boot installs from FAT). If the connector never comes up, the replica keeps the
-  tunnel until the hard stop, `--ready-timeout` (default 240 s) + 240 s, under the
-  rogue-connector detector's 10-minute settle. A reboot mid-rotation is finished by the boot
-  unit `cf-tunnel-rotate-pending` (`hosts/raspberry.nix`): it installs a proven token, and
-  tries an unproven one only if the installed token no longer connects. The Mac then wants
+  tunnel until the hard stop, `--ready-timeout` (default 240 s, minimum 90 s) + 240 s, under
+  the rogue-connector detector's 10-minute settle. A reboot mid-rotation is finished by the
+  boot unit `cf-tunnel-rotate-pending` (`hosts/raspberry.nix`): it tries a pending token
+  (proven or not) only if the installed token no longer connects, writes FAT only after the
+  pending one reached `/ready`, and sets a stale one aside as `*.stale`, never over a working FAT. The Mac then wants
   exactly one live connector, the one the Pi restarted, and refreshes the cf-tunnel state so
   `cf-tunnel-plan` reads "No changes" (the token output is a data source: without the refresh
   every plan, and the daily drift job, shows an output change). Exit codes: the tool's header

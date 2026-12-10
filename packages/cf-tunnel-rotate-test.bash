@@ -326,7 +326,7 @@ run() { # want-rc args...: the tool in its own session, so a fault can kill it a
   CF_TUNNEL_ROTATE_SSH="$stubs/ssh" CF_TUNNEL_ROTATE_CURL="$stubs/cfapi" \
     CF_TUNNEL_ROTATE_API=https://api.example.invalid/client/v4 CF_TUNNEL_ROTATE_POLL=1 \
     CLOUDFLARE_API_TOKEN="$api_token" FAKE_HELPER="$stubs/helper" PATH="$FAKE_PATH" \
-    setsid "$tool" "$@" >"$work/stdout" 2>"$work/stderr" &
+    CF_TUNNEL_ROTATE_MIN_READY="${min_ready:-20}" setsid "$tool" "$@" >"$work/stdout" 2>"$work/stderr" &
   local pid=$!
   echo "$pid" >"$FAKE/tool-pgid"
   wait "$pid" || rc=$?
@@ -408,6 +408,26 @@ grep -q 'systemd-run .*--unit=cf-tunnel-rotate-replica .*BindsTo=cf-tunnel-rotat
   || fail "$case_name: the replica is not a bound, bounded DynamicUser unit fed by EnvironmentFile"
 grep -q 'systemd-run .*--unit=cf-tunnel-rotate .*RuntimeMaxSec=260' "$FAKE/calls" || fail "$case_name: the unit has no hard stop"
 ok "$case_name: held, armed, replica up, PATCH, committed; three copies + connector on the new token; state refreshed"
+
+case_name="a replica left by an interrupted --rehearse is stopped before the arm"
+reset
+# Still starting (not yet connected), so the API does not count it: a CONNECTED leftover is a
+# second live connector, which hygiene preflight rightly refuses until its 120 s stop.
+tok fixture-not-yet-connected >"$FAKE/leftover-token"
+echo "$FAKE/leftover-token" >"$FAKE/replica/env"
+run 0 --ready-timeout 20
+awk '!s && /systemctl stop cf-tunnel-rotate-replica.service/{s=NR} !a && /systemd-run .*--unit=cf-tunnel-rotate /{a=NR} END{exit !(s && a && s < a)}' "$FAKE/calls" \
+  || fail "$case_name: the leftover replica was not stopped before the arm"
+new_complete
+ok "$case_name"
+
+case_name="--ready-timeout under the 90 s floor: usage"
+reset
+min_ready=90
+run 1 --ready-timeout 60
+min_ready=""
+! grep -q '^ssh' "$FAKE/calls" || fail "$case_name: it reached the Pi"
+ok "$case_name"
 
 case_name="--dry-run changes nothing"
 reset
@@ -548,6 +568,16 @@ run 0 --discard
 old_intact
 ok "$case_name"
 
+case_name="--discard of an unproven token that Cloudflare DOES hold: refused"
+reset
+printf %s "$new_secret_fixture" >"$FAKE/cf/secret"
+mkdir -p "$(pdir)"
+tok "$new_secret_fixture" >"$(pdir)/unproven-token"
+run 2 --discard
+[ -s "$(pdir)/unproven-token" ] || fail "$case_name: the live token was discarded"
+grep -q 'PATCH landed' "$work/stderr" || fail "$case_name: no reason given"
+ok "$case_name"
+
 case_name="no answer to the PATCH, but it LANDED: the replica proves it"
 reset
 touch "$FAKE/fault/patch-noanswer-landed"
@@ -642,7 +672,31 @@ no_leak
 new_complete
 ok "$case_name"
 
-case_name="boot: an UNPROVEN token whose PATCH never landed is discarded"
+case_name="boot: a STALE proven token while the installed token connects: FAT untouched"
+reset
+mkdir -p "$(pdir)"
+tok "$new_secret_fixture" >"$(pdir)/proven-token" # Cloudflare still holds the old secret
+pi pending || fail "$case_name: pending failed"
+no_leak
+old_intact
+cmp -s "$FAKE/root/boot/firmware/cloudflared-token" "$FAKE/old-token" || fail "$case_name: FAT was rewritten"
+[ -s "$(pdir)/proven-token.stale" ] || fail "$case_name: the stale token was not set aside"
+! grep -q 'restart cloudflared-connector' "$FAKE/calls" || fail "$case_name: the working connector was restarted"
+ok "$case_name"
+
+case_name="boot: a proven token already on FAT only aligns the cache and /run"
+reset
+printf %s "$new_secret_fixture" >"$FAKE/cf/secret"
+mkdir -p "$(pdir)"
+tok "$new_secret_fixture" >"$(pdir)/proven-token"
+cp "$(pdir)/proven-token" "$FAKE/root/boot/firmware/cloudflared-token"
+echo 0 >"$FAKE/main/connected"
+pi pending || fail "$case_name: pending failed"
+no_leak
+new_complete
+ok "$case_name"
+
+case_name="boot: an UNPROVEN token whose PATCH never landed is set aside"
 reset
 mkdir -p "$(pdir)"
 tok "$new_secret_fixture" >"$(pdir)/unproven-token"
@@ -671,6 +725,15 @@ awk '/^api PATCH/{p=NR} /^api DELETE/{d=NR} /ssh .* arm /{a=NR} END{exit !(p < d
 new_complete
 grep -q 'reflash' "$work/stdout" || fail "$case_name: no reflash advice"
 ok "$case_name: PATCH, DELETE, then the LAN push"
+
+case_name="compromise whose SSH drops after the arm ran: never disarmed, the Pi finishes"
+reset 1
+touch "$FAKE/fault/drop-after-arm"
+run 5 --compromise --host raspberry.local --ready-timeout 20
+! grep -q ':: sudo -n bash -s -- abort' "$FAKE/calls" || fail "$case_name: it disarmed after the PATCH"
+grep -q 'finishes on its own' "$work/stderr" || fail "$case_name: no guidance"
+new_complete
+ok "$case_name"
 
 case_name="compromise whose session rides the tunnel: refused before the PATCH"
 reset 1
