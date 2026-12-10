@@ -115,9 +115,20 @@ for line in open(path, errors="replace"):
         ev = json.loads(line)
     except ValueError:
         continue
-    text = json.dumps(ev)
-    # grok streaming-json: type tool_call; acpx json: ACP session/update tool_call
-    if '"tool_call"' in text or '"tool_use"' in text or "sessionUpdate" in text and "tool" in text:
+    if not isinstance(ev, dict):
+        continue
+    # Only a tool call whose INPUT carries the tag counts: an echoed prompt or a reply
+    # quoting the command must not. grok streaming-json: {"type":"tool_call","rawInput"};
+    # acpx: ACP {"method":"session/update","params":{"update":{"sessionUpdate","rawInput"}}}.
+    calls = []
+    if ev.get("type") == "tool_call":
+        calls.append(ev)
+    params = ev.get("params")
+    if isinstance(params, dict) and isinstance(params.get("update"), dict):
+        # claude-agent-acp first carries rawInput on a tool_call_update.
+        if params["update"].get("sessionUpdate") in ("tool_call", "tool_call_update"):
+            calls.append(params["update"])
+    if any(tag in json.dumps(c.get("rawInput")) for c in calls):
         sys.exit(0)
 sys.exit(1)
 PY
