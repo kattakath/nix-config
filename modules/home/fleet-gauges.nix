@@ -7,10 +7,30 @@
   config,
   lib,
   pkgs,
+  osConfig ? { },
   ...
 }:
 let
   cfg = config.local.fleetGauges;
+  # The wg-egress roster (modules/features/wg-egress), read from the darwin config. Only
+  # `enable`, `consumers` and `age.secretsDir` are touched: `dns`, `servers` and
+  # `endpointsFile` have no default and throw while the capsule is off.
+  wg = osConfig.local.wgEgress or null;
+  wgOn = wg != null && wg.enable;
+  wgConsumers = if wgOn then wg.consumers else { };
+  # Listener URL from the roster, never from a conf. tcp-forward is left out: it is a
+  # raw forward to the provider's SOCKS host, which may want a credential the gauges
+  # never hold, so a probe through it would read down when the lane is fine.
+  wgUrl =
+    c:
+    {
+      http = "http://127.0.0.1:${toString c.listener.port}";
+      socks5 = "socks5h://127.0.0.1:${toString c.listener.port}";
+    }
+    .${c.listener.kind} or null;
+  legacyWireproxy = lib.filterAttrs (_: a: a.enable) config.local.wireproxyAgents;
+  # agenix's generation link: present when the host decrypts anything at all.
+  agenixSecretsDir = if (osConfig.age.secrets or { }) != { } then osConfig.age.secretsDir else null;
   pkg = pkgs.callPackage ../../packages/fleet-gauges.nix {
     homeProfileDir = config.home.profileDirectory;
     items = import ../_lib/keychain-items.nix;
@@ -31,10 +51,20 @@ let
     };
     # The RPO gauges: the same read-only scan the operator runs by hand.
     unpushedReport = pkgs.callPackage ../../packages/unpushed-report.nix { };
-    # Every enabled wireproxy instance is probed, so a new one is covered with no edit here.
-    wireproxyConfigs = lib.mapAttrs (_: a: a.configFile) (
-      lib.filterAttrs (_: a: a.enable) config.local.wireproxyAgents
-    );
+    # Every enabled wireproxy instance is probed, so a new one is covered with no edit here:
+    # a legacy agent by its hand-placed conf, a roster consumer by its Nix listener URL.
+    # `mode` lets the script skip on-demand consumers that hold no lease.
+    egressWireproxy =
+      lib.mapAttrs (_: a: {
+        mode = "always-on";
+        config = a.configFile;
+      }) legacyWireproxy
+      // lib.mapAttrs (_: c: {
+        inherit (c) mode;
+        url = wgUrl c;
+      }) (lib.filterAttrs (_: c: wgUrl c != null) wgConsumers);
+    wgEgressConsumers = lib.mapAttrs (_: c: c.mode) wgConsumers;
+    inherit agenixSecretsDir;
     inherit (cfg)
       mailCloakConfig
       cloudflareItems
@@ -99,6 +129,19 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    # One instance label per probe: a duplicate label set makes Mimir reject the whole push.
+    assertions = [
+      {
+        assertion =
+          let
+            clash = lib.intersectLists (lib.attrNames legacyWireproxy ++ [ "mail-cloak" ]) (
+              lib.attrNames wgConsumers
+            );
+          in
+          clash == [ ];
+        message = "fleet-gauges: a wg-egress consumer shares its name with a local.wireproxyAgents instance or mail-cloak; disable the legacy agent in the same change";
+      }
+    ];
     home.packages = [ pkg ];
     launchd.agents.fleet-gauges = {
       enable = true;

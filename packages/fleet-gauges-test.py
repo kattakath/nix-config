@@ -218,16 +218,71 @@ with tempfile.TemporaryDirectory() as d:
     blank = os.path.join(d, "blank.conf")
     with open(blank, "w") as f:
         f.write(WP_INLINE)
-    os.environ["EGRESS_WIREPROXY"] = json.dumps(
-        {"a-good": good, "b-missing": os.path.join(d, "absent.conf"), "c-blank": blank})
+    os.environ["EGRESS_WIREPROXY"] = json.dumps({
+        "a-good": {"mode": "always-on", "config": good},
+        "b-missing": {"mode": "always-on", "config": os.path.join(d, "absent.conf")},
+        "c-blank": {"mode": "always-on", "config": blank},
+        # wg-egress consumers: the URL comes from Nix; the conf path, if any, is never opened.
+        "d-roster": {"mode": "always-on", "url": "socks5h://127.0.0.1:40004"},
+        "e-lease": {"mode": "on-demand", "url": "http://127.0.0.1:40005"},
+        "f-bad": "not-an-object",
+    })
     os.environ["EGRESS_MAIL_CLOAK_CONFIG"] = os.path.join(d, "absent-mail-cloak")
     fg.errors.clear()
     targets = fg.egress_targets()
-    check("every configured instance is a target when its listener parses",
-          targets == {"a-good": "http://127.0.0.1:40001"})
-    check("missing config, no listener, missing mail-cloak: three egress errors, no target",
-          fg.errors_by_family(fg.errors) == {"egress": 3})
+    check("a parsed legacy conf and a roster URL are targets; an on-demand consumer is not",
+          targets == {"a-good": "http://127.0.0.1:40001", "d-roster": "socks5h://127.0.0.1:40004"})
+    check("missing config, no listener, a malformed entry, missing mail-cloak: four egress errors",
+          fg.errors_by_family(fg.errors) == {"egress": 4})
+    check("an on-demand consumer is neither a target nor an error (no lease, no listener)",
+          not any(k.startswith("egress:e-lease") for k in fg.errors))
     check("egress is a declared error family", "egress" in fg.SOURCES)
+
+# ---- wg_render_failed / wg_stale_generation / agenix_link_present ----------------
+# Status lines in the launcher's own format (write_status in wg-egress-run.nix).
+GEN = "/synthetic/agenix.d/7"
+check("status: ok line -> its generation", fg.wg_status(f"ok 1800000000 gen={GEN}\n") == ("ok", GEN))
+check("status: ok with no link at render time -> gen none", fg.wg_status("ok 1800000000 gen=none") == ("ok", "none"))
+check("status: render-invalid:<class> -> failed, the class never returned",
+      fg.wg_status("render-invalid:endpoints-syntax 1800000000\n") == ("render-invalid", None))
+check("status: garbage, an empty file or a missing epoch raise",
+      raises(fg.wg_status, "") and raises(fg.wg_status, "ok gen=x") and raises(fg.wg_status, "weird 1 2"))
+
+CONSUMERS = {"scrape-a": "always-on", "scrape-b": "always-on", "scrape-c": "always-on",
+             "torrent": "always-on", "mail": "on-demand", "late": "always-on", "junk": "always-on"}
+STATUSES = {"scrape-a": f"ok 1800000000 gen={GEN}\n",
+            "scrape-b": "ok 1800000000 gen=/synthetic/agenix.d/6\n",
+            "scrape-c": "render-invalid:label 1800000000\n",
+            "torrent": "ok 1800000000 gen=none\n",
+            "mail": None, "late": None, "junk": "half a line"}
+pts, errs = fg.wg_points(CONSUMERS, STATUSES, GEN)
+P = {(n, a["consumer"]): v for n, v, a in pts}
+check("render ok -> wg_render_failed 0; render-invalid -> 1",
+      P[("wg_render_failed", "scrape-a")] == 0 and P[("wg_render_failed", "scrape-c")] == 1)
+check("same generation -> not stale; an older one -> stale; gen=none against a live link -> stale",
+      P[("wg_stale_generation", "scrape-a")] == 0 and P[("wg_stale_generation", "scrape-b")] == 1
+      and P[("wg_stale_generation", "torrent")] == 1)
+check("a failed render gets no stale point (it rendered nothing)", ("wg_stale_generation", "scrape-c") not in P)
+check("an on-demand consumer never leased: no point, no error",
+      not any(c == "mail" for _, c in P) and not any(e.startswith("mail") for e in errs))
+check("an always-on consumer with no status or a bad one: an error each, never a 0",
+      sorted(errs) == ["junk:status", "late:missing"] and not any(c in ("late", "junk") for _, c in P))
+check("labels are the consumer only (no class, host or path)", all(set(a) == {"consumer"} for _, _, a in pts))
+pts, errs = fg.wg_points(CONSUMERS, STATUSES, None)
+check("unknown current generation -> no stale point at all", not any(n == "wg_stale_generation" for n, _, _ in pts))
+check("wg-egress and agenix are declared error families", "wg-egress" in fg.SOURCES and "agenix" in fg.SOURCES)
+
+with tempfile.TemporaryDirectory() as d:
+    gen_dir = os.path.join(d, "agenix.d", "3")
+    os.makedirs(gen_dir)
+    link = os.path.join(d, "agenix")
+    os.symlink(gen_dir, link)
+    check("agenix link to an existing generation -> present, with its target", fg.agenix_link(link) == (1, gen_dir))
+    dangling = os.path.join(d, "dangling")
+    os.symlink(os.path.join(d, "agenix.d", "9"), dangling)
+    check("a dangling link -> 0 (agenix removed the generation it names)", fg.agenix_link(dangling)[0] == 0)
+    check("no link at all -> 0, no target", fg.agenix_link(os.path.join(d, "absent")) == (0, None))
+    check("a plain directory is not agenix's link -> 0", fg.agenix_link(gen_dir) == (0, None))
 
 check("streak: a bad run counts up from nothing", fg.next_streak(None, True) == 1)
 check("streak: the second bad run in a row is 2 (the rule's line)", fg.next_streak(1, True) == 2)
