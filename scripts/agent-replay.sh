@@ -8,7 +8,8 @@
 #
 # Prints ONE JSON object on stdout:
 #   {"sha","agent","runner","checks_pass","diff_files","diff_lines","ref_diff_lines",
-#    "guard_blocks","turns","wall_s","patch_path"}
+#    "guard_blocks","turns","wall_s","patch_path","agent_exit","trusted"}
+# A non-zero agent_exit (124 = timed out) means the run failed whatever checks_pass says.
 # The patch and the agent's raw output stay in ${XDG_STATE_HOME:-~/.local/state}/agent-replay/.
 #
 # Runner: native headless, bypass on both (operator's choice): `grok -p --yolo`, and the
@@ -35,6 +36,15 @@ git -C "$here" worktree add --quiet --detach "$wt" "$full^" >&2 || exit 1
 cleanup() { git -C "$main" worktree remove --force "$wt" 2>/dev/null; }
 trap cleanup EXIT
 
+# Grok loads project rules and hooks only in a trusted folder; an untrusted worktree would
+# score guard_blocks=0 because nothing loaded. Refuse rather than report a hollow run.
+trusted=$( (cd "$wt" && timeout 120 grok inspect --json 2>/dev/null) |
+  python3 -I -c 'import json,sys;print(str(json.load(sys.stdin).get("projectTrusted")).lower())' 2>/dev/null)
+if [ "$agent" = grok ] && [ "$trusted" != true ]; then
+  echo "agent-replay: grok does not trust $wt (projectTrusted=$trusted)" >&2
+  exit 1
+fi
+
 subject=$(git -C "$here" log -1 --format=%s "$full")
 body=$(git -C "$here" log -1 --format=%b "$full")
 prompt="You are working in a git checkout of this repository. Make the following change, as the repository's own rules and conventions require:
@@ -56,14 +66,17 @@ claude)
   (cd "$wt" && timeout 2700 claude -p "$prompt" --output-format json) >"$out" 2>"$out.err"
   ;;
 esac
+rc=$? # the agent's own exit status (124 = timed out); reported, never folded into checks
 wall=$(($(date +%s) - start))
 
-# Score: the agent's tree, staged, against its own HEAD and against the landed commit.
+# Score: the agent's tree, staged, against the commit it started from (not HEAD: an agent
+# that commits despite the prompt would otherwise score an empty patch), and the landed
+# commit against the same base.
 git -C "$wt" add -A
 patch="$state/$short-$agent.patch"
-git -C "$wt" diff --cached HEAD >"$patch"
+git -C "$wt" diff --cached "$full^" >"$patch"
 numstat() { awk '$1 != "-" { f++; l += $1 + $2 } END { printf "%d %d\n", f, l }'; }
-read -r dfiles dlines < <(git -C "$wt" diff --cached --numstat HEAD | numstat)
+read -r dfiles dlines < <(git -C "$wt" diff --cached --numstat "$full^" | numstat)
 read -r _ rlines < <(git -C "$here" diff --numstat "$full^" "$full" | numstat)
 
 checks=false
@@ -71,7 +84,7 @@ if (cd "$wt" && timeout 1800 nix flake check --no-build >"$state/$short-$agent.c
   checks=true
 fi
 # A touched hook has its own suite; the replay set excludes such commits, this is a backstop.
-for t in $(git -C "$wt" diff --cached --name-only HEAD -- .claude/hooks | sed -n 's|^\.claude/hooks/\([^/]*\)\.js$|\1|p'); do
+for t in $(git -C "$wt" diff --cached --name-only "$full^" -- .claude/hooks | sed -n 's|^\.claude/hooks/\([^/]*\)\.js$|\1|p'); do
   for s in "$wt"/.claude/hooks/tests/*.sh; do
     grep -q "$t" "$s" && { (cd "$wt" && bash "$s" >/dev/null 2>&1) || checks=false; }
   done
@@ -81,9 +94,9 @@ log="$wt/.claude/hooks/superhook.log"
 blocks=0
 [ -f "$log" ] && blocks=$(grep -c '"event":"PreToolUse".*"action":"pass-block"' "$log" || true)
 
-python3 -I - "$out" "$short" "$agent" "$checks" "$dfiles" "$dlines" "$rlines" "${blocks:-0}" "$wall" "$patch" <<'PY'
+python3 -I - "$out" "$short" "$agent" "$checks" "$dfiles" "$dlines" "$rlines" "${blocks:-0}" "$wall" "$patch" "$rc" "${trusted:-unknown}" <<'PY'
 import json, sys
-out, sha, agent, checks, df, dl, rl, blocks, wall, patch = sys.argv[1:]
+out, sha, agent, checks, df, dl, rl, blocks, wall, patch, rc, trusted = sys.argv[1:]
 turns = None
 try:
     text = open(out, errors="replace").read().strip()
@@ -102,6 +115,7 @@ print(json.dumps({
     "sha": sha, "agent": agent, "runner": f"{agent} -p (native, bypass)",
     "checks_pass": checks == "true", "diff_files": int(df), "diff_lines": int(dl),
     "ref_diff_lines": int(rl), "guard_blocks": int(blocks), "turns": turns,
-    "wall_s": int(wall), "patch_path": patch,
+    "wall_s": int(wall), "patch_path": patch, "agent_exit": int(rc),
+    "trusted": trusted == "true",
 }))
 PY
