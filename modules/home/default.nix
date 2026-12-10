@@ -402,7 +402,8 @@ in
   # One exit per key (one key = one consumer), so the harness can spread a crawl.
   local.wireproxyAgents = lib.mkIf isMacosHost {
     scrape-egress = { };
-    scrape-egress-tor = { };
+    # Retired: its lane is wg-egress consumer scrape-b (hosts/macos.nix local.wgEgress).
+    scrape-egress-tor.enable = false;
     # Retired: its lane is wg-egress consumer scrape-c (hosts/macos.nix local.wgEgress).
     scrape-egress-van.enable = false;
     # mail-cloak's SOCKS proxy, supervised here instead of the plugin's on-demand
