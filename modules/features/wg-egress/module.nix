@@ -24,7 +24,8 @@
 # carry their ports in hand-placed files, which Nix cannot read). A5's "warning when
 # pairSharing" cannot arise: a consumer's role is an enum of non-external roles, so a
 # consumer on WireGuard.app's or the phone's key is a type error in both modes. A9 (the
-# runtime pair lock) lands with wg-lease.
+# runtime pair lock) is wg-lease's, on `<role>@<sN>` rather than the plan's host hash: in
+# strict mode A8 already makes a label the one name of its host (packages/wg-lease.nix).
 {
   config,
   options,
@@ -81,6 +82,36 @@ let
           rolePath = config.age.secrets.${secretName c.role}.path;
           inherit (c) server listener;
         }) cfg.consumers;
+      };
+
+  # The on-demand lease (packages/wg-lease.nix); S_od slots, derived above.
+  lease =
+    import ./packages/wg-lease.nix
+      {
+        inherit lib;
+        inherit (pkgs)
+          writeShellApplication
+          coreutils
+          curl
+          util-linux
+          ;
+      }
+      {
+        inherit strict launcher;
+        slots = sOd;
+        inherit (cfg) cooldownSeconds;
+        consumers = lib.mapAttrs (_: c: {
+          inherit (c)
+            mode
+            role
+            server
+            leaseWaitSeconds
+            ;
+          inherit (c.listener) kind port;
+        }) cfg.consumers;
+        # The same fixed 204 endpoint the fleet-gauges egress probe requests.
+        probeUrl = "https://www.gstatic.com/generate_204";
+        readySeconds = 20;
       };
 
   roleModule = {
@@ -328,6 +359,9 @@ in
       };
 
     home-manager.users.${user} = {
+      # On PATH for the on-demand callers (mail-cloak, the scrape harness) and `status`.
+      home.packages = [ lease ];
+
       # launchd opens StandardOutPath at spawn and creates no parent directory. Both
       # directories hold secrets (logs can echo key text; the render is a whole conf), so
       # 0700. upstream-first: home.file only LINKS files; no option declares an empty

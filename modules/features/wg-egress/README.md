@@ -37,7 +37,8 @@ local.wgEgress = {
 
 `EXT = (wgApp ? 1 : 0) + max(0, devices − reserve)`; `S_od = maxSessions − reserve − headroom −
 AO − EXT` is the lease-slot count (`local.wgEgress.derived`). A consumer on an external role and a
-non-`sN` label are type errors. A9 (the runtime pair lock) lands with `wg-lease`.
+non-`sN` label are type errors. A9 (the runtime pair lock) is `wg-lease`'s, on `<role>@<sN>`:
+in strict mode A8 makes a label the one name of its host, so no host-derived lock name is needed.
 
 ## The launcher
 
@@ -49,8 +50,20 @@ wireproxy. Failures exit 78. `--check` stops before the exec and removes the ren
 Classes: `role-missing`, `role-keys`, `endpoints-missing`, `endpoints-syntax`, `label`,
 `endpoint-dup`, `pub-missing`, `pub-ambiguous`, `socks-missing`, `wireproxy-n`, `internal`.
 
+## The lease
+
+`wg-lease run <c> [-w S] -- cmd` / `hold <c>` / `env <c>` / `status` (on PATH) gives an
+`on-demand` consumer one of the `S_od` slots under `~/.local/state/wg-egress/slots/` (util-linux
+`flock`, fd 9; the pair lock is fd 8), starts the launcher with both inherited, waits for the
+listener (one request through it, 20 s), runs the command with `8>&- 9>&-`, then TERMs wireproxy
+and leaves a detached `sleep cooldownSeconds` holding only the slot. Exits: the command's, 64
+usage or always-on, 69 not ready, 75 no slot or pair busy (one line in `rejections`), 78
+render-invalid. A SIGKILLed wrapper leaves its wireproxy holding the slot (fail-safe; E19 calls
+it `WG-UNSUPERVISED`).
+
 ## Checks
 
 `wg-egress-module` (wiring), `wg-egress-inert` (unconfigured contributes nothing),
 `wg-egress-admission` (mutation cases), `wg-egress-launcher` (sandbox run, keys made at build
-time). Both systems.
+time), `wg-egress-lease` (the lease against a real wireproxy: N+1 → 75, pair lock, SIGKILL
+matrix, fds 8/9 kept from the command, detached cool-down). Both systems.

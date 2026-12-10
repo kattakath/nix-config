@@ -64,6 +64,8 @@ let
         url = wgUrl c;
       }) (lib.filterAttrs (_: c: wgUrl c != null) wgConsumers);
     wgEgressConsumers = lib.mapAttrs (_: c: c.mode) wgConsumers;
+    # S_od, the one source of the slot count (wg-lease is built from the same value).
+    wgLeaseSlots = if wgOn then lib.max 0 wg.derived.S_od else null;
     inherit agenixSecretsDir;
     inherit (cfg)
       mailCloakConfig
