@@ -356,20 +356,31 @@ nix run .#raspberry-provision -- --wifi       # just refresh Wi-Fi (no API token
   | New token travels | over the tunnel, on stdin | over the LAN only (`--host raspberry.local`; the Pi refuses a tunnel session), or not at all (`--no-push`: plant the card with `raspberry-provision -- --token`) |
   | Afterwards | done | **reflash** (§4d): the card also leaked the host key |
 
+  Run `-- --rehearse --dry-run` first: a replica on the CURRENT token must reach `/ready`, so a
+  unit, port or DynamicUser problem shows before the point of no return.
+
   On the Pi a DETACHED transient unit does the switch, so a dropped SSH or a killed Mac cannot
-  strand it. It starts a replica `cloudflared` on the staged token, whose `/ready` comes up only
-  once Cloudflare holds the new secret. Never ready within `--ready-timeout` (default 300 s): it
-  discards the token and nothing changed. Ready: it keeps the proven token on disk, writes the
-  FAT copy, the `/var/lib/firmware-secrets` cache and `/run` (temp, sync, rename, then `cmp`),
-  restarts `cloudflared-connector`, waits for its `/ready`, and stops the replica. Its hard stop
-  is `--ready-timeout` + 150 s, under the rogue-connector detector's 10-minute settle, so the
-  replica never pages. The connector-refresh timer is held for the duration. The Mac then wants
-  exactly one live connector, a new one, and refreshes the cf-tunnel state so `cf-tunnel-plan`
-  reads "No changes" (the token output is a data source: without the refresh every plan, and
-  the daily drift job, shows an output change). Exit codes: the tool's header
-  (`packages/cf-tunnel-rotate.nix`). Exit **5** means the PATCH went out but the Pi did not
-  finish: act at once, because the old connector holds only until the next flap. It names the
-  fix: re-run, or `--resume` (the Pi keeps the proven token).
+  strand it. It holds the `cloudflared-connector-refresh` and `uplink-watchdog` timers, then
+  starts a replica `cloudflared` on the staged token, whose `/ready` comes up only once
+  Cloudflare holds the new secret. The Mac PATCHes only once the Pi reports `waiting` with the
+  replica active. A 4xx with a JSON refusal disarms the Pi (nothing changed); any other answer
+  (5xx, HTML, timeout) may have landed, so the Pi is told `committed` and the token is never
+  thrown away again: kept as `/var/lib/cf-tunnel-rotate/unproven-token` if the replica never
+  connects (`--resume` re-proves it, `--discard` drops it). Proven: the unit keeps it as
+  `proven-token`, writes FAT FIRST (temp, sync, `cmp`, rename, `cmp`), and only then the cache
+  and `/run`, restarts `cloudflared-connector` (retried once; a NEW pid and connector id are
+  required) and stops the replica. If the FAT write fails nothing else is touched (**do not
+  reboot**: boot installs from FAT). If the connector never comes up, the replica keeps the
+  tunnel until the hard stop, `--ready-timeout` (default 240 s) + 240 s, under the
+  rogue-connector detector's 10-minute settle. A reboot mid-rotation is finished by the boot
+  unit `cf-tunnel-rotate-pending` (`hosts/raspberry.nix`): it installs a proven token, and
+  tries an unproven one only if the installed token no longer connects. The Mac then wants
+  exactly one live connector, the one the Pi restarted, and refreshes the cf-tunnel state so
+  `cf-tunnel-plan` reads "No changes" (the token output is a data source: without the refresh
+  every plan, and the daily drift job, shows an output change). Exit codes: the tool's header
+  (`packages/cf-tunnel-rotate.nix`). Exit **5** means the PATCH landed or may have landed and
+  the work is unfinished: act at once, because the old connector holds only until the next
+  flap. It names the fix: re-run, `--resume` or `--discard`.
 - **Wi-Fi** — `nix run .#raspberry-provision -- --wifi` writes a `wpa_supplicant.conf` from
   `nix run .#raspberry-wifi-creds`. With no `--ssid` that is the operator's **Wi-Fi roster**
   (PSKs read from this Mac's `AirPort` Keychain items, System keychain first): `$RASPBERRY_WIFI_ROSTER`, default
