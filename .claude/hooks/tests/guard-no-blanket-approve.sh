@@ -9,7 +9,7 @@
 # The per-rule suites assert decisions; this one asserts the exact shapes,
 # because a decoder that maps "no decision" and "approve" alike would pass both.
 set -uo pipefail
-H=.claude/hooks/pretooluse-bash-guard.js
+H=${GUARD_PATH:-.claude/hooks/pretooluse-bash-guard.js}
 pass=0; fail=0
 
 run() { python3 -c 'import json,sys;print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.argv[1]}}))' "$1" | node "$H" 2>/dev/null; }

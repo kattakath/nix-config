@@ -1151,6 +1151,8 @@ in
               {
                 grok = mac.system.build.grokManagedConfig;
                 managed = mac.system.build.claudeManagedSettings;
+                marker = mac.system.build.grokEnforcedMarker;
+                guardRun = mac.system.build.grokGuardRun;
                 nativeBuildInputs = [
                   pkgs.python3
                   pkgs.jq
@@ -1158,9 +1160,10 @@ in
               }
               ''
                 jq '.permissions.deny // []' "$managed" > managed-deny.json
-                python3 -I - "$grok" managed-deny.json ${toString minDeny} ${toString minAsk} <<'PY' > "$out"
-                import json, sys, tomllib
+                python3 -I - "$grok" managed-deny.json ${toString minDeny} ${toString minAsk} "$marker" "$guardRun" ${mac.local.grokManagedConfig.guardMode} <<'PY' > "$out"
+                import json, os, sys, tomllib
                 grok, managed, min_deny, min_ask = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
+                marker, guard_run, mode = sys.argv[5], sys.argv[6], sys.argv[7]
                 cfg = tomllib.load(open(grok, "rb"))
                 fail = []
                 if cfg.get("marketplace", {}).get("sources", [{}])[0].get("name") != "kattakath":
@@ -1178,6 +1181,24 @@ in
                     fail.append(f"[permission].ask has {len(ask)} rules, floor {min_ask}")
                 if any(r.startswith("Skill(") or "(//" in r for r in deny + ask):
                     fail.append("an untranslated Skill() or // rule reached Grok")
+                # The enforced Bash guard: one hook, Bash matcher, the wrapper that exists in the
+                # store, failClosed only in enforce mode, and a marker naming exactly that guard.
+                pre = cfg.get("hooks", {}).get("PreToolUse", [])
+                if mode == "off":
+                    if pre:
+                        fail.append("guardMode off but a PreToolUse hook is rendered")
+                else:
+                    handlers = [h for g in pre if g.get("matcher") == "Bash" for h in g.get("hooks", [])]
+                    if len(handlers) != 1:
+                        fail.append(f"expected exactly one Bash PreToolUse handler, found {len(handlers)}")
+                    else:
+                        h = handlers[0]
+                        if h.get("command") != guard_run + "/bin/grok-guard-run" or not os.access(h["command"], os.X_OK):
+                            fail.append("hook command is not the built grok-guard-run")
+                        if h.get("failClosed") is not (mode == "enforce"):
+                            fail.append(f"failClosed is {h.get('failClosed')} but guardMode is {mode}")
+                    if json.load(open(marker)) != {"pretooluse-bash-guard.js": mode}:
+                        fail.append("enforced-hooks.json does not list exactly the Bash guard in the current mode")
                 missing = []
                 for r in json.load(open(managed)):
                     want = r
@@ -1192,6 +1213,46 @@ in
                     sys.exit(1)
                 print(f"grok managed config parses; deny {len(deny)} (floor {min_deny}), ask {len(ask)} (floor {min_ask}); every managed-floor rule reaches Grok")
                 PY
+              '';
+
+          # ---- The Grok guard wrapper and the guard's own suites, on the STORE copy ------
+          #
+          # .claude/hooks/tests/grok-guard-run.sh needs the Nix-built wrapper, so the node-only CI
+          # lane skips it; this is where it runs for real. The same step re-points every Bash-guard
+          # suite at the store tree (GUARD_PATH), so one set of cases covers both routes.
+          grok-guard-run =
+            let
+              mac = config.flake.darwinConfigurations.macos.config;
+              src = lib.fileset.toSource {
+                root = ../..;
+                fileset = lib.fileset.unions [
+                  ../../.claude/hooks/tests
+                  ../../modules/_lib/secret-read-paths.nix
+                ];
+              };
+            in
+            pkgs.runCommand "grok-guard-run"
+              {
+                run = mac.system.build.grokGuardRun;
+                tree = mac.system.build.grokGuardTree;
+                nativeBuildInputs = [
+                  pkgs.nodejs_22
+                  pkgs.python3
+                  pkgs.jq
+                  pkgs.gawk
+                ];
+              }
+              ''
+                cp -r ${src} work && chmod -R u+w work && cd work
+                export GUARD_PATH="$tree/.claude/hooks/pretooluse-bash-guard.js"
+                export GROK_GUARD_RUN="$run/bin/grok-guard-run" GROK_GUARD_TREE="$tree" HOME="$TMPDIR"
+                for t in grok-guard-run guard-no-blanket-approve rule1-wrangler rule1-terranix-apply-vs-destroy \
+                  rule1c-secret-egress rule1d-no-build-on-raspberry rule1e-env-dump rule1f-secret-path-argv \
+                  rule1g-deploy-over-tunnel rule2-cloudflare-docs; do
+                  echo "── $t"
+                  bash ".claude/hooks/tests/$t.sh"
+                done
+                echo "grok-guard-run and the Bash-guard suites pass against the store tree" > "$out"
               '';
 
           # ---- The raspberry Wi-Fi roster is DATA, read at provision time --------------

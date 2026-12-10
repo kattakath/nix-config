@@ -3,7 +3,7 @@
 # execution-shaped by construction, so putting them in an argv would trip the
 # very rule under test.
 set -uo pipefail
-H=.claude/hooks/pretooluse-bash-guard.js
+H=${GUARD_PATH:-.claude/hooks/pretooluse-bash-guard.js}
 pass=0; fail=0
 
 raw() {

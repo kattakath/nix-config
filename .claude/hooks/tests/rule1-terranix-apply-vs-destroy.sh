@@ -18,7 +18,7 @@
 # execution-shaped, so writing them on a command line would trip the rule that
 # carries them.
 set -uo pipefail
-H=.claude/hooks/pretooluse-bash-guard.js
+H=${GUARD_PATH:-.claude/hooks/pretooluse-bash-guard.js}
 pass=0; fail=0
 
 NR="nix ""run"

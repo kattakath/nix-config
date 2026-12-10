@@ -9,7 +9,7 @@
 # The split under test: building ON the Pi is blocked; building HERE and only
 # ACTIVATING there is not. Plus the mention-as-data class, which must pass.
 set -uo pipefail
-H=.claude/hooks/pretooluse-bash-guard.js
+H=${GUARD_PATH:-.claude/hooks/pretooluse-bash-guard.js}
 pass=0; fail=0
 
 # Assembled rather than written literally, so this file's own text does not read

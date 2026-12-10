@@ -4,7 +4,7 @@
 # or a word that merely contains "wrangler", is approved. Until this suite existed
 # the branch had no test.
 set -uo pipefail
-H=.claude/hooks/pretooluse-bash-guard.js
+H=${GUARD_PATH:-.claude/hooks/pretooluse-bash-guard.js}
 pass=0; fail=0
 
 # Assembled so this file's own text never reads as a wrangler call.

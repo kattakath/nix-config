@@ -10,7 +10,7 @@
 # Same file-not-argv discipline as rule1c/rule1d: the strings below are
 # execution-shaped.
 set -uo pipefail
-H=.claude/hooks/pretooluse-bash-guard.js
+H=${GUARD_PATH:-.claude/hooks/pretooluse-bash-guard.js}
 pass=0; fail=0
 
 DEP="dep""loy"

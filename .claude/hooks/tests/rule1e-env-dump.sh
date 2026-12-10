@@ -5,7 +5,7 @@
 # very rule under test. Nothing here RUNS a case — raw() hands each string to the
 # hook as JSON, so no environment is ever printed by this suite.
 set -uo pipefail
-H=.claude/hooks/pretooluse-bash-guard.js
+H=${GUARD_PATH:-.claude/hooks/pretooluse-bash-guard.js}
 pass=0; fail=0
 
 raw() {
