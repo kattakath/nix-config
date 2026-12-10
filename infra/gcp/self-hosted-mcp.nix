@@ -125,6 +125,28 @@ in
       mode = "REMOTE_REPOSITORY";
       description = "Pull-through proxy for ghcr.io (the self-hosted MCP servers' image)";
       remote_repository_config.common_repository.uri = "https://ghcr.io";
+      # Keep the cache inside Artifact Registry's 0.5 GB free storage (measured 2026-12-10:
+      # 552 MB). A remote repository re-fetches any deleted version from ghcr.io on the next
+      # pull, so cleanup can cost a slower cold start, never a missing image. KEEP beats
+      # DELETE on overlap, so the 2 newest versions per image (the deployed ones) stay
+      # cached. Cleanup policies are supported on remote repositories
+      # (docs.cloud.google.com/artifact-registry/docs/repositories/cleanup-policy-overview).
+      cleanup_policy_dry_run = false;
+      cleanup_policies = [
+        {
+          id = "delete-older-than-30d";
+          action = "DELETE";
+          condition = {
+            tag_state = "ANY";
+            older_than = "30d";
+          };
+        }
+        {
+          id = "keep-2-most-recent";
+          action = "KEEP";
+          most_recent_versions.keep_count = 2;
+        }
+      ];
     };
 
     google_service_account = perApp (
