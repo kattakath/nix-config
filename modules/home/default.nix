@@ -657,14 +657,12 @@ in
   };
 
   # qBittorrent — FOSS torrent client with built-in search and RSS rules. Its egress
-  # (operator decision 2026-12-10, replacing the 2026-12-03 WireGuard-tunnel binding):
-  # the VPN provider's SOCKS5 proxy, set in the app's own ini (the app rewrites it, so
-  # it is not declared here). Not a wireproxy lane: wireproxy's SOCKS5 is CONNECT-only
-  # (UDP is on its upstream TODO), which would drop DHT, uTP and UDP trackers. Not the
-  # system tunnel: that shared its exit with the whole Mac. Accepted: the hop to the
-  # proxy is cleartext SOCKS5. Credentials are Keychain items (`secret`). Verified
-  # live 2026-12-10 (ipleak torrent detection showed the provider's exit). Watched by
-  # /fleet-doctor § E15 (FD-E15-qbittorrent-unproxied).
+  # (decision D-B, option B, ADR-023 in docs/wireproxy-bind-adr.md): the wg-egress
+  # roster's `torrent` consumer, a loopback SOCKS5 listener inside WireGuard, with no
+  # credential (auth off). Set in the app's own ini, which the app rewrites, so it is
+  # not declared here. The lane is CONNECT-only (wireproxy has no SOCKS5 UDP), so DHT,
+  # PeX and LSD are off and every proxy profile is on. Watched against the roster's
+  # port by /fleet-doctor § E15 (FD-E15-qbittorrent-unproxied).
   # From nixpkgs, NOT the cask: Homebrew DISABLED `qbittorrent` on 2026-09-01
   # (fails Gatekeeper), so `brew bundle` errors on it. Planted like the bundle
   # above rather than via home.packages, because linkApps' "Home Manager Apps"

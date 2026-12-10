@@ -60,15 +60,15 @@ A capsule, `modules/features/wg-egress/`, declares the whole egress roster under
 | Render at start | A launcher renders one conf file-to-file under the denied render directory, validates it with `wireproxy -n` (classified by **exit code only**), writes a non-secret status class, then `exec`s wireproxy. It fails closed with exit 78. Secret bytes never reach argv or the environment |
 | Leases | On-demand consumers share `S_od = maxSessions − reserve − headroom − always-on − external` slots, through `wg-lease` on util-linux `flock`. The kernel frees a lock on any exit. `cooldownSeconds = 180` until gate M-DEV measures the provider's linger |
 | `pairSharing` | **`false`** (strict, from T5): one live peer per (role, server). It is one boolean; flipping it to `true` relaxes only the pair assertions |
-| qBittorrent | **Option B:** a roster `socks5` listener on role `torrent`. No provider proxy credential, no ini writer, no drift checker |
+| qBittorrent | **Option B, implemented 2026-12-10:** a roster `socks5` listener on role `torrent`; the app's proxy is 127.0.0.1 on that port, auth off. No provider proxy credential, so no ini credential writer and no credential drift checker. fleet-doctor § E15 watches the settings against the roster's port |
 
 - **Flip criterion for `pairSharing`:** gate M-T5b. Re-run T5 with at least 10 rounds and
   reach parity with the control arm. Nothing else flips it.
 - **qBittorrent and UDP:** wireproxy's SOCKS5 is CONNECT-only (UDP is on its upstream TODO),
   so option B carries TCP only. DHT, uTP and UDP trackers are lost. Option A (the provider's
   SOCKS5 relay through a tunnelled TCP forward) would not do better: libtorrent sends proxied
-  UDP from the host's own socket, outside the tunnel. Until the C10 commit lands, today's
-  provider-proxy setup and fleet-doctor § E15 stand.
+  UDP from the host's own socket, outside the tunnel. So DHT, PeX and LSD are off. Residual:
+  the app keeps one UDP listen socket open, which E15 does not check.
 - **Accepted risk:** the loopback listeners are unauthenticated. Any process of the same user
   can use them. That matches the threat model of a single-user Mac.
 
