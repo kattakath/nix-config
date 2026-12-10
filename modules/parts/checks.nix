@@ -1537,11 +1537,13 @@ in
           # ---- cf-tunnel-rotate: the old state intact, or the new state complete -------------
           #
           # The BUILT tool against a fake Cloudflare API and a fake Pi
-          # (packages/cf-tunnel-rotate-test.bash): the hygiene and compromise flows, and a fault
-          # at every step (SSH drop or Mac kill before the arm, after it, after the PATCH and
-          # mid-install; the replica never ready; an install cmp mismatch; a refused PATCH; >1
-          # connector; a deploy in flight; bad tokens). The tool is built with a test account,
-          # host and a cf-tunnel-token that execs the test's stub. All systems.
+          # (packages/cf-tunnel-rotate-test.bash): the hygiene and compromise flows, --rehearse,
+          # the boot unit's `pending`, and a fault at every step (SSH drop or kill before the
+          # arm, after it, after the PATCH and mid-install; a PATCH refused, unanswered or 502,
+          # landed or not; the replica never ready; a FAT cmp mismatch; a connector that never
+          # comes back; a read-only /var/lib; a failed DELETE; >1 connector; bad tokens). The
+          # tool is built with a test account, host and a cf-tunnel-token that execs the
+          # test's stub. All systems.
           cf-tunnel-rotate =
             let
               tool = pkgs.callPackage ../../packages/cf-tunnel-rotate.nix {
