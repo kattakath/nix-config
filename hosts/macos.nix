@@ -278,9 +278,8 @@ in
     # oci@digest, so bumping the digest renames base and pin and the agent re-pulls.
     # `tart-base-image-setup-<name> [image|pin|all]` pre-warms a bump by hand.
     #
-    # `tahoe` (macos-runner) is the OLD base, kept declared only so the owner does not
-    # GC it before jobs on `xcode` prove green; retire it in its own commit. Measured:
-    # 222 GB allocated (2026-09-06), ~138 GB free needed while staging the pull.
+    # `tahoe` (macos-runner) is the GitLab lane's default again. Measured: 222 GB
+    # allocated (2026-09-06), ~138 GB free needed while staging the pull.
     baseImages.tahoe = {
       oci = "ghcr.io/cirruslabs/macos-runner:tahoe";
       # Resolved 2026-09-05; bump deliberately (a moving tag is refused).
@@ -289,7 +288,11 @@ in
     # `xcode`: one Xcode with its platforms, Homebrew, swiftlint, jq, the WWDR/Developer
     # ID intermediates and the admin/admin SSH login — what the GitLab consumers use
     # (swift build/codesign/notarytool, `brew audit`). Non-zero chunks from the
-    # manifests (2026-12-10, nothing pulled): 86.31 GB vs 227.41 GB for macos-runner.
+    # manifests (2026-12-10): 86.31 GB vs 227.41 GB for macos-runner; measured 83.0 GB
+    # allocated once pulled. NOT the default yet: on it civitai-live-wallpaper's
+    # lint/build/test/tsan passed, but homebrew-tap's `audit` failed, because its
+    # Homebrew 7.0.11 refuses casks from an untrusted tap until `brew trust` runs
+    # (2026-12-10). Kept pulled so a re-verify costs no download.
     baseImages.xcode = {
       oci = "ghcr.io/cirruslabs/macos-tahoe-xcode:27.2";
       # Resolved 2026-12-10; bump deliberately (a moving tag is refused).
@@ -321,7 +324,7 @@ in
       # empty, which filled the disk on 2026-12-08. Cloning the local base is APFS
       # copy-on-write (measured 0 s, 44 KB). A digest bump renames the base, and this
       # follows it because the name is derived, not copied.
-      defaultImage = config.local.tart.baseImageNames.xcode;
+      defaultImage = config.local.tart.baseImageNames.tahoe;
     };
   };
 
