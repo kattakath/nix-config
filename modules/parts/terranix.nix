@@ -218,6 +218,7 @@ let
       # the single flake bindings above (one source of truth, no re-hardcoding).
       modules = [
         ../../infra/cloudflare/raspberry-tunnel.nix
+        ../../infra/cloudflare/tunnel-connector-probe.nix
         (tofuGcsBackend "cf-tunnel")
         {
           _module.args = {
@@ -313,8 +314,10 @@ let
         pkgs.gnused
         pkgs.jq
       ];
-      # SIX scopes, not four: since #737 the stack owns the SSH Access app + policy, and a
+      # SEVEN scopes, not four: since #737 the stack owns the SSH Access app + policy, and a
       # four-scope token 403s on the policy (measured 2026-10-02, see mkCfTunnelImport).
+      # The 7th, Workers Scripts:Edit, is for the rogue-connector detector Worker
+      # (infra/cloudflare/tunnel-connector-probe.nix). The live token holds it (2026-12-09).
       # The two Account group NAMES come from Cloudflare's permission registry, not the
       # 403, and have not yet been exercised with a re-scoped token.
       text = ''
@@ -323,7 +326,8 @@ let
           echo "ERROR: CLOUDFLARE_API_TOKEN is unset." >&2
           echo "  Which handle: infra/cloudflare/raspberry-tunnel.nix, its ADOPTION IS IMPORT-FIRST block:" >&2
           echo "    nix develop -c secret exec CLOUDFLARE_API_TOKEN=cf:cloudflare.com:<handle> -- nix run .#${name}" >&2
-          echo "  The token needs SIX scopes (the two Account ones below are easy to miss):" >&2
+          echo "  The token needs SEVEN scopes (the Account ones below are easy to miss):" >&2
+          echo "    Account > Workers Scripts:Edit            the rogue-connector detector Worker" >&2
           echo "    Account > Cloudflare Tunnel:Edit          (Personal account only)" >&2
           echo "    Account > Access: Apps and Policies:Edit  the SSH gate + its policy (#737)" >&2
           echo "    Account > Notifications:Edit              the tunnel-health alert policy" >&2
