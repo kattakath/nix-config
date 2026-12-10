@@ -26,8 +26,6 @@ let
     # unparseable always-on status is fleet_gauges_source_errors{source="wg-egress:…"}
     # and the source-errors rule, never a quiet 0 here. Both stay empty (NoData = OK)
     # until the first roster consumer lands.
-    # The lease-rejection rule (plan: fleet-egress-lease-rejected) lands with wg-lease,
-    # which defines its metric; none exists before it.
     (mkRule {
       uid = "fleet-egress-render-failed";
       name = "wg-egress render failed";
@@ -89,6 +87,29 @@ let
         host = "macos";
         severity = "warning";
       };
+    })
+    # wg-lease turned a caller away (exit 75: no slot, or its pair busy, within -w). The
+    # REJECTION rate, never saturation: every slot held is normal use (plan §4, review
+    # R14). wg_lease_rejections_total only grows (one line per exit 75), so increase()
+    # returns to 0 once a hold-window passes with none; over the 26 h hold a night's sleep
+    # keeps the onset rather than resolving and re-firing on wake. A window with one sample
+    # is no data (NoData = OK), never a false fire.
+    (mkRule {
+      uid = "fleet-egress-lease-rejected";
+      name = "wg-lease rejected a caller";
+      summary = "wg-lease turned away on-demand egress requests in the last ${h.macHold} ({{ $values.A }}, increase): no slot or pair lock was free";
+      description = "From wg_lease_rejections_total (fleet-gauges, hourly; one line per exit 75 in ~/.local/state/wg-egress/rejections). Run wg-lease status: a slot held far longer than its job is a stuck lease (its wireproxy pid is in the line). If callers keep queueing, raise their -w or free a session (an always-on consumer to on-demand); never lower reserve or headroom without a dated source.";
+      expr = "max(increase(wg_lease_rejections_total[${h.macHold}]))";
+      op = "gt";
+      threshold = 0;
+      for = "0s";
+      labels = {
+        area = "egress-vpn";
+        domain = "infra";
+        host = "macos";
+        severity = "info";
+      };
+      repeat = "1w";
     })
   ];
   # The top block (wallpaper.nix), then two collapsed rows, so the answer is the first
