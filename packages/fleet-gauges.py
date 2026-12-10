@@ -90,13 +90,33 @@ source that errors is skipped and counted in fleet_gauges_source_errors, never f
   egress_proxy_up{instance}, egress_proxy_probe_seconds{instance}
       1/0 = an HTTPS request THROUGH the instance's local proxy to EGRESS_PROBE_URL
       (a fixed 204 endpoint) returned exactly 204, and its total time when it did. One
-      instance per enabled local.wireproxyAgents entry (EGRESS_WIREPROXY, name -> its
-      hand-placed wireproxy config), whose listener is the first [http] or [Socks5]
-      BindAddress in that config; no other line of it is used. Plus `mail-cloak`, whose
+      instance per EGRESS_WIREPROXY entry, name -> {mode, config | url}: an enabled
+      local.wireproxyAgents entry names its hand-placed wireproxy config, whose listener
+      is the first [http] or [Socks5] BindAddress (no other line of it is used); a
+      wg-egress consumer carries its listener URL from the Nix roster, so no conf is
+      read. Only `always-on` entries are probed: an `on-demand` one has no listener
+      unless it holds a lease (wg-lease, not built yet), so it gets no point at all,
+      never a 0 that would start a down streak. Plus `mail-cloak`, whose
       SOCKS5 listener is SOCKS_HOST/SOCKS_PORT in the plugin's own config
       (EGRESS_MAIL_CLOAK_CONFIG; the plugin's defaults 127.0.0.1:25344). An instance
       whose config is missing or names no listener is an `egress` source error, never
       a 0. The egress IP is never requested, so it can be neither logged nor exported.
+  wg_render_failed{consumer}, wg_stale_generation{consumer}
+      From each wg-egress consumer's launcher status file (WG_EGRESS, name -> mode;
+      WG_STATUS_DIR/<consumer>, non-secret by construction): render_failed is 1 when the
+      last start ended `render-invalid:<class>` (the class stays in the file, never a
+      label), 0 on `ok`. stale_generation, always-on consumers with an `ok` status only:
+      1 when the agenix generation the render read (`gen=`) is no longer the one
+      AGENIX_SECRETS_DIR points at. agenix moves the link at every boot and every time its
+      daemon's plist changes, so a 1 means "rendered before the current generation", which
+      includes an unrelated secret's rotation. A missing or unparseable status file of an
+      always-on consumer is a `wg-egress` error, never a 0; an on-demand one that was
+      never leased has none and is skipped.
+  agenix_link_present
+      1/0 = AGENIX_SECRETS_DIR is a symlink to an existing generation directory. Only the
+      link and the directory's existence are read, never a file under it. agenix's daemon
+      exit code is not repeated here: launchd-doctor already sends it as
+      launchd_unit_last_exit{label="org.nixos.activate-agenix"}.
   doctor_findings{doctor}, doctor_unchecked{doctor}, doctor_report_timestamp_seconds{doctor}
       From the latest published /hygiene (SARIF) and /fleet-doctor (health+json) run in
       DOCTOR_REPORT_DIR: findings, checks that ran vacuous or skipped, and when the
@@ -114,7 +134,8 @@ GH_TOKEN_<n> pairs, one fine-grained PAT per owner, named by GH_TOKEN_NAMES and 
 by GH_TOKEN_OWNERS (same order; an owner without a token is not probed). Scope, from the Nix module (space-separated, unset = probe none): GCOM_REGIONS,
 GH_ORGS, GH_USERS, SD_RELEASE_REPO (owner/repo), LAUNCHD_DOCTOR (an executable path),
 DOCTOR_REPORT_DIR (the doctors' state dir), UNPUSHED_REPORT (an executable path), CLAUDE_ARCHIVE_STATUS (a path), EGRESS_WIREPROXY (a JSON object, instance
--> wireproxy config path), EGRESS_MAIL_CLOAK_CONFIG (a path) and CURL (an executable).
+-> {mode, config | url}), EGRESS_MAIL_CLOAK_CONFIG (a path), WG_EGRESS (a JSON object, consumer -> mode),
+AGENIX_SECRETS_DIR (a path) and CURL (an executable).
 Prints counts only; never a token.
 """
 
@@ -136,7 +157,7 @@ SD_RELEASE_REPO = os.environ.get("SD_RELEASE_REPO", "")
 ALERT_KINDS = ["dependabot", "code-scanning", "secret-scanning"]
 # Every source family fail() can name; each gets a fleet_gauges_source_errors point.
 SOURCES = ["grafana", "grafana-exposure", "cloudflare", "github", "time-machine", "terranix-drift", "healthchecks", "launchd-doctor", "doctors",
-           "orphans", "egress", "unpushed", "claude-archive"]
+           "orphans", "egress", "unpushed", "claude-archive", "wg-egress", "agenix"]
 # A PR is "unarmed" only past the arming schedule: the shared arm-dependabot workflow
 # runs every 6 h, so 8 h leaves one missed tick of slack.
 UNARMED_AFTER_H = 8
@@ -700,14 +721,24 @@ def probe_verdict(returncode, stdout):
 
 def egress_targets():
     """instance -> proxy URL. A config that is missing, unreadable or names no listener is
-    an `egress` error and no target, so it never reads as a 0."""
+    an `egress` error and no target, so it never reads as a 0. An on-demand entry is no
+    target and no error: its listener exists only while it holds a lease."""
     targets = {}
     try:
-        configs = json.loads(os.environ.get("EGRESS_WIREPROXY") or "{}")
+        entries = json.loads(os.environ.get("EGRESS_WIREPROXY") or "{}")
     except ValueError as e:
         fail("egress:config", e)
-        configs = {}
-    sources = [(name, path, wireproxy_listener) for name, path in sorted(configs.items())]
+        entries = {}
+    sources = []
+    for name, entry in sorted(entries.items()):
+        if not isinstance(entry, dict):
+            fail(f"egress:{name}", ValueError("entry is not an object"))
+        elif entry.get("mode") != "always-on":
+            continue  # on-demand: probed only under a lease (wg-lease, not built yet)
+        elif entry.get("url"):
+            targets[name] = entry["url"]  # the roster's listener: no conf to read
+        else:
+            sources.append((name, entry.get("config") or "", wireproxy_listener))
     if os.environ.get("EGRESS_MAIL_CLOAK_CONFIG"):
         sources.append(("mail-cloak", os.environ["EGRESS_MAIL_CLOAK_CONFIG"], mail_cloak_listener))
     for name, path, parse in sources:
@@ -741,6 +772,81 @@ def egress():
         gauge("egress_proxy_down_streak", streak(f"egress:{name}", not up), instance=name)
         if seconds is not None:
             gauge("egress_proxy_probe_seconds", seconds, instance=name)
+
+
+# The launcher's status dir: wg-egress-run's write_status (modules/features/wg-egress/
+# packages/wg-egress-run.nix) writes $HOME/.local/state/wg-egress/status/<consumer>.
+WG_STATUS_DIR = os.path.join(os.path.expanduser("~"), ".local", "state", "wg-egress", "status")
+
+
+def wg_status(text):
+    """One status line -> ("ok", gen) or ("render-invalid", None); anything else raises.
+    `ok <epoch> gen=<link target|none>` or `render-invalid:<class> <epoch>`."""
+    parts = text.split()
+    if len(parts) == 3 and parts[0] == "ok" and parts[1].isdigit() and parts[2].startswith("gen="):
+        return "ok", parts[2][len("gen="):]
+    if len(parts) == 2 and parts[0].startswith("render-invalid:") and parts[1].isdigit():
+        return "render-invalid", None
+    raise ValueError("status line has an unknown shape")
+
+
+def wg_points(consumers, statuses, current_gen):
+    """consumer -> mode, consumer -> status text (None = no file), the current agenix link
+    target (None = unknown) -> ([(metric, value, attrs)], [error keys]). Labels: consumer only."""
+    points, errs = [], []
+    for name, mode in sorted(consumers.items()):
+        text = statuses.get(name)
+        if text is None:
+            if mode == "always-on":
+                errs.append(f"{name}:missing")  # started never, or the file is gone: not a 0
+            continue
+        try:
+            state, gen = wg_status(text)
+        except ValueError:
+            errs.append(f"{name}:status")
+            continue
+        points.append(("wg_render_failed", 1 if state != "ok" else 0, {"consumer": name}))
+        if mode == "always-on" and state == "ok" and current_gen is not None:
+            points.append(("wg_stale_generation", 1 if gen != current_gen else 0, {"consumer": name}))
+    return points, errs
+
+
+def agenix_link(path):
+    """(present 1/0, link target or None). Reads the link and stats the directory only."""
+    if not os.path.islink(path):
+        return 0, None
+    target = os.readlink(path)
+    return (1 if os.path.isdir(path) else 0), target
+
+
+def wg_and_agenix():
+    current_gen = None
+    secrets_dir = os.environ.get("AGENIX_SECRETS_DIR", "")
+    if secrets_dir:
+        try:
+            present, current_gen = agenix_link(secrets_dir)
+            gauge("agenix_link_present", present)
+        except Exception as e:  # noqa: BLE001
+            fail("agenix:link", e)
+    try:
+        consumers = json.loads(os.environ.get("WG_EGRESS") or "{}")
+    except ValueError as e:
+        fail("wg-egress:config", e)
+        return
+    statuses = {}
+    for name in consumers:
+        try:
+            with open(os.path.join(WG_STATUS_DIR, name)) as f:
+                statuses[name] = f.read()
+        except FileNotFoundError:
+            statuses[name] = None
+        except OSError as e:
+            fail(f"wg-egress:{name}", e)
+    pts, errs = wg_points({n: m for n, m in consumers.items() if n in statuses}, statuses, current_gen)
+    for name, value, attrs in pts:
+        gauge(name, value, **attrs)
+    for key in errs:
+        fail(f"wg-egress:{key}", RuntimeError("no usable status"))
 
 
 def pages(url, tok):
@@ -837,6 +943,7 @@ def main():
     orphans()
     unpushed()
     claude_archive()
+    wg_and_agenix()
     egress()
     save_streaks()
     doctors()
