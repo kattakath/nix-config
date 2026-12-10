@@ -236,12 +236,13 @@ in
     # Same loopback ports as the lanes they replaced, so the scrape harness and mail-cloak
     # needed no change.
     consumers = {
-      # Always-on until the mail-cloak plugin calls `wg-lease run mail --`, then on-demand
-      # (decision D-C; wg-lease itself is built). Same SOCKS5 port
-      # the mail-cloak plugin already uses.
+      # On-demand (decision D-C): the mail-cloak plugin (1.4.0+) wraps its scripts in
+      # `wg-lease run mail --`, so the lane is up only while mail is sent or read. Same
+      # SOCKS5 port the plugin already uses.
       mail = {
         role = "mail";
         server = "s4";
+        mode = "on-demand";
         listener = {
           kind = "socks5";
           port = 25344;
