@@ -1,6 +1,6 @@
 # Spotlight-indexed .app bundles (macOS host only): `mkLauncherApp`, a
 # "focus-or-launch" wrapper for a GUI process that has no .app of its own (the
-# Android emulator, below).
+# Android emulator and Sniffnet, below).
 #
 # The fleet-operation bundles (`Nix Activate`, `Nix Flake Check`, `Nix Open
 # Repo`, `NixOS VM`) and the `Terminal` alias for Ghostty were REMOVED
@@ -40,6 +40,8 @@
   runCommand,
   librsvg,
   libicns,
+  # nixpkgs ships Sniffnet as a bare binary (no .app, and no Homebrew cask).
+  sniffnet,
   # Homebrew prefix, passed by modules/home/default.nix (nix-darwin's homebrew.prefix).
   brewPrefix,
 }:
@@ -207,6 +209,15 @@ let
         launcher
         ;
     };
+  # Original glyph: concentric signal arcs over a dot, on a deep blue field.
+  sniffnetIconSvg = ''
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+      <rect width="1024" height="1024" fill="#1E3A8A"/>
+      <circle cx="512" cy="640" r="56" fill="#FFFFFF"/>
+      <path d="M 392 520 A 170 170 0 0 1 632 520" fill="none" stroke="#FFFFFF" stroke-width="44" stroke-linecap="round"/>
+      <path d="M 300 428 A 300 300 0 0 1 724 428" fill="none" stroke="#FFFFFF" stroke-width="44" stroke-linecap="round"/>
+    </svg>
+  '';
 in
 {
   androidEmulatorApp = mkLauncherApp {
@@ -215,5 +226,15 @@ in
     processMatch = "qemu-system";
     launchCommand = "android-emu";
     iconSvg = androidIconSvg;
+  };
+
+  # Capture needs read access to /dev/bpf*: the Wireshark cask's ChmodBPF
+  # LaunchDaemon grants it to the access_bpf group (hosts/macos.nix).
+  sniffnetApp = mkLauncherApp {
+    name = "Sniffnet";
+    bundleId = "com.kattakath.sniffnet";
+    processMatch = "sniffnet";
+    launchCommand = lib.getExe sniffnet;
+    iconSvg = sniffnetIconSvg;
   };
 }
