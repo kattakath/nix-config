@@ -267,6 +267,13 @@ measured 2026-11-27:
 closure on a real ARM runner and pushes it to Cachix. Heavy builds (the Pi SD image) go to CI
 for the same reason.
 
+**The Pi kernel recompiles once per nixpkgs bump** (~60 min of CI). nixos-hardware's `linux-rpi`
+is never on cache.nixos.org, and a new stdenv changes its hash even with the tag held. The warm's
+first step serializes runs, so a later push substitutes it. **Rejected: a second, stable nixpkgs
+for the kernel alone** (measured 2026-12-09, fixed tag: nixos-26.05 rebuilt it 3 times in 8 weeks
+and unstable 2 times in 4, so ~0.4 vs ~0.5 per week). That is ~8 CI-min a week saved for a second
+pin. Re-measure before re-proposing.
+
 A **full-tunnel VPN** (MTU 1420) blackholes its TLS 1.3 source fetches: disconnect, or `--target-host`.
 
 ### Two operator lanes the Access gate and Rule 1d leave open

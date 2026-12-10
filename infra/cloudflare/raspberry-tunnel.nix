@@ -282,13 +282,11 @@ in
         # Required catch-all: any unmatched request returns 404.
         { service = "http_status:404"; }
       ];
-
-      # WARP routing is ON in the live account. It MUST be declared here: the
-      # provider sends the whole `config` block, so omitting it would silently
-      # flip the live tunnel's warp-routing off on the next apply. Private
-      # network reachability is gated by the Gateway L4 "Default deny for
-      # private traffic" rule, not by this switch.
-      warp_routing.enabled = true;
+      # No `warp_routing`: provider v5 has no such attribute (its v4->v5 state migration
+      # drops it), so declaring it was a no-op. The API marks it deprecated and read-only,
+      # cloudflared ignores it since 2023.10.0, and only a tunnel ROUTE enables private access.
+      # This tunnel has none: zero routes, zero Gateway rules (read-only census,
+      # 2026-12-09). Least privilege is "no route", not a switch.
     };
   };
 
