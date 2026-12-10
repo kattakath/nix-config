@@ -12,9 +12,23 @@
 # validates it against Google's userinfo (auth/external_oauth_provider.py,
 # verify_token) and keeps nothing: no bucket, no volume, no client secret.
 #
-# PUBLIC on purpose, like the portal's Google upstreams: Cloudflare cannot present a
-# Google identity token to Cloud Run. Any valid Google token is accepted, and it can
+# PUBLIC today (an `allUsers` invoker): any valid Google token is accepted, and it can
 # reach only that token's OWN data; one instance per service caps what a caller costs.
+#
+# IAP, STAGED (decided 2026-12-09). Identity-Aware Proxy runs directly on a Cloud Run
+# service, with no load balancer, and covers its run.app URL: `iap_enabled` on the
+# service plus `roles/run.invoker` for the IAP service agent
+# (docs.cloud.google.com/run/docs/securing/identity-aware-proxy-cloud-run). IAP admits
+# the Workspace domain (`roles/iap.httpsResourceAccessor`, the same trust as the portal's
+# Access policy) and the portal's own OAuth client as a programmatic client. That the
+# user access token the portal already forwards passes IAP AND still reaches the server
+# (IAP forwards `Authorization`, docs.cloud.google.com/iap/docs/authentication-howto) is
+# the design's weakest assumption: the canary proves it, nothing before it does. Stage 1, rendered here, is
+# ADDITIVE: the IAP API, the project's IAP settings, and per-app agent-invoker and
+# domain-accessor bindings, with IAP still OFF and `allUsers` still bound everywhere.
+# Stage 2 sets `selfHosted.iap = true` on ONE app (workspace-mcp-apps.nix; forms is the
+# canary), which turns IAP on for that service AND drops its `allUsers` binding. A
+# `public` app (no token at all) can never be gated: the assert below refuses it.
 #
 # Not every app is workspace-mcp: `selfHosted.server` picks the image, env and probes
 # (`mcp-nixos` since 2026-11-19, a `public` app with no token at all, serving only
@@ -23,6 +37,8 @@
   lib,
   projectId,
   projectNumber,
+  # The Workspace domain IAP admits (identity's domainName, as the portal's policy).
+  domainName,
   ...
 }:
 let
@@ -42,6 +58,22 @@ let
       lib.length regions == 1
     ) "self-hosted MCP apps must share one region (one ghcr repo)";
     lib.head regions;
+
+  # IAP can front only an app the portal reaches WITH a Google token; a `public` app is
+  # reached with none. `gated` gets the (inert until enabled) IAP bindings.
+  isPublic = app: appList.apps.${app}.public or false;
+  gated = lib.filterAttrs (app: _: !(isPublic app)) selfHosted;
+  # The stage-2 switch, read from the app list (one source for every consumer).
+  iapOn =
+    app: h:
+    let
+      on = h.iap or false;
+    in
+    assert lib.assertMsg (
+      !(on && isPublic app)
+    ) "${app}: a `public` app cannot sit behind IAP (the portal sends it no token)";
+    on;
+  iapApi = "google_project_service.iap_googleapis_com";
 
   # Which upstream server an app runs (`selfHosted.server`); workspace-mcp unless named.
   serverOf = h: h.server or "workspace-mcp";
@@ -190,7 +222,8 @@ in
     ) keyed;
 
     google_cloud_run_v2_service = perApp (
-      app: h: {
+      app: h:
+      {
         project = projectId;
         name = h.service;
         location = h.region;
@@ -260,18 +293,62 @@ in
           "client_version"
         ];
       }
+      # Rendered only when on, so stage 1 leaves every service's render unchanged.
+      // lib.optionalAttrs (iapOn app h) { iap_enabled = true; }
     );
 
-    google_cloud_run_v2_service_iam_member = lib.mapAttrs' (
+    google_cloud_run_v2_service_iam_member =
+      # An IAP-gated service loses its public invoker in the same change.
+      lib.mapAttrs' (
+        app: h:
+        lib.nameValuePair "${addr app}_public" {
+          project = projectId;
+          name = "\${google_cloud_run_v2_service.${addr app}.name}";
+          location = h.region;
+          role = "roles/run.invoker";
+          member = "allUsers";
+        }
+      ) (lib.filterAttrs (app: h: !(iapOn app h)) selfHosted)
+      # IAP calls the service as its own service agent (the doc above, "grant invoker
+      # permission to the IAP service agent"). Inert while `iap_enabled` is off.
+      // lib.mapAttrs' (
+        app: h:
+        lib.nameValuePair "${addr app}_iap_agent" {
+          project = projectId;
+          name = "\${google_cloud_run_v2_service.${addr app}.name}";
+          location = h.region;
+          role = "roles/run.invoker";
+          member = "serviceAccount:service-${projectNumber}@gcp-sa-iap.iam.gserviceaccount.com";
+          depends_on = [ iapApi ];
+        }
+      ) gated;
+
+    # Who IAP admits: every account in the Workspace domain, the portal's own trust.
+    google_iap_web_cloud_run_service_iam_member = lib.mapAttrs' (
       app: h:
-      lib.nameValuePair "${addr app}_public" {
+      lib.nameValuePair "${addr app}_domain" {
         project = projectId;
-        name = "\${google_cloud_run_v2_service.${addr app}.name}";
         location = h.region;
-        role = "roles/run.invoker";
-        member = "allUsers";
+        cloud_run_service_name = "\${google_cloud_run_v2_service.${addr app}.name}";
+        role = "roles/iap.httpsResourceAccessor";
+        member = "domain:${domainName}";
+        depends_on = [ iapApi ];
       }
-    ) selfHosted;
+    ) gated;
+
+    # Project-wide IAP settings: the portal's OAuth client ("Kattakath MCP Gateway") may
+    # call IAP programmatically, so the token it already forwards is accepted. Its id is
+    # fed exactly as cf-mcp-portals feeds it (the same Keychain item, same variable name).
+    google_iap_settings.iap_web = {
+      name = "projects/${projectId}/iap_web";
+      access_settings.oauth_settings.programmatic_clients = [ "\${var.google_oauth_client_id}" ];
+      depends_on = [ iapApi ];
+    };
+  };
+
+  variable.google_oauth_client_id = {
+    type = "string";
+    description = "The \"Kattakath MCP Gateway\" Google OAuth client id (Keychain).";
   };
 
   output.mcp_urls.value = lib.mapAttrs (
