@@ -4179,12 +4179,10 @@ in
           # one-sided rotation, and the half that was skipped is the half nobody
           # looks at until CI stops registering runners.
           #
-          # NOT COVERED, and deliberately: this compares NAMES. It cannot see
-          # whether a ciphertext's real age recipients match the `publicKeys` list
-          # beside it — an `agenix -e` after a recipient edit with no `-r` leaves
-          # exactly that disagreement — nor that the two gh-app-* files still hold
-          # the same key material. Both need the private key, which this sandbox
-          # does not have and must not.
+          # NOT COVERED here: this compares NAMES. Whether each ciphertext really
+          # names the `macos` host key is `secrets-host-stanza` below (it reads the
+          # cleartext header). Still uncovered: that the two gh-app-* files hold the
+          # same key material, which needs the private key this sandbox must not have.
           #
           # Ungated: it is a readDir plus two list comparisons, identical and
           # cheap on both systems, and the rules file is not platform-specific.
@@ -4224,6 +4222,77 @@ in
                   exit 1
                 ''
             );
+
+          # ---- Every ciphertext's header names the `macos` host key ------------
+          #
+          # secrets-sync above compares NAMES. This one reads what each committed
+          # .age file actually says about its recipients, without any private key:
+          # an age v1 header is cleartext, one stanza per recipient, ending at the
+          # line that starts with three dashes. For an ssh-ed25519 recipient the
+          # stanza is "-> ssh-ed25519 TAG SHARE", and TAG is the first 4 bytes of
+          # SHA-256 over the key's SSH wire encoding, raw-std base64 (filippo.io/age,
+          # agessh/agessh.go, sshFingerprint: sha256.Sum256(pk.Marshal()) and
+          # format.EncodeToString(h[:4])). The tag below is DERIVED from
+          # secrets/macos-host-key.nix, never pinned, so a host-key rotation moves
+          # it too.
+          #
+          # What it catches: a file encrypted without the host key (an `age -R`
+          # with the wrong recipients file, an `agenix -e` against stale rules, a
+          # rule edit with no `agenix -r`). Activation would then fail to decrypt it
+          # at the next switch, far from the cause. It also fails when a file's
+          # RULE lacks the host key, so dropping `macos` from secrets.nix cannot
+          # make the header test vacuous.
+          #
+          # NOT COVERED: the operator stanzas (X25519 carries no tag, and the
+          # YubiKey stanza is the plugin's format), and whether the header MAC is
+          # valid. Reading only up to the dash line keeps the binary payload out.
+          #
+          # Ungated: plain coreutils, identical on both systems.
+          secrets-host-stanza =
+            let
+              rules = import ../../secrets/secrets.nix;
+              macosKey = import ../../secrets/macos-host-key.nix;
+              keyBlob = builtins.elemAt (lib.splitString " " macosKey) 1;
+              files = lib.attrNames (
+                lib.filterAttrs (n: t: t == "regular" && lib.hasSuffix ".age" n) (builtins.readDir ../../secrets)
+              );
+              ruleLacksHost = lib.filter (f: !(lib.elem macosKey (rules.${f}.publicKeys or [ ]))) files;
+            in
+            pkgs.runCommand "secrets-host-stanza" { } ''
+              set -eu
+              tag=$(printf '%s' '${keyBlob}' | base64 -d | sha256sum | cut -c1-8 | tr a-f A-F | basenc --base16 -d | base64 | tr -d '=')
+              if [ "''${#tag}" -ne 6 ]; then
+                echo "secrets-host-stanza: derived tag has the wrong length (''${#tag}), refusing to judge" >&2
+                exit 1
+              fi
+              bad=0
+              if [ ${toString (lib.length files)} -eq 0 ]; then
+                echo "secrets-host-stanza: no .age file under secrets/, nothing to prove" >&2
+                exit 1
+              fi
+              ${lib.concatMapStrings (f: ''
+                echo "  ✘ secrets.nix gives ${f} no macos host-key recipient" >&2
+                bad=1
+              '') ruleLacksHost}
+              ${lib.concatMapStrings (f: ''
+                hdr=$(LC_ALL=C sed -n '1,/^---/p' ${../../secrets + "/${f}"})
+                if [ "$(printf '%s\n' "$hdr" | head -n1)" != "age-encryption.org/v1" ]; then
+                  echo "  ✘ secrets/${f} does not start with a binary age v1 header" >&2
+                  bad=1
+                elif ! printf '%s\n' "$hdr" | grep -q -e "^-> ssh-ed25519 $tag "; then
+                  echo "  ✘ secrets/${f} has no ssh-ed25519 stanza with tag $tag (the macos host key)" >&2
+                  bad=1
+                fi
+              '') files}
+              if [ "$bad" -ne 0 ]; then
+                echo "" >&2
+                echo "Activation decrypts every secret with the macos host key. A file above would" >&2
+                echo "fail at the next switch. Re-key with AGENIX_RULES=secrets/secrets.nix agenix -r" >&2
+                echo "(docs/secrets-and-keychain.md), or re-encrypt the gh-app pair with age -R." >&2
+                exit 1
+              fi
+              echo "secrets/: all ${toString (lib.length files)} .age headers carry the macos host-key stanza (tag $tag)" > "$out"
+            '';
 
           # THERE IS NO `flake-inputs-follows` CHECK, and that is a finding, not
           # an omission. The job — prove the hand-maintained `follows` graph in

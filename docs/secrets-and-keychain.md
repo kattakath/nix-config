@@ -94,7 +94,7 @@ means re-registering the runner.)
 > retirement (2026-07-16) and its revival (2026-08-23). Don't repeat it.
 
 When changing recipients, **re-key**: `AGENIX_RULES=secrets/secrets.nix agenix -r`. The `macos` host key pinned in
-`secrets/secrets.nix` was re-verified 2026-08-23 after a host-key rotation had silently
+`secrets/macos-host-key.nix` was re-verified 2026-08-23 after a host-key rotation had silently
 invalidated the previous pin — verify it against the live
 `/etc/ssh/ssh_host_ed25519_key.pub` before reusing that value.
 
