@@ -19,6 +19,11 @@ repos' consumers, the canon) goes to an SME agent-team pass before any build.
   - The break stays silent until that agent next starts, then fails loud, long after the cause.
   - fleet-doctor's WireGuard step detects it as `READER-MISSING-CONF`, but only on demand.
 
+- **Out of scope: qBittorrent** (decision 2026-12-10). It uses the VPN provider's SOCKS5 proxy,
+  not a wireproxy lane, because wireproxy's SOCKS5 is CONNECT-only (UDP is on its upstream TODO),
+  which drops DHT, uTP and UDP trackers. Watched by fleet-doctor § E15. Revisit if wireproxy
+  ships SOCKS5 UDP.
+
 ## Look-first (2026-12-10)
 
 No tool owns per-consumer reference management on macOS.
