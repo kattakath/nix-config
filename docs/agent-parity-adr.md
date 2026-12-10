@@ -20,16 +20,16 @@ managed-scope denies, the project `Write|Edit` hook and `onFailure` in a **plugi
 - **Approach A, layered** (operator), in three projects: **P1** Grok pilot (this record);
   **P2** move guards below the agent (secret loader, pinned git hooks, Grok sandbox globs);
   **P3** Qwen Code and Antigravity through a vetted generator (rulesync).
-- **One source.** Grok reads `CLAUDE.md`, `.claude/rules`, `~/.claude/skills`, the Claude
+- **One source** (**SUPERSEDED by ADR-025** for "reads the guard layer live" as the whole answer: live read stays the base layer, a Nix-rendered native tier sits on top). Grok reads `CLAUDE.md`, `.claude/rules`, `~/.claude/skills`, the Claude
   `settings.json` files (permissions and hooks), Claude's managed settings and the
   `.claude-plugin` marketplaces **live**. Nix adds only
   `enabled = ["page-tools", "superhook", "nix-flake-kit"]` to
   `environment.etc."grok/managed_config.toml"` (`hosts/macos.nix`): defaults, not policy.
 - **Never run `/import-claude` or Ctrl+I in Grok.** Each makes a copy under `~/.grok` that drifts
   from the source. Never hand-write permissions or hooks into `~/.grok/*`.
-- **No `/etc/grok/requirements.toml`** (operator). `allow_managed_hooks_only` would switch the
+- **SUPERSEDED by [ADR-025](agent-grok-harness-adr.md): No `/etc/grok/requirements.toml`** (operator). `allow_managed_hooks_only` would switch the
   plugin hooks off, and `disable_bypass_permissions_mode` would block unattended replays.
-- **Guards hold in trusted folders only** (operator), as in Claude Code. The fleet repos are
+- **SUPERSEDED by ADR-025: Guards hold in trusted folders only** (operator), as in Claude Code. The fleet repos are
   trusted once. A worktree under a trusted checkout inherits its trust (measured:
   `projectTrusted: true` under `.claude/worktrees/`).
 - **Replays run natively** (`grok -p --yolo`, `claude -p`), not through `acpx`. Through
