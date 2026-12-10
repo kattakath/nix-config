@@ -1131,6 +1131,69 @@ in
                 echo "managed floor carries all ${toString (builtins.length secretRules)} secret-value rules from the user scope, and allows exactly the ${toString (builtins.length gitMarketplaces)} declared git marketplaces" > "$out"
               '';
 
+          # ---- Grok managed config: the BYTES, not a re-derivation ---------------------
+          #
+          # modules/darwin/grok-managed-config.nix renders /etc/grok/managed_config.toml from
+          # the evaluated Claude lists (ADR-025). This reads system.build.grokManagedConfig, so a
+          # drift between the module and what lands on disk is caught, and asserts: it parses;
+          # the carried-over keys are intact; each permission list is at or above today's
+          # count (a drop means a reworded rule the translator no longer sees, so look
+          # before lowering a floor); and every secret-value rule of the Claude MANAGED floor
+          # reaches Grok (Bash verbatim, `Read(//p)` as `Read(/p)`).
+          grok-managed-config =
+            let
+              mac = config.flake.darwinConfigurations.macos.config;
+              # deny 41 - 2 Skill() + 6 Read(//) that also gain an Edit(); ask 105, none dropped.
+              minDeny = 45;
+              minAsk = 105;
+            in
+            pkgs.runCommand "grok-managed-config"
+              {
+                grok = mac.system.build.grokManagedConfig;
+                managed = mac.system.build.claudeManagedSettings;
+                nativeBuildInputs = [
+                  pkgs.python3
+                  pkgs.jq
+                ];
+              }
+              ''
+                jq '.permissions.deny // []' "$managed" > managed-deny.json
+                python3 -I - "$grok" managed-deny.json ${toString minDeny} ${toString minAsk} <<'PY' > "$out"
+                import json, sys, tomllib
+                grok, managed, min_deny, min_ask = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
+                cfg = tomllib.load(open(grok, "rb"))
+                fail = []
+                if cfg.get("marketplace", {}).get("sources", [{}])[0].get("name") != "kattakath":
+                    fail.append("[[marketplace.sources]] kattakath lost")
+                if not cfg.get("plugins", {}).get("enabled"):
+                    fail.append("[plugins].enabled is empty")
+                sk = cfg.get("skills", {})
+                if not sk.get("ignore") or not sk.get("disabled"):
+                    fail.append("[skills] ignore/disabled lost")
+                perm = cfg.get("permission", {})
+                deny, ask = perm.get("deny", []), perm.get("ask", [])
+                if len(deny) < min_deny:
+                    fail.append(f"[permission].deny has {len(deny)} rules, floor {min_deny}")
+                if len(ask) < min_ask:
+                    fail.append(f"[permission].ask has {len(ask)} rules, floor {min_ask}")
+                if any(r.startswith("Skill(") or "(//" in r for r in deny + ask):
+                    fail.append("an untranslated Skill() or // rule reached Grok")
+                missing = []
+                for r in json.load(open(managed)):
+                    want = r
+                    if r.startswith("Read(//"):
+                        want = "Read(/" + r[len("Read(//"):]
+                    if want not in deny:
+                        missing.append(r)
+                if missing:
+                    fail.append("managed-floor rules absent from Grok deny: " + "; ".join(missing))
+                if fail:
+                    print("grok-managed-config:\n  " + "\n  ".join(fail), file=sys.stderr)
+                    sys.exit(1)
+                print(f"grok managed config parses; deny {len(deny)} (floor {min_deny}), ask {len(ask)} (floor {min_ask}); every managed-floor rule reaches Grok")
+                PY
+              '';
+
           # ---- The raspberry Wi-Fi roster is DATA, read at provision time --------------
           #
           # The SSIDs `raspberry-wifi-creds` ranks into `priority=` blocks are operator

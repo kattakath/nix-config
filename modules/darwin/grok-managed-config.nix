@@ -1,0 +1,105 @@
+# Root-owned Grok Build managed config at /etc/grok/managed_config.toml, rendered by Nix.
+# It carries the long-standing defaults (kattakath marketplace, enabled plugins, `[skills]`)
+# and, new in ADR-025, a `[permission]` section DERIVED from the evaluated Claude rule lists
+# (modules/_lib/grok-translate.nix), never retyped. Claude's own renderers stay untouched.
+#
+# upstream option nix-darwin `environment.etc.<name>.source` exists → using it; the file is
+# built with nixpkgs `pkgs.formats.toml`. no community tool owns this (searched: grok
+# permission nix, claude to grok rules).
+#
+# Phase 1a is OBSERVE-ONLY: `guardMode` defaults to "observe"; "enforce" (failClosed) is a
+# later, separately gated step. docs/agent-grok-harness-adr.md.
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+let
+  cfg = config.local.grokManagedConfig;
+  tr = (import ../_lib/grok-translate.nix { inherit lib; }).translate;
+
+  perms =
+    config.home-manager.users.${config.system.primaryUser}.programs.claude-code.settings.permissions;
+
+  # `require` makes a list that lost a whole class fail the build instead of rendering less.
+  deny = tr {
+    kind = "deny";
+    rules = perms.deny or [ ];
+    require = [
+      "Bash"
+      "Read//"
+    ];
+  };
+  ask = tr {
+    kind = "ask";
+    rules = perms.ask or [ ];
+    require = [
+      "Bash"
+      "Edit"
+      "Read"
+      "mcp*verb"
+    ];
+  };
+
+  settings = {
+    marketplace.sources = [
+      {
+        name = "kattakath";
+        git = "https://github.com/kattakath/skills.git";
+      }
+    ];
+
+    plugins.enabled = [
+      "page-tools"
+      "superhook"
+      "nix-flake-kit"
+    ];
+
+    # Backs the two Skill() denies (Grok has no Skill tool): `ignore` hides the sources Grok
+    # loads them from, `disabled` covers every other copy by name. docs/agent-parity-adr.md.
+    skills = {
+      ignore = [
+        "~/.grok/bundled/skills/docx"
+        "~/.claude/skills/.trash"
+      ];
+      disabled = [
+        "google-workspace"
+        "docx"
+      ];
+    };
+  };
+
+  rendered = settings // {
+    permission = {
+      deny = deny.out;
+      ask = ask.out;
+    };
+  };
+
+  file = (pkgs.formats.toml { }).generate "grok-managed-config.toml" rendered;
+in
+{
+  options.local.grokManagedConfig = {
+    enable = lib.mkEnableOption "root-owned Grok managed config at /etc/grok/managed_config.toml";
+    guardMode = lib.mkOption {
+      type = lib.types.enum [
+        "off"
+        "observe"
+        "enforce"
+      ];
+      default = "observe";
+      description = ''
+        How the Nix-rendered enforced guard behaves. `observe` logs what it would block and
+        never blocks; `enforce` sets failClosed (ADR-025 phase 1b, gated on probes P10a/P10b).
+      '';
+    };
+  };
+
+  config = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
+    environment.etc."grok/managed_config.toml" = lib.mkIf cfg.enable { source = file; };
+
+    # Defined unconditionally so the byte-level check keeps asking when `enable` flips.
+    system.build.grokManagedConfig = file;
+  };
+}
