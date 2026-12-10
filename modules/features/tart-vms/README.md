@@ -389,7 +389,8 @@ setup. **One owner, lane-neutral** (`base-images.nix`, since 2026-12-10): the
 `tart-base-images` agent runs at load and hourly, and re-creates a missing base
 by pulling with **no** VM slot held (a first pull is **hundreds** of GB:
 `macos-runner:tahoe` measured 222 GB on 2026-09-06, and needed ~138 GB of free
-space while staging), then takes a slot for the single throwaway pin boot. Only
+space while staging; the slimmer `macos-tahoe-xcode` image is 86.31 GB of non-zero
+chunks by its manifest, 2026-12-10), then takes a slot for the single throwaway pin boot. Only
 once every declared base and pin exist does it delete superseded `tr-base-*`;
 it fails closed on an empty live set or a failed `tart list`. GitHub controllers
 only wait for the base; the GitLab lane clones it by name

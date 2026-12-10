@@ -276,11 +276,24 @@ in
     # The local base every Tart lane clones. The tart-base-images agent is its ONE
     # owner (pull, pin, GC of superseded tr-base-*). The name is content-keyed by
     # oci@digest, so bumping the digest renames base and pin and the agent re-pulls.
-    # `tart-base-image-setup-tahoe [image|pin|all]` pre-warms a bump by hand.
+    # `tart-base-image-setup-<name> [image|pin|all]` pre-warms a bump by hand.
+    #
+    # `tahoe` (macos-runner) is the OLD base, kept declared only so the owner does not
+    # GC it before jobs on `xcode` prove green; retire it in its own commit. Measured:
+    # 222 GB allocated (2026-09-06), ~138 GB free needed while staging the pull.
     baseImages.tahoe = {
       oci = "ghcr.io/cirruslabs/macos-runner:tahoe";
       # Resolved 2026-09-05; bump deliberately (a moving tag is refused).
       digest = "sha256:98acf50794306bc293f2e30e40115f1452772e4e17eb257968b7c98f39ebf231";
+    };
+    # `xcode`: one Xcode with its platforms, Homebrew, swiftlint, jq, the WWDR/Developer
+    # ID intermediates and the admin/admin SSH login — what the GitLab consumers use
+    # (swift build/codesign/notarytool, `brew audit`). Non-zero chunks from the
+    # manifests (2026-12-10, nothing pulled): 86.31 GB vs 227.41 GB for macos-runner.
+    baseImages.xcode = {
+      oci = "ghcr.io/cirruslabs/macos-tahoe-xcode:27.2";
+      # Resolved 2026-12-10; bump deliberately (a moving tag is refused).
+      digest = "sha256:f8315a2f627daf64ab2c4e11d29a4d267953902a16151ee28fcdd7185927c317";
     };
 
     # No GitHub Tart lane since 2026-12-10. `dontsell-vm` was deleted: no dontsell-ai
@@ -304,11 +317,11 @@ in
       # A pipeline written for the SHELL runner this replaced names no `image:`
       # in its jobs; every one failed in prepare until this existed.
       # The LOCAL base from baseImages above, NOT the OCI ref: with the OCI ref
-      # every job re-pulled the whole image (~222 GB) whenever Tart's OCI cache was
+      # every job re-pulled the whole image (macos-runner: ~222 GB) whenever Tart's OCI cache was
       # empty, which filled the disk on 2026-12-08. Cloning the local base is APFS
       # copy-on-write (measured 0 s, 44 KB). A digest bump renames the base, and this
       # follows it because the name is derived, not copied.
-      defaultImage = config.local.tart.baseImageNames.tahoe;
+      defaultImage = config.local.tart.baseImageNames.xcode;
     };
   };
 
