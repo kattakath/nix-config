@@ -842,7 +842,7 @@ let
   };
 
   # THE SINGLE OWNER of every local base image (since 2026-12-10): pull, pin,
-  # and delete superseded tr-base-*. Run by the capsule's base-images.nix agent,
+  # and delete superseded tr-base-*, their OCI cache entries and stale pins. Run by the capsule's base-images.nix agent,
   # lane-neutral, so the GitLab lane's base survives with zero GitHub lanes.
   # Env: TR_BASE_SPECS (lines `name|oci|digest|base|pin`), TR_LIVE_BASES,
   # TR_SLOTS_DIR, TR_SLOTS_MAX [TR_PULL_TIMEOUT TR_SLOT_WAIT].
@@ -921,6 +921,32 @@ let
         case "$live" in *" $vm "*) continue ;; esac
         log "deleting superseded base image $vm"
         "$TART" delete "$vm" >/dev/null 2>&1 || log "WARNING: delete $vm failed"
+      done
+
+      # Same gate as above, so these run only once every base is cloned and pinned.
+      # 1. The OCI cache entry a pull leaves behind. Measured 2026-12-10: deleting
+      #    the xcode entry freed 36 KB, because the base is an APFS clone of it. It
+      #    costs no space today, but `du` counts it twice, and it would keep a
+      #    superseded image's blocks alive after a bump deletes the base.
+      # 2. Host-key pins whose image is no longer declared (base-images.nix
+      #    keys each pin by the same 12 hex as its base).
+      live_pins=" "
+      while IFS='|' read -r name oci digest _base pin; do
+        [ -n "$name" ] || continue
+        live_pins="$live_pins$pin "
+        ref="$oci"
+        case "''${ref##*/}" in *:*) ref="''${ref%:*}" ;; esac
+        if printf '%s\n' "$vms" | grep -qxF "$ref@$digest"; then
+          log "$name: dropping OCI cache entry $ref@$digest (base is a clone of it)"
+          "$TART" delete "$ref@$digest" >/dev/null 2>&1 || log "WARNING: delete $ref@$digest failed"
+        fi
+      done <<< "$TR_BASE_SPECS"
+      pin_dir=$(dirname "$(printf '%s\n' "$TR_BASE_SPECS" | head -n1 | cut -d'|' -f5)")
+      for p in "$pin_dir"/*.known_hosts; do
+        [ -e "$p" ] || continue
+        case "$live_pins" in *" $p "*) continue ;; esac
+        log "deleting stale pin $p (its image is no longer declared)"
+        rm -f -- "$p" || log "WARNING: rm $p failed"
       done
       exit 0
     '';

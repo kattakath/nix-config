@@ -274,7 +274,7 @@ in
   };
   local.tart = {
     # The local base every Tart lane clones. The tart-base-images agent is its ONE
-    # owner (pull, pin, GC of superseded tr-base-*). The name is content-keyed by
+    # owner (pull, pin, GC of superseded tr-base-*, OCI cache and stale pins). The name is content-keyed by
     # oci@digest, so bumping the digest renames base and pin and the agent re-pulls.
     # `tart-base-image-setup-<name> [image|pin|all]` pre-warms a bump by hand.
     #
