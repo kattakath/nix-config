@@ -90,12 +90,10 @@ source that errors is skipped and counted in fleet_gauges_source_errors, never f
   egress_proxy_up{instance}, egress_proxy_probe_seconds{instance}
       1/0 = an HTTPS request THROUGH the instance's local proxy to EGRESS_PROBE_URL
       (a fixed 204 endpoint) returned exactly 204, and its total time when it did. One
-      instance per EGRESS_WIREPROXY entry, name -> {mode, config | url}: an enabled
-      local.wireproxyAgents entry names its hand-placed wireproxy config, whose listener
-      is the first [http] or [Socks5] BindAddress (no other line of it is used); a
-      wg-egress consumer carries its listener URL from the Nix roster, so no conf is
-      read. Only `always-on` entries are probed: an `on-demand` one has no listener
-      unless it holds a wg-lease slot, so it gets no point at all, never a 0 that would
+      instance per EGRESS_WIREPROXY entry, name -> {mode, url}: each wg-egress
+      consumer carries its listener URL from the Nix roster, so no conf is read; an
+      entry without a url is an `egress` error. Only `always-on` entries are probed:
+      an `on-demand` one has no listener unless it holds a wg-lease slot, so it gets no point at all, never a 0 that would
       start a down streak (wg-lease probes it itself before its command runs). Plus `mail-cloak`, whose
       SOCKS5 listener is SOCKS_HOST/SOCKS_PORT in the plugin's own config
       (EGRESS_MAIL_CLOAK_CONFIG; the plugin's defaults 127.0.0.1:25344). An instance
@@ -140,7 +138,7 @@ GH_TOKEN_<n> pairs, one fine-grained PAT per owner, named by GH_TOKEN_NAMES and 
 by GH_TOKEN_OWNERS (same order; an owner without a token is not probed). Scope, from the Nix module (space-separated, unset = probe none): GCOM_REGIONS,
 GH_ORGS, GH_USERS, SD_RELEASE_REPO (owner/repo), LAUNCHD_DOCTOR (an executable path),
 DOCTOR_REPORT_DIR (the doctors' state dir), UNPUSHED_REPORT (an executable path), CLAUDE_ARCHIVE_STATUS (a path), EGRESS_WIREPROXY (a JSON object, instance
--> {mode, config | url}), EGRESS_MAIL_CLOAK_CONFIG (a path), WG_EGRESS (a JSON object, consumer -> mode), WG_LEASE_SLOTS (an integer),
+-> {mode, url}), EGRESS_MAIL_CLOAK_CONFIG (a path), WG_EGRESS (a JSON object, consumer -> mode), WG_LEASE_SLOTS (an integer),
 AGENIX_SECRETS_DIR (a path) and CURL (an executable).
 Prints counts only; never a token.
 """
@@ -682,23 +680,6 @@ EGRESS_PROBE_URL = "https://www.gstatic.com/generate_204"
 MAIL_CLOAK_DEFAULT = ("127.0.0.1", "25344")  # mail-cloak egress-check.sh se_load_config
 
 
-def wireproxy_listener(text):
-    """wireproxy config text -> the proxy URL of its first [http] or [Socks5] BindAddress,
-    or None. Reads only those two sections' BindAddress; WGConfig and every other key are
-    skipped, never returned."""
-    section = None
-    for raw in text.splitlines():
-        line = raw.split("#", 1)[0].strip()
-        if line.startswith("[") and line.endswith("]"):
-            section = line[1:-1].strip().lower()
-            continue
-        if section in ("http", "socks5") and "=" in line:
-            key, value = (p.strip() for p in line.split("=", 1))
-            if key.lower() == "bindaddress" and value:
-                return ("http" if section == "http" else "socks5h") + "://" + value
-    return None
-
-
 def mail_cloak_listener(text):
     """mail-cloak's KEY=VALUE config -> its SOCKS5 URL (remote DNS), the plugin's defaults
     for an absent key. Only SOCKS_HOST and SOCKS_PORT are read."""
@@ -727,9 +708,10 @@ def probe_verdict(returncode, stdout):
 
 
 def egress_targets():
-    """instance -> proxy URL. A config that is missing, unreadable or names no listener is
-    an `egress` error and no target, so it never reads as a 0. An on-demand entry is no
-    target and no error: its listener exists only while it holds a lease."""
+    """instance -> proxy URL. An entry without a url, or a mail-cloak config that is missing
+    or unreadable, is an `egress` error and no target, so it never reads as a 0. An
+    on-demand entry is no target and no error: its listener exists only while it holds a
+    lease."""
     targets = {}
     try:
         entries = json.loads(os.environ.get("EGRESS_WIREPROXY") or "{}")
@@ -745,7 +727,7 @@ def egress_targets():
         elif entry.get("url"):
             targets[name] = entry["url"]  # the roster's listener: no conf to read
         else:
-            sources.append((name, entry.get("config") or "", wireproxy_listener))
+            fail(f"egress:{name}", ValueError("entry has no url"))
     if os.environ.get("EGRESS_MAIL_CLOAK_CONFIG"):
         sources.append(("mail-cloak", os.environ["EGRESS_MAIL_CLOAK_CONFIG"], mail_cloak_listener))
     for name, path, parse in sources:
@@ -753,7 +735,7 @@ def egress_targets():
             with open(path) as f:
                 url = parse(f.read())
             if not url:
-                raise ValueError("no [http]/[Socks5] BindAddress")
+                raise ValueError("no listener")
             targets[name] = url
         except Exception as e:  # noqa: BLE001
             fail(f"egress:{name}", e)

@@ -171,7 +171,7 @@ the ten docs CLAUDE.md alone used to name. Add a new `docs/*.md` row HERE.
   Claude Code project, created or resumed by `<host>:<owner>/<repo>`; resume only by bare full id. § 6: hooks create it, `/ps` hands work over — auto-handover measured ~1 in 3.)
   [`ADR-021`](../zero-trust-client-access-adr.md) (**A+ IMPLEMENTED 2026-12-10**: rogue-connector
   detector, `cf-tunnel-rotate`, token vault retired; MFA at the IdP. **B-lite DESIGNED, not built**: Mac client + short-lived SSH certs.)
-  [`ADR-023`](../wireproxy-bind-adr.md) (**PROPOSED 2026-12-10, direction changed same day**: `wg-egress`, a Nix-declared
+  [`ADR-023`](../wireproxy-bind-adr.md) (**ACCEPTED 2026-12-10**, five lanes live, `wireproxyAgents` removed: `wg-egress`, a Nix-declared
   roster, agenix role keys, render at start, flock leases; `pairSharing = false` from T5; qBittorrent option B.)
   [`ADR-022`](../raspberry-host-key-agenix-adr.md) (**PROPOSED 2026-12-10**: stable Pi host key in the Keychain, `debugfs`-injected
   into the image before `dd`; agenix for the ping key + Grafana env; token and Wi-Fi stay on FAT; caligula rejected.)

@@ -1,7 +1,9 @@
 # ADR-023: `wg-egress` — Nix-declared roster, agenix role keys, render at start, flock leases
 
-**Status: PROPOSED 2026-12-10.** It becomes ACCEPTED when the first consumer moves onto the
-roster. Agent rule: [`.claude/rules/wg-egress.md`](../.claude/rules/wg-egress.md).
+**Status: ACCEPTED 2026-12-10.** The first consumers landed and were verified that day: all five
+lanes (`scrape-a`, `scrape-b`, `scrape-c`, `mail`, `torrent`) run from the roster with pid
+identity and egress checked, and the legacy `local.wireproxyAgents` module is removed.
+(Proposed 2026-12-10.) Agent rule: [`.claude/rules/wg-egress.md`](../.claude/rules/wg-egress.md).
 
 > **Direction changed 2026-12-10.** The first draft proposed `wireproxy-bind`, one guarded
 > writer of each consumer's hand-placed `wireproxy.conf`. The measurements below (T0–T5) and an
@@ -10,9 +12,9 @@ roster. Agent rule: [`.claude/rules/wg-egress.md`](../.claude/rules/wg-egress.md
 
 ## Context
 
-- `local.wireproxyAgents.<consumer>` (`modules/home/wireproxy-agents.nix`) runs one supervised
-  wireproxy per consumer. Each consumer reads a hand-placed conf that imports a WireGuard conf
-  kept outside the repo, one provider key per consumer.
+- Before this ADR, `local.wireproxyAgents.<consumer>` (a home-manager module, removed
+  2026-12-10) ran one supervised wireproxy per consumer. Each consumer read a hand-placed
+  conf that imported a WireGuard conf kept outside the repo, one provider key per consumer.
 - **Three problems:**
   - The `consumer → conf` reference is a mutable filename that eval, check and build never
     see. A rename breaks it silently until the agent next starts.
@@ -46,7 +48,7 @@ afterwards. Servers here are opaque labels, and no host or exit address is recor
 - **Gate M-PK** (operator-run, counts only): across all confs there is one distinct peer
   public key and one distinct DNS value.
 
-## Decision (proposed)
+## Decision
 
 A capsule, `modules/features/wg-egress/`, declares the whole egress roster under
 `local.wgEgress`.

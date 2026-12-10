@@ -228,8 +228,8 @@ in
       # against the budget, never read by Nix, so no .age.
       desktop.external = "wgApp";
     };
-    # One consumer per commit (C6+). Same loopback ports as the retired wireproxyAgents
-    # lanes, so the scrape harness and mail-cloak need no change.
+    # Same loopback ports as the lanes they replaced, so the scrape harness and mail-cloak
+    # needed no change.
     consumers = {
       # Always-on until the mail-cloak plugin calls `wg-lease run mail --`, then on-demand
       # (decision D-C; wg-lease itself is built). Same SOCKS5 port

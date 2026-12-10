@@ -173,30 +173,6 @@ check("grafana-exposure is its own error family (not merged into grafana)",
       "grafana-exposure" in fg.SOURCES and fg.errors_by_family({"grafana-exposure:x": 1}) == {"grafana-exposure": 1})
 
 # ---- egress_proxy_up -----------------------------------------------------------
-# Synthetic wireproxy configs: the WGConfig target and any key-shaped line must never
-# reach the result; only the [http]/[Socks5] BindAddress does.
-WP_HTTP = """WGConfig = /synthetic/path/slot.conf
-
-[http]
-BindAddress = 127.0.0.1:40001
-"""
-WP_SOCKS = """# comment
-WGConfig = /synthetic/other.conf
-[Socks5]
-BindAddress = 127.0.0.1:40002  # trailing comment
-"""
-WP_INLINE = """[Interface]
-PrivateKey = synthetic-placeholder
-Address = 10.0.0.2/32
-[Peer]
-Endpoint = 192.0.2.1:51820
-"""
-check("[http] BindAddress -> an http proxy URL", fg.wireproxy_listener(WP_HTTP) == "http://127.0.0.1:40001")
-check("[Socks5] BindAddress -> socks5h (remote DNS), comments stripped",
-      fg.wireproxy_listener(WP_SOCKS) == "socks5h://127.0.0.1:40002")
-check("no proxy section -> None (an error upstream, never a 0)", fg.wireproxy_listener(WP_INLINE) is None)
-check("a BindAddress outside [http]/[Socks5] is ignored",
-      fg.wireproxy_listener("[TCPServerTunnel]\nBindAddress = 0.0.0.0:1\n") is None)
 check("mail-cloak: absent keys -> the plugin's defaults",
       fg.mail_cloak_listener("MSMTP_ACCOUNT=x\n") == "socks5h://127.0.0.1:25344")
 check("mail-cloak: quoted SOCKS_PORT, other keys ignored",
@@ -213,28 +189,29 @@ import os  # noqa: E402
 import tempfile  # noqa: E402
 
 with tempfile.TemporaryDirectory() as d:
-    good = os.path.join(d, "good.conf")
-    with open(good, "w") as f:
-        f.write(WP_HTTP)
-    blank = os.path.join(d, "blank.conf")
-    with open(blank, "w") as f:
-        f.write(WP_INLINE)
+    mc = os.path.join(d, "mail-cloak-config")
+    with open(mc, "w") as f:
+        f.write("SOCKS_PORT=40003\n")
     os.environ["EGRESS_WIREPROXY"] = json.dumps({
-        "a-good": {"mode": "always-on", "config": good},
-        "b-missing": {"mode": "always-on", "config": os.path.join(d, "absent.conf")},
-        "c-blank": {"mode": "always-on", "config": blank},
-        # wg-egress consumers: the URL comes from Nix; the conf path, if any, is never opened.
+        # A retired hand-placed-conf entry shape: no url, so an error; the path is never opened.
+        "c-legacy": {"mode": "always-on", "config": os.path.join(d, "absent.conf")},
+        # wg-egress consumers: the URL comes from Nix.
         "d-roster": {"mode": "always-on", "url": "socks5h://127.0.0.1:40004"},
         "e-lease": {"mode": "on-demand", "url": "http://127.0.0.1:40005"},
         "f-bad": "not-an-object",
     })
-    os.environ["EGRESS_MAIL_CLOAK_CONFIG"] = os.path.join(d, "absent-mail-cloak")
+    os.environ["EGRESS_MAIL_CLOAK_CONFIG"] = mc
     fg.errors.clear()
     targets = fg.egress_targets()
-    check("a parsed legacy conf and a roster URL are targets; an on-demand consumer is not",
-          targets == {"a-good": "http://127.0.0.1:40001", "d-roster": "socks5h://127.0.0.1:40004"})
-    check("missing config, no listener, a malformed entry, missing mail-cloak: four egress errors",
-          fg.errors_by_family(fg.errors) == {"egress": 4})
+    check("a roster URL and mail-cloak's config are targets; an on-demand consumer is not",
+          targets == {"d-roster": "socks5h://127.0.0.1:40004", "mail-cloak": "socks5h://127.0.0.1:40003"})
+    check("an entry with no url and a malformed entry: two egress errors",
+          fg.errors_by_family(fg.errors) == {"egress": 2})
+    os.environ["EGRESS_MAIL_CLOAK_CONFIG"] = os.path.join(d, "absent-mail-cloak")
+    fg.errors.clear()
+    fg.egress_targets()
+    check("a missing mail-cloak config is one more egress error, never a 0",
+          fg.errors_by_family(fg.errors) == {"egress": 3} and "egress:mail-cloak" in fg.errors)
     check("an on-demand consumer is neither a target nor an error (no lease, no listener)",
           not any(k.startswith("egress:e-lease") for k in fg.errors))
     check("egress is a declared error family", "egress" in fg.SOURCES)
