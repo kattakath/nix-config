@@ -578,6 +578,16 @@ run 2 --discard
 grep -q 'PATCH landed' "$work/stderr" || fail "$case_name: no reason given"
 ok "$case_name"
 
+case_name="--discard when only the STAGED copy holds the live token: refused"
+reset
+printf %s "$new_secret_fixture" >"$FAKE/cf/secret"
+mkdir -p "$FAKE/root/run/cf-tunnel-rotate"
+tok "$new_secret_fixture" >"$FAKE/root/run/cf-tunnel-rotate/staged"
+run 2 --discard
+[ -s "$FAKE/root/run/cf-tunnel-rotate/staged" ] || fail "$case_name: the live staged token was discarded"
+grep -q 'PATCH landed' "$work/stderr" || fail "$case_name: no reason given"
+ok "$case_name"
+
 case_name="no answer to the PATCH, but it LANDED: the replica proves it"
 reset
 touch "$FAKE/fault/patch-noanswer-landed"
@@ -668,6 +678,42 @@ mkdir -p "$(pdir)"
 tok "$new_secret_fixture" >"$(pdir)/proven-token"
 echo 0 >"$FAKE/main/connected" # the reboot dropped the old connector for good
 pi pending || fail "$case_name: pending failed"
+no_leak
+new_complete
+ok "$case_name"
+
+case_name="pending while a rotation is in flight: no-op"
+for inflight in rundir unit; do
+  reset
+  mkdir -p "$(pdir)"
+  tok "$new_secret_fixture" >"$(pdir)/proven-token"
+  echo 0 >"$FAKE/main/connected"
+  if [ "$inflight" = rundir ]; then
+    mkdir -p "$FAKE/root/run/cf-tunnel-rotate" # an arm since boot, no pending-owner marker
+  else
+    touch "$FAKE/units/cf-tunnel-rotate"
+  fi
+  pi pending || fail "$case_name ($inflight): pending failed"
+  rm -f "$FAKE/units/cf-tunnel-rotate"
+  [ -s "$(pdir)/proven-token" ] || fail "$case_name ($inflight): the pending token was consumed"
+  ! grep -q 'restart cloudflared-connector\|stop cloudflared-connector-refresh' "$FAKE/calls" \
+    || fail "$case_name ($inflight): it acted mid-rotation"
+  for f in $(copies); do cmp -s "$f" "$FAKE/old-token" || fail "$case_name ($inflight): $f changed"; done
+done
+ok "$case_name (a /run/cf-tunnel-rotate since boot; a running unit)"
+
+case_name="pending retried after its own failed try: it runs again, and converges"
+reset
+printf %s "$new_secret_fixture" >"$FAKE/cf/secret"
+mkdir -p "$(pdir)"
+tok "$new_secret_fixture" >"$(pdir)/unproven-token"
+echo 0 >"$FAKE/main/connected"
+touch "$FAKE/fault/restart-fails"
+pi pending && fail "$case_name: the failed try reported success"
+[ -s "$(pdir)/unproven-token" ] || fail "$case_name: the failed try lost the token"
+cmp -s "$FAKE/root/run/cloudflared-token" "$FAKE/old-token" || fail "$case_name: the previous token was not restored"
+rm -f "$FAKE/fault/restart-fails"
+pi pending || fail "$case_name: the retry failed"
 no_leak
 new_complete
 ok "$case_name"

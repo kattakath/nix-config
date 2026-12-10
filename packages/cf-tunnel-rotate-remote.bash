@@ -420,7 +420,7 @@ cmd_arm() { # SSHC MODE READY_SECS MAX_SECS
   local ready_s=${3:?} max=${4:?}
   preflight "${1:-}" "${2:-}" || return
   private_dir "$st"
-  rm -f "$st/connector-id" "$committed"
+  rm -f "$st/connector-id" "$committed" "$st/pending-owner"
   (umask 077 && head -c 4096 >"$staged")
   if ! validate_token "$staged" "$runtok"; then
     rm -f "$staged"
@@ -473,6 +473,7 @@ cmd_resume() { # SSHC MAX_SECS
     return 41
   fi
   private_dir "$st"
+  rm -f "$st/pending-owner"
   if [ -s "$proven" ]; then
     hold_timers
     set_status armed resume
@@ -507,7 +508,8 @@ cmd_discard() {
     say "refusing: no current token from Cloudflare to compare with."
     return 41
   fi
-  if [ -s "$unproven" ] && cmp -s "$live" "$unproven"; then
+  # The staged copy counts too: it is the only one left when persisting to unproven failed.
+  if { [ -s "$unproven" ] && cmp -s "$live" "$unproven"; } || { [ -s "$staged" ] && cmp -s "$live" "$staged"; }; then
     rm -f "$live"
     say "refusing: Cloudflare holds THIS token, so the PATCH landed. Run cf-tunnel-rotate --resume."
     return 41
@@ -524,7 +526,15 @@ cmd_discard() {
 # up on the INSTALLED token proves that one valid, and the candidate is set aside, never deleted.
 cmd_pending() {
   local cand id prev
+  # Boot only. /run is empty at a real boot, so a $st that this verb did not create (its
+  # `pending-owner` marker; arm and resume remove it) means a rotation is or was in flight
+  # since boot: a switch that introduces the unit, or a manual start, must change nothing.
+  if busy || { [ -d "$st" ] && [ ! -e "$st/pending-owner" ]; }; then
+    say "pending: a rotation is in flight (or ran since boot); nothing to do at boot level."
+    return 0
+  fi
   private_dir "$st"
+  touch "$st/pending-owner"
   if [ -s "$proven" ]; then
     cand="$proven"
   elif [ -s "$unproven" ]; then
