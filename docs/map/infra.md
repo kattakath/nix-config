@@ -6,7 +6,7 @@ Part of the [repo map](../repo-map.md) — the full fleet architecture.
 
 | Stack | State | Credential | Breaking it takes down |
 |---|---|---|---|
-| `cf-tunnel` | GCS `cf-tunnel/` | `CLOUDFLARE_API_TOKEN` | **the Pi**: tunnel, ingress, CNAMEs, every zone's TLS floor, the `raspberry_ssh` Access app |
+| `cf-tunnel` | GCS `cf-tunnel/` | `CLOUDFLARE_API_TOKEN` (+ Workers Scripts:Edit) | **the Pi**: tunnel, ingress, CNAMEs, every zone's TLS floor, the `raspberry_ssh` Access app, the rogue-connector detector Worker (secrets set out of band) |
 | `cf-zones` | GCS `cf-zones/` | `CLOUDFLARE_API_TOKEN` | **mail**, silently until a message bounces |
 | `cf-access-org` | GCS `cf-access-org/` | `CLOUDFLARE_API_TOKEN` | **every Access app at once** (`auth_domain`) |
 | `cf-mcp-portals` | GCS `cf-mcp-portals/` | `CLOUDFLARE_API_TOKEN` + `TF_VAR_{google_oauth_client_id,google_oauth_client_secret}` | every Workspace MCP connector |
