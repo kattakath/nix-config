@@ -133,7 +133,7 @@ in
   # under a repo's .claude/hooks/), nix-flake-kit the autostage and home-path lint. grok
   # reads the Claude settings and hooks live, so this enables the one source, it copies
   # nothing. Root-owned, read-only: defaults, not policy. No /etc/grok/requirements.toml
-  # on purpose (docs/agent-parity-adr.md, ADR-008).
+  # on purpose (docs/agent-parity-adr.md, ADR-024).
   environment.etc."grok/managed_config.toml".text = ''
     [[marketplace.sources]]
     name = "kattakath"
