@@ -29,7 +29,24 @@ in
     compatibility_date = "2026-12-01";
     keep_bindings = [ "secret_text" ];
     # Workers Logs, so a probe error (logged, never pinged) can be read afterwards.
-    observability.enabled = true;
+    # Spelled out in full: with only `enabled`, Cloudflare stores its defaults for the rest
+    # and every plan tried to null them (measured 2026-12-10, "1 to change" right after
+    # apply). These are exactly the values the API returned.
+    observability = {
+      enabled = true;
+      head_sampling_rate = 1;
+      logs = {
+        enabled = true;
+        head_sampling_rate = 1;
+        invocation_logs = true;
+        persist = true;
+      };
+      traces = {
+        enabled = false;
+        head_sampling_rate = 1;
+        persist = true;
+      };
+    };
     bindings = [
       {
         type = "plain_text";
