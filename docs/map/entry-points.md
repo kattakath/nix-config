@@ -418,7 +418,10 @@ Claude state archive (`modules/parts/hosts.nix`) both import it.
 
 `checks.<system>.secrets-sync` gates that this rules file and the committed `secrets/*.age`
 name the same files (an unlisted file is skipped by `agenix -r`; a declared-but-absent one is
-silently created on first edit). It compares NAMES only, never real recipients.
+silently created on first edit). It compares NAMES only. Every file gets the same recipients by
+construction (one list), and the `macos` host key has its own file, `secrets/macos-host-key.nix`.
+`checks.<system>.secrets-host-stanza` derives that key's age stanza tag and requires it in each
+`.age` file's cleartext header, so a file the host cannot decrypt fails CI, not activation.
 
 All of them are safe to commit. Full rules: [`secrets-and-keychain.md`](../secrets-and-keychain.md).
 
