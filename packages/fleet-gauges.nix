@@ -1,6 +1,6 @@
 # `fleet-gauges` — hourly fleet-health gauges (credential expiry, open security alerts,
 # workflow health, unarmed pull requests, healthchecks.io status, launchd-doctor, Time
-# Machine, the terranix drift summary, the doctors' finding counts, the egress proxies' end-to-end probes, the unpushed-work RPO counts) pushed to Grafana Cloud as OTLP JSON. ADR-011 step 7. The family list is
+# Machine, the terranix drift summary, the doctors' finding counts, the egress proxies' end-to-end probes, the wg-egress launcher status, agenix's generation link, the unpushed-work RPO counts) pushed to Grafana Cloud as OTLP JSON. ADR-011 step 7. The family list is
 # fleet-gauges.py's docstring.
 #
 # The shape copies agentic-jobseek's scripts/evidence-metrics.py: a deterministic script,
@@ -42,11 +42,16 @@
   claudeArchiveStateDirName ? null,
   # The Grafana stack URL (config.fleet); null = public dashboards are not probed.
   grafanaUrl ? null,
-  # Egress probes: wireproxy instance name -> its hand-placed config PATH (the listener is
-  # read from it at run time, so no port is written here), and mail-cloak's own config
+  # Egress probes: wireproxy instance name -> { mode; config = a hand-placed conf PATH
+  # (the listener is read from it at run time) } for a legacy agent, or { mode; url } for
+  # a wg-egress consumer (the URL comes from the roster), and mail-cloak's own config
   # path. Empty / null = not probed (the flake-check build).
-  wireproxyConfigs ? { },
+  egressWireproxy ? { },
   mailCloakConfig ? null,
+  # wg-egress consumer name -> mode, whose launcher status files are read; empty = none.
+  wgEgressConsumers ? { },
+  # agenix's generation link (age.secretsDir); null = agenix health is not probed.
+  agenixSecretsDir ? null,
 }:
 let
   script = writers.writePython3Bin "fleet-gauges-run" {
@@ -110,7 +115,11 @@ writeShellApplication {
       export CLAUDE_ARCHIVE_STATUS="''${XDG_STATE_HOME:-$HOME/.local/state}/${claudeArchiveStateDirName}/status.json"
     ''}
     export CURL=${curl}/bin/curl
-    export EGRESS_WIREPROXY=${lib.escapeShellArg (builtins.toJSON wireproxyConfigs)}
+    export EGRESS_WIREPROXY=${lib.escapeShellArg (builtins.toJSON egressWireproxy)}
+    export WG_EGRESS=${lib.escapeShellArg (builtins.toJSON wgEgressConsumers)}
+    ${optEnv "AGENIX_SECRETS_DIR" (
+      if agenixSecretsDir == null then null else lib.escapeShellArg agenixSecretsDir
+    )}
     ${optEnv "EGRESS_MAIL_CLOAK_CONFIG" (
       if mailCloakConfig == null then null else lib.escapeShellArg mailCloakConfig
     )}
