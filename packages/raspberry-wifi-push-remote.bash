@@ -45,15 +45,14 @@ say() { echo "raspberry-wifi-push(pi): $*" >&2; }
 #   lo        → the Cloudflare tunnel (cloudflared dials the local sshd). The tunnel itself
 #               rides the default route, so that route must leave via end0 with carrier.
 #   wlan0/??? → REFUSE: a bad conf would cut the very link this push is using.
+# ssh_ingress_iface: packages/raspberry-ssh-ingress.bash, prepended to this text.
 preflight() {
-  local laddr iface egress carrier
-  laddr=$(awk '{print $3}' <<<"${1:-}")
-  laddr="${laddr%%%*}" # an IPv6 link-local carries a %scope suffix
-  if [ -z "$laddr" ]; then
+  local iface egress carrier
+  if [ -z "$(awk '{print $3}' <<<"${1:-}")" ]; then
     say "no SSH_CONNECTION: cannot tell which link this session rides; refusing."
     return 30
   fi
-  iface=$(ip -o addr show | awk -v a="$laddr" '{split($4, p, "/"); if (p[1] == a) {print $2; exit}}')
+  iface=$(ssh_ingress_iface "${1:-}")
   if [ "$iface" = lo ]; then
     egress=$(ip -o route get 1.1.1.1 2>/dev/null | sed -n 's/.* dev \([^ ]*\).*/\1/p')
     say "session arrives over loopback (the tunnel); its default route leaves via ${egress:-nothing}."

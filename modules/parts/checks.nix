@@ -1534,6 +1534,43 @@ in
             cat "$out"
           '';
 
+          # ---- cf-tunnel-rotate: the old state intact, or the new state complete -------------
+          #
+          # The BUILT tool against a fake Cloudflare API and a fake Pi
+          # (packages/cf-tunnel-rotate-test.bash): the hygiene and compromise flows, and a fault
+          # at every step (SSH drop or Mac kill before the arm, after it, after the PATCH and
+          # mid-install; the replica never ready; an install cmp mismatch; a refused PATCH; >1
+          # connector; a deploy in flight; bad tokens). The tool is built with a test account,
+          # host and a cf-tunnel-token that execs the test's stub. All systems.
+          cf-tunnel-rotate =
+            let
+              tool = pkgs.callPackage ../../packages/cf-tunnel-rotate.nix {
+                tokenHelper = pkgs.writeShellScriptBin "cf-tunnel-token" ''exec "$FAKE_HELPER" "$@"'';
+                accountId = "0123456789abcdef0123456789abcdef";
+                sshHost = "raspberry.example.invalid";
+              };
+            in
+            pkgs.runCommand "cf-tunnel-rotate"
+              {
+                nativeBuildInputs = [
+                  pkgs.bash
+                  pkgs.coreutils
+                  pkgs.diffutils
+                  pkgs.findutils
+                  pkgs.gnugrep
+                  pkgs.gnused
+                  pkgs.gawk
+                  pkgs.jq
+                  pkgs.util-linux
+                  pkgs.shellcheck
+                ];
+              }
+              ''
+                shellcheck ${../../packages/cf-tunnel-rotate-test.bash}
+                bash ${../../packages/cf-tunnel-rotate-test.bash} ${lib.getExe tool} ${tool.remote} \
+                  0123456789abcdef0123456789abcdef "$out"
+              '';
+
           # ---- unpushed-report stays READ-ONLY -------------------------------------------
           #
           # Its only network call is `git ls-remote`, and every git argv pins

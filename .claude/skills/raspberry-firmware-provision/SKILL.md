@@ -57,9 +57,10 @@ agenix encrypts to `raspberry`'s SSH **host key**, but a NixOS SD image ships no
 fresh flash mints a new random host key — after which the agenix ciphertext no longer
 decrypts, the tunnel never comes up, and (the tunnel being the only remote path in)
 there is no way back in. The FAT partition is the one thing macOS can write, so
-host-key-independent secrets live there. `secrets/cloudflared-token.age` stays the
-operator-only **vault** of the token; the operator decrypts it to plant, the Pi never
-decrypts it on-device.
+host-key-independent secrets live there. The token itself has NO vault (the old
+`secrets/cloudflared-token.age` was retired 2026-12-10): the cf-tunnel OpenTofu state holds it,
+and `cf-tunnel-token --out FILE` (a refresh from Cloudflare, then the output) is its one reader.
+Nothing prints it.
 
 ## The tools (all macOS flake apps)
 
@@ -92,10 +93,11 @@ decrypts it on-device.
   AP `raspberry` prefers, the rest are fallbacks it drops to when that one is gone.
   Encoding (hex SSIDs, PBKDF2 PSKs, SAE blocks) is `packages/raspberry-wifi-conf.py`'s,
   checked against the real wpa_supplicant by `checks.aarch64-linux.raspberry-wifi-conf`.
-- A new token goes into the vault with `pbpaste | AGENIX_RULES=secrets/secrets.nix agenix -e cloudflared-token.age`
-  inside `nix develop` (the `TUNNEL_TOKEN=` line; docs/secrets-and-keychain.md § 1).
+- `nix run .#cf-tunnel-rotate [-- --compromise --host raspberry.local | --compromise --no-push]`
+  — rotate the token in place, no card (runbook §4b **Rotating the token**).
 
-Run them from the repo root (they read the vault at `secrets/cloudflared-token.age`).
+`raspberry-flash`, and `raspberry-provision` with `--all`/`--token`, read the token live, so run
+them as `nix develop -c secret exec CLOUDFLARE_API_TOKEN=cf:cloudflare.com:api -- nix run .#…`.
 
 ## Scenarios
 
@@ -106,15 +108,9 @@ Run them from the repo root (they read the vault at `secrets/cloudflared-token.a
    boot. (`--release` downloads the CI-prebuilt image; drop it to `nix build` locally instead —
    only works where an aarch64-linux builder exists. The image is secret-free, so the public
    release artifact is safe.)
-3. **Re-plant the tunnel token**: it is a FULL apply, so run
-   `CLOUDFLARE_API_TOKEN=… nix run .#cf-tunnel-plan` first (same handle as the apply) and STOP
-   on any `+ create`, `-/+ replace` or `- destroy` of the Access policy, any change to its
-   `include`, or any change to `raspberry_ssh` itself (infra/cloudflare/raspberry-tunnel.nix § ADOPTION IS
-   IMPORT-FIRST). Then `CLOUDFLARE_API_TOKEN=… nix run .#cf-tunnel-apply` prints the
-   tunnel's CURRENT token (a data source; no new token — a real rotation means replacing
-   the tunnel resource) → copy the `TUNNEL_TOKEN=` line → `pbpaste | AGENIX_RULES=secrets/secrets.nix agenix -e cloudflared-token.age`
-   (inside `nix develop`) → commit the vault →
-   `nix run .#raspberry-provision -- --token` on a mounted card (or reflash), reboot.
+3. **Re-plant the tunnel token** on a mounted card:
+   `nix develop -c secret exec CLOUDFLARE_API_TOKEN=cf:cloudflare.com:api -- nix run .#raspberry-provision -- --token`
+   (or reflash), reboot. To ROTATE it, use `cf-tunnel-rotate` instead: the live Pi switches itself.
 4. **Update Wi-Fi** → `nix run .#raspberry-provision -- --wifi` on a mounted card, reboot.
 
 ## Gotchas

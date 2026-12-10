@@ -10,8 +10,9 @@
 #                                 roster (§ THE ROSTER below), or from --ssid (repeatable:
 #                                 first = preferred AP, the rest are ranked fallbacks)
 #
-# A rotated connector token goes into the vault with agenix itself (docs/secrets-and-keychain.md
-# § 1), not a wrapper of ours.
+# The connector token comes from the cf-tunnel state, through `tokenHelper` (cf-tunnel-token,
+# modules/parts/terranix.nix), which refreshes it from Cloudflare first and writes it to a
+# file. It is never printed. Rotation is cf-tunnel-rotate's.
 #
 # These are the ONLY supported way to provision an SD card, so the runbook is
 # executable, not prose. Design notes:
@@ -19,14 +20,13 @@
 #     carries the secrets a fresh flash needs (host-key-independent — see the module
 #     and hosts/raspberry.nix for why NOT agenix).
 #   * macOS-only tools are called by absolute path (house style);
-#     age/zstd/grep/etc. are pinned via runtimeInputs.
-#   * The token vault (secrets/cloudflared-token.age) is read from the WORKING TREE
-#     (run these from the repo root) so a freshly re-encrypted token is
-#     planted without a rebuild.
+#     zstd/grep/etc. are pinned via runtimeInputs.
+#   * The token is read LIVE (a refresh of the cf-tunnel state), so these need
+#     CLOUDFLARE_API_TOKEN for --token/--all, and raspberry-flash reads it BEFORE its dd.
 {
   callPackage,
   writeShellApplication,
-  age,
+  tokenHelper,
   zstd,
   coreutils,
   gnugrep,
@@ -39,12 +39,10 @@
   repoName,
 }:
 let
-  operatorKey = "$HOME/.ssh/id_ed25519";
   # The conf RENDERER (encoding, validation, ranking) lives apart so the Linux check
   # raspberry-wifi-conf can parse its output with the real wpa_supplicant; this file
   # keeps only the macOS half (roster, Keychain).
   confRenderer = callPackage ./raspberry-wifi-conf.nix { };
-  vault = "secrets/cloudflared-token.age";
 
   # Shared: echo the mount point of the FAT volume named FIRMWARE, or fail.
   firmwareMountFn = ''
@@ -58,125 +56,6 @@ let
       fi
       printf '%s\n' "$mp"
     }
-  '';
-
-  # Shared: require CWD to be the repo root (the vault must be reachable).
-  requireRepoRootFn = ''
-    require_repo_root() {
-      if [ ! -f "${vault}" ]; then
-        echo "raspberry: run this from the nix-config repo root (${vault} not found here)." >&2
-        return 1
-      fi
-    }
-  '';
-
-  # Shared: decrypt secrets/cloudflared-token.age with the operator SSH key.
-  # age prompts on /dev/tty for an encrypted key — that fails in agent/non-TTY
-  # shells ("/dev/tty: device not configured"), which is exactly how a reflash
-  # often runs. Order:
-  #   1) unencrypted key → age -d directly
-  #   2) TTY available → age prompts natively on /dev/tty
-  #   3) no TTY (macOS) → osascript hidden dialog, temp-unlock a key copy via
-  #      ssh-keygen -p, age -d, then wipe the copy (never log the passphrase)
-  decryptVaultFn = ''
-        decrypt_operator_vault() {
-          # $1 = destination path for plaintext (TUNNEL_TOKEN=…)
-          local dest="''${1:?}"
-          local key="${operatorKey}"
-          local vault_path="${vault}"
-          local tmpkey="" pass=""
-
-          if [ ! -f "$key" ]; then
-            echo "raspberry: operator key not found: $key" >&2
-            return 1
-          fi
-          if [ ! -f "$vault_path" ]; then
-            echo "raspberry: vault not found: $vault_path (run from repo root)." >&2
-            return 1
-          fi
-
-          _raspberry_vault_cleanup() {
-            if [ -n "''${tmpkey:-}" ] && [ -f "$tmpkey" ]; then
-              # Best-effort overwrite then unlink (macOS has no shred by default).
-              /bin/dd if=/dev/urandom of="$tmpkey" bs=1024 count=4 conv=notrunc >/dev/null 2>&1 || true
-              rm -f "$tmpkey"
-            fi
-            unset pass tmpkey 2>/dev/null || true
-          }
-
-          # Unencrypted private key: no passphrase needed.
-          if SSH_ASKPASS_REQUIRE=force SSH_ASKPASS=/usr/bin/false DISPLAY=dummy \
-            /usr/bin/ssh-keygen -y -f "$key" </dev/null >/dev/null 2>&1; then
-            age -d -i "$key" "$vault_path" >"$dest"
-            return 0
-          fi
-
-          # Encrypted key + real TTY: let age prompt (never capture the passphrase).
-          # PROBE BY OPENING, not by `-r`/`-w` (2026-09-21): /dev/tty always exists
-          # and is 0666, so the permission test passes in a process with NO
-          # controlling terminal (Claude Code's Bash tool, `nohup … &`, launchd),
-          # where open(2) then fails with ENXIO "Device not configured". That
-          # made age die on the "real TTY" branch and the osascript fallback below
-          # was never reached — measured on a raspberry-flash run that wrote the
-          # image fine and then planted an EMPTY cloudflared-token. Opening the
-          # device is the only test that answers the question being asked.
-          if ( : </dev/tty ) 2>/dev/null && ( : >/dev/tty ) 2>/dev/null; then
-            # age reads the passphrase from the controlling terminal.
-            if age -d -i "$key" "$vault_path" >"$dest" </dev/tty 2>/dev/tty; then
-              return 0
-            fi
-            echo "raspberry: vault decrypt failed (wrong passphrase or corrupt vault?)." >&2
-            return 1
-          fi
-
-          # No TTY (Claude Code Bash, launchd, piped CI, …): macOS GUI prompt.
-          if [ ! -x /usr/bin/osascript ]; then
-            echo "raspberry: operator key is passphrase-protected and no TTY is available." >&2
-            echo "raspberry: re-run in Terminal.app, or unlock is not possible headless here." >&2
-            return 1
-          fi
-
-          # EXACTLY ONE `on error` handler: a second one (e.g. a dedicated
-          # `on error number -128` for Cancel) is a hard AppleScript syntax
-          # error — osascript rejects the whole script with "Expected end but
-          # found on", so `pass` comes back empty and every GUI unlock reports a
-          # bogus "cancelled". Cancel already surfaces as an empty result here.
-          pass=$(/usr/bin/osascript <<'APPLESCRIPT'
-    try
-      text returned of (display dialog "Passphrase for ~/.ssh/id_ed25519" & return & "(decrypts the raspberry Cloudflare tunnel token vault)" with title "raspberry-provision" default answer "" with hidden answer buttons {"Cancel", "OK"} default button "OK")
-    on error
-      return ""
-    end try
-    APPLESCRIPT
-    ) || true
-
-          if [ -z "''${pass:-}" ]; then
-            echo "raspberry: vault decrypt cancelled (no passphrase)." >&2
-            return 1
-          fi
-
-          # Explicit cleanup only — do NOT install EXIT/RETURN traps here: raspberry-flash
-          # already owns EXIT for its image tmpdir, and a nested trap would clobber it.
-          tmpkey=$(mktemp "''${TMPDIR:-/tmp}/raspberry-opkey.XXXXXX")
-          /bin/cp "$key" "$tmpkey"
-          /bin/chmod 600 "$tmpkey"
-          # Unlock a throwaway copy (empty passphrase) so age needs no TTY.
-          # -P is briefly visible in ps(1); accepted for this short-lived GUI path.
-          if ! /usr/bin/ssh-keygen -p -f "$tmpkey" -P "$pass" -N "" -q; then
-            echo "raspberry: wrong passphrase (or ssh-keygen could not unlock the key)." >&2
-            _raspberry_vault_cleanup
-            return 1
-          fi
-          unset pass
-
-          if ! age -d -i "$tmpkey" "$vault_path" >"$dest"; then
-            echo "raspberry: vault decrypt failed after unlock." >&2
-            _raspberry_vault_cleanup
-            return 1
-          fi
-          _raspberry_vault_cleanup
-          return 0
-        }
   '';
 
   wifi-creds = writeShellApplication {
@@ -285,7 +164,7 @@ let
       fi
 
       # Opened, not tested with -r/-w: /dev/tty is 0666 even with no controlling
-      # terminal (same probe as decrypt_operator_vault).
+      # terminal.
       have_tty() { ( : </dev/tty ) 2>/dev/null && ( : >/dev/tty ) 2>/dev/null; }
       # Only --pick/--from-current ask the hardware; a roster or --ssid run (and the
       # raspberry-wifi-roster check's sandbox) never calls networksetup.
@@ -542,7 +421,6 @@ let
     # Pinned PATH only: every command it runs is in runtimeInputs or an absolute system path (audited 2026-11-28).
     inheritPath = false;
     runtimeInputs = [
-      age
       coreutils
       gnugrep
     ];
@@ -550,10 +428,10 @@ let
       # Plant the connector token and/or Wi-Fi config onto the mounted FIRMWARE
       # partition of a raspberry SD card. Default --all; --token / --wifi for updates.
       ${firmwareMountFn}
-      ${requireRepoRootFn}
 
       what="all"
       wifi_conf=""
+      token_file=""
       # Handed to raspberry-wifi-creds as given; it owns their meaning and exit codes.
       wc_args=()
       while [ $# -gt 0 ]; do
@@ -562,9 +440,11 @@ let
           --wifi) what="wifi"; shift ;;
           --all) what="all"; shift ;;
           --wifi-conf) wifi_conf="''${2:?}"; shift 2 ;;
+          # A token cf-tunnel-token already wrote (raspberry-flash reads it before its dd).
+          --token-file) token_file="''${2:?}"; shift 2 ;;
           --pick | --save | --from-current | --current) wc_args+=("$1"); shift ;;
           --country) wc_args+=(--country "''${2:?}"); shift 2 ;;
-          -h | --help) echo "usage: raspberry-provision [--all|--token|--wifi] [--wifi-conf FILE | [--pick [--save] | --from-current] [--country CC]]"; exit 0 ;;
+          -h | --help) echo "usage: raspberry-provision [--all|--token|--wifi] [--token-file FILE] [--wifi-conf FILE | [--pick [--save] | --from-current] [--country CC]]   (the token needs CLOUDFLARE_API_TOKEN)"; exit 0 ;;
           *) echo "raspberry-provision: unknown argument: $1" >&2; exit 1 ;;
         esac
       done
@@ -572,13 +452,22 @@ let
       mnt=$(firmware_mount)
 
       if [ "$what" = "token" ] || [ "$what" = "all" ]; then
-        require_repo_root
-        ${decryptVaultFn}
-        decrypt_operator_vault "$mnt/cloudflared-token"
-        if ! grep -q '^TUNNEL_TOKEN=' "$mnt/cloudflared-token"; then
-          echo "raspberry-provision: decrypted token is malformed (no TUNNEL_TOKEN= line)." >&2
+        # Staged beside the card's copy and renamed over it only once well-formed, as the
+        # Wi-Fi conf below: a failed read must never leave the card with no token.
+        staged="$mnt/cloudflared-token.new"
+        if [ -n "$token_file" ]; then
+          cp "$token_file" "$staged"
+        elif ! ${tokenHelper}/bin/cf-tunnel-token --out "$staged"; then
+          rm -f "$staged"
+          echo "raspberry-provision: could not read the token from the cf-tunnel state; the card's token is untouched." >&2
           exit 1
         fi
+        if ! grep -qE '^TUNNEL_TOKEN=[A-Za-z0-9+/]{40,}={0,2}$' "$staged"; then
+          rm -f "$staged"
+          echo "raspberry-provision: the token is malformed (no TUNNEL_TOKEN=<base64> line); the card's token is untouched." >&2
+          exit 1
+        fi
+        mv -f "$staged" "$mnt/cloudflared-token"
         echo "raspberry-provision: planted cloudflared-token."
       fi
 
@@ -666,7 +555,7 @@ let
                 --psk | --security | --band) wc_args+=("$1" "''${2:?}"); shift 2 ;;
                 --pick | --save | --from-current | --current) wc_args+=("$1"); shift ;;
                 --country) country="''${2:?}"; shift 2 ;;
-                -h | --help) echo "usage: raspberry-flash --disk /dev/diskN [--image FILE.img.zst | --release [--repo OWNER/NAME]] [--wifi-conf FILE | [--pick [--save] | --from-current | (--ssid SSID [--psk PSK] [--security S] [--band B])...] [--country CC]]"; exit 0 ;;
+                -h | --help) echo "usage: raspberry-flash --disk /dev/diskN [--image FILE.img.zst | --release [--repo OWNER/NAME]] [--wifi-conf FILE | [--pick [--save] | --from-current | (--ssid SSID [--psk PSK] [--security S] [--band B])...] [--country CC]]   (needs CLOUDFLARE_API_TOKEN: the token is read before the dd)"; exit 0 ;;
                 *) echo "raspberry-flash: unknown argument: $1" >&2; exit 1 ;;
               esac
             done
@@ -717,6 +606,10 @@ let
               if [ -n "$country" ]; then wc_args+=(--country "$country"); fi
               ${wifi-creds}/bin/raspberry-wifi-creds "''${wc_args[@]}" --out "$wifi_conf"
             fi
+            # The token too, for the same reason: a missing CLOUDFLARE_API_TOKEN or an
+            # unreadable cf-tunnel state must fail with the card unwritten.
+            (umask 077 && ${tokenHelper}/bin/cf-tunnel-token --out "$tmp/token") \
+              || { echo "raspberry-flash: could not read the connector token; nothing was written." >&2; exit 1; }
 
             if [ -n "$image" ] && [ -n "$use_release" ]; then
               echo "raspberry-flash: --image and --release are mutually exclusive." >&2; exit 1
@@ -934,8 +827,8 @@ let
             echo "raspberry-flash:  it; it proves the write landed. Durability is untested.)"
 
             /usr/sbin/diskutil mount "''${disk}s1" >/dev/null 2>&1 || true
-            # The Wi-Fi conf was generated before the write (top of this script).
-            prov_args=(--all --wifi-conf "$wifi_conf")
+            # The Wi-Fi conf and the token were read before the write (top of this script).
+            prov_args=(--all --wifi-conf "$wifi_conf" --token-file "$tmp/token")
             ${provision}/bin/raspberry-provision "''${prov_args[@]}"
             /usr/sbin/diskutil eject "$disk"
             echo "raspberry-flash: done. Insert the card and boot the Pi."

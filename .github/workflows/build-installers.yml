@@ -54,8 +54,8 @@ on:
       # modules/parts/identity.nix operatorSshKey → modules/nixos/core.nix). A rotate that only
       # touches this file MUST republish the image, or a reflash ships the old
       # pubkey and Permission denied (publickey) locks the operator out. Do NOT
-      # add secrets/*.age here — the vault (e.g. cloudflared-token.age) is
-      # operator-planted on FIRMWARE post-flash and is not an image input.
+      # add secrets/*.age here — none is an image input (the tunnel token is
+      # operator-planted on FIRMWARE post-flash, from the cf-tunnel state).
       - "secrets/operator-key.nix"
       # The break-glass key, granted at raspberry's mkNixos call (modules/parts/hosts.nix).
       - "secrets/operator-yubikey-ssh.nix"

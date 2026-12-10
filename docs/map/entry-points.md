@@ -82,6 +82,7 @@ CLAUDE.md § Overview and [`hosts.md`](hosts.md).
 | `cf-tunnel-destroy` | yes | yes |
 | `cf-tunnel-import` | yes | yes |
 | `cf-tunnel-plan` | yes | yes |
+| `cf-tunnel-rotate` | yes | yes |
 | `cf-zones-apply` | yes | yes |
 | `cf-zones-plan` | yes | yes |
 | `claude-otel-doctor` | yes |  |
@@ -404,9 +405,8 @@ header is the how-to. The operator's age set, `operatorKeys` (that key, the Yubi
 Apple Passwords identity), lives in **`secrets/operator-recipients.nix`**: `secrets.nix` and the
 Claude state archive (`modules/parts/hosts.nix`) both import it.
 
-- **Operator-only vault.** `secrets/cloudflared-token.age` (`raspberry`'s Cloudflare tunnel token)
-  — encrypted to the **operator's keys alone** (`operatorKeys`): the operator decrypts it on the Mac to plant on
-  the SD card's FAT `FIRMWARE` partition, and it is NEVER decrypted on `raspberry`.
+- **No vault for `raspberry`'s tunnel token** (retired 2026-12-10): the cf-tunnel state holds
+  it, `cf-tunnel-token` reads it to a file for the FIRMWARE plant, `cf-tunnel-rotate` rotates it.
 - **Host-decrypted on `macos` at activation.** Recipients are operator **+ the `macos` host
   key**, landing in `/run/agenix/`: `gh-app-dontsell-ai-key.age` and `gh-app-fleet-key.age` (the
   two runner lanes' GitHub App RS256 keys — **identical key material on purpose**, because an

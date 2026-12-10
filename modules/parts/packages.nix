@@ -117,6 +117,8 @@ in
           # on each of the apps. See packages/raspberry-provision.nix.
           raspberryKit = pkgs.callPackage ../../packages/raspberry-provision.nix {
             inherit orgName repoName;
+            # The token's one reader (modules/parts/terranix.nix, mkCfTunnelToken).
+            tokenHelper = config.packages.cf-tunnel-token;
           };
         in
         {
@@ -395,8 +397,9 @@ in
         # raspberry SD-card provisioning (macOS). The executable runbook: build +
         # verified dd + plant token/wifi (raspberry-flash), plant onto a mounted card
         # (raspberry-provision), emit a wpa_supplicant.conf from this Mac's Wi-Fi
-        # (raspberry-wifi-creds). A rotated token is re-encrypted with `agenix -e`
-        # (docs/secrets-and-keychain.md § 1). See packages/raspberry-provision.nix + the flashing runbook.
+        # (raspberry-wifi-creds). The token is read live from the cf-tunnel state
+        # (cf-tunnel-token); cf-tunnel-rotate rotates it. See packages/raspberry-provision.nix +
+        # the flashing runbook.
         raspberry-flash = {
           type = "app";
           program = "${config.packages.raspberry-flash}/bin/raspberry-flash";

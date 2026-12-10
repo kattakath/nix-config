@@ -13,10 +13,10 @@
 #       www->apex 301 edge Single Redirect (cloudflare_ruleset,
 #       http_request_dynamic_redirect); PLUS the SSH host's own proxied CNAME;
 #   (d) the connector token, surfaced as a SENSITIVE `output` via the
-#       cloudflare_zero_trust_tunnel_cloudflared_token data source, so
-#       `nix run .#cf-tunnel-apply` prints it for the operator to store in the
-#       vault (`agenix -e` -> secrets/cloudflared-token.age) and
-#       plant on the FIRMWARE partition — NEVER written to git or the store.
+#       cloudflare_zero_trust_tunnel_cloudflared_token data source. Its one reader is
+#       cf-tunnel-token (modules/parts/terranix.nix), which writes it to a FILE for
+#       raspberry-provision to plant on the FIRMWARE partition — never printed, never in
+#       git or the store.
 #
 # The SITES it serves are single-sourced as `hostedSites` in modules/parts/identity.nix
 # ([ { domain; zoneId ? null; root; www ? true; ownTunnel ? false } ]) and threaded
@@ -252,8 +252,17 @@ in
 
   # ---- (a) The remotely-managed tunnel --------------------------------------
   # config_src = "cloudflare" => ingress/config live in the Cloudflare account
-  # (declared in (b) below), NOT in an on-origin YAML. No tunnel_secret: that is
-  # a locally-managed-only field.
+  # (declared in (b) below), NOT in an on-origin YAML.
+  #
+  # `tunnel_secret` is NOT declared, and that is what keeps a rotation out of this plan.
+  # It is NOT locally-managed-only: a PATCH of it rotates this remotely-managed tunnel
+  # (measured 2026-12-10), which is how cf-tunnel-rotate works. In the pinned provider
+  # (v5.29.0, internal/services/zero_trust_tunnel_cloudflared) it is Optional + Sensitive,
+  # never Computed, tagged `no_refresh` in model.go, and both Read and Update copy the
+  # prior state's value back over the API response. So an out-of-band PATCH never reaches
+  # state, and with the attribute absent from config (null = null) no plan diffs it.
+  # Declaring it would put the secret in state AND make every rotation a drift. What a
+  # rotation DOES move is the token data source (d) below; cf-tunnel-token refreshes it.
   resource.cloudflare_zero_trust_tunnel_cloudflared.raspberry = {
     account_id = accountId;
     name = tunnelName;
@@ -438,10 +447,11 @@ in
   };
 
   # ---- (d) Connector token (data source) -------------------------------------
-  # The token authenticates the `cloudflared` connector unit. It is a SECRET:
-  # surfaced only as a sensitive output so `cf-tunnel-apply` prints it to the
-  # operator's terminal for storage in the vault (secrets/cloudflared-token.age)
-  # and planting on the FIRMWARE partition. It is NEVER written into git or a store path.
+  # The token authenticates the `cloudflared` connector unit. It is a SECRET: surfaced
+  # only as a sensitive output, which cf-tunnel-token writes to a file for planting on
+  # the FIRMWARE partition. A rotation changes it, and a data source is re-read on every
+  # plan, so state keeps the OLD value (and every plan shows "Changes to Outputs") until
+  # cf-tunnel-token's targeted refresh; cf-tunnel-rotate runs that as its last step.
   data.cloudflare_zero_trust_tunnel_cloudflared_token.raspberry = {
     account_id = accountId;
     tunnel_id = tunnelId;
@@ -494,8 +504,7 @@ in
   output.raspberry_tunnel_id = {
     value = tunnelId;
   };
-  # SECRET — printed by cf-tunnel-apply for storage in the vault + FIRMWARE plant.
-  # `tofu output -raw raspberry_connector_token` yields the bare token.
+  # SECRET — read by cf-tunnel-token (to a file) for the FIRMWARE plant; never printed.
   output.raspberry_connector_token = {
     value = "\${data.cloudflare_zero_trust_tunnel_cloudflared_token.raspberry.token}";
     sensitive = true;

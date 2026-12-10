@@ -287,8 +287,12 @@ planted file is copied into a root-only `/run` file before its consumer starts.
 confirm dialog:
 
 ```bash
-nix run .#raspberry-flash -- --disk /dev/diskN            # + --image FILE.img.zst to skip build
+nix develop -c secret exec CLOUDFLARE_API_TOKEN=cf:cloudflare.com:api -- \
+  nix run .#raspberry-flash -- --disk /dev/diskN          # + --image FILE.img.zst to skip build
 ```
+
+It reads the connector token (and builds the Wi-Fi conf) BEFORE its `dd`, so a missing API
+token or an unreadable cf-tunnel state fails with the card unwritten.
 
 ⚠ **`raspberry-flash` plants only AFTER its `dd`, which runs for several minutes.** If anything
 backgrounds or detaches the command in that window — a wrapper's
@@ -319,22 +323,53 @@ believe it. Confirmations that can come back red:
 **Or plant onto an already-flashed, mounted card:**
 
 ```bash
-nix run .#raspberry-provision                 # token + Wi-Fi (default --all)
-nix run .#raspberry-provision -- --token      # just re-plant the token (e.g. after a rotation)
-nix run .#raspberry-provision -- --wifi       # just refresh Wi-Fi
+# the token is read LIVE from Cloudflare, so --all and --token need the API token:
+nix develop -c secret exec CLOUDFLARE_API_TOKEN=cf:cloudflare.com:api -- nix run .#raspberry-provision
+nix develop -c secret exec CLOUDFLARE_API_TOKEN=cf:cloudflare.com:api -- nix run .#raspberry-provision -- --token
+nix run .#raspberry-provision -- --wifi       # just refresh Wi-Fi (no API token needed)
 ```
 
-- **Token** — decrypted from the operator-only vault `secrets/cloudflared-token.age`
-  and written as `cloudflared-token`. To refresh it — a FULL apply, so `cf-tunnel-plan` first, and stop
-  on any `+ create`, `-/+ replace` or `- destroy` of the Access policy, a change to its
-  `include`, or any change to `raspberry_ssh` (`infra/cloudflare/raspberry-tunnel.nix` § ADOPTION IS IMPORT-FIRST) — then
-  `cf-tunnel-apply` prints the tunnel's CURRENT token (a data source; no new token; a real
-  rotation means replacing the tunnel resource) → `agenix -e cloudflared-token.age` re-encrypts it into
-  the vault ([`secrets-and-keychain.md`](secrets-and-keychain.md) § 1) → re-plant.
-  This deliberately does NOT host-decrypt with agenix (the vault is operator-only): agenix binds the token to `raspberry`'s SSH host
-  key, but a fresh flash mints a new host key, so the ciphertext would stop
-  decrypting and the tunnel would die — and the tunnel is the only remote path in,
-  so unrecoverably. A file on the macOS-writable FAT partition is immune.
+- **Token** — read from the cf-tunnel OpenTofu state by `cf-tunnel-token --out`, which first
+  refreshes the token data source from Cloudflare, and written as `cloudflared-token`. Nothing
+  prints it. There is no vault: the state already held the token, so the old
+  `secrets/cloudflared-token.age` was a second copy (retired 2026-12-10;
+  [`secrets-and-keychain.md`](secrets-and-keychain.md)). It is deliberately NOT host-decrypted:
+  a fresh flash mints a new SSH host key, so a host-bound secret would stop decrypting and the
+  tunnel, the only remote path in, would die. A file on the macOS-writable FAT partition is immune.
+- **Rotating the token** needs no card and no new tunnel. The tunnel's SECRET rotates in place
+  (a `PATCH` of `cfd_tunnel/<id>`); a token is base64 of `{"a":account,"t":tunnel,"s":secret}`,
+  so the new one is derived before anything changes. The catch, measured 2026-12-10: after the
+  PATCH the running connector keeps its connections, but once they drop (any flap) it never
+  reconnects on the old secret. `cf-tunnel-rotate` handles it in one of two modes:
+
+  ```bash
+  # HYGIENE (routine; the tunnel stays up). Over the tunnel, from anywhere:
+  nix develop -c secret exec CLOUDFLARE_API_TOKEN=cf:cloudflare.com:api -- nix run .#cf-tunnel-rotate
+  # COMPROMISE (a leaked token or card; §4d). LAN only, or --no-push to plant the card:
+  nix develop -c secret exec CLOUDFLARE_API_TOKEN=cf:cloudflare.com:api -- nix run .#cf-tunnel-rotate -- --compromise --host raspberry.local
+  ```
+
+  | | Hygiene (default) | `--compromise` |
+  |---|---|---|
+  | Preflight | exactly ONE live connector, else refuse; the Pi idle (no deploy, no connector-refresh) | any count |
+  | Order | arm the Pi, THEN `PATCH` (the point of no return) | `PATCH`, `DELETE` every connection, then deliver |
+  | New token travels | over the tunnel, on stdin | over the LAN only (`--host raspberry.local`; the Pi refuses a tunnel session), or not at all (`--no-push`: plant the card with `raspberry-provision -- --token`) |
+  | Afterwards | done | **reflash** (§4d): the card also leaked the host key |
+
+  On the Pi a DETACHED transient unit does the switch, so a dropped SSH or a killed Mac cannot
+  strand it. It starts a replica `cloudflared` on the staged token, whose `/ready` comes up only
+  once Cloudflare holds the new secret. Never ready within `--ready-timeout` (default 300 s): it
+  discards the token and nothing changed. Ready: it keeps the proven token on disk, writes the
+  FAT copy, the `/var/lib/firmware-secrets` cache and `/run` (temp, sync, rename, then `cmp`),
+  restarts `cloudflared-connector`, waits for its `/ready`, and stops the replica. Its hard stop
+  is `--ready-timeout` + 150 s, under the rogue-connector detector's 10-minute settle, so the
+  replica never pages. The connector-refresh timer is held for the duration. The Mac then wants
+  exactly one live connector, a new one, and refreshes the cf-tunnel state so `cf-tunnel-plan`
+  reads "No changes" (the token output is a data source: without the refresh every plan, and
+  the daily drift job, shows an output change). Exit codes: the tool's header
+  (`packages/cf-tunnel-rotate.nix`). Exit **5** means the PATCH went out but the Pi did not
+  finish: act at once, because the old connector holds only until the next flap. It names the
+  fix: re-run, or `--resume` (the Pi keeps the proven token).
 - **Wi-Fi** — `nix run .#raspberry-provision -- --wifi` writes a `wpa_supplicant.conf` from
   `nix run .#raspberry-wifi-creds`. With no `--ssid` that is the operator's **Wi-Fi roster**
   (PSKs read from this Mac's `AirPort` Keychain items, System keychain first): `$RASPBERRY_WIFI_ROSTER`, default
@@ -420,15 +455,15 @@ The root partition is plain ext4 and adds the token cache (`/var/lib/firmware-se
 `/etc/ssh/ssh_host_*`. With the host key, a rogue connector can pass `accept-new` and sit in
 the middle of an SSH session. Rotate in this order, most dangerous first:
 
-1. **Tunnel token.** Follow Cloudflare's "rotate a compromised token": refresh the token
-   (dashboard **Networks → Tunnels → the tunnel → Refresh token**, or a `PATCH` of
-   `cfd_tunnel/<id>` with a new `tunnel_secret`), then `DELETE` the tunnel's connections so
-   any rogue connector is dropped. Source:
+1. **Tunnel token.** `cf-tunnel-rotate --compromise` (§4b **Rotating the token**) is
+   Cloudflare's "rotate a compromised token": a `PATCH` of `cfd_tunnel/<id>` with a new
+   `tunnel_secret`, then a `DELETE` of the tunnel's connections, so any rogue connector is
+   dropped and cannot reconnect. Source:
    [remote tunnel permissions](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/remote-tunnel-permissions/).
-   Then fetch and vault the new token the §4b **Token** way: `cf-tunnel-plan`, `cf-tunnel-apply`
-   (it prints the CURRENT token), `agenix -e cloudflared-token.age`
-   ([`secrets-and-keychain.md`](secrets-and-keychain.md) § 1). The old ciphertext in the vault is
-   now dead, which is the point.
+   It never sends the new token over the tunnel: `--host raspberry.local` from the LAN, or
+   `--no-push` and plant the new card in step 5 (`raspberry-provision` reads the rotated token
+   from the refreshed cf-tunnel state). Hygiene mode is refused here when a second connector is
+   live, which is the clone signal.
 2. **Heartbeat ping key.** Revoke and regenerate the project's ping key in healthchecks.io
    (project **Settings → Ping key**). Store the new value with `secret set
    hc:healthchecks.io:ping-key`, then `secrets-push`. Every host that pings uses this key,
