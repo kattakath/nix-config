@@ -257,6 +257,17 @@ in
           port = 25346;
         };
       };
+      # qBittorrent's lane (decision D-B, option B): wireproxy SOCKS5 inside WireGuard, no
+      # provider proxy credential. CONNECT-only, so DHT/uTP/UDP trackers do not work (and do
+      # not leak). qBittorrent points at 127.0.0.1:25348; fleet-doctor E15 checks it.
+      torrent = {
+        role = "torrent";
+        server = "s5";
+        listener = {
+          kind = "socks5";
+          port = 25348;
+        };
+      };
       scrape-c = {
         role = "scrape";
         server = "s3";
