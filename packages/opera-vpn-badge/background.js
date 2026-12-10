@@ -1,7 +1,7 @@
 // VPN badge: asks one neutral IP echo, through Opera's own proxy, for the exit COUNTRY,
 // and shows its FLAG as the toolbar icon (a red ✕ when the check fails); the tooltip says
 // the country and when it was checked. The IP in the answer is never read, stored or shown.
-// `alarms` is the one permission: an MV3 service worker sleeps, so a timer cannot run.
+// `alarms`: an MV3 service worker sleeps, so a timer cannot run. `proxy`: the click toggle.
 //
 // The flag is the country's emoji, drawn on an OffscreenCanvas: measured in this worker on
 // macOS, Apple Color Emoji renders 🇵🇭 at 32 px with 341 of 417 inked pixels in colour
@@ -75,9 +75,51 @@ function bypassed() {
   });
 }
 
+// OFF state: a grey "off" disc. Drawn, like the others, so nothing is bundled.
+function off() {
+  return icon((ctx, s) => {
+    ctx.fillStyle = "#6e7781";
+    ctx.beginPath();
+    ctx.arc(s / 2, s / 2, s / 2, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.font = `bold ${Math.round(s * 0.4)}px sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("off", s / 2, s / 2 + s * 0.03);
+  });
+}
+
+// The toggle is Chromium's own proxy API. An extension-controlled proxy outranks both the
+// profile pref and the --proxy-server launch flag, so "off" = this extension sets DIRECT,
+// and "on" = it clears its override and Opera falls back to the declared tunnel pref.
+// The override persists across restarts on purpose: resetting it in onStartup would run
+// after restored tabs had already loaded direct, while the icon claimed the VPN was on.
+async function vpnOff() {
+  const { value, levelOfControl } = await chrome.proxy.settings.get({});
+  return levelOfControl === "controlled_by_this_extension" && value.mode === "direct";
+}
+
+chrome.action.onClicked.addListener(async () => {
+  try {
+    if (await vpnOff()) await chrome.proxy.settings.clear({ scope: "regular" });
+    else await chrome.proxy.settings.set({ value: { mode: "direct" }, scope: "regular" });
+  } catch (e) {
+    await chrome.action.setTitle({ title: `VPN toggle FAILED: ${e.message}` });
+    return;
+  }
+  await check();
+});
+
 async function check() {
   const at = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   await chrome.action.setBadgeText({ text: "" });
+  if (await vpnOff()) {
+    await off();
+    await chrome.action.setTitle({ title: `VPN OFF: Opera browses DIRECT. Click to turn the VPN on (${at})` });
+    globalThis.lastState = { ok: false, off: true };
+    return;
+  }
   try {
     const r = await fetch(ECHO, { cache: "no-store", credentials: "omit" });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -91,7 +133,7 @@ async function check() {
       return;
     }
     await emoji(flag(cc));
-    await chrome.action.setTitle({ title: `VPN exit: ${country || cc || "unknown"} (checked ${at})` });
+    await chrome.action.setTitle({ title: `VPN exit: ${country || cc || "unknown"} (checked ${at}). Click to turn the VPN off` });
     globalThis.lastState = { ok: true, cc };
   } catch (e) {
     await cross();
