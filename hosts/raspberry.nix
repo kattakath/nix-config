@@ -188,6 +188,17 @@
   # ExecStartPre); this host uses networking.supplicant, so `wpa_cli` could not reach the
   # supplicant at all until this.
   systemd.tmpfiles.rules = [ "d /run/wpa_supplicant/client 0770 root root - -" ];
+  # A switch must never restart the UPLINK: it is the control channel every remote deploy
+  # rides (Wi-Fi -> tunnel -> ssh), as for cloudflared-connector's restartIfChanged.
+  # Measured 2026-12-10: the first deploy after a nixpkgs bump restarted supplicant-wlan0 and
+  # dhcpcd, Wi-Fi dropped ("network is unreachable" on every tunnel connection), deploy-rs's
+  # confirm session died with exit 255, and magic rollback reverted the deploy. Upstream
+  # option, not a custom mechanism (nixos/lib/systemd-unit-options.nix restartIfChanged).
+  # COST: a supplicant or dhcpcd change takes effect at the next reboot, or after a
+  # deliberate restart once the deploy is confirmed. Wi-Fi credentials change through
+  # raspberry-wifi-push, which restarts the supplicant itself under a rollback timer.
+  systemd.services.supplicant-wlan0.restartIfChanged = false;
+  systemd.services.dhcpcd.restartIfChanged = false;
   # FIRMWARE is mounted at boot, as it was under raspberry-pi-nix. nixpkgs'
   # sd-image.nix marks it `noauto`, which would leave the firmware activation
   # script above skipping every switch. `nofail` keeps a bad FAT from blocking
