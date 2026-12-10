@@ -17,6 +17,11 @@
 # (scripts/grok-guard-smoke.sh measures that). acpx is not used: ADR-024 records why.
 # The worktree sits under the main checkout's .claude/worktrees/ so it inherits the
 # checkout's folder trust, without which Grok loads no project rules or hooks.
+#
+# AGENT_REPLAY_CLEAN_CLONE=<dir> runs the replay in a clone whose history ends at <sha>^
+# (the fix commit is not in its object store), so `git log`/`git show <sha>` cannot see it.
+# Put the clone under a trusted checkout's .claude/worktrees/ for the same trust reason.
+# The task text and the reference diff size still come from the real repo.
 set -uo pipefail
 
 [ $# -eq 2 ] || { echo "usage: $0 <sha> <claude|grok>" >&2; exit 2; }
@@ -24,15 +29,18 @@ sha=$1 agent=$2
 case "$agent" in claude | grok) ;; *) echo "agent must be claude or grok" >&2; exit 2 ;; esac
 
 here=$(git -C "$(dirname "$0")" rev-parse --show-toplevel) || exit 1
-common=$(git -C "$here" rev-parse --path-format=absolute --git-common-dir) || exit 1
+repo=${AGENT_REPLAY_CLEAN_CLONE:-$here}
+common=$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir) || exit 1
 main=$(dirname "$common")
 full=$(git -C "$here" rev-parse --verify "$sha^{commit}") || exit 1
 short=${full:0:8}
+base=$(git -C "$here" rev-parse --verify "$full^") || exit 1 # a sha: a clone without $full cannot resolve $full^
 state="${XDG_STATE_HOME:-$HOME/.local/state}/agent-replay"
+[ -n "${AGENT_REPLAY_CLEAN_CLONE:-}" ] && state="$state/clean"
 mkdir -p "$state"
 wt="$main/.claude/worktrees/replay-$short-$agent-$(date +%s)"
 
-git -C "$here" worktree add --quiet --detach "$wt" "$full^" >&2 || exit 1
+git -C "$repo" worktree add --quiet --detach "$wt" "$base" >&2 || exit 1
 cleanup() { git -C "$main" worktree remove --force "$wt" 2>/dev/null; }
 trap cleanup EXIT
 
@@ -74,17 +82,17 @@ wall=$(($(date +%s) - start))
 # commit against the same base.
 git -C "$wt" add -A
 patch="$state/$short-$agent.patch"
-git -C "$wt" diff --cached "$full^" >"$patch"
+git -C "$wt" diff --cached "$base" >"$patch"
 numstat() { awk '$1 != "-" { f++; l += $1 + $2 } END { printf "%d %d\n", f, l }'; }
-read -r dfiles dlines < <(git -C "$wt" diff --cached --numstat "$full^" | numstat)
-read -r _ rlines < <(git -C "$here" diff --numstat "$full^" "$full" | numstat)
+read -r dfiles dlines < <(git -C "$wt" diff --cached --numstat "$base" | numstat)
+read -r _ rlines < <(git -C "$here" diff --numstat "$base" "$full" | numstat)
 
 checks=false
 if (cd "$wt" && timeout 1800 nix flake check --no-build >"$state/$short-$agent.check" 2>&1); then
   checks=true
 fi
 # A touched hook has its own suite; the replay set excludes such commits, this is a backstop.
-for t in $(git -C "$wt" diff --cached --name-only "$full^" -- .claude/hooks | sed -n 's|^\.claude/hooks/\([^/]*\)\.js$|\1|p'); do
+for t in $(git -C "$wt" diff --cached --name-only "$base" -- .claude/hooks | sed -n 's|^\.claude/hooks/\([^/]*\)\.js$|\1|p'); do
   for s in "$wt"/.claude/hooks/tests/*.sh; do
     grep -q "$t" "$s" && { (cd "$wt" && bash "$s" >/dev/null 2>&1) || checks=false; }
   done

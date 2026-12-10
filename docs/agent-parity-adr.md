@@ -93,7 +93,7 @@ The refusal texts Grok returned:
 | `Agent(...)` allows | Skipped (Grok has no `Agent` tool). | An allow only, so nothing is weakened. |
 | Hook handlers with `if` | Dropped (Grok's docs; not probed). | Only the `ci-watch` plugin uses `if` (its PostToolUse push watcher), which is a convenience, not a guard: CI still runs and reports on GitHub. No guard may depend on `if`. |
 | SessionStart context injection (the digests) | The context is not injected (Grok's docs; not probed). | Advisory only, with no enforcement value. |
-| A crashing hook without `onFailure` | **Fails open** (P4a). | Grok honours `"onFailure": "block"` on a project hook (P4b). superhook sets the same field on its PreToolUse guard in its plugin `hooks.json`, where it was **not fired**: plugin-scope parsing is assumed, not measured. superhook itself turns an inner-guard crash into "no decision" by design, so a crashing `pretooluse-bash-guard.js` fails open on **both** agents. `.claude/hooks/tests/*.sh` gate the guard in CI. |
+| A crashing hook without `onFailure` | **Fails open** (P4a). | Grok honours `"onFailure": "block"` on a project hook (P4b). superhook's own `hooks.json` sets `"onFailure": "block"`, and that setting was **NOT fired** in Grok: whether Grok honours it from a plugin is assumed, not measured. superhook also turns an inner-guard crash into "no decision" by design. So the Bash guard's crash behaviour in Grok is **fail-open until proven otherwise**, and a crashing `pretooluse-bash-guard.js` fails open on Claude Code too. `.claude/hooks/tests/*.sh` gate the guard in CI. |
 | Plugin hooks through `acpx claude` | Not loaded (P3, P7 FAIL). | Replays and delegation use native `claude -p`. Revisit when claude-agent-acp loads plugins. |
 
 ## Answer shape
@@ -155,7 +155,10 @@ slower: its median wall time was 111 s against Claude's 70 s, and the nix-module
   forbids looking at history, but nothing enforces that. The bug-fix task came back
   byte-identical to the landed commit from both agents in round 1. Its commit body spells out
   the fix, so that is plausible without cheating, but it is not proven. What would settle it: a
-  replay in a fresh clone truncated at `<sha>^`.
+  replay in a fresh clone truncated at `<sha>^`. `scripts/agent-replay.sh` has that mode
+  (`AGENT_REPLAY_CLEAN_CLONE=<dir>`), but the run was **dropped** (operator, 2026-12-10): a
+  clone outside the trusted checkout has no folder trust, so Claude ignores the project allow
+  list and Grok refuses to start. The caveat stays **UNRESOLVED**.
 - **Diff size is a proxy for closeness.** The blind review read the content; the numbers do
   not.
 - **One run per agent per task is signal.** Model variance can exceed the gap measured.
