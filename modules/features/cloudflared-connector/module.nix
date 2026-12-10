@@ -126,7 +126,10 @@ in
         );
         EnvironmentFile = cfg.tokenFile;
 
-        Restart = "on-failure";
+        # always, not on-failure: an unattended host must never stay down because the
+        # connector exited 0 (a clean exit is not a failure to systemd). A deliberate
+        # `systemctl stop` still wins; Restart= only acts on exits systemd did not order.
+        Restart = "always";
         RestartSec = cfg.restartSec;
 
         # ---- systemd hardening -------------------------------------------------
@@ -156,6 +159,36 @@ in
           "~@resources"
         ];
         SystemCallArchitectures = "native";
+      };
+    };
+
+    # The deferred half of `restartIfChanged = false` above: once a day, at a quiet hour
+    # when no deploy rides the tunnel, restart the connector ONLY if its running binary is
+    # not the deployed one. Without it the connector runs whatever was live at the last
+    # boot. Census 2026-12-09: v2026.10.7 running while nixpkgs shipped 2026.11.1, and
+    # Cloudflare supports a cloudflared release for one year. No upstream option restarts
+    # a restartIfChanged=false unit later (grepped nixpkgs systemd-unit-options), so this
+    # is a oneshot plus a timer, with no state.
+    systemd.services.cloudflared-connector-refresh = {
+      description = "Restart the tunnel connector if it runs a stale cloudflared";
+      serviceConfig.Type = "oneshot";
+      script = ''
+        pid=$(systemctl show -p MainPID --value cloudflared-connector.service)
+        [ "$pid" -gt 0 ] 2>/dev/null || exit 0
+        running=$(readlink -f "/proc/$pid/exe" || true)
+        wanted=$(readlink -f ${cfg.package}/bin/cloudflared)
+        if [ -n "$running" ] && [ "$running" != "$wanted" ]; then
+          echo "connector runs $running, deployed is $wanted: restarting"
+          systemctl restart cloudflared-connector.service
+        fi
+      '';
+    };
+    systemd.timers.cloudflared-connector-refresh = {
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnCalendar = "*-*-* 04:30:00";
+        RandomizedDelaySec = "30m";
+        Persistent = false;
       };
     };
   };
