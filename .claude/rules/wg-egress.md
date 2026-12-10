@@ -17,7 +17,7 @@ Scope: modules/features/wg-egress/**, secrets/wg-*.age, hosts/macos.nix local.wg
   (sN); the label-to-host map lives only in wg-endpoints.age.
 - `agenix -e` is the operator's. Agents never decrypt, cat, test or render a wg-*.age
   or anything under /run/agenix; they verify through status classes, gauges and
-  fleet-doctor E16.
+  fleet-doctor E19.
 - Secret bytes move file-to-file only (redirects, cat into the render). Never put a key,
   password or rendered line on argv, in an environment variable, or under `set -x`.
 - Never read the wg-egress render dir or logs, even to debug. Classify `wireproxy -n`

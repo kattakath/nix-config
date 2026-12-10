@@ -795,6 +795,17 @@
       "vacuousWhen": "no model is declared, the declared list cannot be evaluated, or the daemon is unreachable (skipped)"
     },
     {
+      "id": "FD-E19-wg-roster",
+      "doctor": "fleet-doctor",
+      "section": "fleet-doctor § E19",
+      "shortDescription": "The wg-egress roster's live state disagrees with its declaration: sessions over maxSessions - reserve, a wireproxy neither launchd nor wg-lease supervises, a state directory not 0700, or a listener port the roster does not match",
+      "statusOnFinding": "warn",
+      "checkKey": "macos:wg-roster",
+      "detect": "a narrowed nix eval of darwinConfigurations.macos.config.local.wgEgress (account, enable, each consumer's mode and port; capsule defaults while enable is false) against launchctl list pids, ps wireproxy pid/ppid, scutil --nc list connected com.wireguard.macos tunnels, BSD find/stat of ~/.local/state/wg-egress, and lsof -c wireproxy TCP LISTEN port numbers; prints counts, pids, consumer names and ports only",
+      "evidence": ["OVER-BUDGET", "WG-UNSUPERVISED", "DIR-MODE", "PORT-DOWN", "PORT-UNDECLARED"],
+      "vacuousWhen": "not macOS, local.wgEgress does not evaluate, or launchctl list reads no pid (skipped); per class, an absent state dir (modes) or a roster not enabled / with no consumer (ports)"
+    },
+    {
       "id": "FD-F-main-behind",
       "doctor": "fleet-doctor",
       "section": "fleet-doctor § F",

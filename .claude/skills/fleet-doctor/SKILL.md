@@ -39,7 +39,7 @@ re-add it.
 this repo (`hosts/macos.nix`, `modules/parts/identity.nix`). The cross-repo pin-bump step
 existed only to serve it and collapsed with it; the letter it held is now **D. Nix-config's
 own hygiene**, and there is no step G. **Host re-activation did NOT collapse** — it is step
-F below. The checklist runs A, B, C, D, E, E2–E18, F.
+F below. The checklist runs A, B, C, D, E, E2–E19, F.
 
 `activate` did NOT go with it. The CLI that was retired was [redacted]'s
 freshness-gated one; this repo grew its own the same day (`packages/activate.nix`,
@@ -748,6 +748,93 @@ done
 `ollama pull <tag>`, run by hand (a multi-GB download, never at activate). **Scope:** declared
 tags only; a model pulled but never declared is not reported.
 
+### E19. wg-egress roster: sessions, supervision, modes, ports (macos) — `FD-E19-wg-roster`
+
+The provider account admits `maxSessions` live WireGuard sessions, and `reserve` of them belong
+to the phone and other devices (`local.wgEgress`, ADR-023 in `docs/wireproxy-bind-adr.md`). The
+roster's eval-time admission proves only what Nix declares; this step counts what runs. It reads
+the roster's numbers, consumer names, modes and ports only, never `dns`, labels, keys or confs.
+It prints counts, pids, consumer names, port numbers and finding classes. It never prints a
+launchd label (the pre-roster lanes still carry place-like names), a host, an address or a
+path under the render or log directories, which agents may not read (`.claude/rules/wg-egress.md`).
+Report only:
+
+```bash
+set -u
+command -v scutil >/dev/null || { echo "skipped: no scutil (not macOS)"; exit 0; }
+# The roster, narrowed at eval: never the whole attrset (dns holds resolver addresses).
+# WG_ROSTER_JSON (the same shape) overrides it, for a test's fake roster.
+if [ -n "${WG_ROSTER_JSON:-}" ]; then r=$WG_ROSTER_JSON; src=WG_ROSTER_JSON
+else
+  r=$(nix eval --json "$snap#darwinConfigurations.macos.config.local.wgEgress" --apply \
+    'c: { inherit (c) enable account; consumers = builtins.mapAttrs (_: x: { inherit (x) mode; port = x.listener.port; }) c.consumers; }') \
+    || { echo "skipped: could not evaluate local.wgEgress"; exit 0; }
+  src=$(printf '%s' "$r" | jq -r 'if .enable then "the macos roster" else "capsule defaults (enable = false)" end')
+fi
+budget=$(printf '%s' "$r" | jq '.account.maxSessions - .account.reserve')
+echo "budget: $budget (maxSessions - reserve, from $src)"
+# Sessions: every live wireproxy, plus WireGuard.app's CONNECTED tunnels. Supervised means
+# launchd holds the pid (a pid in `launchctl list`, so a `nohup` orphan re-parented to
+# launchd still fails) or a wg-lease process is its parent.
+lpids=$(launchctl list | awk 'NR > 1 && $1 ~ /^[0-9]+$/ { print $1 }')
+[ -n "$lpids" ] || { echo "skipped: launchctl list read no pid"; exit 0; }
+wp=$(ps -axo pid=,ppid=,comm= | awk '$3 ~ /(^|\/)wireproxy$/ { print $1, $2 }')
+agents=0 leased=0 loose=0
+while read -r pid ppid; do
+  [ -n "$pid" ] || continue
+  if printf '%s\n' "$lpids" | grep -qx "$pid"; then agents=$((agents + 1))
+  elif ps -o args= -p "$ppid" 2>/dev/null | grep -q '/bin/wg-lease\( \|$\)'; then leased=$((leased + 1))
+  else loose=$((loose + 1)); echo "WG-UNSUPERVISED: pid $pid (parent pid $ppid)"; fi
+done <<EOF
+$wp
+EOF
+app=$(scutil --nc list | grep -F '(com.wireguard.macos)' | grep -cF '(Connected)')
+s=$((agents + leased + loose + app))
+echo "sessions: $s (launchd $agents, wg-lease $leased, unsupervised $loose, app $app)"
+[ "$s" -le "$budget" ] || echo "OVER-BUDGET: $s > $budget"
+hd=$HOME/.local/state/wg-egress/holders
+[ -d "$hd" ] && echo "lease holders: $(find "$hd" -type f | grep -c '')"
+# Modes: the state tree (status classes, lease holders) is 0700 throughout.
+sd=$HOME/.local/state/wg-egress
+if [ -d "$sd" ]; then
+  echo "state dirs: $(find "$sd" -type d | grep -c '')"
+  find "$sd" -type d ! -perm 700 -exec /usr/bin/stat -f 'DIR-MODE %Lp: %N' {} \; | sed "s#$HOME#~#"   # BSD stat
+else echo "state dirs: 0 (absent)"; fi
+# Ports: roster listener ports against wireproxy's own TCP listeners (port numbers only).
+if [ "$(printf '%s' "$r" | jq .enable)" = true ]; then
+  want=$(printf '%s' "$r" | jq -r '.consumers | to_entries[] | "\(.value.port) \(.key) \(.value.mode)"')
+  have=$(/usr/sbin/lsof -nP -a -c wireproxy -iTCP -sTCP:LISTEN -Fn 2>/dev/null \
+    | sed -n 's/^n.*:\([0-9][0-9]*\)$/\1/p' | sort -u)
+  echo "roster listeners: $(printf '%s\n' "$want" | grep -c .)"
+  printf '%s\n' "$want" | grep . | while read -r port name mode; do
+    [ "$mode" = always-on ] || continue   # an on-demand port listens only under a lease
+    printf '%s\n' "$have" | grep -qx "$port" || echo "PORT-DOWN: $name :$port"
+  done
+  printf '%s\n' "$have" | grep . | while read -r port; do
+    printf '%s\n' "$want" | grep -q "^$port " || echo "PORT-UNDECLARED: :$port"
+  done
+else echo "skipped: roster not enabled (port drift)"; fi
+```
+
+The `budget:` line names its source. While `local.wgEgress.enable` is false, the numbers are the
+capsule's defaults as the macos config evaluates them. Each class is a finding:
+
+| Class | Meaning | Remedy (the operator's) |
+|---|---|---|
+| `OVER-BUDGET` | live sessions exceed `maxSessions − reserve`, so the phone can be refused | stop a lane, or disconnect the app's tunnel |
+| `WG-UNSUPERVISED` | a wireproxy launchd does not hold and no `wg-lease` parents: an out-of-band spawn the budget never admitted | stop that pid; make the lane a roster consumer |
+| `DIR-MODE` | a directory under `~/.local/state/wg-egress` is not 0700 | `chmod 0700` it |
+| `PORT-DOWN` | an always-on consumer's roster port has no wireproxy listener | read its status class (`~/.local/state/wg-egress/status/<consumer>`) |
+| `PORT-UNDECLARED` | a wireproxy listens on a port no consumer declares (a pre-roster lane during the move counts) | move the lane into the roster, or retire it |
+
+VACUOUS, not clean: a `skipped:` line (no scutil, the roster did not evaluate, or `launchctl
+list` read no pid); `state dirs: 0` for the mode rule; `skipped: roster not enabled` and
+`roster listeners: 0` for port drift. `sessions: 0` with a pid-bearing launchctl list is clean.
+**Scope:** the `wg-lease` parent test waits for `wg-lease` itself and was never exercised
+before it. Stale render directories are not checked here, because agents may not read the
+render directory; the `wg_stale_generation` gauge covers generations. A pid whose parent shell
+already exited reads `WG-UNSUPERVISED` even when the spawn was deliberate.
+
 ### F. Host re-activation — `FD-F-*`
 
 **Audit** reports `FD-F-*` only. **Fix** re-activates, and only if repos touched in this run
@@ -821,6 +908,7 @@ The health+json file is the report; this block points at it and reads from it.
 - **Undeclared apps (macos):** none | `<App>.app` (candidate cask `<token>` or none) — report only
 - **Google Cloud APIs:** live = declared (N) | <api> live only / declared only — report only
 - **Transcript keys (macos):** none (N files scanned) | KEYED <n> <path>, … — report only
+- **wg-egress roster (macos):** N sessions ≤ budget B | OVER-BUDGET / WG-UNSUPERVISED / DIR-MODE / PORT-* — report only
 - **Hosts:** macos re-activated (branch@rev built) | skipped (why) | NOT activated — main checkout behind origin
 - **Verdict:** CLEAN | FIXED (list what) | NEEDS ATTENTION (why, and what needs a human decision)
 ```
