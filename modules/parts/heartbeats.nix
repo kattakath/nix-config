@@ -126,9 +126,10 @@ in
   config.fleet = {
     heartbeats = {
       # WIRED: the Cloudflare Worker raspberry-tunnel-connector-probe
-      # (infra/cloudflare/tunnel-connector-probe.{nix,js}), cron */15. /fail = a second
-      # connector on the raspberry tunnel for over 10 min (a cloned SD card). A probe that
-      # cannot read the API sends nothing, so it pages as overdue, never as /fail. period 900 matches the cron; grace 1800 lets one missed tick pass without
+      # (infra/cloudflare/tunnel-connector-probe.{nix,js}), whose cron is DERIVED from this
+      # period. /fail = a second connector on the raspberry tunnel for over 10 min (a cloned
+      # SD card). A probe that cannot read the API sends nothing, so it pages as overdue,
+      # never as /fail. grace 1800 lets one missed tick pass without
       # paging. A Worker, not a workflow, so heartbeat-workflow-parity has no pinger for it.
       raspberry-tunnel-connectors = {
         period = 900;

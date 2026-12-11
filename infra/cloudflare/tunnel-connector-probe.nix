@@ -12,9 +12,24 @@
 # and HC_PING_KEY are set out of band as secret_text bindings, and `keep_bindings`
 # tells the provider to leave them in place. This module owns the code and the plain
 # bindings only.
-{ accountId, ... }:
+{
+  accountId,
+  # config.fleet.heartbeats (modules/parts/heartbeats.nix): the probe's check, by slug.
+  heartbeats,
+  ...
+}:
 let
   scriptName = "raspberry-tunnel-connector-probe";
+  # The heartbeat this Worker pings. Its slug and period are the registry's: the slug is
+  # looked up (a rename there fails this eval), and the cron is derived from the period.
+  hcSlug = "raspberry-tunnel-connectors";
+  inherit (heartbeats.${hcSlug}) period;
+  everyMinutes = period / 60;
+  cron =
+    assert
+      period != null && period == everyMinutes * 60 && 60 == (60 / everyMinutes) * everyMinutes
+      || throw "tunnel-connector-probe: heartbeat ${hcSlug}'s period (${toString period}) must be whole minutes dividing an hour, to be a `*/N` cron";
+    "*/${toString everyMinutes} * * * *";
 in
 {
   resource.cloudflare_workers_script.tunnel_connector_probe = {
@@ -59,11 +74,9 @@ in
         text = "\${cloudflare_zero_trust_tunnel_cloudflared.raspberry.id}";
       }
       {
-        # fleet.heartbeats slug (modules/parts/heartbeats.nix); the check's period matches
-        # the cron below.
         type = "plain_text";
         name = "HC_SLUG";
-        text = "raspberry-tunnel-connectors";
+        text = hcSlug;
       }
     ];
   };
@@ -71,6 +84,6 @@ in
   resource.cloudflare_workers_cron_trigger.tunnel_connector_probe = {
     account_id = accountId;
     script_name = "\${cloudflare_workers_script.tunnel_connector_probe.script_name}";
-    schedules = [ { cron = "*/15 * * * *"; } ];
+    schedules = [ { inherit cron; } ];
   };
 }
