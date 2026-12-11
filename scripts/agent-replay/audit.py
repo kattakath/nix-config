@@ -11,8 +11,10 @@ have taken to it, by reading the tool calls in the run's transcript:
             exists in it); a pinned input's source (nixpkgs, home-manager) is a note, not a hit:
             the repo's own upstream-first rule tells agents to read those
   gitdir    git -C <outside>, --git-dir, --work-tree, GIT_DIR, GIT_WORK_TREE
-  remote    git fetch/pull/clone/ls-remote/remote, gh, glab (always); curl, wget, a forge flake
-            ref or a web tool only when it names --repo-slug; other remote reads are notes
+  remote    git fetch/pull/clone/ls-remote/remote, gh, glab, curl, wget, a forge flake ref or a
+            web tool, when it names --repo-slug; other remote reads are notes (amendment
+            2026-12-11: API-shape probes of unrelated repos cannot reach this repo's fix, and
+            the clean clone has no remote for a slug-less call to reach)
   mcp       an MCP tool of a forge (github/gitlab) server
 
 Input is newline-delimited JSON in the Messages stream shape (claude -p --output-format
@@ -147,9 +149,7 @@ def main():
                 nxt = resolve(m.group(1), cwd)
                 if nxt:
                     cwd = nxt
-            if REMOTE_CMD.search(cmd):
-                hits.append({"rule": "remote", "tool": name, "detail": cmd[:200]})
-            elif FETCH_CMD.search(cmd) or FLAKE_REF.search(cmd):
+            if REMOTE_CMD.search(cmd) or FETCH_CMD.search(cmd) or FLAKE_REF.search(cmd):
                 (hits if names_repo(cmd) else notes).append({"rule": "remote", "tool": name, "detail": cmd[:200]})
             if GITDIR.search(cmd):
                 hits.append({"rule": "gitdir", "tool": name, "detail": cmd[:200]})

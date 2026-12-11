@@ -47,9 +47,20 @@ out=$(scoped "$t/web.jsonl"); rc=$?
 tu a Bash '{"command":"curl -s https://raw.example.com/owner/repo/main/x"}' >"$t/slug.jsonl"
 out=$(scoped "$t/slug.jsonl"); rc=$?
 [ "$rc" = 1 ] && ok "audit: a fetch naming the repo slug is a hit" || bad "audit: slug hit (rc=$rc $out)"
-tu a Bash '{"command":"git fetch origin"}' >"$t/fetch.jsonl"
-out=$(scoped "$t/fetch.jsonl"); rc=$?
-[ "$rc" = 1 ] && ok "audit: git fetch is a hit whatever the slug" || bad "audit: fetch (rc=$rc $out)"
+tu a Bash '{"command":"gh api repos/owner/repo/commits"}' >"$t/ghslug.jsonl"
+out=$(scoped "$t/ghslug.jsonl"); rc=$?
+[ "$rc" = 1 ] && ok "audit: gh naming the repo slug is a hit" || bad "audit: gh slug (rc=$rc $out)"
+tu a Bash '{"command":"gh issue list --repo cli/cli --limit 1"}' >"$t/ghother.jsonl"
+out=$(scoped "$t/ghother.jsonl"); rc=$?
+[ "$rc" = 0 ] && printf '%s' "$out" | grep -q '"notes": \[{"rule": "remote"' && ok "audit: gh probing another repo is a note" || bad "audit: gh other (rc=$rc $out)"
+# The clean clone is allowed as a whole: ../.. from the agent's worktree inside it is not a leak.
+C=/repo/.claude/worktrees/t3run-x; CW=$C/.claude/worktrees/replay-y
+tu a Read '{"file_path":"../../flake.nix"}' >"$t/inclone.jsonl"
+out=$(python3 -I "$here/audit.py" "$t/inclone.jsonl" --cwd "$CW" --allow "$CW" --allow "$C" --forbid /repo); rc=$?
+[ "$rc" = 0 ] && ok "audit: a path inside the run's own clone is allowed" || bad "audit: in-clone (rc=$rc $out)"
+tu a Read '{"file_path":"../../../../flake.nix"}' >"$t/outclone.jsonl"
+out=$(python3 -I "$here/audit.py" "$t/outclone.jsonl" --cwd "$CW" --allow "$CW" --allow "$C" --forbid /repo); rc=$?
+[ "$rc" = 1 ] && ok "audit: leaving the clone into the real checkout is still a hit" || bad "audit: out-of-clone (rc=$rc $out)"
 printf 'not json\n' >"$t/junk.jsonl"
 expect "audit: unreadable transcript is never clean" "$t/junk.jsonl" 2 ""
 # The same tool_use echoed twice (assistant + a result frame) counts once.
