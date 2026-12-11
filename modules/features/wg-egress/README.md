@@ -52,7 +52,7 @@ Classes: `role-missing`, `role-keys`, `endpoints-missing`, `endpoints-syntax`, `
 
 ## The lease
 
-`wg-lease run <c> [-w S] -- cmd` / `hold <c>` / `env <c>` / `status` (on PATH) gives an
+`wg-lease run <c> [-w S] -- cmd` (on PATH; every verb: its `usage` in `packages/wg-lease.nix`) gives an
 `on-demand` consumer one of the `S_od` slots under `~/.local/state/wg-egress/slots/` (util-linux
 `flock`, fd 9; the pair lock is fd 8), starts the launcher with both inherited, waits for the
 listener (one request through it, 20 s), runs the command with `8>&- 9>&-`, then TERMs wireproxy
