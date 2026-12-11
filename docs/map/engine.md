@@ -388,6 +388,8 @@ The layer exists for its files' shape rather than their count:
 - **`modules/_lib/store-retention.nix`** — the fleet's ONE store-retention policy (keep 3
   generations, 3-day window, daily, `min-free`/`max-free`), read by `modules/nixos/core.nix`,
   `modules/darwin/nix.nix` and the darwin `nix.settings` in `compose.nix` (ADR-017).
+- **`modules/_lib/unpushed-rpo.nix`** — the unpushed-work RPO in hours, read by
+  `packages/unpushed-report.nix` (its `--stale-hours` default) and the grafana unpushed rule.
 - **`modules/_lib/binary-cache.nix`** — the cache-client settings every host shares (the narinfo
   TTL), read by `modules/nixos/nix-cache.nix` and the darwin daemon settings in `compose.nix`.
 - **`modules/_lib/terranix-stacks.nix`** — the terranix stack names and each one's state-dir name,

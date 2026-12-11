@@ -62,7 +62,7 @@ source that errors is skipped and counted in fleet_gauges_source_errors, never f
   unpushed_stale_items, unpushed_exempt_items
       The RPO (~one day): `unpushed-report --json --no-remote-check` (UNPUSHED_REPORT,
       packages/unpushed-report.nix). Stale = local branches with a commit on no remote,
-      and stashes, older than 24 h and not in the hand-placed exempt file; exempt = the
+      and stashes, older than its --stale-hours and not in the hand-placed exempt file; exempt = the
       ones that file lists, any age. NO labels: a repo or branch name is data. A failed
       git read or an exempt file that exists but cannot be read is an `unpushed` source
       error and no gauge, never a 0. Dirty files and detached-HEAD commits are not items.
