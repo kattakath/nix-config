@@ -340,7 +340,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
-      - uses: kattakath/.github/actions/gate@3a1a3c59c92aa76e77d52e52313499182feb4864 # v1.0.0
+      - uses: kattakath/.github/actions/gate@a902bd23874fac263d47e9dd2f70c96dd945ea61 # v1.2.0
         with:
           needs: ${{ toJSON(needs) }}
           # A deliberate SECOND copy of the heavy `if:`. If the copies drift, gate

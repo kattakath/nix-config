@@ -77,7 +77,7 @@ jobs:
       # Push the build's realised closure to kattakath, EXCEPT the finished image
       # (it ships via the Release). pushFilter drops the sd-image .img* — so the
       # raspberry toplevel/kernel is warmed but the dd-able artifact stays out of the tier.
-      - uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
+      - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
         with:
           name: kattakath
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
@@ -240,7 +240,7 @@ jobs:
 
       - name: Publish to installer-latest release
         if: ${{ inputs.publish }}
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           tag_name: installer-latest
           name: "raspberry SD image (latest)"
