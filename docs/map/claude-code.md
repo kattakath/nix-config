@@ -87,8 +87,10 @@ It holds the **all-projects, machine-wide** context this repo installs on `macos
   `context` (already defined as a PATH in `modules/home/default.nix` — a second path definition is
   a hard eval error, not a merge; use another `rules.<name>`), or reach for the `rulesDir` form
   (upstream asserts `rules` XOR `rulesDir`).
+- **`claude/grok-rules/clause-check.md`** — Grok-only calibration rule, loaded through managed
+  `paths.extra_rule_dirs` when `local.grokManagedConfig.calibrationRules` is on (default off; ADR-025).
 
-Both are source-path literals (`../../claude/CLAUDE.md`), so they are repo-relative and
+All three are source-path literals (`../../claude/CLAUDE.md`), so they are repo-relative and
 content-hashed into the store — see `CLAUDE.md` § Code Style on the two path axes.
 
 ### `.claude/commands/`

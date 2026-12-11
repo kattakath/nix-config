@@ -1147,6 +1147,12 @@ in
               # deny 41 - 2 Skill() + 6 Read(//) that also gain an Edit(); ask 105, none dropped.
               minDeny = 45;
               minAsk = 105;
+              # The calibration flag FORCED each way, so the check holds whatever the host sets.
+              calArm =
+                on:
+                (config.flake.darwinConfigurations.macos.extendModules {
+                  modules = [ { local.grokManagedConfig.calibrationRules = lib.mkForce on; } ];
+                }).config.system.build.grokManagedConfig;
             in
             pkgs.runCommand "grok-managed-config"
               {
@@ -1182,6 +1188,9 @@ in
                   )
                 );
                 autoUpdaterEnv = hm.home.sessionVariables.GROK_DISABLE_AUTOUPDATER or "";
+                calOn = calArm true;
+                calOff = calArm false;
+                calSource = ../../claude/grok-rules/clause-check.md;
                 nativeBuildInputs = [
                   pkgs.python3
                   pkgs.jq
@@ -1358,10 +1367,30 @@ in
                     fail.append("requirements sets denied_mcp_servers: a bare-name deny blocks Grok's only route to that server (ADR-025 phase 3); re-read the ADR before adding one")
                 if env["autoUpdaterEnv"] != "1":
                     fail.append("home.sessionVariables.GROK_DISABLE_AUTOUPDATER is not \"1\"")
+                # Calibration rules (task #32), read from each forced arm's GENERATED file: on lists
+                # exactly one absolute dir holding the source's bytes as its only *.md, DIRECTLY
+                # (Grok scans no subdirectory); off emits no `paths`; on differs only by `paths`.
+                on_cfg = tomllib.load(open(env["calOn"], "rb"))
+                off_cfg = tomllib.load(open(env["calOff"], "rb"))
+                dirs = on_cfg.get("paths", {}).get("extra_rule_dirs")
+                if not isinstance(dirs, list) or len(dirs) != 1:
+                    fail.append(f"calibrationRules on: paths.extra_rule_dirs is {dirs!r}, want exactly one dir")
+                else:
+                    d = dirs[0]
+                    mds = sorted(n for n in os.listdir(d) if n.endswith(".md")) if os.path.isabs(d) and os.path.isdir(d) else None
+                    rule = os.path.join(d, "clause-check.md")
+                    if mds != ["clause-check.md"] or not os.path.isfile(rule):
+                        fail.append(f"calibrationRules on: {d} must hold clause-check.md directly as its only *.md, found {mds!r}")
+                    elif open(rule, "rb").read() != open(env["calSource"], "rb").read():
+                        fail.append("calibrationRules on: the rendered clause-check.md differs from claude/grok-rules/clause-check.md")
+                if "paths" in off_cfg:
+                    fail.append(f"calibrationRules off: a [paths] table is emitted ({off_cfg['paths']!r})")
+                if {k: v for k, v in on_cfg.items() if k != "paths"} != off_cfg:
+                    fail.append("calibrationRules changes more of the managed config than [paths]")
                 if fail:
                     print("grok-managed-config:\n  " + "\n  ".join(fail), file=sys.stderr)
                     sys.exit(1)
-                print(f"grok managed config parses; deny {len(deny)} (floor {min_deny}), ask {len(ask)} (floor {min_ask}); every managed-floor rule reaches Grok; sandbox fleet-guard denies all {len(want)} secret paths; env policy drops BASH_ENV/ENV; requirements pins {v}, profile {pinned}, allowlist = the {len(want_mp)} declared git marketplaces")
+                print(f"grok managed config parses; deny {len(deny)} (floor {min_deny}), ask {len(ask)} (floor {min_ask}); every managed-floor rule reaches Grok; sandbox fleet-guard denies all {len(want)} secret paths; env policy drops BASH_ENV/ENV; requirements pins {v}, profile {pinned}, allowlist = the {len(want_mp)} declared git marketplaces; calibrationRules on lists one rule dir holding clause-check.md, off emits no [paths]")
                 PY
               '';
 

@@ -195,6 +195,25 @@ replay", tab "P1 re-measure"; the method is ADR-024's replay (`scripts/agent-rep
 - **The gap to port first** (N6+): completeness against every task clause. Grok's misses were
   edge clauses the headline fix left open.
 
+## Calibration rule (task #32, 2026-12-11): rendered, default off
+
+The first port of that gap. The A/B that decides whether it ships is **not run yet**.
+
+- **Source:** `claude/grok-rules/clause-check.md`, which is Grok-only, so Claude never renders it.
+  It is generic: before the final message, number every clause of the task and cite the evidence for each.
+- **Render:** `local.grokManagedConfig.calibrationRules` (default **false**) adds managed
+  `paths.extra_rule_dirs`, pointing at a single-file store directory. Off, `managed_config.toml`
+  is byte-identical to before (same store path). The key is Managed `user`, so a user `[paths]` can
+  override it. Whether arrays merge or replace is unverified.
+- **Checks:** `checks.grok-managed-config` forces both arms via `extendModules`. With the flag on,
+  it must list one directory that holds the source's bytes directly. With it off, no `[paths]`.
+  Each assertion was seen failing under a mutation.
+- **Probe P22** (model-free): the `/etc` config's rule appears in `grok inspect` as `global`. With
+  the flag off it reports OBSERVED. **Pending activation with the flag on.** Measured instead
+  through a throwaway `GROK_HOME` (user scope): the store directory's `clause-check.md` loads as `global`.
+- **Planned A/B:** fresh runs of the four gap tasks in an off/on/on/off block order. It is decided on the
+  known-missed clauses plus per-task completeness. Its escalation arm is a Grok `Stop` hook carrying the same text.
+
 ## Reopen when
 
 Grok changes its hook or permission surface (a version bump): rerun the smoke script in both modes.
