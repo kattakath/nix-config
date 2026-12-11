@@ -57,6 +57,9 @@ let
       url = wgUrl c;
     }) (lib.filterAttrs (_: c: wgUrl c != null) wgConsumers);
     wgEgressConsumers = lib.mapAttrs (_: c: c.mode) wgConsumers;
+    # mail-cloak's listener IS the wg-egress `mail` consumer's (hosts/macos.nix), so its
+    # port is the probe's default when the plugin config names none.
+    mailCloakDefaultPort = wgConsumers.mail.listener.port or null;
     # S_od, the one source of the slot count (wg-lease is built from the same value).
     wgLeaseSlots = if wgOn then lib.max 0 wg.derived.S_od else null;
     inherit agenixSecretsDir;
@@ -114,7 +117,7 @@ in
     mailCloakConfig = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
-      description = "The mail-cloak plugin's hand-placed config; its SOCKS_HOST/SOCKS_PORT (plugin defaults 127.0.0.1:25344) is the egress probe's listener. null = mail-cloak is not probed. The wg-egress consumers are probed regardless.";
+      description = "The mail-cloak plugin's hand-placed config; its SOCKS_HOST/SOCKS_PORT is the egress probe's listener (absent: loopback and the wg-egress `mail` consumer's listener port). null = mail-cloak is not probed. The wg-egress consumers are probed regardless.";
     };
     sdReleaseRepo = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
