@@ -89,10 +89,9 @@ PRs need no runner fallback), and day-to-day local aarch64-linux builds use the 
 Linux builder. The ruleset's required checks:
 [`auto-merge-and-merge-queue.md`](../auto-merge-and-merge-queue.md).
 
-Do **not** read that as "the Mac has no runners": `macos` declares self-hosted runners — two
-bare-metal ephemeral runners on the **`dontsell-ai`** org
-(`modules/darwin/github-runner.nix`, [`modules-darwin.md`](modules-darwin.md)) and one Tart-VM GitLab runner
-(`local.tart.gitlabRunner`); the Tart GitHub lane (`local.tart.githubRunners.*`) was retired 2026-12-10. None of them serve *this* repo's CI. The facts are about different repos.
+Do **not** read that as "the Mac has no runners": `macos` declares one self-hosted runner, a
+Tart-VM **GitLab** runner (`local.tart.gitlabRunner`). Both GitHub lanes, the bare-metal
+`dontsell-ai` one and the Tart one, were retired 2026-12-10 ([`modules-darwin.md`](modules-darwin.md)). It does not serve *this* repo's CI. The facts are about different repos.
 
 Also in `.github/workflows/`: `auto-merge.yml`, `status-labels.yml` (the shared derived
 `auto-merge`/`merge-queue` labels), `build-devcontainer.yml` (its job body is the reusable

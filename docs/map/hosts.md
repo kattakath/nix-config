@@ -102,10 +102,9 @@ they bite any future second account:
   would have to be listed again in such an account's block, or its activation starts
   aborting anew.
 
-- **`macos.nix`** — the darwin client host. Imports `../modules/darwin/github-runner.nix` and
-  enables `local.macosGithubRunner` (its `count` is set here) for the **`dontsell-ai`** org (see [`modules-darwin.md`](modules-darwin.md)
-  § `github-runner.nix`) — nix-config's *own* CI is fully GitHub-hosted and uses no runner, but
-  this Mac is not runner-free. Also configures the `tart-vms` capsule (in `mkDarwin`'s BASE module
+- **`macos.nix`** — the darwin client host. Its bare-metal GitHub runner lane
+  (`local.macosGithubRunner`, `dontsell-ai`) was retired 2026-12-10; the App key stays declared
+  here with no consumer ([`modules-darwin.md`](modules-darwin.md) § `github-runner.nix`). Configures the `tart-vms` capsule (in `mkDarwin`'s BASE module
   list): **`local.tart.baseImages.xcode`**, a digest-pinned Cirrus runner image kept as a local base
   by ONE owner, the `tart-base-images` agent (pull, host-key pin, GC of superseded `tr-base-*`).
   Base and pin are content-keyed by `oci@digest`, so a digest bump renames both
