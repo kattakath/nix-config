@@ -1162,6 +1162,10 @@ in
                 sandbox = hm.local.grokSandbox.file;
                 secretPaths = builtins.toJSON (import ../_lib/secret-read-paths.nix);
                 sandboxInstall = pkgs.callPackage ../../packages/grok-sandbox-install.nix { };
+                # The command activation REALLY runs: the cases above drive `install` directly, so
+                # they could not see the module call it without its subcommand (2026-12-11:
+                # activation stopped on a usage error).
+                sandboxActivation = hm.home.activation.grokSandbox.data;
                 # The secrets loader as rendered, so the env policy's sentinel is the loader's own.
                 loader =
                   pkgs.writeText "secrets-loader.sh"
@@ -1173,6 +1177,8 @@ in
               }
               ''
                 python3 -I ${../../packages/grok-sandbox-install-test.py} "$sandboxInstall/bin/grok-sandbox-install" "$sandbox" >&2
+                printf '%s' "$sandboxActivation" | grep -q 'bin/grok-sandbox-install install --grok ' \
+                  || { echo "home.activation.grokSandbox does not call 'grok-sandbox-install install'" >&2; exit 1; }
                 printf '%s' "$secretPaths" > secret-paths.json
                 jq '.permissions.deny // []' "$managed" > managed-deny.json
                 python3 -I - "$grok" managed-deny.json ${toString minDeny} ${toString minAsk} "$marker" "$guardRun" ${mac.local.grokManagedConfig.guardMode} \
