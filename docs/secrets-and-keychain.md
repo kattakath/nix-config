@@ -61,25 +61,22 @@ so the old operator-only vault was a second copy that went stale on every rotati
   never decrypts anything with its host key** for it: a fresh SD flash rotates that key, so a
   host-decrypted token would lock out the tunnel, the sole remote path in.
 
-### 1–3. `gh-app-dontsell-ai-key.age`, `gitlab-runner-token.age`, `chrome-enrollment-token.age` — host-decrypted on `macos`
+### 1–2. `gitlab-runner-token.age`, `chrome-enrollment-token.age` — host-decrypted on `macos`
 
-The GitLab runner's token, a GitHub App key kept with no consumer, and Chrome's browser
+The GitLab runner's token and Chrome's browser
 enrollment token. Recipients are the operator **plus the `macos` SSH host key**, so these *are* decrypted at
 activation into `/run/agenix/<name>` by the host itself.
 
 | Secret | Consumer | Content |
 |---|---|---|
-| `gh-app-dontsell-ai-key.age` | **none since 2026-12-10** — its reader, the bare-metal runner lane `local.macosGithubRunner`, retired ([`macvm-readd-runbook.md`](macvm-readd-runbook.md) restores it). `hosts/macos.nix` keeps it declared, root-owned, pending the operator's revoke decision | GitHub App RS256 `.pem` |
 | `gitlab-runner-token.age` | `local.tart.gitlabRunner` — renders `config.toml` at agent start | the bare `glrt-` token, one line |
 | `chrome-enrollment-token.age` | `local.chromeEnterprise` (`modules/darwin/chrome-enterprise.nix`) — the only one with a custom `path`: agenix links it to `/Library/Google/Chrome/CloudManagementEnrollmentToken`, where Chrome reads it as the login user | the bare enrollment token, one line |
 
-**One `gh-app-*` file, one agenix copy of the App key.** It authenticates as the
-`ismailkattakath-ci` App. Until 2026-12-10 a login-user twin,
-`gh-app-fleet-key.age`, held identical key material for the Tart GitHub lane; it was retired with
-that lane ([`macvm-readd-runbook.md`](macvm-readd-runbook.md)). Rotate the App key with `age -R`
-and a recipient-tag check — never `agenix -e`. `secrets/secrets.nix` carries the full App history (this App replaced
-the retired `kattakath-fleet-ci`, `kattakath-ci` and `dontsell-ai` Apps on 2026-09-06) and the
-two-key split against the `kattakath` org secret `CI_BOT_APP_PRIVATE_KEY`.
+**No `gh-app-*` file since 2026-12-10.** Both agenix copies of the `ismailkattakath-ci` App
+key retired with the GitHub runner lanes that read them; the operator revokes that key at the
+App (only it: match its `pub-sha256` digest in git history). The App itself stays: the `kattakath` org secret `CI_BOT_APP_PRIVATE_KEY` (its
+other key) runs the fleet's CI bot workflows. Restoring a runner lane means a NEW App key
+([`macvm-readd-runbook.md`](macvm-readd-runbook.md)); the App's history is in git.
 
 That is safe here for the reason it wasn't for `raspberry`: `macos` is a persistent machine whose host
 key isn't reflashed, and the keys never leave it. (The GitLab `glrt-` token is long-lived by

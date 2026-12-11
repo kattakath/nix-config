@@ -409,9 +409,7 @@ Claude state archive (`modules/parts/hosts.nix`) both import it.
 - **No vault for `raspberry`'s tunnel token** (retired 2026-12-10): the cf-tunnel state holds
   it, `cf-tunnel-token` reads it to a file for the FIRMWARE plant, `cf-tunnel-rotate` rotates it.
 - **Host-decrypted on `macos` at activation.** Recipients are operator **+ the `macos` host
-  key**, landing in `/run/agenix/`: `gh-app-dontsell-ai-key.age` (a GitHub App RS256 key with NO
-  consumer since both GitHub runner lanes retired 2026-12-10, kept pending a revoke decision),
-  `gitlab-runner-token.age` (the `glrt-` token `local.tart.gitlabRunner` renders its `config.toml`
+  key**, landing in `/run/agenix/`: `gitlab-runner-token.age` (the `glrt-` token `local.tart.gitlabRunner` renders its `config.toml`
   from) and `chrome-enrollment-token.age` (Chrome Enterprise Core's browser enrollment token,
   which `local.chromeEnterprise` also links to the path Chrome reads). The host-decryption path
   is live; do not describe it as unused.

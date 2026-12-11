@@ -139,20 +139,6 @@ in
   # these faces; `chrome.fontSettings.setFont` is extension-only.
   fonts.packages = [ pkgs.noto-fonts ];
 
-  # ---- The "ismailkattakath-ci" GitHub App key — KEPT, NO CONSUMER -------------------
-  # Its last reader, the bare-metal dontsell-ai runner lane (`local.macosGithubRunner`),
-  # was retired 2026-12-10: dontsell.ai deploys from GitHub-hosted runners and no workflow
-  # asks for a self-hosted one (docs/macvm-readd-runbook.md restores the lane). Whether to
-  # revoke this key is the operator's decision, pending; until then it stays declared, with
-  # the SAME name, owner and mode the lane gave it, so activation keeps decrypting it to the
-  # same root-only path and the revoke-or-restore choice stays open. Rotation story:
-  # secrets/secrets.nix.
-  age.secrets."gh-app-dontsell-ai-key" = {
-    file = ../secrets/gh-app-dontsell-ai-key.age;
-    owner = "root";
-    mode = "0400";
-  };
-
   # ---- Tart-VM CI (the tart-vms capsule, `local.tart` below) ---------------------
   # Every job gets a disposable macOS VM clone of a local base; the VM is the isolation
   # boundary. Apple caps concurrent macOS guests at TWO; the slot semaphore shares that

@@ -195,8 +195,8 @@ Part of the [repo map](../repo-map.md) — the full fleet architecture.
 - **`github-runner.nix` — RETIRED 2026-12-10.** `local.macosGithubRunner` ran `dontsell-ai`'s
   bare-metal self-hosted GitHub Actions runners (root mints a GitHub App registration token, then
   drops to `_github-runner-NN`). dontsell.ai now deploys from GitHub-hosted runners and no
-  workflow asks for a self-hosted one. The App key `gh-app-dontsell-ai-key.age` stays declared in
-  `hosts/macos.nix` with no consumer, pending a revoke decision. Restore:
+  workflow asks for a self-hosted one. Its App key `gh-app-dontsell-ai-key.age` was retired the same
+  day (the operator revokes it at the App). Restore:
   [`macvm-readd-runbook.md`](../macvm-readd-runbook.md) § Restoring the bare-metal GitHub lane.
 
 - **`ollama-daemon.nix`** — `local.ollamaDaemon`: ONE machine-wide `ollama serve`, so

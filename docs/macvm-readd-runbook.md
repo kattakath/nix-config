@@ -140,13 +140,12 @@ retiring commit, and its `^` is the tree to restore from.
    header holds the why: the privilege split, where the token travels, the wake-assertion hook.
 2. Re-wire `hosts/macos.nix` from the same tree: the import, the `fleetAppId`, `dontsellOrg` and
    `dontsellInstallationId` let bindings, and the `local.macosGithubRunner` block (`count = 2`).
-   **Delete the kept `age.secrets."gh-app-dontsell-ai-key"` block first**: the module declares
-   that secret itself, so keeping both is a duplicate definition.
 3. Re-add the `fleetAppId` entry to `checks.values-once` (`modules/parts/checks.nix`), and the
    `org.nixos.github-runner-macos-*` boot-race exemption to `packages/launchd-doctor.nix` (with
    its row in the fleet-doctor skill's E3 table).
-4. **The key.** If the operator revoked it meanwhile, generate a new App private key and
-   re-encrypt `secrets/gh-app-dontsell-ai-key.age` with `age -R`, never `agenix -e`
+4. **The key.** It was retired 2026-12-10 (file and recipients entry removed; the operator
+   revokes it at the App): generate a new App private key, add a `secrets/secrets.nix` entry and encrypt
+   `secrets/gh-app-dontsell-ai-key.age` with `age -R`, never `agenix -e`
    ([`secrets-and-keychain.md`](secrets-and-keychain.md)).
 5. **The users.** The retirement dropped `users.users` and `users.knownUsers` together, so
    nix-darwin left `_github-runner-01`/`-02` (uid/gid 541/542) and `/var/lib/github-runner-*`,
