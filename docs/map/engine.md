@@ -205,12 +205,13 @@ modules sit in `mkDarwin`'s **base list**, so EVERY `mkDarwin` composition evalu
 the one exported host (`macos`) and the stranger-identity Mac that
 `checks.<system>.template-consumer` composes alike, not just the host that enables them.
 
-- **Owns:** `local.tart.githubRunners.*` (ephemeral Tart-VM-per-job runners), `local.tart.gitlabRunner`,
-  `local.tart.runnerSlots` / `local.tart.runnerStateDir`, `local.tart.baseImages` (one pull/pin/GC owner), and five packages.
+- **Owns:** `local.tart.gitlabRunner`, `local.tart.runnerSlots` / `local.tart.runnerStateDir`,
+  `local.tart.baseImages` (one pull/pin/GC owner), and five packages. The GitHub Tart lane
+  (`local.tart.githubRunners.*`) was retired 2026-12-10.
 - **Seam:** `capsuleModules.darwin` — the RAW seam, for a reason independent of `home.packages`
-  ordering: both runner modules do `imports = [ ./slots.nix ]`, and **the module system dedupes
-  by PATH identity**. `deferredModule` would hand the base list two anonymous
-  `{ imports = [ … ] }` wrappers instead of two deduplicable paths.
+  ordering: the runner module and `base-images.nix` both do `imports = [ ./slots.nix ]`, and
+  **the module system dedupes by PATH identity**. `deferredModule` would hand the base list an
+  anonymous `{ imports = [ … ] }` wrapper instead of a deduplicable path.
 - **It imports its OWN nixpkgs** with the satellite's narrowed `allowUnfreePredicate` (exactly
   `tart` / `packer` / `tart-guest-agent`) rather than riding a blanket `allowUnfree`, so a
   **fourth** unfree package arriving via a nixpkgs bump still fails the build. The darwin modules
@@ -231,11 +232,10 @@ the one exported host (`macos`) and the stranger-identity Mac that
   that these modules are inert in every composition, and nothing measured it.
 - **`./darwin.nix` (`local.tart.vms.*`) was RETIRED 2026-11-02** — it had no consumer.
   [`macvm-readd-runbook.md`](../macvm-readd-runbook.md)'s step 1 restores it from git history.
-- **Two stale `modules/…` references survive** inside `''…''` shell script bodies
-  (`modules/features/tart-vms/packages/tart-runner.nix` and
-  `modules/features/tart-vms/packages/gitlab-tart.nix`). Fixing them changes the script
-  text → the drv → `darwin-system`, so they are **recorded** in `flake-module.nix`'s header
-  rather than silently rotting.
+- **Stale prose inside `''…''` shell script bodies is left alone on purpose:** fixing it
+  changes the script text → the drv → `darwin-system` and restarts a live agent. The GitHub
+  lane's retirement left two such comments naming it (`gitlab-runner.nix`'s `runner` script,
+  `packages/gitlab-tart.nix`'s slot-wait note).
 
 ### `media-cli` (wave 5) — the LARGEST, with the narrowest live surface
 

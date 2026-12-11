@@ -1,8 +1,7 @@
 # local.tart.runnerSlots / local.tart.runnerStateDir — the host-wide concurrent-VM budget
-# and the DURABLE state directory shared by BOTH CI lanes (github-runner.nix's
-# controllers and gitlab-runner.nix's custom executor). Options only; each
-# lane's module imports this file and the module system dedupes the shared
-# path, so a consumer may list either lane or both.
+# and the DURABLE state directory shared by every Tart VM lane (gitlab-runner.nix's
+# custom executor and base-images.nix's owner agent). Options and their assertions
+# only; both modules import this file and the module system dedupes the shared path.
 { config, lib, ... }:
 let
   cfg = config.local.tart;
@@ -73,6 +72,12 @@ in
 
   config.assertions = [
     {
+      # Moved here from the retired GitHub lane module (2026-12-10), which was its
+      # only home; the option it guards is declared in this file.
+      assertion = cfg.runnerSlots <= slotDefaults.max;
+      message = "local.tart.runnerSlots must be <= ${toString slotDefaults.max}: Apple's Virtualization framework refuses a third concurrent macOS guest.";
+    }
+    {
       # 2026-09-05: the default was /tmp/tart-runner. macOS purged it, the
       # pins/ directory ceased to exist, and all three GitHub lanes
       # crash-looped every ~60s with 0 runners registered — silently, for a
@@ -84,7 +89,7 @@ in
       # Measured on OpenSSH_10.3p1: ssh re-tokenizes the argument to
       # `-o UserKnownHostsFile=…` on whitespace (it is a multi-file option),
       # AFTER the shell has handed it over as one argv element — so no amount
-      # of quoting in packages/tart-runner.nix saves a path with a space in
+      # of quoting in the packages/ scripts saves a path with a space in
       # it. Every guest connection would then fail under
       # StrictHostKeyChecking=yes, downstream of the slot acquire, starving
       # the other lane. Hence ~/.local/state and not ~/Library/Application

@@ -103,7 +103,6 @@ secret is re-issuable by the vendor that minted it:
 | Secret | Re-issue from |
 |---|---|
 | `gh-app-dontsell-ai-key.age` | GitHub App settings — generate a new private key |
-| `gh-app-fleet-key.age` | the same App (identical material on purpose — rotate both together) |
 | `gitlab-runner-token.age` | GitLab — re-register the runner |
 
 ## After activating, on a Mac whose old keypair is gone

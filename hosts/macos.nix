@@ -169,17 +169,11 @@ in
   # ---- Tart-VM CI (the tart-vms capsule, `local.tart` below) ---------------------
   # Every job gets a disposable macOS VM clone of a local base; the VM is the isolation
   # boundary. Apple caps concurrent macOS guests at TWO; the slot semaphore shares that
-  # budget across lanes (asserted at eval). Slots, pins and logs live in
-  # local.tart.runnerStateDir (~/.local/state/tart-runner), durable by assertion.
+  # budget across every guest on the host (the ceiling is asserted at eval by the
+  # capsule's slots.nix). Slots, pins and logs live in local.tart.runnerStateDir
+  # (~/.local/state/tart-runner), durable by assertion. The GitHub Tart lane was
+  # retired 2026-12-10 (docs/macvm-readd-runbook.md restores it).
   #
-  # The fleet App key below served the Tart GitHub lanes (`local.tart.githubRunners`),
-  # none enabled since 2026-12-10. It stays declared for a re-added lane; the App's
-  # permission story is in secrets/secrets.nix.
-  age.secrets."gh-app-fleet-key" = {
-    file = ../secrets/gh-app-fleet-key.age;
-    owner = loginName;
-    mode = "0400";
-  };
   # The GitLab lane's glrt- runner token (gitlabRunner.runnerName below,
   # gitlab.com). local.tart.gitlabRunner's agent renders config.toml from it at
   # start — the token never enters the store; secrets/secrets.nix has the

@@ -1,6 +1,5 @@
-# Guest DNS for every CI guest, in both lanes: the ONE snippet that the GitLab prepare shim
-# (packages/gitlab-tart.nix) and the GitHub controller (packages/tart-runner.nix) run
-# inside the guest before the job reaches the network.
+# Guest DNS for every CI guest: the ONE snippet that the GitLab prepare shim
+# (packages/gitlab-tart.nix) runs inside the guest before the job reaches the network.
 #
 # WHY. A Tart guest on the default NAT network gets the host's vmnet bridge
 # (192.168.64.1) as its resolver, by DHCP. The host's mDNSResponder serves that DNS by

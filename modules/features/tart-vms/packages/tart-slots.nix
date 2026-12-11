@@ -1,6 +1,6 @@
 # The host-wide VM-slot semaphore, as a sourceable shell library — the SINGLE
-# protocol every VM-spawning CI system on the host speaks (GitHub local.tart.githubRunners
-# controllers, the GitLab executor shims). Apple's Virtualization framework
+# protocol every VM-spawning job on the host speaks (the GitLab executor shims and
+# the base-image owner's pin guest). Apple's Virtualization framework
 # refuses a third concurrent macOS guest; this is where that budget is shared.
 #
 # Why not `/usr/bin/lockf` — the off-the-shelf answer, and the one that DELETED

@@ -6,11 +6,11 @@
 # modules/services/gitlab-runner.nix): it runs a launchd DAEMON under a
 # dedicated `gitlab-runner` service user, and Tart guests can only boot in the
 # GUI login user's session (Virtualization.framework needs the unlocked
-# data-protection keychain — same constraint as local.tart.githubRunners); its `script =`
+# data-protection keychain); its `script =`
 # also execs a bare-`sh` arg0, and its registration flow is the legacy
 # REGISTRATION_TOKEN model, not the modern glrt- authentication token.
 #
-# Secret delivery is the CONSUMER's job, same contract as local.tart.githubRunners:
+# Secret delivery is the CONSUMER's job:
 # `tokenFile` points at a runtime file holding ONLY the glrt- runner token
 # (agenix output, manual install, …) — no token material transits Nix. The
 # config.toml is rendered AT AGENT START into ~/.config/nix-gitlab-runner/
@@ -23,9 +23,9 @@
 # (`PUT /api/v4/runners/:id --data "tag_list=macos,arm64"`); config.toml has no
 # tags key to render, and the legacy `--tag-list` belonged to the dead
 # REGISTRATION_TOKEN flow. So tags are manual for exactly the same reason
-# minting the token is — same one-time act, same place to do it. GitHub's lanes
-# (local.tart.githubRunners, and nix-config's local.macosGithubRunner) are the
-# opposite: labels ARE declared in Nix and applied at every re-registration.
+# minting the token is — same one-time act, same place to do it. GitHub's runner
+# lane (nix-config's local.macosGithubRunner) is the opposite: labels ARE declared
+# in Nix and applied at every re-registration.
 #
 # GitLab matches a job's `tags:` as a subset of the runner's tag_list, same
 # AND-semantics as GitHub's `runs-on:` — so the same flip order applies, and
@@ -111,9 +111,9 @@ let
   };
 in
 {
-  # Shares local.tart.runnerSlots / local.tart.runnerStateDir with the GitHub lane (the
-  # module system dedupes the double import when a consumer lists both lanes), and
-  # local.tart.baseImages, whose agent keeps the base `defaultImage` names.
+  # local.tart.runnerSlots / local.tart.runnerStateDir (the host-wide slot budget and
+  # durable state), and local.tart.baseImages, whose agent keeps the base
+  # `defaultImage` names.
   imports = [
     ./slots.nix
     ./base-images.nix
@@ -198,10 +198,10 @@ in
     # written off. Upstream's mechanism, upstream's message, one line.
     system.requiresPrimaryUser = [ "local.tart.gitlabRunner" ];
 
-    # Same durable-state mkdir as the GitHub lane, declared here too because
-    # neither module may read the other's options (this one never declares
-    # local.tart.githubRunners). `mkdir -p` is idempotent and preActivation.text is
-    # a lines option, so both declaring it merges cleanly. preActivation is still
+    # Same durable-state mkdir as ./base-images.nix, declared here too because each
+    # module creates the dir it opens logs in. `mkdir -p` is idempotent and
+    # preActivation.text is a lines option, so both declaring it merges cleanly.
+    # preActivation is still
     # the right hook after the 2026-10-02 lane change, for a slightly different
     # reason: home-manager's darwin module runs its activation (which loads this
     # agent and opens StandardOutPath below) from `postActivation`, and pinned
@@ -220,12 +220,16 @@ in
     # `environment.systemPackages` are nix-darwin's; a home-manager sibling would make a
     # darwin-only consumer lose the agent SILENTLY.
     #
-    # The same three traps as ./github-runner.nix § THE SELF-HEALING LANE, which holds the
-    # upstream line citations:
-    #   * the LABEL is PINNED to the live on-disk value: HM's default
+    # Three traps, each cited in the pinned inputs:
+    #   * the LABEL is PINNED to the live on-disk value `org.nixos.<attr>` (nix-darwin's
+    #     own `serviceConfig.Label` default, pinned nix-darwin modules/launchd/default.nix
+    #     interpolating labelPrefix "org.nixos"): HM's default
     #     `org.nix-community.home.<name>` is a DIFFERENT unit and silently drops the
     #     operator's Background Task Management approval;
-    #   * `enable = true` IS REQUIRED: without it this evaluates clean and renders NO plist;
+    #   * `enable = true` IS REQUIRED: HM's `enable` is a mkEnableOption defaulting to
+    #     false that `agentPlists` filters on (pinned home-manager
+    #     modules/launchd/default.nix), so without it this evaluates clean and renders
+    #     NO plist;
     #   * `waitForNixStore = false` + `launcher.*` are EXPLICIT (a capsule may not assume
     #     modules/home/launchd-launcher.nix): upstream's default arg0 is a bare `sh`, which
     #     .claude/rules/launchd-naming.md forbids; this keeps `nix-gitlab-runner`.
