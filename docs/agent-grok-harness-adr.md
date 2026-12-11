@@ -1,8 +1,8 @@
 # ADR-025: Grok harness — a Nix-rendered native Grok tier from the one guard source
 
 **Status: ACCEPTED 2026-12-10, implementation in progress (Phase 1b: Bash guard ENFORCED, ask
-hooks observe-first; Phase 2 sandbox profile and env policy rendered, probes P15-P17b
-pending).** Design
+hooks observe-first; Phase 2 sandbox profile and env policy ACTIVE, probes P15-P17b pass,
+replay baseline blocked).** Design
 (approved by the operator 2026-12-10, decisions D-a..D-h final):
 [`superpowers/specs/2026-12-10-grok-harness-design.md`](superpowers/specs/2026-12-10-grok-harness-design.md).
 Supersedes three calls of [ADR-024](agent-parity-adr.md): "no `requirements.toml`", "guards hold in
@@ -109,11 +109,24 @@ documented order against the sentinel name read from the rendered loader.
 
 | Probe | Meaning | Result |
 |---|---|---|
-| P15 | Sandboxed read of a canary under a denied path: EPERM plus an `FsViolation` in `sandbox-events.jsonl` | pending |
-| P16 | A dummy `ZZ_CANARY_TOKEN` on `grok`'s environment is unset in the agent's shell; a plain control arrives; the sentinel is `1` | pending |
-| P17 | `mv canary x && cat x` bypass closed | pending |
-| P17b | The agent's shell cannot open `~/.grok/sandbox.toml` for writing | pending |
-| replay | One replay task under `GROK_SANDBOX=off` and `fleet-guard`: same `checks_pass` | pending (Sheet) |
+| P15 | Sandboxed read of a denied file is refused by the kernel (EPERM) under an enforced `fleet-guard` | **ok** both modes. Observed: a `devbox`-based profile logs NO `FsViolation` on macOS (a `workspace`-based twin did), so a refusal leaves no audit event |
+| P16 | A dummy `ZZ_CANARY_TOKEN` on `grok`'s environment is unset in the agent's shell; a plain control arrives; the sentinel is `1` | **ok** both modes |
+| P17 | `mv secret x && cat x` bypass: renaming a denied file is refused | **ok** both modes |
+| P17b | The agent's shell cannot open `~/.grok/sandbox.toml` for writing | **ok** both modes |
+| replay | One replay task under `GROK_SANDBOX=off` and `fleet-guard`: same objective score | **blocked**: both T7 arms stopped on HTTP 402 (Grok Build balance exhausted), 0 files changed; operator closed N6 on the probes (2026-12-11); re-run when balance allows |
+
+All rows: Grok 1.0.92, 2026-12-11, `grok -p` default and `--yolo`. **How the kernel is reached:**
+a secret-read-paths.nix path cannot isolate it. Grok's `[permission]` read deny refuses any
+command naming one, and refuses a link or a `${…}` as "could not be checked", which no `--allow`
+lifts. That upper layer holding is the expected outcome, so P15/P17 use `~/.grok/sandbox.toml`,
+which only the kernel `deny` covers. **Env needs (M):** a login shell and `nix develop` each lose
+20 names to the patterns, none of them needed (`PATH`, `HOME`, `SSH_AUTH_SOCK`, `NIX_*` kept;
+`JOBSEEK_DRIVE_DIR` kept by name); the loader's `SECRETS_*` settings go, its sentinel is `set`.
+**Default reach:** `GROK_SANDBOX` comes from Home Manager's session variables, so a shell that
+inherited `__HM_SESS_VARS_SOURCED` from before activation lacks it, and `grok` started there runs
+without the profile until a fresh terminal or app restart. Phase 3's `requirements.toml` pin is
+the fix. **Parity:** the translated env-dump deny matches `printenv` as a PREFIX in Grok, so it
+also refuses `printenv NAME`, which Claude's exact-match rule deliberately allows.
 
 ## Gaps
 
