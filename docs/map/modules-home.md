@@ -290,9 +290,10 @@ in the repo can catch that; see that fixture file's header for the measurement.
   sandbox profile in `~/.grok/sandbox.toml` (`extends = "devbox"`), whose kernel `deny` is
   rendered from `_lib/secret-read-paths.nix` plus Grok's own profile and pins, and
   `GROK_SANDBOX=fleet-guard` as the session default. A PLAIN file: activation validates it,
-  swaps it in atomically and smoke-tests the profile only when the bytes change
-  (`packages/grok-sandbox-install.py`; a failure restores the old file and stops activation).
-  [ADR-025](../agent-grok-harness-adr.md) phase 2.
+  swaps it in atomically and smoke-tests the profile only when the bytes change, with a
+  model-free `grok --sandbox … inspect` (`packages/grok-sandbox-install.py`; a failure
+  restores the old file and stops activation). [ADR-025](../agent-grok-harness-adr.md)
+  phases 2-3: `/etc/grok/requirements.toml` pins this profile.
 - **`claude-otel.nix`** — `local.claudeOtel`, real-Mac-only: a local OTel Collector
   receiving Claude Code's native OpenTelemetry `tool_decision`/`tool_result` events over
   localhost OTLP, writing a rotating JSONL for `/routing-review` to mine for

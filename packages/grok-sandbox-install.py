@@ -10,10 +10,14 @@ because Grok refuses an empty path segment in a deny entry and would not start.
 
 Why install this way: the file must be a plain file (Grok reads it from ~/.grok), and the old one
 must survive any failure. The candidate is validated, then swapped in by an atomic rename, then
-`grok --sandbox NAME -p "echo ok"` proves Grok starts under it. A failing smoke renames the old
-file back and exits 1, which aborts activation. The smoke is a paid, networked model call, so it
-runs ONLY when the bytes change: an unchanged activation, offline or not, calls nothing.
-The smoke runs from a fresh empty folder so no project config joins in.
+`grok --sandbox NAME inspect --json` proves Grok applies it: inspect resolves and applies the
+kernel profile (`ProfileApplied … enforced:true`) and exits 1 on an unknown or broken one,
+signed out and with no model call (measured 2026-12-11, 1.0.92). It replaced `-p "echo ok"`
+because /etc/grok/requirements.toml pins the profile (ADR-025 phase 3): a fresh Mac is not yet
+signed in, a model smoke fails, the new file is removed, and with the pin naming a missing
+profile even `grok login` refuses to start, a lock-out with no way back but a rollback.
+A failing smoke renames the old file back and exits 1, which aborts activation. It still runs
+ONLY when the bytes change. It runs from a fresh empty folder so no project config joins in.
 """
 import os
 import shutil
@@ -94,7 +98,7 @@ def install(grok, profile, target, candidate):
     work = tempfile.mkdtemp(prefix="grok-sandbox-smoke.")
     try:
         r = subprocess.run(
-            [grok, "--sandbox", profile, "-p", "echo ok"],
+            [grok, "--sandbox", profile, "inspect", "--json"],
             cwd=work, capture_output=True, text=True, timeout=SMOKE_TIMEOUT,
         )
         ok, detail = r.returncode == 0, (r.stderr or r.stdout).strip()[-800:]
@@ -106,16 +110,15 @@ def install(grok, profile, target, candidate):
     if ok:
         if backup:
             os.unlink(backup)
-        print(f"grok-sandbox-install: installed {target}; `grok --sandbox {profile}` starts")
+        print(f"grok-sandbox-install: installed {target}; `grok --sandbox {profile} inspect` applies it")
         return
     if backup:
         os.replace(backup, target)
     else:
         os.unlink(target)
     die(
-        f"`grok --sandbox {profile} -p 'echo ok'` failed with the new profile, so {target} was "
-        f"restored to its previous content and activation stops. Grok said:\n  {detail or '(nothing)'}\n"
-        "Offline or signed out? Re-run `activate` once Grok can reach its API."
+        f"`grok --sandbox {profile} inspect --json` failed with the new profile, so {target} was "
+        f"restored to its previous content and activation stops. Grok said:\n  {detail or '(nothing)'}"
     )
 
 

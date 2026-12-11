@@ -175,7 +175,7 @@ the ten docs CLAUDE.md alone used to name. Add a new `docs/*.md` row HERE.
   roster, agenix role keys, render at start, flock leases; `pairSharing = false` from T5; qBittorrent option B.)
   [`ADR-024`](../agent-parity-adr.md) (**ACCEPTED 2026-12-10**, P1 Grok pilot: Grok enforces the deny rules, Bash guard and Stop gate
   from the Claude files it reads live, proven by `scripts/grok-guard-smoke.sh`; un-enforced guards listed with backstops; never `/import-claude`.)
-  [`ADR-025`](../agent-grok-harness-adr.md) (**ACCEPTED 2026-12-10**, Grok harness: Nix-rendered enforced hooks, permissions, sandbox, pins; supersedes three ADR-024 calls; Phase 1b enforced, Phase 2 sandbox + env policy rendered, probes pending.)
+  [`ADR-025`](../agent-grok-harness-adr.md) (**ACCEPTED 2026-12-10**, Grok harness: Nix-rendered enforced hooks, permissions, sandbox, pins; supersedes three ADR-024 calls; Phase 1b enforced, Phase 2 sandbox + env policy active, Phase 3 requirements.toml pins rendered.)
   [`ADR-022`](../raspberry-host-key-agenix-adr.md) (**PROPOSED 2026-12-10**: stable Pi host key in the Keychain, `debugfs`-injected
   into the image before `dd`; agenix for the ping key + Grafana env; token and Wi-Fi stay on FAT; caligula rejected.)
 - [`docs/workspace-runbook.md`](../workspace-runbook.md) — Workspace by hand (the provider is

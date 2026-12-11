@@ -9,7 +9,8 @@ case makes a model call. Each case is named; any failure exits 1.
   validate-rejects-double-slash   a `//` in a deny entry (an empty segment: Grok refuses to start)
   validate-accepts-rendered-file  the file Nix rendered for this host
   install-new-runs-smoke          a new file is installed and smoke-tested once
-  install-unchanged-no-smoke      same bytes again: no smoke (paid, networked), even when offline
+  install-smoke-is-model-free     the smoke is `--sandbox NAME inspect --json`: no sign-in, no model
+  install-unchanged-no-smoke      same bytes again: no smoke, even when offline
   install-smoke-fail-keeps-old    a failing smoke restores the previous file and exits non-zero
   install-invalid-keeps-old       an invalid candidate never reaches the target or the smoke
 """
@@ -88,6 +89,13 @@ check(
     r.returncode == 0 and body(target) == good and ncalls() == 1
     and "--sandbox fleet-guard" in (body(calls) or "") and not os.path.islink(target),
     f"install-new-runs-smoke (rc {r.returncode}, calls {ncalls()}) {r.stderr.strip()}",
+)
+# The smoke must work signed out and make no model call: under the requirements.toml profile
+# pin, a smoke that needs sign-in locks a fresh Mac out of `grok login` (ADR-025 phase 3).
+argv = (body(calls) or "").split()
+check(
+    argv[2:] == ["inspect", "--json"] and "-p" not in argv,
+    f"install-smoke-is-model-free (smoke argv: {argv})",
 )
 
 r = inst(cand1, env_fail)

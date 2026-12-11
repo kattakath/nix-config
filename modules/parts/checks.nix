@@ -1170,6 +1170,18 @@ in
                 loader =
                   pkgs.writeText "secrets-loader.sh"
                     hm.home.file.${hm.local.keychainSecrets.loaderRelPath}.text;
+                # Phase 3: the requirements file AS /etc RECEIVES IT (environment.etc, not only the
+                # system.build copy), the version it must pin, and the allowlist's one source.
+                requirementsEtc = (mac.environment.etc."grok/requirements.toml" or { }).source or "";
+                requirementsBuild = mac.system.build.grokRequirements;
+                requirementsEnabled = lib.boolToString mac.local.grokManagedConfig.enable;
+                grokVersion = config.flake.darwinConfigurations.macos.pkgs.grok-build.version;
+                gitMarketplaces = builtins.toJSON (
+                  builtins.filter (s: !(lib.hasPrefix "/nix/store/" s)) (
+                    map (m: m.source) (lib.attrValues hm.local.claudePlugins.marketplaces)
+                  )
+                );
+                autoUpdaterEnv = hm.home.sessionVariables.GROK_DISABLE_AUTOUPDATER or "";
                 nativeBuildInputs = [
                   pkgs.python3
                   pkgs.jq
@@ -1305,10 +1317,51 @@ in
                     fail.append("shell_environment_policy.exclude lacks BASH_ENV or ENV")
                 if ep.get("ignore_default_excludes") is not False:
                     fail.append("shell_environment_policy.ignore_default_excludes is not false: *KEY*/*SECRET*/*TOKEN* reach the agent's shell")
+                # Phase 3 (C6/C7): /etc/grok/requirements.toml. Read from what environment.etc
+                # places, so a wiring slip (a dropped etc entry, a different file) fails here.
+                env = os.environ
+                if env["requirementsEnabled"] == "true" and env["requirementsEtc"] != env["requirementsBuild"]:
+                    fail.append("environment.etc.\"grok/requirements.toml\" is not system.build.grokRequirements (or is missing)")
+                req = tomllib.load(open(env["requirementsBuild"], "rb"))
+                v = env["grokVersion"]
+                c = req.get("cli", {})
+                if c.get("auto_update") is not False:
+                    fail.append(f"requirements cli.auto_update is {c.get('auto_update')!r}, want false")
+                if c.get("required_minimum_version") != v or c.get("required_maximum_version") != v:
+                    fail.append(f"requirements pins {c.get('required_minimum_version')!r}..{c.get('required_maximum_version')!r}, want pkgs.grok-build.version {v!r} both ends")
+                # The pinned profile must be one the installed sandbox.toml defines: a pin naming a
+                # missing profile refuses every grok start, `grok login` included (measured).
+                pinned = req.get("sandbox", {}).get("profile")
+                if pinned not in tomllib.loads(raw).get("profiles", {}):
+                    fail.append(f"requirements pins sandbox profile {pinned!r}, which the rendered sandbox.toml does not define: grok would refuse to start")
+                skm = req.get("strict_known_marketplaces")
+                want_mp = set(json.loads(env["gitMarketplaces"]))
+                if not skm or not want_mp:
+                    fail.append("strict_known_marketplaces is empty or absent (empty = every add refused; absent = unrestricted)")
+                else:
+                    if any(set(e) != {"source", "url"} or e.get("source") != "git" for e in skm):
+                        fail.append("a strict_known_marketplaces entry is not exactly {source = \"git\", url}")
+                    got_mp = {e.get("url") for e in skm}
+                    for u in sorted(want_mp - got_mp):
+                        fail.append(f"declared marketplace NOT in Grok's allowlist (adds refused): {u}")
+                    for u in sorted(got_mp - want_mp):
+                        fail.append(f"Grok allowlist entry no declared marketplace uses (stale grant): {u}")
+                # Deliberately NOT set (design D-a; ADR-025 phase 3), in either /etc file.
+                for name, doc in (("requirements", req), ("managed config", cfg)):
+                    if "allow_managed_hooks_only" in doc or "allowManagedHooksOnly" in doc:
+                        fail.append(f"{name} sets allow_managed_hooks_only: plugin hooks would stop loading")
+                    if "disable_bypass_permissions_mode" in doc.get("ui", {}):
+                        fail.append(f"{name} sets ui.disable_bypass_permissions_mode (decision D-a: not set)")
+                    if "require_sha" in doc.get("marketplace", {}):
+                        fail.append(f"{name} sets marketplace.require_sha: third-party marketplaces publish no sha")
+                if "denied_mcp_servers" in req or "deniedMcpServers" in req:
+                    fail.append("requirements sets denied_mcp_servers: a bare-name deny blocks Grok's only route to that server (ADR-025 phase 3); re-read the ADR before adding one")
+                if env["autoUpdaterEnv"] != "1":
+                    fail.append("home.sessionVariables.GROK_DISABLE_AUTOUPDATER is not \"1\"")
                 if fail:
                     print("grok-managed-config:\n  " + "\n  ".join(fail), file=sys.stderr)
                     sys.exit(1)
-                print(f"grok managed config parses; deny {len(deny)} (floor {min_deny}), ask {len(ask)} (floor {min_ask}); every managed-floor rule reaches Grok; sandbox fleet-guard denies all {len(want)} secret paths; env policy drops BASH_ENV/ENV")
+                print(f"grok managed config parses; deny {len(deny)} (floor {min_deny}), ask {len(ask)} (floor {min_ask}); every managed-floor rule reaches Grok; sandbox fleet-guard denies all {len(want)} secret paths; env policy drops BASH_ENV/ENV; requirements pins {v}, profile {pinned}, allowlist = the {len(want_mp)} declared git marketplaces")
                 PY
               '';
 
