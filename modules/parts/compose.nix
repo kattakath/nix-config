@@ -307,12 +307,9 @@ let
             daemonSettings = {
               extra-substituters = [ cachixUrl ];
               extra-trusted-public-keys = [ cachixKey ];
-              # One day, not Nix's 30-day default: a cached narinfo HIT can outlive
-              # a NAR that Cachix has since garbage-collected, and the fetch then
-              # fails "nar … does not exist in binary cache" (fleet audit NIX-5,
-              # 2026-12-04: 27 such 404s on darwin checks; GC is the suspected,
-              # unproven cause). Same value as modules/nixos/nix-cache.nix.
-              narinfo-cache-positive-ttl = 86400;
+              # Shared with modules/nixos/nix-cache.nix; the value and its why:
+              # ../_lib/binary-cache.nix.
+              narinfo-cache-positive-ttl = (import ../_lib/binary-cache.nix).narinfoCachePositiveTtl;
 
               # DEDUPLICATE AS PATHS LAND: with it off, a first `nix store optimise`
               # returned ~4 GiB more (2026-09-15). Cost: a hash+link step per store

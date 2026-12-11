@@ -24,8 +24,7 @@
     # Appended to (not replacing) the default cache.nixos.org substituter.
     extra-substituters = [ cachixUrl ];
     extra-trusted-public-keys = [ cachixKey ];
-    # One day, not the 30-day default: a cached narinfo hit must not outlive a
-    # NAR Cachix has garbage-collected (why: the Mac's copy in compose.nix).
-    narinfo-cache-positive-ttl = 86400;
+    # Shared with the Mac's daemon settings; the value and its why: ../_lib/binary-cache.nix.
+    narinfo-cache-positive-ttl = (import ../_lib/binary-cache.nix).narinfoCachePositiveTtl;
   };
 }
