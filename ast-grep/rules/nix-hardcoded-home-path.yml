@@ -30,9 +30,9 @@ severity: error
 #   admin   the account baked into Cirrus' macOS GUEST images. A path under it
 #           is a path inside a disposable Tart VM, not on the host — there is no
 #           host $HOME that could stand in for it, and the guest's $HOME is not
-#           in scope at eval. See modules/features/tart-vms/github-runner.nix
-#           (`runnerDirInGuest`) and modules/features/tart-vms/packages/tart-runner.nix
-#           (`TR_RUNNER_DIR`).
+#           in scope at eval. Its users (the GitHub Tart lane's `runnerDirInGuest`
+#           and `TR_RUNNER_DIR`) were retired 2026-12-10; the exemption stays so a
+#           lane restored by docs/macvm-readd-runbook.md passes unchanged.
 #   tester  the `system.primaryUser*` FIXTURE in the capsule's evalModules
 #           stubs. It never leaves a check derivation; substituting a real
 #           $HOME would make the check depend on who ran it — the opposite of

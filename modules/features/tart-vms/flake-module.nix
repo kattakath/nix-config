@@ -6,18 +6,20 @@
 #
 # The capsule with the most LIVE surface: `macos` declares one local base image
 # (`local.tart.baseImages`, owned by ./base-images.nix) and the GitLab lane; it has no
-# GitHub Tart lane since 2026-12-10. Both runner modules sit in mkDarwin's BASE list,
-# so EVERY darwin composition evaluates them.
+# GitHub Tart lane since 2026-12-10 (retired that day; docs/macvm-readd-runbook.md
+# restores it). The GitLab runner module sits in mkDarwin's BASE list, so EVERY
+# darwin composition evaluates it.
 #
 # ---- THE FOUR THINGS THAT ARE LOAD-BEARING HERE -----------------------------
 #
-# 1. PATH IDENTITY IN THE BASE LIST. `github-runner.nix` and `gitlab-runner.nix`
-#    both import ./slots.nix and ./base-images.nix, and the module system dedupes
-#    modules by PATH identity, so a consumer listing both must not get two
-#    `local.tart.runnerSlots` or `local.tart.baseImages` declarations. They therefore go out through
-#    `capsuleModules` (`lazyAttrsOf raw`, passed UNCHANGED — modules/parts/capsules.nix
-#    § The RAW module seam) and NOT `flake.modules`, whose `deferredModule` wrap would
-#    hand compose.nix two anonymous wrappers instead of two deduplicable paths.
+# 1. PATH IDENTITY IN THE BASE LIST. `gitlab-runner.nix` and `base-images.nix` both
+#    import ./slots.nix, and the module system dedupes modules by PATH identity, so a
+#    consumer that also lists the shared files must not get two
+#    `local.tart.runnerSlots` or `local.tart.baseImages` declarations. The module
+#    therefore goes out through `capsuleModules` (`lazyAttrsOf raw`, passed UNCHANGED —
+#    modules/parts/capsules.nix § The RAW module seam) and NOT `flake.modules`, whose
+#    `deferredModule` wrap would hand compose.nix an anonymous wrapper instead of a
+#    deduplicable path.
 #
 # 2. THE UNFREE NARROWING IS KEPT, DELIBERATELY. `allowUnfreePredicate` names exactly
 #    tart (FSL), packer (BUSL) and tart-guest-agent, so a FOURTH unfree package arriving
@@ -32,7 +34,8 @@
 #    cost (§7.7) stated there.
 #
 # 4. `/Users/admin` and `/Users/tester` ARE CORRECT and must survive: the first is the
-#    account baked into Cirrus' macOS GUEST images, the second the evalModules fixture.
+#    account baked into Cirrus' macOS GUEST images (no live user since the GitHub lane's
+#    retirement; kept for a restored lane), the second the evalModules fixture.
 #    `nix-hardcoded-home-path` is SCOPED by those literal names — see that rule's header.
 #
 # Layout: modules sit at the capsule ROOT because `..` anywhere under modules/features/ is
@@ -50,7 +53,6 @@
 # `perSystem._module.args.pkgs`, which is FLAKE-WIDE per system. Here it would widen
 # every other output's pkgs, so the narrowed instance is imported locally
 # instead; that is nixpkgs' own documented entry point, not a bespoke one.
-# instead; that is nixpkgs' own documented entry point, not a bespoke one.
 {
   inputs,
   lib,
@@ -67,8 +69,6 @@
   # nix-darwin's own `_class` string, so these are accepted anywhere a
   # nix-darwin module is.
   capsuleModules.darwin = {
-    # local.tart.githubRunners.* — ephemeral Tart-VM-per-job GitHub runners.
-    tart-github-runner = ./github-runner.nix;
     # local.tart.gitlabRunner.* — declarative gitlab-runner on the same custom
     # executor and the same two-guest slot budget.
     tart-gitlab-runner = ./gitlab-runner.nix;
@@ -116,15 +116,14 @@
       gitlabTart = pkgsTart.callPackage ./packages/gitlab-tart.nix {
         slotDefaults = import ./slot-defaults.nix;
       };
-      # The GitHub lane's engine — controller/setup/api/poll. Not a flake
-      # package (the module callPackages it with the host's pkgs); built here so
-      # every script still gets shellcheck'd on a PR.
-      tartRunner = pkgsTart.callPackage ./packages/tart-runner.nix { };
+      # The lane-neutral base-image engine (setup + the owner agent). Not a flake
+      # package (base-images.nix callPackages it with the host's pkgs); built here so
+      # both scripts still get shellcheck'd on a PR.
+      baseImagesEngine = pkgsTart.callPackage ./packages/tart-base-images.nix { };
 
       evalChecks = import ./checks/module-evaluations.nix {
-        inherit lib tartRunner;
+        inherit lib baseImagesEngine;
         pkgs = pkgsTart;
-        githubRunnerModule = ./github-runner.nix;
         gitlabRunnerModule = ./gitlab-runner.nix;
         slotsModule = ./slots.nix;
         baseImagesModule = ./base-images.nix;
@@ -142,7 +141,6 @@
         # builds (packages/tart-vm.nix). Unfree packer never substitutes from
         # cache.nixos.org, so the check cost the darwin CI leg a ~12 min source build.
 
-        tart-vms-runner-module = evalChecks.runner-module;
         tart-vms-gitlab-runner-module = evalChecks.gitlab-runner-module;
         tart-vms-state-dir = evalChecks.state-dir;
         tart-vms-base-images = evalChecks.base-images;
@@ -155,8 +153,8 @@
         # what runs shellcheck over its `writeShellApplication` script.
         tart-vms-packages = pkgsTart.runCommand "tart-vms-packages" { } ''
           for bin in ${tart-vm}/bin/tart-vm \
-                     ${tartRunner.controller}/bin/tart-runner-controller \
-                     ${tartRunner.baseImages}/bin/tart-base-images \
+                     ${baseImagesEngine.setup}/bin/tart-runner-setup \
+                     ${baseImagesEngine.baseImages}/bin/tart-base-images \
                      ${gitlabTart.printConfig}/bin/tart-gitlab-print-config; do
             test -x "$bin"
           done

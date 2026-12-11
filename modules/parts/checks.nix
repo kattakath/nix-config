@@ -4346,19 +4346,14 @@ in
           #     secret was never set up" instead of "you have been editing a file
           #     the fleet does not read".
           #
-          # The fleet's concrete exposure is the pair that must move TOGETHER:
-          # gh-app-dontsell-ai-key.age and gh-app-fleet-key.age hold identical key
-          # material on purpose (one GitHub App, two owning users — the
-          # `_github-runner-NN` daemons vs. the login-user Tart agents; secrets.nix
-          # carries the full why), so rotating the App key means re-encrypting
-          # BOTH. Dropping one from the rules is precisely how that becomes a
-          # one-sided rotation, and the half that was skipped is the half nobody
-          # looks at until CI stops registering runners.
+          # The fleet's concrete exposure: a ciphertext dropped from the rules keeps
+          # its old recipients through every re-key, and nobody looks at it until
+          # the host cannot decrypt it at activation (for the GitHub App key, until
+          # CI stops registering runners).
           #
           # NOT COVERED here: this compares NAMES. Whether each ciphertext really
           # names the `macos` host key is `secrets-host-stanza` below (it reads the
-          # cleartext header). Still uncovered: that the two gh-app-* files hold the
-          # same key material, which needs the private key this sandbox must not have.
+          # cleartext header).
           #
           # Ungated: it is a readDir plus two list comparisons, identical and
           # cheap on both systems, and the rules file is not platform-specific.
@@ -4393,8 +4388,6 @@ in
                   echo "" >&2
                   echo "The rules file is the ONLY index agenix has: a file it does not name is" >&2
                   echo "never re-keyed, and a name with no file is silently created on first edit." >&2
-                  echo "Note gh-app-dontsell-ai-key.age and gh-app-fleet-key.age must BOTH be" >&2
-                  echo "listed — same App key, two owning users, so a rotation touches both." >&2
                   exit 1
                 ''
             );
@@ -5034,10 +5027,9 @@ in
           # a store-resident `nix-*` script rather than Apple's `/bin/sh`, and
           # that attribution is what grants these two sweeps READ access to the
           # TCC-protected ~/Desktop and ~/Downloads at all
-          # (.claude/rules/launchd-naming.md § TCC). For the two CI runners the
+          # (.claude/rules/launchd-naming.md § TCC). For the Tart CI runner the
           # same pair preserves the arg0 BASENAME across the lane change —
-          # `nix-gitlab-runner` (and `nix-tart-runner-<name>` per GitHub lane) are
-          # what BTM listed before it, and those names come from `launcher.name`, not from
+          # `nix-gitlab-runner` is what BTM listed before it, and those names come from `launcher.name`, not from
           # the inner script (which is deliberately named differently, so one
           # name does not end up on two store paths). The macos-user-agents
           # defaults come from modules/home/launchd-launcher.nix as `mkDefault`s,
@@ -5055,8 +5047,8 @@ in
               labelsOf = src: map (unit: unit.${src.key}.Label) (lib.attrValues src.units);
               healing = lib.concatMap labelsOf (lib.filter (src: src.selfHeals) sources);
               stranded = lib.concatMap labelsOf (lib.filter (src: !src.selfHeals) sources);
-              # The tart-vms CI lanes. Both are declared from a nix-darwin module
-              # (modules/features/tart-vms/{github,gitlab}-runner.nix write
+              # The tart-vms agents. Both are declared from a nix-darwin module
+              # (modules/features/tart-vms/{gitlab-runner,base-images}.nix write
               # `home-manager.users.<primaryUser>.launchd.agents`, the shape
               # modules/darwin/logging.nix's `file-rotation-logs` established) because their plists
               # derive from nix-darwin options — `local.tart.runnerStateDir`
@@ -5077,10 +5069,7 @@ in
               tartLanes =
                 lib.optional mac.local.tart.gitlabRunner.enable "gitlab-runner"
                 # The lane-neutral base-image owner (tart-vms base-images.nix).
-                ++ lib.optional (mac.local.tart.baseImages != { }) "tart-base-images"
-                ++ map (n: "tart-runner-${n}") (
-                  lib.attrNames (lib.filterAttrs (_: r: r.enable) mac.local.tart.githubRunners)
-                );
+                ++ lib.optional (mac.local.tart.baseImages != { }) "tart-base-images";
               # attribute name -> the Label it MUST keep carrying.
               units = {
                 file-rotation-desktop = "com.kattakath.file-rotation.trash-desktop";

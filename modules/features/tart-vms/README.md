@@ -52,7 +52,7 @@ and no personal data is ever baked into a disk you might publish.
   > collapsing them is precisely what went wrong.
   >
   > **This capsule is still macOS-only — re-verified:** zero occurrences of
-  > "linux" in `packages/tart-vm.nix`, `github-runner.nix`,
+  > "linux" in `packages/tart-vm.nix`,
   > `gitlab-runner.nix`, `flake-module.nix` and `slots.nix`; `create` runs
   > `tart create --from-ipsw=` and nothing else (`cmd_create` in `packages/tart-vm.nix`);
   > `pull`/`bake`/`bootstrap` assume a macOS setup user (`admin`/`admin` → Setup
@@ -119,17 +119,17 @@ Nothing to add to `flake.nix`. The capsule registers itself, so:
 | `nix run github:kattakath/nix-tart-vms#tart-vm -- …` | `nix run .#tart-vm -- …` |
 | `packages.aarch64-darwin.tart-vm` | same attribute, on **this** flake |
 | `darwinModules.default` / `.tart` | retired 2026-11-02 (git history; see the re-add runbook) |
-| `darwinModules.github-runner` / `.runner` | `config.capsuleModules.darwin.tart-github-runner` |
+| `darwinModules.github-runner` / `.runner` | retired 2026-12-10 (git history; see the re-add runbook) |
 | `darwinModules.gitlab-runner` | `config.capsuleModules.darwin.tart-gitlab-runner` |
 
-The two runner modules are already in `mkDarwin`'s base list
+The GitLab runner module is already in `mkDarwin`'s base list
 (`modules/parts/compose.nix`), so **every** darwin composition in the fleet has
-the `local.tart.githubRunners.*` and `local.tart.gitlabRunner` option surface; they are
+the `local.tart.gitlabRunner` and `local.tart.baseImages` option surface; it is
 inert until a host sets them, which `checks.<system>.tart-vms-inert` asserts
 rather than assumes.
 
-Use them as bare PATHS in a module list, never wrapped: both runner modules
-`imports = [ ./slots.nix ]`, and the module system dedupes by **path identity**.
+Use it as a bare PATH in a module list, never wrapped: it and `base-images.nix`
+both `imports = [ ./slots.nix ]`, and the module system dedupes by **path identity**.
 
 ## Quick start
 
@@ -303,83 +303,19 @@ ran a persistent `macvm` sandbox guest until 2026-09-05 (see its
 [`docs/macvm-readd-runbook.md`](https://github.com/kattakath/nix-config/blob/main/docs/macvm-readd-runbook.md)
 for what re-adding the guest would take).
 
-## Ephemeral GitHub Actions runners (`local.tart.githubRunners.*`)
-
-Every CI job gets a fresh, disposable macOS VM; the VM is the security
-boundary (a hostile workflow only destroys its own throwaway guest).
-Multi-instance — N orgs/repos on one host — sharing Apple's hard
-**two-concurrent-macOS-VM** budget through a slot semaphore.
+## Local base images (`local.tart.baseImages.*`)
 
 ```nix
-imports = [ config.capsuleModules.darwin.tart-github-runner ];
-# Durable state shared with the GitLab lane below — slots, host-key pins and
-# BOTH lanes' logs. Defaults to ~/.local/state/tart-runner (derived from
-# nix-darwin's system.primaryUserHome). It must be reboot-durable, writable by
-# the GUI login user, and whitespace-free; the module asserts all three.
+# Durable state shared by every Tart agent — slots, host-key pins and logs.
+# Defaults to ~/.local/state/tart-runner (derived from nix-darwin's
+# system.primaryUserHome). It must be reboot-durable, writable by the GUI login
+# user, and whitespace-free; the module asserts all three.
 local.tart.runnerStateDir = "/Users/me/.local/state/tart-runner";
-local.tart.githubRunners.myorg = {
-  scope = { type = "org"; value = "myorg"; };   # or type = "repo"; value = "owner/repo"
-  appId = 123456;              # one GitHub App (public) serves many installs
-  installationId = 7890123;    # this scope's installation of that App
-  privateKeyPath = "/run/agenix/gh-app-key";    # consumer delivers the PEM
-  baseImage = "tahoe";         # a local.tart.baseImages entry (below)
-};
-# Lane-neutral: the GitLab lane clones the same base (its defaultImage).
-local.tart.baseImages.tahoe = {
-  oci = "ghcr.io/cirruslabs/macos-runner:tahoe";
+local.tart.baseImages.xcode = {
+  oci = "ghcr.io/cirruslabs/macos-tahoe-xcode:27.2";
   digest = "sha256:…";         # digest pin is mandatory
 };
 ```
-
-**The wait for work happens on the host, not in a guest.** The LaunchAgent
-loops forever, and the loop is cheap:
-
-```
-job queued at GitHub (free, up to 24h)
-  → host-side REST poll sees a queued job whose runs-on: this lane satisfies
-  → bounded slot acquire (on timeout: mint nothing, leave it queued)
-  → JIT config minted — this is what creates the runner at the forge
-  → clone → boot headless → ONE job over pinned SSH → delete the VM
-```
-
-Nothing is booted between polls, so an **idle lane costs no guest, no slot and
-no RAM** — the same shape the GitLab lane below always had. The price is
-first-job latency: up to one `pollIntervalSeconds` (default 60s) to notice the
-job, then ~1–3 min for clone + boot. That is the right trade for a handful of
-jobs a day on a laptop where 8 GB per idle lane and one of only **two** guest
-slots are the scarce things; it would be the wrong trade for a
-latency-critical or continuously-busy lane, where the guest is never idle
-anyway — lower the interval there, or keep a warm runner.
-
-Idle cost is ~2 REST requests per watched repo per interval (queued +
-in_progress run listings; a listing of a run's jobs only when one exists).
-Org-scope lanes watch every repo the App installation can reach; narrow that
-with `watchRepos` if a big installation approaches the App's ≥5000 req/hour
-limit. A push channel was considered and declined: `gh webhook forward` is
-documented as a webhook *testing* aid, needs a personal `gh` session rather
-than this lane's App installation, and a real webhook receiver (ingress,
-public URL or tunnel, shared secret, HTTP server, its own supervision) is
-bigger than the problem — the same "watch the queue depth" poll shape
-actions-runner-controller used before webhooks.
-
-Registration is a **JIT config**
-(`POST …/actions/runners/generate-jitconfig`), not a registration token +
-`config.sh`: the controller hands the blob to `Runner.Listener run` over ssh
-**stdin**, so no registration token exists and no credential outlives the
-guest. (JIT does *not* mean an empty guest disk — the blob decodes to
-`.runner`/`.credentials` at run time, in a VM deleted minutes later.) The
-`run` subcommand is mandatory; without it the runner writes its config, prints
-usage and exits 0. A JIT registration is forced ephemeral and
-update-disabled server-side, so no `--ephemeral`/`--disableupdate` flag is
-passed, and the image's runner version is never silently self-updated.
-
-A guest that never receives a job — a sibling lane won the race, or the job
-was cancelled — is torn down after `TR_JOB_GRACE` (300s) instead of sitting at
-"Listening for Jobs" holding a slot, and its registration is deleted rather
-than left as a phantom offline runner. Runner names are `<instance>-<uuid>`
-(never `--replace`), orphan reapers are scoped per instance, and controllers
-must run in a **GUI login session** (a Virtualization.framework keychain
-requirement — there is deliberately no daemon mode).
 
 **On images and pins.** The local base clone *and* the SSH host-key pin are
 content-keyed by `sha256(oci@digest)`, so **bumping the digest renames both** —
@@ -394,16 +330,21 @@ chunks by its manifest, 2026-12-10), then takes a slot for the single throwaway 
 once every declared base and pin exist does it delete superseded `tr-base-*`,
 the declared images' OCI cache entries (the base is an APFS clone of one) and
 pins of images no longer declared;
-it fails closed on an empty live set or a failed `tart list`. GitHub controllers
-only wait for the base; the GitLab lane clones it by name
+it fails closed on an empty live set or a failed `tart list`. The GitLab lane
+clones it by name
 (`gitlabRunner.defaultImage = config.local.tart.baseImageNames.<name>`). Watch
 `<runnerStateDir>/base-images.log`. `tart-base-image-setup-<name> [image|pin|all]`
 pre-warms a bump or debugs one by hand.
 
-Provenance: hardened bones from
+Provenance: the fail-closed host-key pin is from
 [a1678991/github-tart-runner](https://github.com/a1678991/github-tart-runner)
-(MIT, notice preserved in `packages/tart-runner.nix`); the multi-instance
-fixes are this repo's.
+(MIT, notice preserved in `packages/tart-base-images.nix`).
+
+The ephemeral GitHub Actions lane (`local.tart.githubRunners.*`, a host-side
+poll plus a JIT-registered runner per job in a disposable guest) was retired on
+2026-12-10 with zero instances left;
+[`docs/macvm-readd-runbook.md`](../../../docs/macvm-readd-runbook.md) restores it
+from git history.
 
 ## GitLab CI on the same VM budget (`gitlab-tart`)
 
@@ -412,18 +353,17 @@ The GitLab half needs no custom controller — cirruslabs'
 already runs each GitLab CI job in an ephemeral Tart VM via gitlab-runner's
 custom-executor interface. This flake packages its release binary (nixpkgs
 carries it nowhere) and adds **slot shims** so its VMs share the host's
-two-macOS-guest budget with the `local.tart.githubRunners.*` GitHub controllers —
-`packages/tart-slots.nix` is the single semaphore protocol both speak
-(GitHub slots are pid-owned; GitLab slots are keyed by the executor's
+two-macOS-guest budget with every other guest on the host (the base owner's
+pin boot) — `packages/tart-slots.nix` is the single semaphore protocol
+(pid-owned slots for the base owner; GitLab slots are keyed by the executor's
 deterministic `gitlab-<CI_JOB_ID>` VM name, since its prepare process exits
 while the VM lives on).
 
-The wait for a slot is **bounded** (`TR_SLOT_WAIT`), and the two lanes want
-opposite defaults because a queued job costs them different things:
+The wait for a slot is **bounded** (`TR_SLOT_WAIT`):
 
-| Lane | Default | On expiry |
+| Waiter | Default | On expiry |
 |---|---|---|
-| GitHub (`tart-runner-controller`) | 1800s | Registers **no** runner — the job stays queued at GitHub (free, up to 24h) and the controller loops. |
+| Base owner (`tart-base-images`, pin boot) | 1800s | Defers the re-pin to its next hourly pass. |
 | GitLab (`nix-gitlab-tart-prepare`) | 120s | Exits `$SYSTEM_FAILURE_EXIT_CODE`, so the failure is attributed to the runner, not the pipeline. gitlab-runner retries `prepare` a bounded number of times and then fails the job as `runner_system_failure` — it does **not** requeue it. Add `retry: { when: runner_system_failure }` to a job that should genuinely retry. Still far better than blocking, which burned the job's own timeout while the coordinator thought it was running. |
 
 Both log a greppable `SLOT-WAIT-TIMEOUT`.
@@ -445,9 +385,9 @@ local.tart.gitlabRunner = {
   tokenFile = "/run/agenix/gitlab-runner-token"; # agenix, or any runtime path
   concurrent = 2; # may exceed the VM budget — the slot shims serialize
 };
-# Same option, same directory as the GitHub lane above — that shared value IS
-# the two-guest semaphore. Point the two lanes at different dirs and each gets
-# its own budget, which Apple's framework will then refuse mid-job.
+# Same option, same directory as the base owner above — that shared value IS
+# the two-guest semaphore. Point them at different dirs and each gets its own
+# budget, which Apple's framework will then refuse mid-job.
 local.tart.runnerStateDir = "/Users/me/.local/state/tart-runner";
 ```
 

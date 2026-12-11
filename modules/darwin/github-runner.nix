@@ -480,7 +480,8 @@ in
     #
     # This lane is BARE METAL: the job runs directly on the Mac, so it sees the
     # operator's nix, cachix and a postgres+pgvector on PATH. The OTHER macOS
-    # lane in this fleet (`local.tart.githubRunners.*`, the tart-vms capsule) boots a stock
+    # lane in this fleet (`local.tart.githubRunners.*`, the tart-vms capsule; retired
+    # 2026-12-10, docs/macvm-readd-runbook.md restores it) boots a stock
     # Cirrus guest per job that has NONE of that. Both register into the same
     # org and the same `Default` runner group.
     #
@@ -524,8 +525,8 @@ in
         {self-hosted, macOS, ARM64} ∪ extraLabels.
 
         `nix` is the toolchain discriminator that tells this bare-metal lane
-        apart from the Tart-VM lane (`local.tart.githubRunners.*`), which carries
-        `tart` instead. Matching is case-insensitive, so `ARM64` here satisfies
+        apart from the Tart-VM lane (`local.tart.githubRunners.*`, retired
+        2026-12-10), which carried `tart` instead. Matching is case-insensitive, so `ARM64` here satisfies
         a job asking for `arm64`.
       '';
     };
