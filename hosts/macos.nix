@@ -139,20 +139,6 @@ in
   # these faces; `chrome.fontSettings.setFont` is extension-only.
   fonts.packages = [ pkgs.noto-fonts ];
 
-  # ---- TEMPORARY: delete the retired GitHub runner accounts (step 1 of 2) -------------
-  # The runner lane retired in 199e673f dropped `users.users` and `knownUsers` together, so
-  # nix-darwin stopped managing these accounts and left them. Listed here WITHOUT a
-  # `users.users` entry, they are deleted on activation (docs/map/hosts.md § knownUsers is
-  # the DELETE switch). Step 2 removes this block once activation has deleted them.
-  users.knownUsers = [
-    "_github-runner-01"
-    "_github-runner-02"
-  ];
-  users.knownGroups = [
-    "_github-runner-01"
-    "_github-runner-02"
-  ];
-
   # ---- Tart-VM CI (the tart-vms capsule, `local.tart` below) ---------------------
   # Every job gets a disposable macOS VM clone of a local base; the VM is the isolation
   # boundary. Apple caps concurrent macOS guests at TWO; the slot semaphore shares that
