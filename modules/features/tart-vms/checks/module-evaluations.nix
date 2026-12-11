@@ -292,14 +292,17 @@ in
   # ---- THE LANE-NEUTRAL BASE OWNER (2026-12-10) ------------------------------
   #
   # The macos shape after `dontsell-vm` went: the GitLab lane and one base image
-  # (the GitHub Tart lane itself was retired the same day). Before, the pull/pin/GC owner lived in the GitHub controller,
-  # so this shape had NO owner. Two legs: the owner exists with the GitLab base in
+  # (the GitHub Tart lane itself was retired the same day). Before, the pull/pin/GC
+  # owner lived in the GitHub controller, so this shape had NO owner. Two legs: the
+  # owner exists with the GitLab base in
   # its live set; and an empty `baseImages` renders no owner, so nothing can run a
   # GC with an empty live set (which would delete every tr-base-*).
   base-images =
     let
-      # GOLDEN VECTOR: the live macos image. Its name must stay
-      # tr-base-bc7e3433ff71, or activation strands the 222 GB base and re-pulls.
+      # GOLDEN VECTOR for the name FORMULA: the macos base until 2026-12-10, when
+      # `xcode` replaced it (hosts/macos.nix). Its name must stay
+      # tr-base-bc7e3433ff71: a formula change renames EVERY base, so activation
+      # would strand the live one and re-pull it.
       tahoe = {
         oci = "ghcr.io/cirruslabs/macos-runner:tahoe";
         digest = "sha256:98acf50794306bc293f2e30e40115f1452772e4e17eb257968b7c98f39ebf231";
