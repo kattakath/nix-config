@@ -1153,6 +1153,9 @@ in
                 managed = mac.system.build.claudeManagedSettings;
                 marker = mac.system.build.grokEnforcedMarker;
                 guardRun = mac.system.build.grokGuardRun;
+                askHook = mac.system.build.grokAskHook;
+                askPaths = mac.system.build.grokAskPaths;
+                askVerbs = mac.system.build.grokAskVerbs;
                 nativeBuildInputs = [
                   pkgs.python3
                   pkgs.jq
@@ -1160,7 +1163,8 @@ in
               }
               ''
                 jq '.permissions.deny // []' "$managed" > managed-deny.json
-                python3 -I - "$grok" managed-deny.json ${toString minDeny} ${toString minAsk} "$marker" "$guardRun" ${mac.local.grokManagedConfig.guardMode} <<'PY' > "$out"
+                python3 -I - "$grok" managed-deny.json ${toString minDeny} ${toString minAsk} "$marker" "$guardRun" ${mac.local.grokManagedConfig.guardMode} \
+                  ${mac.local.grokManagedConfig.askMode} "$askHook" "$askPaths" "$askVerbs" <<'PY' > "$out"
                 import json, os, sys, tomllib
                 grok, managed, min_deny, min_ask = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
                 marker, guard_run, mode = sys.argv[5], sys.argv[6], sys.argv[7]
@@ -1199,6 +1203,42 @@ in
                             fail.append(f"failClosed is {h.get('failClosed')} but guardMode is {mode}")
                     if json.load(open(marker)) != {"pretooluse-bash-guard.js": mode}:
                         fail.append("enforced-hooks.json does not list exactly the Bash guard in the current mode")
+                # The ask hooks (C3b/C3c): the connector matcher compiles and selects every parsed
+                # verb in both spellings; the path hook reads a non-empty list of the 23 path asks.
+                import re
+                ask_mode, ask_hook, ask_paths, ask_verbs = sys.argv[8], sys.argv[9], sys.argv[10], sys.argv[11]
+                groups = {}
+                for g in pre:
+                    for h in g.get("hooks", []):
+                        if h.get("command") == ask_hook + "/bin/grok-ask-hook":
+                            groups[tuple(h.get("args", []))] = (g.get("matcher"), h)
+                if ask_mode == "off":
+                    if groups:
+                        fail.append("askMode off but an ask hook is rendered")
+                else:
+                    if set(groups) != {("connector",), ("paths",)}:
+                        fail.append(f"expected the connector and paths ask hooks, found {sorted(groups)}")
+                    for m, h in groups.values():
+                        if h.get("failClosed") is not (ask_mode == "enforce"):
+                            fail.append(f"ask hook {h.get('args')} failClosed is {h.get('failClosed')} but askMode is {ask_mode}")
+                    verbs = json.load(open(ask_verbs))
+                    if len(verbs) < 58:
+                        fail.append(f"{len(verbs)} connector verbs parsed, floor 58")
+                    if ("connector",) in groups:
+                        rx = re.compile(groups[("connector",)][0])
+                        for v in verbs:
+                            v = v.replace("*", "x")
+                            for name in (f"srv__{v}", f"mcp__srv__{v}"):
+                                if not rx.search(name):
+                                    fail.append(f"connector matcher misses {name}")
+                        for name in ("srv__read_note", "read_file", "run_terminal_command"):
+                            if rx.search(name):
+                                fail.append(f"connector matcher selects {name}")
+                    if ("paths",) in groups and groups[("paths",)][0] != "Write|Edit|MultiEdit|Read":
+                        fail.append("path ask hook matcher changed")
+                    paths = json.load(open(ask_paths))
+                    if len(paths) < 23 or {p["tool"] for p in paths} != {"Read", "Edit"}:
+                        fail.append(f"path ask list has {len(paths)} rules (floor 23, both Read and Edit)")
                 missing = []
                 for r in json.load(open(managed)):
                     want = r
@@ -1233,7 +1273,12 @@ in
             in
             pkgs.runCommand "grok-guard-run"
               {
-                run = mac.system.build.grokGuardRun;
+                # The suites drive modes through env seams, so they run against a seamed build;
+                # the deployed (sealed) builds are asserted to ignore those seams.
+                run = mac.system.build.grokGuardRun.override { allowSeams = true; };
+                sealed = mac.system.build.grokGuardRun;
+                ask = mac.system.build.grokAskHook.override { allowSeams = true; };
+                askSealed = mac.system.build.grokAskHook;
                 tree = mac.system.build.grokGuardTree;
                 nativeBuildInputs = [
                   pkgs.nodejs_22
@@ -1246,7 +1291,12 @@ in
                 cp -r ${src} work && chmod -R u+w work && cd work
                 export GUARD_PATH="$tree/.claude/hooks/pretooluse-bash-guard.js"
                 export GROK_GUARD_RUN="$run/bin/grok-guard-run" GROK_GUARD_TREE="$tree" HOME="$TMPDIR"
-                for t in grok-guard-run guard-no-blanket-approve rule1-wrangler rule1-terranix-apply-vs-destroy \
+                export GROK_ASK_HOOK="$ask/bin/grok-ask-hook"
+                ${lib.optionalString (
+                  mac.local.grokManagedConfig.guardMode == "enforce"
+                ) ''export GROK_GUARD_RUN_SEALED="$sealed/bin/grok-guard-run"''}
+                export GROK_ASK_HOOK_SEALED="$askSealed/bin/grok-ask-hook"
+                for t in grok-guard-run grok-ask-hook guard-no-blanket-approve rule1-wrangler rule1-terranix-apply-vs-destroy \
                   rule1c-secret-egress rule1d-no-build-on-raspberry rule1e-env-dump rule1f-secret-path-argv \
                   rule1g-deploy-over-tunnel rule2-cloudflare-docs; do
                   echo "── $t"

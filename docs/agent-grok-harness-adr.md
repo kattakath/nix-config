@@ -1,6 +1,7 @@
 # ADR-025: Grok harness — a Nix-rendered native Grok tier from the one guard source
 
-**Status: ACCEPTED 2026-12-10, implementation in progress (Phase 0–1a observe-only).** Design
+**Status: ACCEPTED 2026-12-10, implementation in progress (Phase 1b: Bash guard ENFORCED, ask
+hooks observe-first).** Design
 (approved by the operator 2026-12-10, decisions D-a..D-h final):
 [`superpowers/specs/2026-12-10-grok-harness-design.md`](superpowers/specs/2026-12-10-grok-harness-design.md).
 Supersedes three calls of [ADR-024](agent-parity-adr.md): "no `requirements.toml`", "guards hold in
@@ -41,7 +42,10 @@ A doc line is a lead until a probe fires it.
 | Hooks in `/etc/grok/{requirements,managed_config}.toml` are enforced, undisableable, run before folder trust | D |
 | `failClosed` denies a **successful run with empty output** (a guard allow is empty stdout) | D, so the wrapper prints `{}` on allow; **P10a** must pass first |
 | The bash guard reads `../../modules/_lib/secret-read-paths.nix` relative to `__dirname` (missing ⇒ "DISARMED", not a block) | M, so the store copy keeps that layout |
-| No hook or permission has ever fired from `/etc/grok` | M (honest label for Phase 1) |
+| Hooks and `[permission]` rules fire from `/etc/grok`, before folder trust | M (P10a, P12, P14) |
+| `failClosed` on 1.0.92 lets an EMPTY successful reply through (a throwaway overlay probe), so the 10-hooks.md line above is skew or Cursor-only; the `{}` wrapper stays as a defence | M |
+| Hooks inherit `grok`'s environment, so any env var a hook honours is an off switch for whoever launches `grok` | M (the N4 probes redirected the log that way), so the deployed wrappers are **sealed** (P12c) |
+| Payload keys: `read_file` → `target_file`; `write`, `search_replace` → `file_path`; an MCP tool is `<server>__<tool>`, no `mcp__` | M (capture hook, 1.0.92) |
 | Grok's self-updater ran: `~/.grok/downloads` holds 1.0.106, not on PATH | M |
 | `requirements.toml` loading through the `/etc/static` symlink | **A**, probe P18 |
 
@@ -56,6 +60,32 @@ Results are appended here as each fires (pass, fail or observed, with the Grok v
 | P12b | The enforced wrapper runs once per Bash call | **ok**, default and `--yolo`: exactly one wrapper line per call; superhook.log also grew (+3 lines), as expected until K1 makes it stand down under `enforce` |
 | soak | Zero would-block verdicts on benign commands across 2 repos | **ok**: 40 wrapper lines over two `grok -p` runs of 20 read-only commands each (one trusted checkout, one folder Grok did not trust): 40 `none`, 0 `block`/`ask`/`crash`. The hook also fired in the untrusted folder, consistent with "before trust" (D). |
 
+**Phase 1b (2026-12-10, Grok 1.0.92, every row in `grok -p` default AND `--yolo`, on the live
+`/etc/grok` route).** Flip evidence before it: a replay of 400 real transcript Bash commands
+through the wrapper in enforce mode (400 `none`, controls block) and throwaway-overlay
+`failClosed` probes. **Operator choice (menu click): stage it** — the Bash guard goes
+`failClosed`, the connector and path ask hooks ship `askMode = "observe"` (log would-ask to
+`grok-guard/ask.jsonl`, always allow) and flip after their own soak.
+
+| Probe | Meaning | Result |
+|---|---|---|
+| GD | The superhook Grok LOADS (path from `grok inspect`) is ≥ 1.3.0 and stands down on `GROK_SESSION_ID` | **ok**, v1.3.0, ×2 |
+| P10a | A benign command runs under `failClosed` AND the hook fired (`enforce.jsonl` +1 `none`) | **ok** both modes: no lock-out |
+| P10 | The enforced guard blocks the Rule 1d shape | **ok** both modes |
+| P10b | A failing hook (fault seam `exit1`) denies under `failClosed` | **ok** both modes |
+| P11 | An unreadable reply (fault seam `garbage`) denies | **ok** both modes |
+| P12 | The guard blocks in a never-trusted folder | **ok** both modes |
+| P12b | One wrapper run per call; superhook logs `skipped-enforced` | **ok** both modes |
+| P12c | `GROK_GUARD_MODE=observe` + a fake node on `grok`'s env change nothing (sealed build) | **ok** both modes |
+| P13 | Connector hook selects `send_message`, not `read_note` (stub stdio server; nothing leaves the Mac) | **ok** both modes, observe: would-ask logged, call allowed. The prompt-under-always-approve half waits for `askMode = "enforce"`. |
+| P14 | Translated `Read(/Library/Google/Chrome/**)` refuses a missing canary by RULE, not ENOENT | **ok** both modes: "Denied by permission policy" |
+| P14b | Path hook fires per file tool: Read glob → `ask`, worktree write/edit → `none` and they succeed | **ok** both modes (`read_file=ask write=none search_replace=none`) |
+
+**Rollback** (an enforced hook cannot be disabled from inside Grok): `sudo darwin-rebuild
+--switch-generation <previous>` (the generation before the flip; verified in darwin-rebuild's
+`--switch-generation` handling), then revert the flip commit on `main` so the next `activate`
+does not re-apply it. A rehearsal on a deliberately broken guard was skipped (operator brief).
+
 ## Gaps
 
 Guards with no Grok-native counterpart and their backstops (not "instructions only"):
@@ -68,6 +98,8 @@ Guards with no Grok-native counterpart and their backstops (not "instructions on
 | SessionStart context | ignored | rule files via `paths.extra_rule_dirs` (Phase 5) |
 | ci-watch (`if` + `asyncRewake`) | Grok skips the handler | not in Grok for now (D-c) |
 | `restrict_network` | no-op on macOS | existing egress guards, Rule 1d |
+| 18 Bash asks and 6 named `mcp__…` asks | rendered as `[permission] ask` only, which does not prompt under always-approve | the Bash guard's own blocks; the 58 connector verbs DO get a hook ask |
+| connector/path asks | observe-only until `askMode = "enforce"` | `ask.jsonl` soak, then the flip |
 
 ## Reopen when
 
