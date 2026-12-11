@@ -74,7 +74,7 @@ jobs:
       # Anthropic at `nix develop`) and its `claude.zst` source, and the npm
       # @anthropic-ai/claude-agent-sdk tarball plus hook-types-node-modules, which
       # unpacks it for the hook type-check (CI fetches it from npm itself).
-      - uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
+      - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
         with:
           name: kattakath
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
