@@ -37,6 +37,22 @@
 # rules file holds the command strings the report prints for approval. The Nix store
 # cleaner's retention comes from ../modules/_lib/store-retention.nix, the same values the
 # nightly launchd daemon runs with, so neither file restates them.
+#
+# RECLAIM math (the 2026-12-11 landscape audit, disk-report-test.py `gap N:` cases):
+# - an item's reclaim is its size minus the APFS clone share held elsewhere; a residual row
+#   nets out its own clone share; a rule's `reclaim = "none"` (code-sign clones, stateful
+#   AVDs) reports 0 whatever the size.
+# - Nix dead bytes are hard-link-aware: an inode counts only when every link outside
+#   `.links` is in the dead set (`shared_with_live` reports the rest).
+# - CoreSimulator reclaim is the unavailable devices' `dataPathSize` (`simctl list devices
+#   -j`); a same-version runtime tie keeps the build `simctl runtime match list` chooses.
+# - Rule fields beyond category/risk/cleaner: `reclaim`, `min_age_days` (a per-job cleaner is
+#   offered only when nothing under it changed for that long), `[gcroots]`, `simdevices`.
+# - The keep list ($DISK_REPORT_KEEP_PATHS or `keep = [...]` in the rules file above) covers
+#   everything BELOW a kept path, so no narrower rule offers a cleaner inside it.
+# - KNOWN LIMITATION: the stale-gcroot list goes by age alone (older than the store
+#   retention's keepSince); it cannot tell a root outside the current config, and with a
+#   3-day window it lists dozens of week-old auto roots. Information only; no tuning yet.
 {
   lib,
   writers,
