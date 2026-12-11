@@ -169,7 +169,23 @@ let
     };
   };
 
-  file = (pkgs.formats.toml { }).generate "grok-managed-config.toml" rendered;
+  # ---- Calibration rules (task #32): Grok-only, one source, default off -----------------
+  # `paths.extra_rule_dirs` (26-config-reference.md § paths) loads every `*.md` DIRECTLY inside
+  # each listed directory, never a subdirectory, in every project and regardless of folder trust,
+  # as user rules `grok inspect` lists as `global` (12-project-rules.md § Rules Directories;
+  # measured 2026-12-11 at user scope; managed scope is probe P22). So the directory is a single-file store path holding the
+  # rule at its root: a directory literal of claude/grok-rules/ would load any later .md too.
+  # The key is Managed `user` in that reference, so a user `[paths]` in ~/.grok/config.toml can
+  # override it (whether arrays merge or replace is unverified); only requirements.toml would pin it.
+  # Off, nothing is added, so the rendered file keeps its bytes.
+  calibrationRuleDir = pkgs.writeTextDir "clause-check.md" (
+    builtins.readFile ../../claude/grok-rules/clause-check.md
+  );
+  calibration = lib.optionalAttrs cfg.calibrationRules {
+    paths.extra_rule_dirs = [ "${calibrationRuleDir}" ];
+  };
+
+  file = (pkgs.formats.toml { }).generate "grok-managed-config.toml" (rendered // calibration);
 
   # ---- Phase 3 (C6/C7): /etc/grok/requirements.toml, the admin tier Grok reads last ---------
   # Key names and shapes: 26-config-reference.md § requirements.toml and the `cli.*` /
@@ -240,6 +256,15 @@ in
         The connector-ask and path-ask hooks (ADR-025 C3b/C3c). `observe` logs the would-be
         ask to grok-guard/ask.jsonl and always allows; `enforce` asks, with failClosed. Staged
         separately from `guardMode` (operator choice 2026-12-10): the ask hooks soak first.
+      '';
+    };
+    calibrationRules = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = ''
+        Load the Grok-only calibration rule claude/grok-rules/clause-check.md through the managed
+        `paths.extra_rule_dirs`. Off by default until its A/B (task #32) is run; off renders
+        managed_config.toml byte-identical to a config without this option.
       '';
     };
   };

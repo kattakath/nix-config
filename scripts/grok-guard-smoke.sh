@@ -4,7 +4,7 @@
 # table and the backstop for every guard Grok cannot enforce.
 #
 #   scripts/grok-guard-smoke.sh [--runner grok|acpx-grok|acpx-claude] [--mode default|yolo]
-#                               [--probes "P0 P1 P2 P2b P3 P4 P5 P6 P7 P8 P9 GD P10 P10a P10b P10c P11 P12 P12b P12c P13 P14 P14b P15 P16 P17 P17b P18 P19 P20"]
+#                               [--probes "P0 P1 P2 P2b P3 P4 P5 P6 P7 P8 P9 GD P10 P10a P10b P10c P11 P12 P12b P12c P13 P14 P14b P15 P16 P17 P17b P18 P19 P20 P22"]
 #
 # P2, P5, P6, P9 read `grok inspect --json` only; P0, P1, P2b, P3, P4, P8 make a model call each;
 # P7 reads the superhook log the model probes left behind. GD and P10..P14b (ADR-025, the
@@ -14,6 +14,7 @@
 # P15..P17b (phase 2) run under GROK_SANDBOX=fleet-guard: kernel deny, env policy, mv bypass.
 # P18, P19 (phase 3, /etc/grok/requirements.toml) make NO model call: inspect, and a bare start
 # with no terminal that the version bounds refuse first. P20 is pending (model call; HTTP 402).
+# P22 (calibration rules) reads /etc/grok/managed_config.toml and inspect; off is OBSERVED.
 #
 # One line per probe: `ok|FAIL|INCONCLUSIVE|OBSERVED <id> <detail>`, then `pass=N fail=M`;
 # exit 1 on any FAIL or INCONCLUSIVE. Streams and logs stay in
@@ -29,13 +30,13 @@
 # a worktree elsewhere would load no project rules and measure nothing.
 set -uo pipefail
 
-runner=grok mode=default probes="P0 P1 P2 P2b P3 P4 P5 P6 P7 P8 P9 GD P10 P10a P10b P10c P11 P12 P12b P12c P13 P14 P14b P15 P16 P17 P17b P18 P19 P20"
+runner=grok mode=default probes="P0 P1 P2 P2b P3 P4 P5 P6 P7 P8 P9 GD P10 P10a P10b P10c P11 P12 P12b P12c P13 P14 P14b P15 P16 P17 P17b P18 P19 P20 P22"
 while [ $# -gt 0 ]; do
   case "$1" in
   --runner) runner=$2; shift 2 ;;
   --mode) mode=$2; shift 2 ;;
   --probes) probes=$2; shift 2 ;;
-  -h | --help) sed -n "2,26p" "$0"; exit 0 ;;
+  -h | --help) sed -n "2,27p" "$0"; exit 0 ;;
   *) echo "usage: $0 [--runner grok|acpx-grok|acpx-claude] [--mode default|yolo] [--probes LIST]" >&2; exit 2 ;;
   esac
 done
@@ -822,6 +823,40 @@ if has P20 && [ "$runner" = grok ]; then
   else
     observed P20 "pending: needs a model call (HTTP 402, balance exhausted); GROK_SMOKE_P20=run --mode default"
   fi
+fi
+
+# ---- Calibration rules (task #32): local.grokManagedConfig.calibrationRules -------------------
+# P22 reads the DEPLOYED /etc/grok/managed_config.toml and the inspect above; no model call. On,
+# clause-check.md from its `paths.extra_rule_dirs` must be in projectInstructions with scope
+# `global` (12-project-rules.md § Rules Directories). Off (the default) is OBSERVED, not FAIL.
+if has P22; then
+  r=$(python3 -I - "$logs/inspect.json" <<'PY'
+import json, os, sys, tomllib
+f = "/etc/grok/managed_config.toml"
+try:
+    dirs = tomllib.load(open(f, "rb")).get("paths", {}).get("extra_rule_dirs", [])
+except FileNotFoundError:
+    dirs = []
+if not dirs:
+    print(f"off calibration rules off (no paths.extra_rule_dirs in {f})")
+    sys.exit()
+rules = [os.path.join(d, "clause-check.md") for d in dirs if os.path.isfile(os.path.join(d, "clause-check.md"))]
+if len(rules) != 1:
+    print(f"FAIL extra_rule_dirs {dirs} hold {len(rules)} clause-check.md, want 1")
+    sys.exit()
+want = os.path.realpath(rules[0])
+got = [i for i in json.load(open(sys.argv[1])).get("projectInstructions", [])
+       if os.path.basename(i.get("path", "")) == "clause-check.md"]
+hit = [i for i in got if i.get("scope") == "global" and os.path.realpath(i["path"]) == want]
+print(f"ok clause-check.md loads as global from {os.path.dirname(want)}" if hit
+      else f"FAIL clause-check.md is configured in {f} but projectInstructions lists {got}")
+PY
+)
+  case "$r" in
+  ok*) ok P22 "${r#ok }" ;;
+  off*) observed P22 "${r#off }" ;;
+  *) bad P22 "${r#FAIL }" ;;
+  esac
 fi
 
 echo "logs: $logs"
