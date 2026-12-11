@@ -129,8 +129,13 @@ in
   # grok's fleet layer at /etc/grok/managed_config.toml: the kattakath marketplace, the
   # enabled guard plugins, `[skills]`, and a `[permission]` section derived from the Claude
   # rule lists. Rendered by modules/darwin/grok-managed-config.nix (ADR-025; the one source
-  # stays the Claude lists, nothing is copied by hand). Observe-only guard mode for now.
-  local.grokManagedConfig.enable = true;
+  # stays the Claude lists, nothing is copied by hand). The Bash guard is enforced (failClosed,
+  # phase 1b); the connector/path ask hooks soak in observe first (operator choice 2026-12-10).
+  local.grokManagedConfig = {
+    enable = true;
+    guardMode = "enforce";
+    askMode = "observe";
+  };
 
   # System-wide, into /Library/Fonts/Nix Fonts (nix-darwin's fonts.packages,
   # verified 2026-09-30 by building the derivation and checking: pkgs.noto-fonts

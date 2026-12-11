@@ -65,6 +65,34 @@ okif "enforce, guard cannot run: non-zero exit (got $RC)" "$([ "$RC" -ne 0 ]; ec
 OUT="$(payload "$BENIGN" | GROK_GUARD_MODE=observe GROK_GUARD_NODE=/nonexistent/node "$GROK_GUARD_RUN" 2>/dev/null)"; RC=$?
 okif "observe, guard cannot run: {} and exit 0" "$([ "$OUT" = '{}' ] && [ "$RC" = 0 ]; echo $?)"
 
+echo "== enforce-logs: an enforced verdict leaves evidence the hook fired (no command text) =="
+ELOG="$STATE/grok-guard/enforce.jsonl"
+elines() { if [ -f "$ELOG" ]; then wc -l < "$ELOG" | tr -d ' '; else echo 0; fi; }
+before="$(elines)"
+run enforce "$BENIGN"
+okif "enforce, benign: one enforce.jsonl line, decision none" \
+  "$([ "$(( $(elines) - before ))" = 1 ] && [ "$(tail -n1 "$ELOG" | python3 -c 'import json,sys;print(json.loads(sys.stdin.read())["decision"])')" = none ]; echo $?)"
+run enforce "$DUMP"
+okif "enforce, block: logged as block" "$([ "$(tail -n1 "$ELOG" | python3 -c 'import json,sys;print(json.loads(sys.stdin.read())["decision"])')" = block ]; echo $?)"
+okif "enforce: the command text is never logged" "$(! grep -q "$BENIGN" "$ELOG"; echo $?)"
+OUT="$(payload "$BENIGN" | GROK_GUARD_MODE=enforce XDG_STATE_HOME=/nonexistent/ro "$GROK_GUARD_RUN" 2>/dev/null)"; RC=$?
+okif "enforce, log dir unwritable: still {} and exit 0 (logging never denies)" "$([ "$OUT" = '{}' ] && [ "$RC" = 0 ]; echo $?)"
+
+echo "== fault seam: tighten-only failures for the failClosed probes =="
+OUT="$(payload "$BENIGN" | GROK_GUARD_MODE=enforce GROK_GUARD_FAULT=exit1 "$GROK_GUARD_RUN" 2>/dev/null)"; RC=$?
+okif "fault exit1: exit 1, no {}" "$([ "$RC" = 1 ] && [ "$OUT" != '{}' ]; echo $?)"
+OUT="$(payload "$BENIGN" | GROK_GUARD_MODE=enforce GROK_GUARD_FAULT=garbage "$GROK_GUARD_RUN" 2>/dev/null)"; RC=$?
+okif "fault garbage: exit 0 with unparseable JSON" "$([ "$RC" = 0 ] && ! printf '%s' "$OUT" | python3 -c 'import json,sys;json.load(sys.stdin)' 2>/dev/null; echo $?)"
+OUT="$(payload "$BENIGN" | GROK_GUARD_MODE=observe GROK_GUARD_FAULT=exit1 "$GROK_GUARD_RUN" 2>/dev/null)"; RC=$?
+okif "fault seam ignored in observe: {} and exit 0" "$([ "$OUT" = '{}' ] && [ "$RC" = 0 ]; echo $?)"
+
+if [ -n "${GROK_GUARD_RUN_SEALED:-}" ]; then
+  echo "== sealed build: mode/node/tree seams are ignored (an env var is not an off switch) =="
+  OUT="$(payload "$DUMP" | GROK_GUARD_MODE=observe GROK_GUARD_NODE=/usr/bin/true "$GROK_GUARD_RUN_SEALED" 2>/dev/null)"; RC=$?
+  sd="$(printf '%s' "$OUT" | python3 -c 'import json,sys;print(json.load(sys.stdin).get("decision"))' 2>/dev/null)"
+  okif "sealed: secret-egress shape still blocks under GROK_GUARD_MODE=observe + fake node (got $sd)" "$([ "$sd" = block ]; echo $?)"
+fi
+
 echo "== tree-has-secret-paths: the store tree keeps the layout the guard reads =="
 TREE_LIST="$(node "$GROK_GUARD_TREE/.claude/hooks/pretooluse-bash-guard.js" --list-secret-paths 2>/dev/null)"
 n_abs="$(printf '%s' "$TREE_LIST" | python3 -c 'import json,sys;print(len(json.load(sys.stdin)["absolute"]))' 2>/dev/null || echo 0)"
