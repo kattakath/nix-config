@@ -477,6 +477,9 @@ while `masApps` is empty, survives (report it `STRAY`).
 qBittorrent with `recursive = true`, so `Contents/Info.plist` is a symlink into `/nix/store`;
 `Home Manager Apps` is itself such a symlink). A `* Apps.localized` folder holds a browser's
 PWAs (Progressive Web Apps), owned by that browser: report it `BROWSER-MANAGED`, never a stray.
+A bundle a tool generates for itself is `TOOL-MANAGED`, matched by its `CFBundleIdentifier`,
+never its name: `com.anthropic.claude-code-url-handler` is the `Claude Code URL Handler.app`
+that Claude Code writes to handle `claude://` links (operator decision 2026-12-11).
 Anything else there is a `STRAY`.
 
 ```bash
@@ -532,6 +535,8 @@ for a in "$HOME"/Applications/*; do
   case $n in *" Apps.localized") echo "BROWSER-MANAGED: ~/Applications/$n"; continue ;; esac
   t=$a; [ -L "$t" ] || t=$a/Contents/Info.plist
   [ -L "$t" ] && [[ $(readlink "$t") == /nix/store/* ]] && continue
+  bid=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$a/Contents/Info.plist" 2>/dev/null)
+  case $bid in com.anthropic.claude-code-url-handler) echo "TOOL-MANAGED: ~/Applications/$n ($bid)"; continue ;; esac
   echo "STRAY: ~/Applications/$n"
 done >> "$tmp/apps"
 while read -r line; do
