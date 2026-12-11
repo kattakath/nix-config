@@ -138,10 +138,14 @@ def load_rules():
                     extra.append(x)
         except (tomllib.TOMLDecodeError, UnicodeDecodeError) as e:
             warn = f"{tilde(str(cfg))}: {e}"
-    client = [{"glob": tilde(os.path.abspath(expand(k))), "category": "client data", "risk": "keep",
-               "note": "client data (operator list)"} for k in keep]
+    # Each kept path twice: the exact glob makes the walk drill down to it (deeper_rule
+    # ignores `**`), and `/**` keeps everything BELOW it, so a narrower shipped rule
+    # (a cache, a backup dir) can never offer a cleaner inside a kept tree.
+    globs = [tilde(os.path.abspath(expand(k))) for k in keep]
+    client = [{"glob": g + tail, "category": "client data", "risk": "keep",
+               "note": "client data (operator list)"} for g in globs for tail in ("", "/**")]
     rules = client + extra + shipped_rules()
-    return rules, [c["glob"] for c in client], {r["glob"] for r in client + extra}, warn
+    return rules, globs, {r["glob"] for r in client + extra}, warn
 
 
 def classify(path, rules):
@@ -240,13 +244,23 @@ def select(roots, sizes, kids, rules, min_bytes, max_depth):
             return size
         here = rule or inherited
         if can_drill:
-            covered = sum(visit(c, depth + 1, here) for c in sub)
-            rest = size - covered
+            covered = [c for c in sub if visit(c, depth + 1, here)]
+            rest = size - sum(sizes[c] for c in covered)
             if rest >= min_bytes:
                 # the leftovers are classified as an unnamed child would be: what is left in
                 # ~/Library/Caches is still cache
                 kid = classify(os.path.join(path, "(other)"), rules)
-                items.append(dict(path=path, size=rest, residual=True, **(kid or here or fallback(path))))
+                cls = kid or here or fallback(path)
+                # A child under --min-gib whose OWN rule differs from the residual's class
+                # (a keep dir inside an ask residual, a cache inside user data) gets its own
+                # row instead of taking the residual's risk; the sizes still add up.
+                for c in sub:
+                    r = None if c in covered or not sizes.get(c) else classify(c, rules)
+                    if r and (r["category"], r["risk"]) != (cls["category"], cls["risk"]):
+                        items.append(dict(path=c, size=sizes[c], below_min=True, **r))
+                        covered.append(c)
+                        rest -= sizes[c]
+                items.append(dict(path=path, size=rest, residual=True, _covered=covered, **cls))
             return size
         items.append(dict(path=path, size=size, **(here or fallback(path))))
         return size
@@ -313,16 +327,54 @@ def snapshots(data_dev):
     return {"tmutil": None if err else len(tm), "data_volume": apfs, "error": err}
 
 
+STORE = "/nix/store"
+
+
 def nix_dead():
+    """Bytes a GC of the dead paths would free, hard-link aware. With auto-optimise every
+    store file is hard-linked into STORE/.links, and a summed walk counted a file shared
+    with a LIVE path in full, over-counting by about 2x. An inode counts only when every
+    link but at most one (its .links entry) sits in the dead set. Assumption: the store's
+    only cross-path hard links are optimise's (Nix creates no others)."""
     out, err = run(["nix-store", "--gc", "--print-dead"], 600)
     if err and not out:
         return {"error": err}
-    paths = [p for p in out.splitlines() if p.startswith("/nix/store/") and os.path.lexists(p)]
-    total = 0
-    for i in range(0, len(paths), 400):
-        sizes, _, _ = dua_tree(paths[i:i + 400], 0, dedupe=False)
-        total += sum(sizes.get(p, 0) for p in paths[i:i + 400])
-    return {"paths": len(paths), "bytes": total}
+    paths = [p for p in out.splitlines() if p.startswith(STORE + "/") and os.path.lexists(p)]
+    seen = {}  # (dev, ino) -> [bytes on disk, st_nlink, links seen in the dead set, is dir]
+
+    def note(st):
+        key = (st.st_dev, st.st_ino)
+        if key in seen:
+            seen[key][2] += 1
+        else:
+            seen[key] = [st.st_blocks * 512, st.st_nlink, 1, stat.S_ISDIR(st.st_mode)]
+
+    for p in paths:
+        try:
+            note(os.lstat(p))
+        except OSError:
+            continue
+        stack = [p] if os.path.isdir(p) and not os.path.islink(p) else []
+        while stack:
+            try:
+                with os.scandir(stack.pop()) as it:
+                    for e in it:
+                        try:
+                            st = e.stat(follow_symlinks=False)
+                        except OSError:
+                            continue
+                        note(st)
+                        if stat.S_ISDIR(st.st_mode):
+                            stack.append(e.path)
+            except OSError:
+                continue
+    freed = shared = 0
+    for size, nlink, k, isdir in seen.values():
+        if isdir or nlink <= k + 1:
+            freed += size
+        else:
+            shared += size
+    return {"paths": len(paths), "bytes": freed, "shared_with_live": shared}
 
 
 def docker_df():
@@ -371,12 +423,29 @@ def sim_runtimes():
             continue
         asset = os.path.basename(os.path.dirname(r["path"].rstrip("/")))
         rows[asset] = {"id": r.get("identifier", key), "platform": r.get("platformIdentifier"),
-                       "version": r.get("version"), "deletable": r.get("deletable", False)}
+                       "version": r.get("version"), "build": r.get("build"),
+                       "deletable": r.get("deletable", False)}
     top = {}
     for r in rows.values():
         top[r["platform"]] = max(top.get(r["platform"], ()), version_key(r["version"]))
     for r in rows.values():
         r["newest"] = version_key(r["version"]) >= top[r["platform"]]
+    # Two builds of one version tie on `newest` (seen 2026-12-11: a beta build beside the
+    # release), so neither was ever offered. The tie breaks on the build each installed SDK
+    # actually picks: `match list`'s chosenRuntimeBuild (defaultBuild is only the SDK's
+    # preference and may not be installed). Its platform ids name the device SDK
+    # (iphoneos), not the runtime's (iphonesimulator), so the match is by build, which is
+    # unique across platforms. No match list: the tie stands and both are kept.
+    out, _ = run(["/usr/bin/xcrun", "simctl", "runtime", "match", "list", "-j"], 60)
+    try:
+        chosen = {v.get("chosenRuntimeBuild") for v in json.loads(out).values() if isinstance(v, dict)}
+    except (ValueError, AttributeError):
+        chosen = set()
+    for plat in top:
+        tied = [r for r in rows.values() if r["platform"] == plat and r["newest"]]
+        if len(tied) > 1 and any(r["build"] in chosen for r in tied):
+            for r in tied:
+                r["newest"] = r["build"] in chosen
     return {"runtimes": rows}
 
 
@@ -483,8 +552,13 @@ def build(args):
     kids = children_index(sizes)
     items = select(roots, sizes, kids, rules, min_bytes, depth)
     for it in items:
+        covered = it.pop("_covered", None)
         if not it.get("residual"):
             it["clones_elsewhere"] = max(0, it["size"] - dedup.get(it["path"], it["size"]))
+        elif it["path"] in dedup:
+            # the residual's deduplicated share: the folder's, less its listed children's
+            rest = dedup[it["path"]] - sum(dedup.get(c, sizes.get(c, 0)) for c in covered)
+            it["clones_elsewhere"] = max(0, it["size"] - rest)
     # sparse images: logical vs on disk, for VM-ish items only
     vm = [it["path"] for it in items if it["category"] in ("VM disk", "container images") and not it.get("residual")]
     if vm:
@@ -525,7 +599,9 @@ def build(args):
             # space only once the VM disk is trimmed
             it["reclaim"] = docker["reclaimable"]
             it["note"] += "; RECLAIM is Docker's figure, inside the VM disk"
-        it.setdefault("reclaim", 0 if it["risk"] == "keep" else it["size"])
+        # Bytes that are APFS clones counted under another item free nothing here, so the
+        # JSON's RECLAIM nets them out (the text report already printed the share).
+        it.setdefault("reclaim", 0 if it["risk"] == "keep" else max(0, it["size"] - it.get("clones_elsewhere", 0)))
         attach_cleaner(it, ctx)
     items.sort(key=lambda i: -i["size"])
     walked_dedup = sum(dedup.get(r, 0) for r in roots)
@@ -631,7 +707,8 @@ def text(r):
         out += [f"  #{n:<3} {c}" for n, c in enumerate(cmds, 1)]
     n = r["nix"]
     out.append(f"\nNix dead paths: {n.get('paths', '-')} paths, {g(n.get('bytes'))} GiB"
-               + (f"  [{n['error']}]" if "error" in n else "  (dua sum: over-counts files hardlinked to live paths)"))
+               + (f"  [{n['error']}]" if "error" in n else
+                  f"  (hard-link aware; {g(n.get('shared_with_live'))} GiB more stay linked from live paths)"))
     d = r["docker"]
     out.append(f"Docker reclaimable (inside its VM disk): {g(d.get('reclaimable'))} GiB"
                + (f"  [unavailable: {d['error']}]" if "error" in d else ""))
