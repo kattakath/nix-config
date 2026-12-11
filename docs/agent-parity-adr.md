@@ -178,7 +178,9 @@ slower: its median wall time was 111 s against Claude's 70 s, and the nix-module
   commit in that range fails, so a replay or bisect there runs
   `scripts/agent-replay/repair-2026-12-10.py` first (agent-replay's `AGENT_REPLAY_PREP`); it
   restores the marker and refuses anything else. History was not rewritten again (operator,
-  2026-12-10).
+  2026-12-10). A parse-only scan misses eval damage: an EARLIER redaction left `[redacted]`
+  record keys in `infra/cloudflare/kattakath-dns.nix` in 382 first-parent commits (2026-09-22
+  to 2026-10-21), which parse but fail the zone validator on a full evaluation.
 - **Diff size is a proxy for closeness.** The blind review read the content; the numbers do
   not.
 - **One run per agent per task is signal.** Model variance can exceed the gap measured.
