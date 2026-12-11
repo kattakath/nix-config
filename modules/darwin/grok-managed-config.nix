@@ -2,6 +2,8 @@
 # It carries the long-standing defaults (kattakath marketplace, enabled plugins, `[skills]`)
 # and, new in ADR-025, a `[permission]` section DERIVED from the evaluated Claude rule lists
 # (modules/_lib/grok-translate.nix), never retyped. Claude's own renderers stay untouched.
+# Beside it, /etc/grok/requirements.toml (phase 3) pins the version, the sandbox profile and the
+# marketplace allowlist, each read from its one source.
 #
 # upstream option nix-darwin `environment.etc.<name>.source` exists → using it; the file is
 # built with nixpkgs `pkgs.formats.toml`. no community tool owns this (searched: grok
@@ -168,6 +170,49 @@ let
   };
 
   file = (pkgs.formats.toml { }).generate "grok-managed-config.toml" rendered;
+
+  # ---- Phase 3 (C6/C7): /etc/grok/requirements.toml, the admin tier Grok reads last ---------
+  # Key names and shapes: 26-config-reference.md § requirements.toml and the `cli.*` /
+  # `sandbox.profile` rows (`pin`); 05-configuration.md § Version pinning; 09-plugins.md
+  # § Restrict which marketplaces can be added. Root-owned in /etc so Grok cannot rewrite it:
+  # $GROK_HOME/requirements.toml is Grok's signed CACHE: `grok models` deleted an unsigned copy
+  # there (measured 2026-12-11, 1.0.92, isolated in a throwaway GROK_HOME).
+  hm = config.home-manager.users.${config.system.primaryUser};
+  # min == max: the store binary is the only version allowed to start; a self-updated
+  # ~/.grok/downloads build refuses (P19). Read from the package, so a bump moves both.
+  grokVersion = pkgs.grok-build.version;
+  # Git-URL sources only: Grok drops `local` entries and a store path never matches a git
+  # allowlist. No `ref`: it is not part of Grok's allowlist identity (09-plugins.md).
+  gitMarketplaces = lib.filter (s: !(lib.hasPrefix "/nix/store/" s)) (
+    map (m: m.source) (lib.attrValues hm.local.claudePlugins.marketplaces)
+  );
+  requirements = {
+    cli = {
+      auto_update = false;
+      required_minimum_version = grokVersion;
+      required_maximum_version = grokVersion;
+    };
+    # A pinned profile that no sandbox.toml defines refuses EVERY start (`login`, `update` and
+    # `inspect` too; only `--version` runs), measured 2026-12-11. Hence the assertion below.
+    sandbox.profile = hm.local.grokSandbox.profile;
+    # An EMPTY list is a total lockdown, so an empty set throws instead of rendering.
+    strict_known_marketplaces =
+      if gitMarketplaces == [ ] then
+        throw "grok requirements: no git marketplace in local.claudePlugins.marketplaces; an empty strict_known_marketplaces refuses every add"
+      else
+        map (url: {
+          source = "git";
+          inherit url;
+        }) gitMarketplaces;
+    # NOT rendered: allow_managed_hooks_only (plugin hooks still load), ui.disable_bypass_permissions_mode
+    # (design D-a), marketplace.require_sha (third-party marketplaces publish no sha), and
+    # denied_mcp_servers: Claude's names (`plugin:<p>:<s>`, `claude.ai <X>`) match nothing in
+    # Grok, which names a server bare (`nixos`, `Kattakath Workspace`), and a bare-name deny
+    # blocks Grok's ONLY route to it, since Grok has no claude.ai connectors (measured
+    # 2026-12-11, `grok inspect`). Any deny list also turns off every MCP headers_helper
+    # (09-plugins.md § Restrict which MCP servers can run).
+  };
+  requirementsFile = (pkgs.formats.toml { }).generate "grok-requirements.toml" requirements;
 in
 {
   options.local.grokManagedConfig = {
@@ -206,8 +251,22 @@ in
       source = markerFile;
     };
 
+    # Through /etc/static like managed_config.toml beside it; that it LOADS from there is probe
+    # P18 (scripts/grok-guard-smoke.sh), run after activation.
+    environment.etc."grok/requirements.toml" = lib.mkIf cfg.enable { source = requirementsFile; };
+
+    # The pin names a profile only Home Manager installs (after /etc, in postActivation). A host
+    # that pins it without installing it locks every `grok` out, `grok login` included.
+    assertions = [
+      {
+        assertion = !cfg.enable || hm.local.grokSandbox.installed;
+        message = "local.grokManagedConfig.enable pins the Grok sandbox profile '${hm.local.grokSandbox.profile}' in /etc/grok/requirements.toml, but ${config.system.primaryUser}'s Home Manager profile does not install ~/.grok/sandbox.toml (modules/home/grok-sandbox.nix): every grok start would be refused.";
+      }
+    ];
+
     # Defined unconditionally so the byte-level check keeps asking when `enable` flips.
     system.build.grokManagedConfig = file;
+    system.build.grokRequirements = requirementsFile;
     system.build.grokGuardTree = guardTree;
     system.build.grokGuardRun = guardRun;
     system.build.grokEnforcedMarker = markerFile;
