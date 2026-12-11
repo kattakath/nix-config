@@ -1167,6 +1167,7 @@ in
                 # the installer activation runs (its own cases run against the built copy).
                 sandbox = hm.local.grokSandbox.file;
                 secretPaths = builtins.toJSON (import ../_lib/secret-read-paths.nix);
+                sandboxMustRead = builtins.toJSON hm.local.grokSandbox.mustStayReadable;
                 sandboxInstall = pkgs.callPackage ../../packages/grok-sandbox-install.nix { };
                 # The command activation REALLY runs: the cases above drive `install` directly, so
                 # they could not see the module call it without its subcommand (2026-12-11:
@@ -1302,6 +1303,16 @@ in
                     fail.append("sandbox fleet-guard deny misses: " + ", ".join(gone))
                 if "//" in raw:
                     fail.append("a // reached sandbox.toml (Grok refuses an empty path segment)")
+                # A `deny` covering Grok's own config, trust or hooks also blocks Grok's own reads:
+                # `grok inspect` still exits 0, so activation's smoke would pass it (ADR-025 § Gaps).
+                must_read = json.loads(os.environ["sandboxMustRead"])
+                if not must_read:
+                    fail.append("local.grokSandbox.mustStayReadable is empty")
+                for p in must_read:
+                    for d in prof.get("deny", []):
+                        dn = d.rstrip("/") or "/"
+                        if p == dn or p.startswith(dn.rstrip("/") + "/"):
+                            fail.append(f"sandbox fleet-guard deny {d!r} covers {p}: Grok could no longer read it")
                 # C5: the env policy keeps the environment but drops the loader's hooks and the
                 # built-in secret-name patterns. The loader's sentinel must still ARRIVE (as 1), or
                 # a child zsh's .zshenv re-loads every Keychain secret into the agent's shell. The

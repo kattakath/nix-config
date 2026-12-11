@@ -107,6 +107,9 @@ documented order against the sentinel name read from the rendered loader.
 | A custom profile's `deny` is kernel-enforced on macOS: `cat` of a denied file gave "Operation not permitted" under `extends = "devbox"` and `"workspace"` | M (2026-12-11, 1.0.92) |
 | `devbox` lets fleet scripts write under `$HOME`; `workspace` refused a write to `~/.cache` | M, so the profile extends `devbox` |
 | The secret names the loader binds live only in the Keychain index, never the store or git | M (docs/secrets-and-keychain.md § threat model), so `exclude` cannot list them; `ignore_default_excludes = false` drops `*KEY*`, `*SECRET*`, `*TOKEN*` instead |
+| On a `devbox` base, `read_only` does not write-protect: a file entry is skipped ("Expected a directory but got a file"), and `read_only = [<home>/hooks]` still let a sandboxed child create a file there | M (2026-12-11, 1.0.92); D: a literal directory grant (18-sandbox.md § Custom Profile Fields), and the kernel cannot take a directory out of a parent's grant (the `workspace_write` note) |
+| `deny` on Grok's own files breaks Grok, one path per run: `config.toml` drops the user config layer, `trusted_folders.toml` turns `projectTrusted` false (project hooks unload), `hooks` fails the global hooks with EPERM. `inspect --json` exits 0 in every case | M; D: the sandbox covers the whole grok process (18-sandbox.md § How It Works). So the activation smoke cannot catch it, and the check gates `mustStayReadable` out of `deny` |
+| `extends = "workspace"` plus `read_write = ["~"]` protects all three (child appends and creates refused, reads and hook, trust, config loads intact) and still writes `~/.cache` | M; D: § Direct global write protection holds "where the profile grants write". Not adopted: § Decision **Never** forbids a `workspace` base; other devbox top-level write grants (`/opt`, `/Library`, …) unmeasured |
 
 | Probe | Meaning | Result |
 |---|---|---|
@@ -128,6 +131,12 @@ inherited `__HM_SESS_VARS_SOURCED` from before activation lacks it, and `grok` s
 without the profile until a fresh terminal or app restart. Phase 3's `requirements.toml` pin is
 the fix. **Parity:** the translated env-dump deny matches `printenv` as a PREFIX in Grok, so it
 also refuses `printenv NAME`, which Claude's exact-match rule deliberately allows.
+**A model-free kernel probe (M):** in a throwaway `GROK_HOME`, a stdio `[mcp_servers]` entry
+whose command is a probe script runs as a confined child of `grok --sandbox fleet-guard mcp
+doctor <name>`, with no model call. Its read of a denied file is refused, so the probe is
+inside the profile. `grok wrap` is not confined (the same read succeeded). The devbox
+write-protection rows above were measured this way. No P17c write probe was added, since the
+profile renders no protection for it to assert.
 
 **Phase 3 (C6, C7).** `modules/darwin/grok-managed-config.nix` renders
 `/etc/grok/requirements.toml` through `environment.etc`, like `managed_config.toml`:
@@ -174,7 +183,7 @@ Guards with no Grok-native counterpart and their backstops (not "instructions on
 | `restrict_network` | no-op on macOS | existing egress guards, Rule 1d |
 | 18 Bash asks and 6 named `mcp__…` asks | rendered as `[permission] ask` only, which does not prompt under always-approve | the Bash guard's own blocks; the 58 connector verbs DO get a hook ask |
 | connector/path asks | observe-only until `askMode = "enforce"` | `ask.jsonl` soak, then the flip |
-| `devbox` base | no built-in write-protection of `~/.grok/config.toml`, `trusted_folders.toml`, `hooks/` | **open**: only the sandbox and requirements files are in `deny`; no backstop measured |
+| `devbox` base | no built-in write-protection of `~/.grok/config.toml`, `trusted_folders.toml`, `hooks/` | **open, measured not closable on `devbox`** (Phase 2 facts): `read_only` grants, never subtracts; `deny` blinds Grok to its own config, trust and hooks. The one working mechanism, a `workspace` base with `read_write = ["~"]`, needs the operator to lift the § Decision **Never**. Gated: no `deny` may cover them |
 | loader-bound secret names | not in `exclude` (Keychain-only data) | `ignore_default_excludes = false`; Bash guard Rule 1e |
 | `readOnlyGlobs` (WireGuard confs) | a relative `deny` glob anchors at the workspace | Claude-side Read denies; transcripts (/fleet-doctor § E14) |
 
