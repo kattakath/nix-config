@@ -36,7 +36,7 @@ functionality at least" · plugin-bundled connectors primary (menu click, provis
 | The bash guard is one 1300-line Node file, deps only `node:fs/os/path` | M |
 | Plugin hooks: 39 handlers, all `command`; 24 unflagged, 15 flagged (SessionStart ×6, `if`+`asyncRewake` ×2, `onFailure` ×6, TeammateIdle ×1) | M (script count) |
 | `onFailure:"block"` in a *plugin* `hooks.json` was not fired by Grok | M (P4) |
-| Sandbox `deny=[…]` is kernel-enforced read+write+rename; an unrecognised key makes Grok ignore the whole `sandbox.toml`; a store-symlinked `sandbox.toml` once caused a fail-closed outage (commit 1b2d5926) | D 18:115-215 (read) + git history |
+| Sandbox `deny=[…]` is kernel-enforced read+write+rename; an unrecognised key makes Grok ignore the whole `sandbox.toml`; a store-symlinked `sandbox.toml` once caused a fail-closed outage (commit 223ff1b9) | D 18:115-215 (read) + git history |
 | `cli.auto_update`, `cli.required_minimum/maximum_version`, `sandbox.profile` are `pin` keys (requirements only); `permission.*`, `hooks.*`, `shell_environment_policy.*`, `ui.permission_mode` are `yes` | D 26 rows (read) |
 | **`failClosed` + a successful run with EMPTY output ⇒ the call is denied** (the guard allows with empty stdout, as its tests show) | D 10:151 (read) — **lock-out risk** |
 | The guard reads `../../modules/_lib/secret-read-paths.nix` relative to its own `__dirname`; if absent it loads empty lists and prints a loud "DISARMED" message on every call (not a block) | M (guard lines ~456-516) |
@@ -146,7 +146,7 @@ everywhere, write everywhere except `/data` ≈ today), `deny=` rendered from `s
 (absolute or `~/`; no `//`) **plus the harness files** (`~/.grok/sandbox.toml`, `~/.grok/requirements.toml`)
 so the agent's shell cannot rewrite its own floor *[A]*. NOT `extends="workspace"` (it would restrict
 writes: `~/.cache`, `~/.local/state`, worktrees outside the cwd). Written by an activation **copy**
-(never a store symlink; precedent outage 1b2d5926), validated before use (parse; `grok --sandbox
+(never a store symlink; precedent outage 223ff1b9), validated before use (parse; `grok --sandbox
 fleet-guard` smoke; an unknown key makes Grok ignore the whole file), atomic rename. **Activation:**
 between Phase 2 and the Phase 3 pin the profile is active by default via `GROK_SANDBOX=fleet-guard`
 (env wins over config; user-removable, so a default, not enforcement); Phase 3 pins it in requirements
@@ -235,7 +235,7 @@ is not always-approve.
    output — is denied under `failClosed` and cannot be disabled from inside Grok. Mitigation: the `{}`
    wrapper, observe-only soak before the flip, activation self-test (non-zero exit aborts the switch),
    rollback `darwin-rebuild --rollback`. (b) a bad `sandbox.toml` is ignored whole (or, pinned, fails
-   closed — precedent 1b2d5926): validate before copy, pin only after a clean smoke.
+   closed — precedent 223ff1b9): validate before copy, pin only after a clean smoke.
 2. `requirements.toml` via symlink and `[permission]` union in managed_config are **[A]/[D]** until P18/P20.
 3. Docs may describe 1.0.106 while the binary is 1.0.92 — design keys only after a probe fires.
 4. The guard applies globally, including client/employer repos (it blocks by command shape: Pi
