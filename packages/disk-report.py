@@ -48,7 +48,8 @@ CATEGORIES = [
 ]
 RISKS = ["safe", "ask", "keep"]
 # The fields a rule may carry besides glob/category/risk/note (see the rules file).
-SPEC_KEYS = ("cleaner", "cleaner_null", "engine", "probe")
+SPEC_KEYS = ("cleaner", "cleaner_null", "engine", "probe", "reclaim")
+SPEC_INTS = ("min_age_days",)
 
 # Generic rules: category, risk AND cleaner per glob, first match wins. They live in
 # disk-report-rules.toml (the one home, filled at build time); this file holds no list
@@ -115,12 +116,22 @@ def rule(r, note):
         return None
     out = {"glob": r["glob"], "category": r["category"], "risk": r["risk"], "note": r.get("note", note)}
     out.update({k: r[k] for k in SPEC_KEYS if isinstance(r.get(k), str)})
+    out.update({k: r[k] for k in SPEC_INTS if isinstance(r.get(k), int) and not isinstance(r.get(k), bool)})
     return out
 
 
 def shipped_rules():
     data = tomllib.loads(Path(RULES_FILE).read_bytes().decode())
     return [x for r in data.get("rule", []) if (x := rule(r, "rule"))]
+
+
+def stale_after_days():
+    """The fleet retention window (`keepSince`, e.g. "3d"), from the rules file's [gcroots]."""
+    raw = tomllib.loads(Path(RULES_FILE).read_bytes().decode()).get("gcroots", {}).get("stale_after", "")
+    mt = re.fullmatch(r"\s*(\d+)\s*([hdw])\s*", raw)
+    if not mt:
+        return None
+    return int(mt[1]) * {"h": 1 / 24, "d": 1, "w": 7}[mt[2]]
 
 
 def load_rules():
@@ -153,7 +164,7 @@ def classify(path, rules):
     for r in rules:
         if glob_match(r["glob"], tp):
             return {"category": r["category"], "risk": r["risk"], "note": r["note"], "rule": r["glob"],
-                    "spec": {k: r[k] for k in SPEC_KEYS if k in r}}
+                    "spec": {k: r[k] for k in SPEC_KEYS + SPEC_INTS if k in r}}
     return None
 
 
@@ -253,9 +264,10 @@ def select(roots, sizes, kids, rules, min_bytes, max_depth):
                 cls = kid or here or fallback(path)
                 # A child under --min-gib whose OWN rule differs from the residual's class
                 # (a keep dir inside an ask residual, a cache inside user data) gets its own
-                # row instead of taking the residual's risk; the sizes still add up.
+                # row instead of taking the residual's risk; the sizes still add up. Under a
+                # tenth of --min-gib it stays folded in: such rows are noise, not risk.
                 for c in sub:
-                    r = None if c in covered or not sizes.get(c) else classify(c, rules)
+                    r = None if c in covered or sizes.get(c, 0) < min_bytes / 10 else classify(c, rules)
                     if r and (r["category"], r["risk"]) != (cls["category"], cls["risk"]):
                         items.append(dict(path=c, size=sizes[c], below_min=True, **r))
                         covered.append(c)
@@ -449,6 +461,105 @@ def sim_runtimes():
     return {"runtimes": rows}
 
 
+def sim_devices():
+    """The unavailable simulator devices (runtime no longer installed): the only ones the
+    Devices rule's cleaner frees. simctl's own `dataPathSize`, so no walk of a tree that can
+    hold an iCloud File Provider mirror (readdir stalls there); a lower bound for the same
+    reason."""
+    out, err = run(["/usr/bin/xcrun", "simctl", "list", "devices", "-j"], 60)
+    try:
+        devs = json.loads(out)["devices"]
+    except (ValueError, KeyError, TypeError):
+        return {"error": err or "simctl: no JSON"}
+    gone = [d for ds in devs.values() for d in ds if isinstance(d, dict) and d.get("isAvailable") is False]
+    return {"unavailable": len(gone), "bytes": sum(int(d.get("dataPathSize") or 0) for d in gone)}
+
+
+GUEST_TEMP = ["/var/folders", "/tmp"]
+
+
+def colima_guest():
+    """Guest-side bytes Docker's own figures cannot see. A host TMPDIR passed into a
+    container lands under the guest's /var/folders (not shared with the host), so files a
+    tool leaks there grow the VM's root disk invisibly (measured 2026-12-11). Plus whether
+    the root is mounted `discard` (then freed guest blocks return to the host sparse disk
+    on their own). Called only when Colima is the running engine, so it never boots a VM."""
+    out, err = run(["colima", "ssh", "--", "sudo", "-n", "du", "-sxk"] + GUEST_TEMP, 120)
+    temp = {}
+    for ln in out.splitlines():
+        kb, _, path = ln.partition("\t")
+        if kb.isdigit() and path in GUEST_TEMP:
+            temp[path] = int(kb) * 1024
+    if not temp:
+        return {"error": err or "colima ssh: no du output"}
+    opts, _ = run(["colima", "ssh", "--", "findmnt", "-no", "OPTIONS", "/"], 60)
+    return {"guest_temp": temp, "root_discard": ("discard" in opts.strip().split(",")) if opts.strip() else None}
+
+
+GCROOTS_AUTO = "/nix/var/nix/gcroots/auto"
+
+
+def stale_gcroots(limit=25):
+    """Indirect GC roots (gcroots/auto -> a link somewhere -> a store path) whose link is
+    older than the fleet retention window yet still in place, with their closure size.
+    nh's daily run ages generations and many roots, but some roots outlive it (seen
+    2026-12-11: one from a config retired months earlier). Profile generations are left
+    out (their retention is the generation count). INFORMATION ONLY: closures overlap, so
+    the sizes are upper bounds and never enter RECLAIM."""
+    days = stale_after_days()
+    if days is None:
+        return {"error": "no [gcroots] stale_after in the rules file"}
+    try:
+        names = sorted(os.listdir(GCROOTS_AUTO))
+    except OSError as e:
+        return {"error": f"{GCROOTS_AUTO}: {e.strerror}"}
+    now, rows = time.time(), []
+    for n in names:
+        try:
+            link = os.readlink(os.path.join(GCROOTS_AUTO, n))
+            age = (now - os.lstat(link).st_mtime) / 86400
+            store = os.path.realpath(link)
+        except OSError:
+            continue  # dangling (the GC ignores it) or unreadable
+        if "/profiles/" in link or not store.startswith(STORE + "/") or age <= days:
+            continue
+        rows.append({"link": link, "age_days": int(age), "store_path": store})
+    if rows:
+        out, _ = run(["nix", "path-info", "--closure-size", "--json"] + sorted({r["store_path"] for r in rows}), 120)
+        try:
+            info = json.loads(out)
+        except ValueError:
+            info = {}
+        # nix 2.19+ prints {path: {...}}; older releases a list of {"path": ...}
+        if isinstance(info, list):
+            info = {x.get("path"): x for x in info if isinstance(x, dict)}
+        for r in rows:
+            r["closure_bytes"] = (info.get(r["store_path"]) or {}).get("closureSize")
+    rows.sort(key=lambda r: -(r.get("closure_bytes") or 0))
+    return {"stale_after_days": days, "count": len(rows), "roots": rows[:limit]}
+
+
+def newest_mtime(path, budget_s=10):
+    """The newest mtime under path (lstat only), or None when the scan ran out of time."""
+    newest, stack, start = os.lstat(path).st_mtime, [path], time.monotonic()
+    while stack:
+        if time.monotonic() - start > budget_s:
+            return None
+        try:
+            with os.scandir(stack.pop()) as it:
+                for e in it:
+                    try:
+                        st = e.stat(follow_symlinks=False)
+                    except OSError:
+                        continue
+                    newest = max(newest, st.st_mtime)
+                    if stat.S_ISDIR(st.st_mode):
+                        stack.append(e.path)
+        except OSError:
+            continue
+    return newest
+
+
 def attach_cleaner(it, ctx):
     """Sets `cleaner` (a command string, or None), `cleaner_null` (why None) and
     `needs_individual_approval` from the item's rule. The string is only ever stored."""
@@ -479,6 +590,18 @@ def attach_cleaner(it, ctx):
         else:
             it["runtime_version"] = rt["version"]
             cmd = spec["cleaner"].replace("{id}", shlex.quote(rt["id"]))
+    elif spec.get("probe") == "simdevices" and ctx.get("devices", {}).get("unavailable") == 0:
+        why = "no unavailable simulator devices"
+    elif spec.get("min_age_days"):
+        days = spec["min_age_days"]
+        try:
+            newest = newest_mtime(it["path"])
+        except OSError:
+            newest = None
+        if newest is None or time.time() - newest < days * 86400:
+            why = f"modified within {days} days (or not fully scanned): may belong to a running session"
+        else:
+            cmd = spec["cleaner"].replace("{path}", shlex.quote(it["path"]))
     else:
         cmd = spec["cleaner"].replace("{path}", shlex.quote(it["path"]))
     it["cleaner"], it["cleaner_null"] = cmd, why
@@ -524,8 +647,12 @@ def dataless_scan(root, budget_s):
 
 # ---- report -----------------------------------------------------------------------------
 
+# The system trees after /private/var/lib sit on the Data volume too; unwalked, their bytes
+# landed in `unattributed` (their rules: keep or ask, never a cleaner).
 ROOTS = [HOME, "/Applications", "/Library", "/opt", "/Users/Shared", "/usr/local",
-         "/private/var/folders", "/private/var/lib", "/System/Volumes/Data/System/Library/AssetsV2"]
+         "/private/var/folders", "/private/var/lib", "/System/Volumes/Data/System/Library/AssetsV2",
+         "/private/var/db", "/private/var/vm", "/private/var/log", "/private/var/protected", "/private/tmp",
+         "/System/Volumes/Data/macOS Install Data"]
 # Walked separately with lstat only (dataless_scan); dua would list their directories.
 CLOUD_ROOTS = ["~/Library/CloudStorage", "~/Library/Mobile Documents"]
 
@@ -591,14 +718,23 @@ def build(args):
         items.append(dict(path="/nix/store", size=nix_vol, reclaim=nix.get("bytes", 0), **nix_rule))
     docker = docker_df()
     docker["engine"] = docker_engine()
-    ctx = {"engine": docker["engine"], "sims": sim_runtimes()}
+    ctx = {"engine": docker["engine"], "sims": sim_runtimes(), "devices": sim_devices()}
+    colima = colima_guest() if docker["engine"] == "colima" else None
     for it in items:
-        engine = (it.get("spec") or {}).get("engine")
+        spec = it.get("spec") or {}
+        engine = spec.get("engine")
         if it["category"] == "container images" and "reclaimable" in docker and engine == docker["engine"]:
             # Docker's own figure, for the running engine's disk only; it frees host
             # space only once the VM disk is trimmed
             it["reclaim"] = docker["reclaimable"]
             it["note"] += "; RECLAIM is Docker's figure, inside the VM disk"
+        if engine == "colima" and colima and "guest_temp" in colima:
+            it["note"] += (f"; guest temp {sum(colima['guest_temp'].values()) / GIB:.1f} GiB is guest"
+                           " filesystem data, outside Docker's figure and its cleaner")
+        if spec.get("reclaim") == "none":
+            it["reclaim"] = 0
+        elif spec.get("probe") == "simdevices" and "bytes" in ctx["devices"]:
+            it["reclaim"] = min(it["size"], ctx["devices"]["bytes"])
         # Bytes that are APFS clones counted under another item free nothing here, so the
         # JSON's RECLAIM nets them out (the text report already printed the share).
         it.setdefault("reclaim", 0 if it["risk"] == "keep" else max(0, it["size"] - it.get("clones_elsewhere", 0)))
@@ -626,12 +762,15 @@ def build(args):
         "full_disk_access": fda_probe(), "volumes": vol,
         "purgeable": purgeable(vol.get("free")), "snapshots": snapshots(data_dev),
         "nix": nix, "docker": docker, "simulator_runtimes": ctx["sims"], "cloud": cloud_rows, "items": items, "summary": summary,
-        "rules_warning": rules_warn,
+        "rules_warning": rules_warn, "simulator_devices": ctx["devices"], "colima": colima,
+        "gcroots": stale_gcroots(),
     }
     if args.redact:
         redact(report, client_roots, operator_globs)
     for it in report["items"]:
         it["path"] = tilde(it["path"])
+    for row in report["gcroots"].get("roots", []):
+        row["link"] = tilde(row["link"])
     for row in report["cloud"]:
         row["path"] = tilde(row["path"])
     return report
@@ -651,6 +790,10 @@ def redact(report, client_roots, operator_globs):
                 break
     for i, row in enumerate(report["cloud"]):
         row["path"] = f"<cloud root #{i + 1}>"
+    # A root's link and its store path's name both carry project names: keep the hash only.
+    for i, row in enumerate((report.get("gcroots") or {}).get("roots", [])):
+        row["link"] = f"<gcroot #{i + 1}>"
+        row["store_path"] = row["store_path"][:len(STORE) + 33]
 
 
 def g(n):
@@ -712,6 +855,21 @@ def text(r):
     d = r["docker"]
     out.append(f"Docker reclaimable (inside its VM disk): {g(d.get('reclaimable'))} GiB"
                + (f"  [unavailable: {d['error']}]" if "error" in d else ""))
+    c = r.get("colima")
+    if c:
+        out.append("Colima guest temp (not Docker data): "
+                   + (", ".join(f"{p} {g(b)} GiB" for p, b in c["guest_temp"].items())
+                      + f"; root mounted discard: {c['root_discard']}" if "guest_temp" in c else f"[{c['error']}]"))
+    sd = r.get("simulator_devices") or {}
+    if "unavailable" in sd:
+        out.append(f"Simulator devices without a runtime: {sd['unavailable']}, {g(sd['bytes'])} GiB of data")
+    gr = r.get("gcroots") or {}
+    if gr.get("roots"):
+        out.append(f"GC roots older than the {gr['stale_after_days']:g}-day retention window and still in place: "
+                   f"{gr['count']} (closures overlap: upper bounds, not in RECLAIM)")
+        out += [f"  {g(x.get('closure_bytes'))} GiB  {x['age_days']:4} d  {x['link']}" for x in gr["roots"]]
+    elif "error" in gr:
+        out.append(f"GC roots: [{gr['error']}]")
     for row in r["cloud"]:
         out.append(f"cloud placeholders {row['path']}: {row['dataless_files']} files, "
                    f"{g(row['dataless_bytes'])} GiB NOT on disk" + ("  (scan cut short)" if row["partial"] else ""))
