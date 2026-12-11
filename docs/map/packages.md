@@ -12,7 +12,7 @@ Core package set:
   self-updater is NOT defeated (measured 2026-12-10: `~/.grok/downloads` holds a newer
   `grok-1.0.106` and `~/.grok/bin/grok` points at it), but that binary is not on PATH, so the
   Nix binary stays the one that runs and the version moves with the nixpkgs pin. The cost is
-  disk plus an update nag ([ADR-025](../agent-grok-harness-adr.md) pins `cli.auto_update`). Per-user state lives in `~/.grok`, which is what makes
+  disk plus an update nag (no `cli.auto_update` pin yet: [ADR-025](../agent-grok-harness-adr.md) Phase 3). Per-user state lives in `~/.grok`, which is what makes
   one shared binary correct.
 - **Antigravity (`agy`) is NOT a file here** — it is nixpkgs' `antigravity-cli`, shared
   through `environment.systemPackages`. The hand-pinned `antigravity-cli.nix` was retired
