@@ -28,10 +28,9 @@ in the repo can catch that; see that fixture file's header for the measurement.
   on the operator's Mac (`isMacosHost`): that `raspberry` entry and RAG (ollama/pgvector). **The public-MCP-tunnel half of
   that gate is gone** — it went with the gateway on 2026-10-02
   ([`claude-code.md`](claude-code.md) § MCP after the gateway).
-  `home.packages` also carries `pandoc`/`poppler-utils` (nixpkgs, darwin-only) — together with
-  macos's `libreoffice` cask, these satisfy the docx/pptx/xlsx/pdf skills' stated runtime deps
-  (LibreOffice/poppler/pandoc), a gap flagged inline at that skills block since it was first
-  wired. Also declares a Spotlight-visible, focus-or-launch `.app` bundle for the Android
+  `home.packages` also carries `pandoc`/`poppler-utils` (nixpkgs, darwin-only), the pdf and
+  markdown deps of the document skills; LibreOffice (`soffice`) is no longer installed
+  (operator, 2026-12-11), so those skills' office-format conversions are unavailable. Also declares a Spotlight-visible, focus-or-launch `.app` bundle for the Android
   emulator (`home.file."Applications/Android Emulator.app"`, backed by
   `packages/spotlight-launchers.nix`, macos-only). **qBittorrent** is planted the
   same `recursive = true` way (`home.file."Applications/qBittorrent.app"`, from nixpkgs): NOT the

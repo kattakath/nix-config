@@ -710,14 +710,6 @@ in
       # stopped. No setting or env var turns its mDNS off.
       # `activate` is immune either way (packages/activate.nix).
       "kde-connect"
-      # LibreOffice — provides the `soffice` CLI the docx/pptx/xlsx/pdf Claude Code
-      # skills (Anthropic's document skills) already hardcode
-      # as their document-conversion engine. Cask (not nixpkgs libreoffice-bin)
-      # because its command_wrapper execs the real Mach-O soffice binary directly —
-      # nixpkgs' wrapper shells out via `open -na`, which won't block/report exit
-      # status for scripted --convert-to pipelines. First headless run may need a
-      # one-time profile warm-up (soffice -env:UserInstallation=file:///tmp/... ).
-      "libreoffice"
       # Linear — the issue tracker's desktop app (Electron, proprietary). Not in
       # nixpkgs (2026-11-19: no linear-desktop attr), so the cask; auto_updates,
       # so the cask only bootstraps it.
@@ -729,7 +721,6 @@ in
       # (com.obsproject.obs-studio.mac-camera-extension), installed on first launch
       # and persisting independently of OBS.app.
       "obs"
-      "obsidian"
       # OpenDesign — the local-first design-agent desktop app (Electron; this repo
       # declares no MCP server for it any more — that left the fleet with the
       # gateway 2026-10-02).

@@ -120,9 +120,8 @@ they bite any future second account:
   at start from the agenix `gitlab-runner-token.age` (host-decrypted), pointing at the
   `gitlab-tart` slot shims around cirruslabs' first-party executor — the semaphore
   (`modules/features/tart-vms/packages/tart-slots.nix`) is the single protocol both forges speak; only runner
-  *registration* (minting the glrt- token) remains manual. Carries its own Homebrew brew/cask/masApps lists, incl. a
-  `libreoffice` cask backing the docx/pptx/xlsx/pdf Claude Code skills' `soffice` dependency,
-  and the `open-design` cask (`greedy = true`, adopted the hand-dragged app in place) paired
+  *registration* (minting the glrt- token) remains manual. Carries its own Homebrew brew/cask/masApps lists, incl.
+  the `open-design` cask (`greedy = true`, adopted the hand-dragged app in place) paired
   with `launchd.user.envVariables.OD_UPDATE_ENABLED = "0"` so versioning belongs to brew, not
   the app's drift-prone self-updater — the full declared/imperative boundary is
   [`open-design.md`](../open-design.md). Also imports `../modules/darwin/claude-managed-settings.nix`
