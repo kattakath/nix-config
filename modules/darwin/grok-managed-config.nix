@@ -7,8 +7,9 @@
 # built with nixpkgs `pkgs.formats.toml`. no community tool owns this (searched: grok
 # permission nix, claude to grok rules).
 #
-# Phase 1a is OBSERVE-ONLY: `guardMode` defaults to "observe"; "enforce" (failClosed) is a
-# later, separately gated step. docs/agent-grok-harness-adr.md.
+# `guardMode` (the Bash guard) and `askMode` (the connector/path ask hooks) default to
+# "observe"; the host flips each to "enforce" (failClosed) as its own probes pass.
+# docs/agent-grok-harness-adr.md.
 {
   config,
   lib,
@@ -55,6 +56,45 @@ let
     ];
   };
 
+  # ---- C3b/C3c ask hooks: hook asks prompt under always-approve, rule asks do not ----------
+  askRules = perms.ask or [ ];
+  # The connector verbs, from the evaluated `mcp__*__<verb>` asks; a Claude `*` becomes `.*`.
+  verbs = map (lib.removePrefix "mcp__*__") (lib.filter (lib.hasPrefix "mcp__*__") askRules);
+  verbRe = v: builtins.replaceStrings [ "\\*" ] [ ".*" ] (lib.escapeRegex v);
+  # Grok names an MCP tool `<server>__<tool>` (measured: no `mcp__`), and tests a matcher holding
+  # `mcp__` against the Claude spelling too, so an unanchored `__(verb)$` selects both.
+  connectorMatcher = "__(${lib.concatMapStringsSep "|" verbRe verbs})$";
+  # The Edit/Write/Read path asks (not the `//` absolute ones, which the deny/ask translation
+  # covers), as {tool, glob}; Claude's Write rules are Edit rules for the hook.
+  pathRules = lib.concatMap (
+    r:
+    let
+      m = builtins.match "(Read|Edit|Write)\\((.*)\\)" r;
+    in
+    lib.optional (m != null && !(lib.hasPrefix "//" (builtins.elemAt m 1))) {
+      tool = if builtins.elemAt m 0 == "Read" then "Read" else "Edit";
+      glob = builtins.elemAt m 1;
+    }
+  ) askRules;
+  askPaths = pkgs.writeText "grok-ask-paths.json" (builtins.toJSON pathRules);
+  askHook = pkgs.callPackage ../../packages/grok-ask-hook.nix {
+    inherit askPaths;
+    inherit (cfg) askMode;
+  };
+  askOn = cfg.askMode != "off";
+  askGroup = matcher: arg: {
+    inherit matcher;
+    hooks = [
+      {
+        type = "command";
+        command = "${askHook}/bin/grok-ask-hook";
+        args = [ arg ];
+        timeout = 10;
+        failClosed = cfg.askMode == "enforce";
+      }
+    ];
+  };
+
   settings = {
     marketplace.sources = [
       {
@@ -84,17 +124,23 @@ let
   };
 
   rendered = settings // {
-    hooks.PreToolUse = lib.optional guardOn {
-      matcher = "Bash";
-      hooks = [
-        {
-          type = "command";
-          command = "${guardRun}/bin/grok-guard-run";
-          timeout = 10;
-          failClosed = cfg.guardMode == "enforce";
-        }
+    hooks.PreToolUse =
+      lib.optional guardOn {
+        matcher = "Bash";
+        hooks = [
+          {
+            type = "command";
+            command = "${guardRun}/bin/grok-guard-run";
+            timeout = 10;
+            failClosed = cfg.guardMode == "enforce";
+          }
+        ];
+      }
+      ++ lib.optionals askOn [
+        (askGroup connectorMatcher "connector")
+        # Exact names; Grok maps them to read_file / search_replace / write (Tool Name Aliases).
+        (askGroup "Write|Edit|MultiEdit|Read" "paths")
       ];
-    };
     permission = {
       deny = deny.out;
       ask = ask.out;
@@ -118,6 +164,19 @@ in
         never blocks; `enforce` sets failClosed (ADR-025 phase 1b, gated on probes P10a/P10b).
       '';
     };
+    askMode = lib.mkOption {
+      type = lib.types.enum [
+        "off"
+        "observe"
+        "enforce"
+      ];
+      default = "observe";
+      description = ''
+        The connector-ask and path-ask hooks (ADR-025 C3b/C3c). `observe` logs the would-be
+        ask to grok-guard/ask.jsonl and always allows; `enforce` asks, with failClosed. Staged
+        separately from `guardMode` (operator choice 2026-12-10): the ask hooks soak first.
+      '';
+    };
   };
 
   config = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
@@ -132,5 +191,8 @@ in
     system.build.grokGuardTree = guardTree;
     system.build.grokGuardRun = guardRun;
     system.build.grokEnforcedMarker = markerFile;
+    system.build.grokAskHook = askHook;
+    system.build.grokAskPaths = askPaths;
+    system.build.grokAskVerbs = pkgs.writeText "grok-ask-verbs.json" (builtins.toJSON verbs);
   };
 }
