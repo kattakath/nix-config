@@ -74,8 +74,8 @@ mandatory, not as a security boundary to rely on. Live example:
    No hand-written user agent is left: the last one,
    `modules/features/tart-vms/darwin.nix`'s `launchd.user.agents.tart-vm-<name>` (arg0 a
    `writeShellApplication "nix-tart-vm-<name>"`), was retired 2026-11-02 and is the example
-   to restore from git history if one is needed. Both CI runner lanes
-   (`tart-vms/gitlab-runner.nix`, `github-runner.nix`) moved to item 1's home-manager lane
+   to restore from git history if one is needed. Both CI runner lanes of the time
+   (`tart-vms/gitlab-runner.nix`, the Tart `github-runner.nix`) moved to item 1's home-manager lane
    on 2026-10-02, as did `modules/darwin/core.nix`'s `open-maccy` (retired 2026-10-27) and two trash sweeps
    (`modules/home/macos-user-agents.nix`), where the launcher supplies the `nix-*` arg0 and
    the inner scripts are therefore named `file-rotation-<inbox>-sweep` (and was `open-maccy-run`).
@@ -97,7 +97,7 @@ did the mount; not re-measured on upstream Nix):
 
 It then **never self-heals**: launchd parks the job on an "Executable appearance"
 retry event that does **not** fire when the file arrives via a *volume mount*.
-`local.macosGithubRunner`'s two daemons sat at `runs = 1,
+`local.macosGithubRunner`'s two daemons (retired 2026-12-10) sat at `runs = 1,
 state = spawn scheduled` for an entire 10h52m uptime, and `darwin-rebuild switch`
 did not recover them (nix-darwin only re-bootstraps daemons whose plist changed).
 
@@ -124,12 +124,11 @@ a nix-darwin `launchd.user.agents` entry must spell out by hand.
 
 **Why the cost is acceptable here:** this rule's load-bearing half is TCC — an
 adhoc-signed `/nix/store` `arg0` keeps read access to `~/Desktop`, `~/Documents`
-and `~/Downloads`. The runner daemons (root, dropping to `_github-runner-NN` —
-`github-runner.nix` § PRIVILEGE SPLIT) touch only
-`/var/lib`; they read none of those. Only BTM legibility is lost, and the process
-after `exec` is still `nix-github-runner-<instance>`.
+and `~/Downloads`. The ollama daemon touches only `/var/lib`; it reads none of those. Only BTM
+legibility is lost. (The first unit to take this exception, the bare-metal GitHub runner,
+retired 2026-12-10.)
 
-Live example: `local.macosGithubRunner` in `modules/darwin/github-runner.nix`.
+Live example: `local.ollamaDaemon` in `modules/darwin/ollama-daemon.nix`.
 
 ### A CRASH is retried; a failed EXEC is not — that asymmetry is the whole bug
 
@@ -225,9 +224,9 @@ and the last hand-rolled wrapper (`tart-vms/darwin.nix`'s `nix-tart-vm-<name>`) 
   `nix-runner-*`). It looks like the same one-token rename and is not:
   `nix-gitlab-runner` also names a **state directory**, `~/.config/nix-gitlab-runner`,
   rendered at agent start (`modules/features/tart-vms/gitlab-runner.nix`'s `confDir`), so the rename
-  is a migration inside a capsule. And the two `github-runner-macos-*` daemons show as `sh`
-  in BTM regardless (the boot-ordering exception above), so renaming their inner binary is
-  invisible there. Cost is real, benefit is alphabetical adjacency among ~25 rows.
+  is a migration inside a capsule. And the two `github-runner-macos-*` daemons (retired
+  2026-12-10) showed as `sh` in BTM regardless (the boot-ordering exception above), so renaming
+  their inner binary was invisible there. Cost is real, benefit is alphabetical adjacency among ~25 rows.
 - **Label sub-namespaces** for everything else. Labels are invisible in BTM; renaming one
   orphans a key in launchd's disabled DB and resets the operator's "Allow in the Background"
   toggle. Zero visible benefit, two real costs.

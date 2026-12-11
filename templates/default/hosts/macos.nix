@@ -4,10 +4,10 @@
 # lib.mkForce to replace an engine value outright.
 { loginName, ... }:
 {
-  # No runner kill-switch is needed: `hostname = "generic-darwin"` never imports the
-  # engine's runner module, so `local.macosGithubRunner` does not even exist here.
-  # (A `lib.mkForce false` on it — what this file carried until 2026-09-20 — made
-  # every consumer eval FAIL with "option does not exist"; ADR-004 §9.9.)
+  # No runner kill-switch is needed: the engine ships no GitHub runner module (the
+  # operator's bare-metal lane retired 2026-12-10). A `lib.mkForce false` on its old
+  # option — what this file carried until 2026-09-20 — made every consumer eval FAIL
+  # with "option does not exist"; ADR-004 §9.9.
 
   home-manager.users.${loginName} = {
 

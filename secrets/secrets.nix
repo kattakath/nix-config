@@ -4,7 +4,7 @@
 # ssh-to-age step), plus the operator's YubiKeys (age-plugin-yubikey PIV recipients,
 # `yubikeys` in ./operator-recipients.nix) on every file. Every file here is
 # HOST-DECRYPTED on `macos` at activation, via `age.secrets.*` (hosts/macos.nix,
-# modules/darwin/github-runner.nix, modules/darwin/chrome-enterprise.nix), so each
+# modules/darwin/chrome-enterprise.nix, modules/features/wg-egress), so each
 # also carries the `macos` host-key recipient below; a secret added without it is one
 # the host silently cannot decrypt. (The one OPERATOR-ONLY file, raspberry's tunnel
 # token `cloudflared-token.age`, was retired 2026-12-10: the cf-tunnel state holds that
@@ -31,8 +31,12 @@ let
 in
 builtins.listToAttrs (
   map hostDecrypted [
-    # macos self-hosted GitHub Actions runner's GitHub App private key, for the
-    # `dontsell-ai` org (modules/darwin/github-runner.nix, local.macosGithubRunner).
+    # The "ismailkattakath-ci" GitHub App private key. NO CONSUMER since 2026-12-10: its
+    # reader, the bare-metal `dontsell-ai` runner lane (local.macosGithubRunner), was
+    # retired (docs/macvm-readd-runbook.md restores it). hosts/macos.nix keeps the
+    # `age.secrets` declaration pending the operator's revoke decision. The history below
+    # is the lane's, kept for a restore.
+    #
     # 2026-08-23: upgraded from a static PAT to a GitHub App — every registration
     # mints a fresh ~1hr installation token from this key rather than using a
     # long-lived bearer credential directly. Org-level registration serves every
@@ -40,7 +44,7 @@ builtins.listToAttrs (
     #
     # 2026-09-06: the App behind this key changed. It was "dontsell-ai" (4689619,
     # org-owned, Self-hosted-runners RW only); it is now the fleet-wide CI App
-    # "ismailkattakath-ci" (`fleetAppId`, hosts/macos.nix, PUBLIC so it installs
+    # "ismailkattakath-ci" (PUBLIC so it installs
     # beyond its owning personal account). The old one was retired because
     # ismailkattakath-ci was already installed on dontsell-ai with repos=all, so a
     # second narrower credential for the same job protected nothing that was still
@@ -51,9 +55,8 @@ builtins.listToAttrs (
     # granted (only repo-scoped runner registration needs it, and every lane is
     # org-scoped).
     #
-    # Owned by root: the bare-metal launchd DAEMONS read it as root and drop to
-    # `_github-runner-NN` to run jobs (modules/darwin/github-runner.nix § PRIVILEGE
-    # SPLIT). Until 2026-12-10 a login-user twin, gh-app-fleet-key.age, held the
+    # Owned by root: the bare-metal launchd DAEMONS read it as root and dropped to
+    # `_github-runner-NN` to run jobs (the retired module's § PRIVILEGE SPLIT). Until 2026-12-10 a login-user twin, gh-app-fleet-key.age, held the
     # SAME key material for the Tart GitHub lane; it was retired with that lane
     # (docs/macvm-readd-runbook.md), so this is now the only agenix copy. Rotate it
     # with `age -R` and a recipient-tag check — never `agenix -e`.

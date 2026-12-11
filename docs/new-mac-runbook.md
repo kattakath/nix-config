@@ -125,8 +125,8 @@ secret is re-issuable by the vendor that minted it:
 
 Until step 4 lands and you `activate`, `/run/agenix/*` stays empty. That does **not** block activation —
 agenix decrypts from its own `org.nixos.activate-agenix` launchd daemon, not
-inline in `activate` — but the self-hosted runners will crash-loop under
-`KeepAlive` until their secrets exist. Expected, and harmless if you are not
+inline in `activate` — but the self-hosted GitLab runner will fail to start until
+its token exists. Expected, and harmless if you are not
 running CI that hour.
 
 ### `raspberry` is the one real lock-out risk

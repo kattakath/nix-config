@@ -181,8 +181,7 @@ in
       default = "/var/lib/ollama/models";
       description = ''
         Shared model store, outside any user's home — that is the whole point.
-        /var/lib, like `modules/darwin/github-runner.nix`'s
-        /var/lib/github-runner-*.
+        /var/lib, the system-daemon state convention.
 
         Moving an existing store here is a RENAME, not a copy: /Users and
         /private/var are firmlinked onto the same APFS data volume, so 31 GB

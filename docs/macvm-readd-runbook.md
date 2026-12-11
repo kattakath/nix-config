@@ -12,6 +12,7 @@ the durable re-add path (it survives refactors where a `git revert` would not).
 | The live Tart CI machinery — local base images, the slot semaphore, the GitLab lane | **`modules/features/tart-vms/`, in THIS repo.** It was `github:kattakath/nix-tart-vms` until ADR-002 wave 5 absorbed it as a capsule; the origin repo is archived. |
 | The generic lifecycle machinery — `tart-vm` CLI (plug-and-play `bootstrap`, packer golden-image `bake`), `packer-plugin-tart`, `tart-guest-agent` packaging, the vanilla-tahoe Packer template | **git history** — retired 2026-12-10 for having no consumer. § Restoring the 2026-12-10 retirements, below. |
 | The GitHub Tart lane — `local.tart.githubRunners.*` and its engine | **git history** — retired 2026-12-10 with zero instances. § Restoring the 2026-12-10 retirements, below. |
+| The bare-metal GitHub lane — `local.macosGithubRunner` (`modules/darwin/github-runner.nix`) | **git history** — retired 2026-12-10, no workflow asking for it. § Restoring the bare-metal GitHub lane, below. Its App key stays declared in `hosts/macos.nix`. |
 | The `local.tart.vms.<name>` darwin module (`modules/features/tart-vms/darwin.nix`) | **git history** — retired 2026-11-02 for having no consumer. `git log --diff-filter=D -- modules/features/tart-vms/darwin.nix` names the retiring commit; `git show <sha>^:modules/features/tart-vms/darwin.nix` restores it. |
 | A baked, operator-neutral **golden image** (`tahoe-golden`) | `~/.tart/vms/` on the macos host (imperative artifact — check `tart list` before assuming) |
 | The removed thin layer, verbatim | git history — the removal commit is #459: `git log --diff-filter=D -1 --format=%h -- hosts/macvm.nix` names it, then `git show <sha>^:hosts/macvm.nix` etc. |
@@ -121,6 +122,39 @@ re-apply by hand (they will have drifted, which is why this is not a `git revert
    `allowUnfreePredicate` list (tart-guest-agent's derivation marks itself unfree).
 3. The capsule README's sections (Quick start, Bootstrap, Guest agent, Golden-image bake,
    Commands) come back from the same tree.
+
+## Restoring the bare-metal GitHub lane
+
+`local.macosGithubRunner` ran ephemeral, org-level GitHub Actions runners for `dontsell-ai`
+directly on `macos`, as root launchd daemons that mint a registration token from the App key and
+then drop to a per-instance `_github-runner-NN` user. It was retired 2026-12-10, when dontsell.ai
+deployed from GitHub-hosted `ubuntu-24.04` and no workflow asked for a self-hosted runner.
+
+**Restore from `0a418c18`**, the parent of the commit
+`darwinConfigurations, checks, packages, templates, secrets, github, claude, docs: retire the bare-metal dontsell-ai GitHub runner lane`.
+That holds if the commit landed without a rebase. If not,
+`git log --diff-filter=D -1 --format=%h -- modules/darwin/github-runner.nix` names the
+retiring commit, and its `^` is the tree to restore from.
+
+1. `git show 0a418c18:modules/darwin/github-runner.nix > modules/darwin/github-runner.nix`. Its
+   header holds the why: the privilege split, where the token travels, the wake-assertion hook.
+2. Re-wire `hosts/macos.nix` from the same tree: the import, the `fleetAppId`, `dontsellOrg` and
+   `dontsellInstallationId` let bindings, and the `local.macosGithubRunner` block (`count = 2`).
+   **Delete the kept `age.secrets."gh-app-dontsell-ai-key"` block first**: the module declares
+   that secret itself, so keeping both is a duplicate definition.
+3. Re-add the `fleetAppId` entry to `checks.values-once` (`modules/parts/checks.nix`), and the
+   `org.nixos.github-runner-macos-*` boot-race exemption to `packages/launchd-doctor.nix` (with
+   its row in the fleet-doctor skill's E3 table).
+4. **The key.** If the operator revoked it meanwhile, generate a new App private key and
+   re-encrypt `secrets/gh-app-dontsell-ai-key.age` with `age -R`, never `agenix -e`
+   ([`secrets-and-keychain.md`](secrets-and-keychain.md)).
+5. **The users.** The retirement dropped `users.users` and `users.knownUsers` together, so
+   nix-darwin left `_github-runner-01`/`-02` (uid/gid 541/542) and `/var/lib/github-runner-*`,
+   `/var/log/github-runner-*` in place. The restored module re-adopts them by name and uid. If
+   they were deleted by hand meanwhile, activation re-creates them.
+6. Activate, then check both runners are ONLINE with their labels before flipping any
+   `runs-on:`: `gh api /orgs/dontsell-ai/actions/runners`. The module's `extraLabels` note has
+   the widen, verify, flip, narrow order.
 
 ## Traps encoded during removal (do not relearn)
 

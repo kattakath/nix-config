@@ -18,7 +18,7 @@
 #       macOS's own fsck_hfs.log)
 #   (f) UNBOUNDED power assertions — a `caffeinate` with no release condition. Not a
 #       launchd unit, but the same shape (visible only on the running machine), and the
-#       fleet takes such assertions: modules/darwin/github-runner.nix holds one per CI job.
+#       fleet has taken such assertions (the retired bare-metal runner held one per CI job).
 # `nix flake check` proves what the config SAYS. Only this proves what launchd DID.
 #
 # NO NIX-TIME THREADING, deliberately — same contract as claude-otel-doctor.nix.
@@ -217,19 +217,6 @@ writeShellApplication {
       case "$code" in
         ""|0|"(never exited)") ;;
         *)
-          # The agenix boot race, left unfixed ON PURPOSE (.claude/rules/launchd-naming.md
-          # § A CRASH is retried): a runner daemon that started before /run/agenix held
-          # its key exits 1 once, KeepAlive restarts it, and it ends up RUNNING with
-          # runs = 2. Only that exact shape is expected; exit 78, runs = 1, or a runner
-          # that is not running stay findings.
-          case "$label" in
-            org.nixos.github-runner-macos-*)
-              if [ "$code" = 1 ] && [ "$runs" = 2 ] && [ "$state" = running ]; then
-                echo "  ok         $label  (exit 1, runs 2, running: the expected agenix boot race)"
-                continue
-              fi
-              ;;
-          esac
           if [ -n "''${heartbeat[$label]:-}" ]; then
             echo "  ok         $label  (exit $code: heartbeat ''${heartbeat[$label]} alerts on it)"
             covered+="$(jq -nc --arg label "$label" --arg code "$code" --arg slug "''${heartbeat[$label]}" \

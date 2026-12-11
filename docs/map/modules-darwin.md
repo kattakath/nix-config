@@ -2,7 +2,7 @@ Part of the [repo map](../repo-map.md) — the full fleet architecture.
 
 ## `modules/darwin/`
 
-`modules/darwin/{core.nix,user-folders.nix,homebrew.nix,nix-homebrew.nix,xcode-license.nix,launchd-reconcile.nix,logging.nix,github-runner.nix,ollama-daemon.nix,clat-guard.nix,chrome-enterprise.nix,encrypted-dns.nix,claude-managed-settings.nix,launchd-sources.nix,operator-host.nix,nix.nix}`
+`modules/darwin/{core.nix,user-folders.nix,homebrew.nix,nix-homebrew.nix,xcode-license.nix,launchd-reconcile.nix,logging.nix,ollama-daemon.nix,clat-guard.nix,chrome-enterprise.nix,encrypted-dns.nix,claude-managed-settings.nix,launchd-sources.nix,operator-host.nix,nix.nix}`
 
 
 - **`nix.nix`** — nix-darwin's own Nix services, usable since ADR-018 moved every host to upstream
@@ -192,48 +192,20 @@ Part of the [repo map](../repo-map.md) — the full fleet architecture.
 - **`xcode-license.nix`** (macos only) — runs *before* `brew bundle` to `mas install` Xcode
   when declared in `masApps` and `xcodebuild -license accept`, so formulae are not blocked by
   an unaccepted SDK license (Brewfile order is brews→casks→mas).
-- **`github-runner.nix`** — `local.macosGithubRunner`: N hand-rolled launchd daemons running
-  **ephemeral, org-level self-hosted GitHub Actions runners**. Built then retired 2026-07-16
-  once nix-config's own CI no longer needed one; **revived 2026-08-23 for a different consumer**
-  — `dontsell-ai`'s repos, whose macOS + Playwright + Prisma jobs neither GitHub-hosted (no
-  hosted-minutes budget on that org) nor the Mac's Linux builder (build-only) can serve.
-  `hosts/macos.nix` enables it with `count = 2`.
-  - **Hand-rolled on purpose:** nix-darwin's `services.github-runners` could run since ADR-018
-    turned `nix.enable` on, but still does not fit: it reads only a static `tokenFile` (nothing
-    mints the GitHub App token) and forces the daemon's `UserName` (no root →
-    `_github-runner-NN` split). This module reproduces upstream's launchd setup with the daemon's own Nix
-    (`config.nix.package`), plus that privilege split (next bullet).
-  - **Auth:** a GitHub **App** RS256 private key (the host-decrypted
-    `gh-app-dontsell-ai-key.age`), used to mint a fresh ~1 h installation token per
-    registration rather than holding a long-lived bearer credential. The key is **root-only**:
-    each daemon starts as root, mints a registration token, then `chpst` drops to
-    `_github-runner-NN`, so no job uid can read the key (`github-runner.nix` § PRIVILEGE SPLIT). Its permissions are the
-    shared fleet App's, recorded with its id in `hosts/macos.nix` (App-GLOBAL, wider than this lane needs).
-  - **Security:** `--ephemeral` (one job per registration; launchd restart + re-register makes
-    it self-healing), outbound-only. Only trusted push jobs may target `runs-on: [self-hosted,
-    …]` — **never fork-PR workflows** (why: the `github-runner.nix` header's SECURITY note). `arg0` is nix-darwin's `/bin/sh -c 'wait4path /nix/store && exec …'` wrapper —
-    the launchd-naming rule's **boot-ordering exception** for daemons; the exec'd process is
-    still `nix-github-runner-<instance>`.
-  - **Labels:** `extraLabels` (default `[ "nix" ]`) is passed as `--labels` **without**
-    `--no-default-labels`, so the effective set is `{self-hosted, macOS, ARM64} ∪ extraLabels`
-    — GitHub assigns the first three server-side. `nix` is the **positive** toolchain
-    discriminator against the Tart-VM lane (`local.tart.githubRunners.*`, retired 2026-12-10; it carried `tart` and
-    ran in a stock Cirrus guest with no nix/cachix/postgres), kept so a restored lane cannot
-    take this lane's jobs. Both lanes registered into
-    `dontsell-ai`'s single `Default` group, so without `nix` the only thing telling this lane
-    apart is the *absence* of `tart`, and GitHub has no negative selector. **Widening a label
-    set is free; narrowing is not** — `runs-on:` is a hard AND-match, so always: widen → verify
-    live on an ONLINE runner for that scope → flip consumers one repo at a time → narrow last.
-  - Also pins `postgresql`+pgvector onto the runners' PATH (the daemon's `path`
-    list in this module).
+- **`github-runner.nix` — RETIRED 2026-12-10.** `local.macosGithubRunner` ran `dontsell-ai`'s
+  bare-metal self-hosted GitHub Actions runners (root mints a GitHub App registration token, then
+  drops to `_github-runner-NN`). dontsell.ai now deploys from GitHub-hosted runners and no
+  workflow asks for a self-hosted one. The App key `gh-app-dontsell-ai-key.age` stays declared in
+  `hosts/macos.nix` with no consumer, pending a revoke decision. Restore:
+  [`macvm-readd-runbook.md`](../macvm-readd-runbook.md) § Restoring the bare-metal GitHub lane.
 
 - **`ollama-daemon.nix`** — `local.ollamaDaemon`: ONE machine-wide `ollama serve`, so
   every account shares one process and one model store. It exists because a second account
   cannot share home-manager's `services.ollama`: that emits `launchd.agents.ollama`, which
   lives inside ONE login session and keeps its models in that user's home, forcing a choice
   between a duplicate 31 GB store and a server that vanishes when the operator logs out.
-  Models live in `/var/lib/ollama/models` (the same `/var/lib` convention `github-runner.nix`
-  uses); relocating the existing 31 GB was a RENAME, since /Users and /private/var are
+  Models live in `/var/lib/ollama/models` (the system-daemon `/var/lib` convention);
+  relocating the existing 31 GB was a RENAME, since /Users and /private/var are
   firmlinked onto the same APFS data volume.
 
   **upstream-first:** grepped the pinned nix-darwin — `modules/services/` has no `ollama.nix`
