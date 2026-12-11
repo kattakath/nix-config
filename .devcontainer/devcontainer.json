@@ -72,7 +72,9 @@
       // (code.claude.com/docs/en/vs-code), so it is listed here. Personal UI extensions are
       // NOT: the operator's `dev.containers.defaultExtensions` (modules/home/default.nix)
       // brings them into every container without pushing them on anyone else. The `-` entry
-      // keeps the PR extension VS Code would add out of a direct-push repo's container.
+      // opts out of the PR extension as a default extension (unmeasured here); it does NOT stop
+      // Dev Containers copying a locally installed one in. That is
+      // `remote.defaultExtensionsIfInstalledLocally` in modules/home/default.nix (measured there).
       "extensions": [
         "anthropic.claude-code",
         "jnoortheen.nix-ide",
