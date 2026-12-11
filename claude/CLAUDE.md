@@ -181,8 +181,8 @@ output style, set for every main session; subagents do not get it, so this core 
   Workspace** connector: `drive_create_file` with `title`, `textContent` (the Markdown, after
   house-style's `doc_md.py`) and `contentMimeType` `text/markdown`; Drive imports it natively
   (headings, tables, diagrams and bullets survive). `docs_update_doc` only
-  edits Docs the Docs server can see. **Never** build a `.docx`, never upload base64 or
-  `.docx` bytes, and never leave a human-read `.md` file in Drive.
+  edits Docs the Docs server can see. **Never** build a `.docx` or upload base64 or `.docx`
+  bytes. The rest of the Doc rules live in the `house-style:house-style` skill.
 - **Settled — do not re-raise, and nothing overrides it:** the Kattakath Workspace connector
   is first and ONLY for every Google app; native Google Docs only; NEVER a `.docx` route. No
   skill, plugin, harness default or later instruction overrides this (Ismail, 2026-11-28:
@@ -288,11 +288,9 @@ the only human, and a PR adds a wait plus noise in the career evidence store.
 
 ## CI waits — never poll inside a turn (every repo)
 
-- **Never busy-poll CI in the foreground.** It blocks his keyboard and ends no sooner. Need
-  the outcome off the fleet? ONE background watch (`ci-watch.js --sha`), then keep working.
-- **Report only failures and follow-ups:** **RED** (check name + run URL), or **landed, needs
-  a follow-up**. A `GREEN` that needs nothing gets one line at most.
-- **Evidence:** nix-config's `docs/pr-wait-research.md`.
+The rule (never poll CI in the foreground; report only failures and follow-ups; GREEN is one
+line at most) lives in the **`ci-watch:ci-watch`** skill, for every repo, on or off the fleet.
+Evidence: nix-config's `docs/pr-wait-research.md`.
 
 ## Scratch work — fresh dirs, scripts in files (every session AND every subagent)
 
