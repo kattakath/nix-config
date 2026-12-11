@@ -153,7 +153,7 @@ what it is for. What is closed is **driving it from another agent**.
 ## 5. OPEN and already solved: the Grok lane
 
 > **Superseded in part (2026-12-10).** The xAI `grok-build` plugin, its bridge and the
-> `nix-agent-read-only` sandbox profile this section described were purged in `435ae7bc`;
+> `nix-agent-read-only` sandbox profile this section described were purged in `f3a209f2`;
 > the `grok` CLI stays. Grok now enforces the fleet's own guard layer (deny rules, the Bash
 > guard, the Stop gate) from the Claude files it reads live, proven by fired probes:
 > [ADR-024](agent-parity-adr.md). §4 no longer leans on the sandbox comparison; its own two

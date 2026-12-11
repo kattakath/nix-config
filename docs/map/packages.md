@@ -273,7 +273,7 @@ Smaller, single-purpose CLIs:
   `~/.local/share/email-signature/signature.html`. Both are also on PATH; flags in each
   directory's `default.nix`.
 
-## Userscripts — REMOVED from the fleet entirely (2026-09-14, commit `9067dca7`)
+## Userscripts — REMOVED from the fleet entirely (2026-09-14, commit `c908d3b8`)
 
 **The fleet declares zero userscripts, and gates none.** That commit deleted the
 `kattakath-userscripts` input, every `userScripts.scripts` entry of the then-browser module and

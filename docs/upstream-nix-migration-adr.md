@@ -10,7 +10,7 @@
 | macos | **upstream** | 2026-11-27, through `scripts/nix-impl-switch.sh`; the boot unlock is proven only after the first reboot |
 | raspberry | **upstream** | 2026-11-27, over the LAN with magic rollback |
 
-**Complete:** the Determinate code was retired 2026-11-27 in `aa929669`. ADR-017 is history except its retention policy.
+**Complete:** the Determinate code was retired 2026-11-27 in `32256636`. ADR-017 is history except its retention policy.
 
 **Later the same day:** the UTM `nixos` guest was retired, and `nixvm` (by then an XFCE desktop over
 RDP) was renamed `nixos`. In this ADR, `nixvm` means today's `nixos`; the old `nixos` row is the UTM guest.

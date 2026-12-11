@@ -17,7 +17,7 @@ Violentmonkey live loop, Greasy Fork publishing and sync URLs, installing a rele
 
 ## Fleet facts
 
-- **No Nix lane.** Since 2026-09-14 (commit `9067dca7`) the repo declares and gates no
+- **No Nix lane.** Since 2026-09-14 (commit `c908d3b8`) the repo declares and gates no
   script: the input, `userScripts.scripts` and `checks.<system>.userscripts` went together.
   A fork-installed copy carries `@updateURL` and updates itself; a materialised file never could.
   Authoring and publishing touch **no file in this repo**, and need no `activate`.

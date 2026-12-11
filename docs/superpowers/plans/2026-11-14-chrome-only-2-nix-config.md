@@ -32,7 +32,7 @@
 
 ### Task 0: Worktree + docs gate
 
-- [ ] **Step 1:** `git worktree add "$S/nc-chrome" -b chrome-only main` (local `main` carries spec commit `6d002946`; rebase onto `origin/main` before push).
+- [ ] **Step 1:** `git worktree add "$S/nc-chrome" -b chrome-only main` (local `main` carries spec commit `4b3efbdc`; rebase onto `origin/main` before push).
 - [ ] **Step 2:** `git add -A && nix build --no-link .#checks.aarch64-darwin.docs-indexed` → Expected: success. If it fails on `docs/superpowers/**`, add the spec and both plans to `docs/map/docs-index.md` with one-line annotations, re-run → success. Commit with the docs change.
 
 ### Task 1: Pre-zap exports (operator-confirmed)

@@ -153,7 +153,7 @@ ADR-021 (Zero Trust access: this closes its trust-on-first-use gap after a refla
 | `age.identityPaths` at a FAT path | FAT is not mounted at boot activation |
 | FAT `neededForBoot` | Rewrites the bootloader on every boot |
 | agenix in systemd-unit mode (sysusers or userborn) | A user-management migration on a live, remote-only host |
-| Operator-only `secrets/raspberry-host-key.age` | Brings back the decrypt helper deleted in `63b718f2`, and adds a second vault (operator choice: Keychain) |
+| Operator-only `secrets/raspberry-host-key.age` | Brings back the decrypt helper deleted in `886e7eec`, and adds a second vault (operator choice: Keychain) |
 | Pi-only monitoring credentials | More stacks to change for the same blast radius at rest (operator choice: agenix) |
 | sops-nix | A second secrets tool, with the same bootstrap problem |
 | TPM-sealed key | A Pi 4 has no TPM |
