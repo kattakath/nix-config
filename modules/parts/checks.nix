@@ -2946,6 +2946,27 @@ in
                 bash bw/test.sh | tee "$out"
               '';
 
+          # The agent-replay measuring instruments (ADR-024; task #3's amendments): the
+          # contamination audit, patch similarity/normalisation and the blob-proven clean clone.
+          # Every case is synthetic (fixture transcripts, patches, a throwaway repo).
+          agent-replay-tools =
+            pkgs.runCommand "agent-replay-tools"
+              {
+                nativeBuildInputs = [
+                  pkgs.bash
+                  pkgs.python3
+                  pkgs.git
+                  pkgs.coreutils
+                  pkgs.gnugrep
+                ];
+              }
+              ''
+                export HOME=$TMPDIR
+                cp -r ${../../scripts/agent-replay} ar
+                set -o pipefail
+                bash ar/test.sh | tee "$out"
+              '';
+
           docs-near-duplicates =
             pkgs.runCommand "docs-near-duplicates" { nativeBuildInputs = [ pkgs.python3 ]; }
               ''
