@@ -101,6 +101,23 @@ Guards with no Grok-native counterpart and their backstops (not "instructions on
 | 18 Bash asks and 6 named `mcp__…` asks | rendered as `[permission] ask` only, which does not prompt under always-approve | the Bash guard's own blocks; the 58 connector verbs DO get a hook ask |
 | connector/path asks | observe-only until `askMode = "enforce"` | `ask.jsonl` soak, then the flip |
 
+## Goal metric (task #3, 2026-12-11)
+
+How close is Grok's output to Claude Code's, under this tier? Ten landed commits were replayed
+in blob-proven clean clones and three fresh tasks run, with both agents. Scoring used an objective
+re-score, a contamination audit, a noise floor and two blinded judges, and the operator delegated
+gold judgement to two blind panels. The data are in the operator's Sheet "Agent parity — P1
+replay", tab "P1 re-measure"; the method is ADR-024's replay (`scripts/agent-replay/`).
+
+- **Objective:** the agents tie on 9 of 10 replays. The one stable split is a task where Grok's
+  patch missed a clause and failed the maintainer's tests on both runs.
+- **Review:** on the ties, every review signal leans Claude. The gold panels agree on 5 of 6:
+  Claude 4, Grok 1, contested 1.
+- **Closeness:** the agents diverge beyond their own run-to-run noise on 3 of 4 repeated tasks
+  (indicative: one repeat each).
+- **The gap to port first** (N6+): completeness against every task clause. Grok's misses were
+  edge clauses the headline fix left open.
+
 ## Reopen when
 
 Grok changes its hook or permission surface (a version bump): rerun the smoke script in both modes.
