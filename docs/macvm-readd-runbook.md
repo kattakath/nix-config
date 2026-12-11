@@ -147,10 +147,10 @@ retiring commit, and its `^` is the tree to restore from.
    revokes it at the App): generate a new App private key, add a `secrets/secrets.nix` entry and encrypt
    `secrets/gh-app-dontsell-ai-key.age` with `age -R`, never `agenix -e`
    ([`secrets-and-keychain.md`](secrets-and-keychain.md)).
-5. **The users.** The retirement dropped `users.users` and `users.knownUsers` together, so
-   nix-darwin left `_github-runner-01`/`-02` (uid/gid 541/542) and `/var/lib/github-runner-*`,
-   `/var/log/github-runner-*` in place. The restored module re-adopts them by name and uid. If
-   they were deleted by hand meanwhile, activation re-creates them.
+5. **The users.** `_github-runner-01`/`-02` (uid/gid 541/542) were deleted 2026-12-10 by the
+   two-step `knownUsers` retirement (cb4c640a, then its follow-up), and their
+   `/var/lib/github-runner-*` and `/var/log/github-runner-*` trees were removed by hand. The
+   restored module re-creates the accounts on activation; the runners register afresh.
 6. Activate, then check both runners are ONLINE with their labels before flipping any
    `runs-on:`: `gh api /orgs/dontsell-ai/actions/runners`. The module's `extraLabels` note has
    the widen, verify, flip, narrow order.
