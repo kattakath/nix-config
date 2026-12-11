@@ -22,10 +22,21 @@
 #   engine    only for Docker rules: the cleaner applies only when `docker info` reports
 #             this engine name; otherwise the report emits null with the reason.
 #   probe     "simruntime": the cleaner needs `{id}` from `xcrun simctl runtime list -j`.
+#             "simdevices": RECLAIM is the unavailable devices' `dataPathSize` from
+#             `xcrun simctl list devices -j` (the cleaner frees only those), not the folder.
+#   reclaim   "none": RECLAIM is 0 whatever the size (the item is state, not slack).
+#   min_age_days  an integer: the cleaner is offered only when nothing under the item was
+#             modified within that many days (a bounded lstat scan; cut short = too recent).
 #
 # `@keep@` / `@keepSince@` are filled at build time from modules/_lib/store-retention.nix,
 # the fleet's one retention policy, so the Nix store cleaner is the same command the
 # nh-clean launchd daemon runs nightly (modules/darwin/nix.nix).
+
+# An indirect GC root (gcroots/auto) older than the retention window that nh-clean left in
+# place is listed with its closure size (information only, never in RECLAIM): its
+# target link is what keeps the closure alive.
+[gcroots]
+stale_after = "@keepSince@"
 
 # ---- Nix store (not walked; sized from its APFS volume) --------------------------------
 [[rule]]
@@ -67,12 +78,42 @@ category = "user data"
 risk = "keep"
 note = "agent file history"
 
+# One job dir at a time, and only once idle: a running session writes its scratch here, so
+# a whole-tree trash would pull it from under the session.
+[[rule]]
+glob = "~/.claude*/jobs/*"
+category = "user data"
+risk = "ask"
+note = "agent job dir"
+cleaner = "trash {path}"
+min_age_days = 7
+
 [[rule]]
 glob = "~/.claude*/jobs"
 category = "user data"
 risk = "ask"
 note = "agent job dirs"
+cleaner_null = "per job only (~/.claude*/jobs/<id>, idle 7+ days): live sessions write here"
+
+[[rule]]
+glob = "~/.claude*/plans"
+category = "user data"
+risk = "ask"
+note = "agent plans: a resumed session may still read its plan"
 cleaner = "trash {path}"
+
+[[rule]]
+glob = "~/.claude*/plugins/marketplaces/*"
+category = "app"
+risk = "ask"
+note = "plugin marketplace checkout"
+cleaner_null = "managed by Claude Code: `claude plugin marketplace remove <name>`"
+
+[[rule]]
+glob = "~/.grok"
+category = "user data"
+risk = "keep"
+note = "Grok agent state and sessions"
 
 [[rule]]
 glob = "**/.claude/worktrees"
@@ -99,14 +140,15 @@ cleaner = "trash {path}"
 glob = "~/.android/avd"
 category = "VM disk"
 risk = "ask"
-note = "Android emulator: stateful device"
+note = "Android emulator: stateful device; compaction (qemu-img convert onto its backing file, AVD stopped, original kept) may shrink it, yield unknown"
+reclaim = "none"
 cleaner_null = "a device holds state: remove one by name with avdmanager after choosing it"
 
 [[rule]]
 glob = "~/.colima"
 category = "container images"
 risk = "ask"
-note = "Colima VM disks; see Docker"
+note = "Colima VM disks; see Docker. The prune removes ALL stopped containers (a devcontainer's included) and dangling images"
 engine = "colima"
 # -f: without it the prune waits on a y/N prompt that a non-TTY shell answers N. No -a
 # (keeps tagged images), no --volumes (keeps data). fstrim hands the freed blocks back to
@@ -117,7 +159,7 @@ cleaner = "docker system prune -f && colima ssh -- sudo fstrim -av"
 glob = "~/Library/Containers/com.docker.docker"
 category = "container images"
 risk = "ask"
-note = "Docker Desktop disk"
+note = "Docker Desktop disk. The prune removes ALL stopped containers (a devcontainer's included) and dangling images"
 engine = "docker-desktop"
 cleaner = "docker system prune -f"
 
@@ -135,10 +177,18 @@ risk = "keep"
 note = "build-vm root disk (persists by design)"
 
 [[rule]]
+glob = "~/Library/Application Support/Claude/vm_bundles"
+category = "VM disk"
+risk = "ask"
+note = "Claude Desktop's sandbox VM image"
+cleaner_null = "the app's own VM: re-extraction after a removal is unverified"
+
+[[rule]]
 glob = "~/Library/Developer/CoreSimulator/Devices"
 category = "VM disk"
 risk = "ask"
-note = "simulator devices"
+note = "simulator devices; RECLAIM is the unavailable ones only (a lower bound: dataPathSize)"
+probe = "simdevices"
 # Only devices whose runtime is no longer installed.
 cleaner = "/usr/bin/xcrun simctl delete unavailable"
 
@@ -279,12 +329,72 @@ risk = "safe"
 note = "Trash"
 cleaner_null = "emptying the Trash is the one irreversible step: the operator does it in Finder"
 
+# An app's code-sign clone (`X/*.code_sign_clone`) shares its blocks with the app bundle:
+# it costs ~0 private bytes until the app updates, and the app owns its lifecycle.
+[[rule]]
+glob = "/private/var/folders/*/*/X/*.code_sign_clone"
+category = "app"
+risk = "ask"
+note = "code-sign clone of an installed app: frees ~0 until the app updates"
+# dua's walk order decides whether the app or its clone shows the shared blocks, so
+# clones_elsewhere alone cannot zero it.
+reclaim = "none"
+cleaner_null = "the app recreates it on launch; it shares its blocks with the app"
+
+[[rule]]
+glob = "/private/var/folders/*/*/X"
+category = "app"
+risk = "ask"
+note = "code-sign clones of installed apps: free ~0 until the apps update"
+reclaim = "none"
+cleaner_null = "the apps recreate them on launch; they share blocks with the apps"
+
 [[rule]]
 glob = "/private/var/folders"
 category = "cache"
 risk = "ask"
 note = "per-user temp + caches (mostly unreadable)"
-cleaner_null = "OS-managed temp: a restart clears it"
+cleaner_null = "OS-managed temp: unverified that a restart frees any of it"
+
+# ---- system trees on the Data volume (walked so they stop hiding in `unattributed`) -----
+[[rule]]
+glob = "/private/var/db"
+category = "system"
+risk = "keep"
+note = "system databases (partly root-only: a lower bound)"
+
+[[rule]]
+glob = "/private/var/vm"
+category = "system"
+risk = "keep"
+note = "hibernation sleepimage: macOS sizes and owns it"
+
+[[rule]]
+glob = "/private/var/protected"
+category = "system"
+risk = "keep"
+note = "protected system data"
+
+[[rule]]
+glob = "/private/var/log"
+category = "system"
+risk = "ask"
+note = "system logs"
+cleaner_null = "rotated by macOS (newsyslog, aslmanager): no manual cleaner"
+
+[[rule]]
+glob = "/private/tmp"
+category = "cache"
+risk = "ask"
+note = "shared temp of every user and daemon"
+cleaner_null = "other users' and daemons' files: whether a restart clears it is unverified"
+
+[[rule]]
+glob = "/System/Volumes/Data/macOS Install Data"
+category = "system"
+risk = "ask"
+note = "left over from an OS install"
+cleaner_null = "no sanctioned remover found: leave it to macOS"
 
 [[rule]]
 glob = "**/node_modules"
@@ -308,6 +418,42 @@ note = "direnv cache"
 cleaner = "trash {path}"
 
 [[rule]]
+glob = "**/.build"
+category = "build output"
+risk = "safe"
+note = "SwiftPM build tree"
+cleaner = "trash {path}"
+
+[[rule]]
+glob = "**/.next"
+category = "build output"
+risk = "safe"
+note = "Next.js build output"
+cleaner = "trash {path}"
+
+[[rule]]
+glob = "**/.terraform/providers"
+category = "cache"
+risk = "safe"
+note = "OpenTofu/Terraform providers: `tofu init` re-fetches the pinned ones"
+cleaner = "trash {path}"
+
+# Browser and Electron caches inside app data: regenerable, but the app holds them open.
+[[rule]]
+glob = "~/Library/Application Support/Google/Chrome/*/Service Worker/CacheStorage"
+category = "cache"
+risk = "ask"
+note = "Chrome service-worker cache (one per profile)"
+cleaner_null = "Chrome holds it open: clear cached data from Chrome's settings"
+
+[[rule]]
+glob = "~/Library/Application Support/Claude/Cache.noindex"
+category = "cache"
+risk = "ask"
+note = "Claude Desktop's Electron cache: quit the app first"
+cleaner = "trash {path}"
+
+[[rule]]
 glob = "**/target"
 category = "build output"
 risk = "ask"
@@ -328,6 +474,39 @@ category = "user data"
 risk = "ask"
 note = "backups: confirm another copy exists"
 cleaner = "trash {path}"
+
+[[rule]]
+glob = "~/Library/Mail"
+category = "user data"
+risk = "keep"
+note = "mail store"
+
+# This repo's own state: OpenTofu state of the infra stacks (packages and infra/ name them).
+[[rule]]
+glob = "~/.local/state/nix-config-*"
+category = "user data"
+risk = "keep"
+note = "nix-config stack state (holds tfstate)"
+
+[[rule]]
+glob = "~/.local/share/postgres-*"
+category = "user data"
+risk = "keep"
+note = "local PostgreSQL data dir"
+
+[[rule]]
+glob = "~/.local/state/retired-runners"
+category = "user data"
+risk = "ask"
+note = "retired CI runners' state, kept for forensics"
+cleaner = "trash {path}"
+
+[[rule]]
+glob = "~/.wp-env"
+category = "app"
+risk = "ask"
+note = "wp-env Docker environments"
+cleaner_null = "per project: `npx wp-env destroy` in the project that made it"
 
 [[rule]]
 glob = "~/Library/Metadata"
