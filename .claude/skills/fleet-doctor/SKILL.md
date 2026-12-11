@@ -445,17 +445,52 @@ Never test warmth with a `--dry-run` of the `raspberry` toplevel: it negative-ca
 `homebrew.onActivation.cleanup = "zap"` purges every undeclared **Homebrew** app, traces and
 all. It cannot see an app installed some other way (a downloaded `.dmg`, a vendor
 installer), so that app survives every `activate`. This step lists them. **Report only —
-it never deletes.** The test is the owner, not the name: a top-level `/Applications/*.app` is
-declared if a cask owns it (`brew info --json=v2 --installed`: an `app` artifact, a path in `uninstall[].delete`, or a top-level `.app` in a pkg receipt that `uninstall[].pkgutil` names; `zap` paths are not ownership), if it
-has an App Store receipt (`kMDItemAppStoreHasReceipt`; `masApps` apps always do, and an
-undeclared MAS app is reaped by cleanup anyway), or if Apple ships it (signed by the
-`Software Signing` authority; Safari reads `macOS Software Signing`). `/Applications/Nix Apps`
-and `Utilities` are subdirectories, so the `*.app` glob never enters them.
+it never deletes.** The test is the owner, not the name. A top-level `/Applications/*.app` is
+declared if a cask owns it (`brew info --json=v2 --installed`: an `app` artifact, a path in
+`uninstall[].delete`, or a top-level `.app` in a pkg receipt that `uninstall[].pkgutil` names;
+`zap` paths are not ownership), if its App Store id is in `homebrew.masApps`, or if Apple
+ships it (signed by the `Software Signing` authority; Safari reads `macOS Software Signing`).
+`/Applications/Nix Apps` and `Utilities` are subdirectories, so the `*.app` glob never enters them.
+
+**An App Store receipt is NOT ownership.** What reaps an undeclared MAS (Mac App Store) app:
+
+- Pinned nix-darwin `modules/homebrew.nix` `brewBundleCmd` passes `--zap --force-cleanup`
+  for `cleanup = "zap"` and puts `pkgs.mas` on `PATH`. Its `masApps` option text says removed
+  apps are NOT uninstalled ("a limitation of Homebrew Bundle"): stale against the pinned brew.
+- Homebrew 7.0.15 `bundle/subcommand/install.rb`: `--force-cleanup` runs
+  `CleanupSubcommand.cleanup`, which cleans every `cleanup_supported?` extension by default.
+- `bundle/extensions/mac_app_store.rb` `cleanup_items`: the candidates are `mas list` minus the
+  Brewfile's `mas` ids. It returns NOTHING when the Brewfile has no `mas` entry or `mas` is
+  missing, and it skips id 0. `uninstall_package!` runs `mas uninstall <id>`. `--zap` changes
+  only the cask branch (`brew uninstall --cask --zap`), so MAS apps get the same uninstall.
+- mas 7.0.0 `MAS.Uninstall.swift` `run(installedApps:)`: run without root (nix-darwin runs
+  the bundle as the user), mas re-runs itself under `sudo`, then moves the app to the Trash.
+- Precedent: Xcode was wiped this way before `masApps` declared it (`hosts/macos.nix`).
+  Weakest link: that inner `sudo` succeeding inside activation is precedent, not measured.
+
+So an undeclared receipt-bearing app that `mas list` sees is **trashed at the next `activate`**
+(report it `MAS-UNDECLARED`: declare it or lose it). One `mas list` cannot see, or any one
+while `masApps` is empty, survives (report it `STRAY`).
+
+**`~/Applications`** is checked too. A Home Manager `home.file` entry owns its item
+(`modules/home/default.nix` plants the `packages/spotlight-launchers.nix` bundles and
+qBittorrent with `recursive = true`, so `Contents/Info.plist` is a symlink into `/nix/store`;
+`Home Manager Apps` is itself such a symlink). A `* Apps.localized` folder holds a browser's
+PWAs (Progressive Web Apps), owned by that browser: report it `BROWSER-MANAGED`, never a stray.
+Anything else there is a `STRAY`.
 
 ```bash
-# Read-only: /Applications apps no declaration owns.
-set -u
+# Read-only: apps no declaration owns, in /Applications and ~/Applications.
+set -uo pipefail
 tmp=$(mktemp -d)
+# Apple-shipped test. Capture first, then match: `codesign … | grep -q` under pipefail
+# reads Safari as a stray (grep -q exits on the first hit, codesign dies of SIGPIPE).
+apple_signed() {
+  local sig
+  sig=$(codesign -dv --verbose=2 "$1" 2>&1 || true)
+  grep -qE 'Authority=(macOS )?Software Signing' <<<"$sig"
+}
+apple_signed /Applications/Safari.app || echo "E10 SELF-TEST FAILED: Safari reads as not Apple-signed"
 # 1. every .app a Homebrew cask owns, three ways:
 #    (a) an `app` artifact; (b) a path in uninstall[].delete (pkg casks such as microsoft-teams);
 #    (c) a top-level .app in a pkg receipt named by uninstall[].pkgutil (google-drive installs
@@ -472,24 +507,39 @@ jq -r '.casks[].artifacts[]? | objects | .uninstall? // empty | (if type=="array
       done
     done >> "$tmp/cask"
 sort -u -o "$tmp/cask" "$tmp/cask"
-# 2. every Mac App Store app (name from the bundle, receipt-backed), declared or not
-mdfind -onlyin /Applications 'kMDItemAppStoreHasReceipt == 1' 2>/dev/null \
-  | sed 's#.*/##' | sort -u > "$tmp/mas"
-# 3. candidates: top-level /Applications/*.app only (Nix Apps and Utilities are subdirs)
+# 2. App Store ids: declared (subject SHA) and what brew bundle's cleanup sees (`mas list`)
+nix eval --json "$snap#darwinConfigurations.macos.config.homebrew.masApps" | jq -r '.[]' | sort -u > "$tmp/mas-declared" \
+  || echo "E10 VACUOUS: homebrew.masApps did not evaluate; the App Store verdicts below are unreliable"
+mas list 2>/dev/null | awk '$1 ~ /^[0-9]+$/ && $1 != 0 {print $1}' | sort -u > "$tmp/mas-seen"
+# 3. /Applications: top-level *.app only (Nix Apps and Utilities are subdirs)
 for a in /Applications/*.app; do
   n=${a##*/}
   grep -qxF "$n" "$tmp/cask" && continue
-  grep -qxF "$n" "$tmp/mas" && continue
-  # Apple-shipped: signed by Apple's "Software Signing" authority (Safari reads "macOS Software Signing")
-  codesign -dv --verbose=2 "$a" 2>&1 | grep -qE 'Authority=(macOS )?Software Signing' && continue
-  echo "$n"
-done | sort > "$tmp/strays"
-while read -r n; do
-  [ -z "$n" ] && continue
-  base=${n%.app}
+  id=$(mdls -raw -name kMDItemAppStoreAdamID "$a" 2>/dev/null)
+  if [[ $id =~ ^[1-9][0-9]*$ ]]; then
+    grep -qxF "$id" "$tmp/mas-declared" && continue
+    if [ -s "$tmp/mas-declared" ] && grep -qxF "$id" "$tmp/mas-seen"; then
+      echo "MAS-UNDECLARED: $n (id $id): the next activate trashes it (mas uninstall)"; continue
+    fi
+  fi
+  apple_signed "$a" && continue
   echo "STRAY: $n"
+done > "$tmp/apps"
+# 4. ~/Applications: Home Manager links into /nix/store; browser PWA folders are the browser's
+for a in "$HOME"/Applications/*; do
+  [ -e "$a" ] || [ -L "$a" ] || continue
+  n=${a##*/}
+  case $n in *" Apps.localized") echo "BROWSER-MANAGED: ~/Applications/$n"; continue ;; esac
+  t=$a; [ -L "$t" ] || t=$a/Contents/Info.plist
+  [ -L "$t" ] && [[ $(readlink "$t") == /nix/store/* ]] && continue
+  echo "STRAY: ~/Applications/$n"
+done >> "$tmp/apps"
+while read -r line; do
+  echo "$line"
+  case $line in STRAY:*.app) ;; *) continue ;; esac
+  base=${line##*/}; base=${base#STRAY: }; base=${base%.app}
   brew search --cask "$base" 2>/dev/null | grep -v '^==>' | head -5 | sed 's/^/  fuzzy candidate: /'
-done < "$tmp/strays"
+done < "$tmp/apps"
 ```
 
 Remedy for each stray (report it, never run it unasked): `brew search` candidates are fuzzy, so confirm the token is really that app. If one fits,
@@ -497,8 +547,11 @@ Remedy for each stray (report it, never run it unasked): `brew search` candidate
 re-downloading it, then declare the token in `hosts/macos.nix` to keep it, or leave it
 undeclared and `activate` zaps it. **Zap moves the cask's app and user data to the Trash, gone for good once the Trash is emptied**, so
 declare or export first. No fitting candidate means the app is not Homebrew-installable: delete it by hand if unwanted.
+For `MAS-UNDECLARED`, add the id to `homebrew.masApps` in `hosts/macos.nix` before the next
+`activate`, or accept it going to the Trash.
 
-Known limitation: a pkg-installed bundle whose path no installed cask lists (neither `delete` nor a `pkgutil` receipt under `/Applications`) reads as a stray.
+Known limitations: a pkg-installed bundle whose path no installed cask lists (neither `delete` nor a `pkgutil` receipt under `/Applications`) reads as a stray.
+An `E10 VACUOUS` line means the `masApps` eval failed: every App Store app then reads as `STRAY`, so fix the eval and rerun.
 
 ### E11. Undeclared Google Cloud APIs — `FD-E11-undeclared-api`
 
