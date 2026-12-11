@@ -11,6 +11,7 @@
 {
   kattakath = {
     "nix-config".main = 18461567;
+    "nix-apify".main = 29276942;
     "skills".main = 23878103;
     "ircc-whatsapp-bot".main = 21202488;
     ".github".main = 26393290;
