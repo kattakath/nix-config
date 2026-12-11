@@ -2601,6 +2601,12 @@ in
                     toString
                       self.darwinConfigurations.macos.config.home-manager.users.${loginName}.local.ytDlpWebUi.port;
                 }
+                {
+                  # Also mail-cloak's listener, so fleet-gauges reads it from here.
+                  name = "local.wgEgress.consumers.mail.listener.port";
+                  home = "hosts/macos.nix";
+                  value = toString self.darwinConfigurations.macos.config.local.wgEgress.consumers.mail.listener.port;
+                }
               ];
             in
             pkgs.runCommand "values-once"

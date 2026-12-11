@@ -48,6 +48,9 @@
   # path. Empty / null = not probed (the flake-check build).
   egressWireproxy ? { },
   mailCloakConfig ? null,
+  # The SOCKS port mail-cloak's probe uses when its config sets none: the wg-egress `mail`
+  # consumer's listener port, from the calling module (one source); null = none.
+  mailCloakDefaultPort ? null,
   # wg-egress consumer name -> mode, whose launcher status files are read; empty = none.
   wgEgressConsumers ? { },
   # wg-lease's slot count (the roster's S_od); null = the lease gauges are not probed.
@@ -125,6 +128,9 @@ writeShellApplication {
     )}
     ${optEnv "EGRESS_MAIL_CLOAK_CONFIG" (
       if mailCloakConfig == null then null else lib.escapeShellArg mailCloakConfig
+    )}
+    ${optEnv "EGRESS_MAIL_CLOAK_DEFAULT_PORT" (
+      if mailCloakDefaultPort == null then null else toString mailCloakDefaultPort
     )}
     exposure_env=()
     ${exposure}
