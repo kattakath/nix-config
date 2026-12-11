@@ -9,10 +9,11 @@ name: update-flake-lock
 # EXCEPT the third-party marketplace pins (every root `marketplace-*` input, found by
 # `scan`). The motto pins a third-party ref "reviewed, bumped by PR", so those get their
 # OWN bump PR from the `marketplaces` job, which calls DeterminateSystems/update-flake-lock
-# directly and has NO land step. Nothing else arms it either: auto-merge.yml arms only
-# the operator's PRs, and this one is the CI App's. It waits for a human merge. The
-# reusable cannot do this itself: at v1.1.0 it has no include list and its land step has
-# no off switch, so `lockfile` excludes the same list instead.
+# directly (the same pins as the kattakath/.github reusable) and has NO land step.
+# Nothing else arms it either: auto-merge.yml arms only the operator's PRs, and this one
+# is the CI App's. It waits for a human merge. The reusable at the ref `lockfile` pins
+# cannot do this itself: it has no include list and its land step has no off switch, so
+# `lockfile` excludes the same list instead.
 
 on:
   schedule:
