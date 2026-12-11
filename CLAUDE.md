@@ -160,7 +160,7 @@ gateway is DELETED ([`claude-code.md`](docs/map/claude-code.md) § MCP after the
   `raspberry`'s tunnel token has NO vault: the cf-tunnel state holds it (`cf-tunnel-token`).
 - **Edit one inside `nix develop`** with `AGENIX_RULES=secrets/secrets.nix agenix -e <name>.age`
   (the sanctioned path); re-key with `-r`.
-- **The two `gh-app-*` files hold identical key material:** rotate **both**, with `age -R`, never `agenix -e`.
+- **The one `gh-app-*` file** (its Tart-lane twin retired 2026-12-10): rotate it with `age -R`, never `agenix -e`.
 - **Personal tokens live in the login Keychain** via `secret`; there is **no `secret get`**.
   The GCP backup (`secrets-*`) is operator-invoked, **never by activation** (ast-grep gated); run
   it with `CLOUDSDK_CONFIG=~/.config/gcloud-nix-config`, as the global gcloud config can hold a client account.

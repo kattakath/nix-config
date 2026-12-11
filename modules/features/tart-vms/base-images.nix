@@ -3,10 +3,10 @@
 # path out (`baseImageNames`, `baseImagePins`, both read-only and derived).
 #
 # ONE OWNER for download, pin and deletion of superseded `tr-base-*`: the
-# `tart-base-images` agent below (packages/tart-runner.nix's `baseImages`). Until
-# 2026-12-10 that job lived inside the GitHub controller, so the GitLab lane's base
-# had an owner only while a GitHub lane was enabled. Both lane modules import this
-# file, deduped by path like ./slots.nix, so either lane alone is enough.
+# `tart-base-images` agent below (packages/tart-base-images.nix's `baseImages`).
+# Until 2026-12-10 that job lived inside the GitHub controller, so the GitLab lane's
+# base had an owner only while a GitHub lane was enabled. The GitLab lane imports
+# this file; the GitHub lane was retired the same day (docs/macvm-readd-runbook.md).
 #
 # NEVER hand a lane the OCI ref instead of the local name: with Tart's OCI cache
 # empty every job re-pulled the whole image (~222 GB for macos-runner:tahoe), which
@@ -27,7 +27,7 @@
 }:
 let
   cfg = config.local.tart;
-  engine = pkgs.callPackage ./packages/tart-runner.nix { };
+  engine = pkgs.callPackage ./packages/tart-base-images.nix { };
 
   imageKey = img: lib.substring 0 12 (builtins.hashString "sha256" "${img.oci}@${img.digest}");
   baseNameOf = img: "tr-base-${imageKey img}";
@@ -99,14 +99,14 @@ in
   };
 
   config = lib.mkIf (cfg.baseImages != { }) {
-    # Same registration and state-dir mkdir as each lane; see ./github-runner.nix.
+    # Same registration and state-dir mkdir as the GitLab lane; ./gitlab-runner.nix says why.
     system.requiresPrimaryUser = [ "local.tart.baseImages" ];
     system.activationScripts.preActivation.text = lib.mkAfter ''
       sudo --user=${config.system.primaryUser} -- /bin/mkdir -p ${lib.escapeShellArg cfg.runnerStateDir}
     '';
 
     # Home Manager's self-healing lane, Label pinned to the `org.nixos.<attr>`
-    # formula the lanes use (./github-runner.nix explains both choices). Not
+    # formula the lanes use (./gitlab-runner.nix explains both choices). Not
     # KeepAlive: one pass per load and per hour. launchd never starts a second
     # copy of a job that is still running, so a multi-hour pull cannot overlap.
     home-manager.users.${config.system.primaryUser}.launchd.agents.tart-base-images = {

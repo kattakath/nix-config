@@ -268,8 +268,8 @@ let
   # domainName (the `raspberry.<domain>` ssh host block + the darwin file-rotation launchd label).
   # userName and orgName reach only the ENGINE (config.fleet) and, through it,
   # PACKAGES (via callPackage, not specialArgs) — the Mac's runner lanes take
-  # their org from their own options (local.macosGithubRunner.org,
-  # local.tart.githubRunners.<name>.scope), never from identityArgs — so neither is
+  # their org from their own options (local.macosGithubRunner.org), never from
+  # identityArgs — so neither is
   # threaded.
   identityArgs = {
     inherit

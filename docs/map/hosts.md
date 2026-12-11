@@ -109,8 +109,9 @@ they bite any future second account:
   list): **`local.tart.baseImages.tahoe`**, a digest-pinned Cirrus runner image kept as a local base
   by ONE owner, the `tart-base-images` agent (pull, host-key pin, GC of superseded `tr-base-*`).
   Base and pin are content-keyed by `oci@digest`, so a digest bump renames both
-  (`tart-base-image-setup-tahoe [image|pin|all]` pre-warms it). No Tart GitHub lane
-  (`local.tart.githubRunners.*`) is enabled since 2026-12-10, when idle `dontsell-vm` was deleted.
+  (`tart-base-image-setup-tahoe [image|pin|all]` pre-warms it). The Tart GitHub lane
+  (`local.tart.githubRunners.*`) was retired 2026-12-10 after idle `dontsell-vm` was deleted
+  ([`../macvm-readd-runbook.md`](../macvm-readd-runbook.md) restores it).
   Apple's 2-concurrent-VM budget is shared by a slot semaphore. Slots, pins and
   logs live under `local.tart.runnerStateDir` — `~/.local/state/tart-runner` by default,
   durable and user-writable; a volatile root now fails at eval, after the old `/tmp` default
@@ -247,7 +248,7 @@ measurements that justify them live here, because they are read once and obeyed 
   build here. It does **not** dent the aarch64-only invariant: that is about **hosts**
   ([`../repo-map.md`](../repo-map.md) § The fleet), and a build-only VM is not one.
 - **Outside Tart's two-guest budget.** That cap is on concurrent **macOS** guests
-  (`github-runner.nix`'s assertion). The shared axis is host RAM; Virtualization backs guest
+  (the `tart-vms` capsule's `slots.nix` assertion). The shared axis is host RAM; Virtualization backs guest
   RAM lazily.
 
 #### The two Determinate-builder failures it fixed

@@ -48,13 +48,13 @@ let
     cloud-cli
     ;
   # tart-vms (wave 5) — through the RAW seam too, and for a SECOND reason on top
-  # of the home.packages one: both runner modules `imports = [ ./slots.nix ]`,
-  # and the module system dedupes by PATH IDENTITY. `flake.modules`'
-  # deferredModule merge would hand the base list two anonymous
-  # `{ imports = [ … ]; }` wrappers instead of two paths, so the shared
-  # slots.nix would be collected twice. Named as the capsule spells them, then
-  # used as bare paths below.
-  inherit (config.capsuleModules.darwin) tart-github-runner tart-gitlab-runner;
+  # of the home.packages one: the runner module and base-images.nix both
+  # `imports = [ ./slots.nix ]`, and the module system dedupes by PATH IDENTITY.
+  # `flake.modules`' deferredModule merge would hand the base list an anonymous
+  # `{ imports = [ … ]; }` wrapper instead of a path, so a second copy of the
+  # shared files would be collected twice. Named as the capsule spells it, then
+  # used as a bare path below.
+  inherit (config.capsuleModules.darwin) tart-gitlab-runner;
   # wg-egress (born in-tree 2026-12-10): writes `age.secrets` and the primary user's
   # home-manager agents, so darwin class, same RAW seam.
   inherit (config.capsuleModules.darwin) wg-egress;
@@ -372,16 +372,13 @@ let
         # modules/darwin/github-runner.nix's GitHub App key). Inert unless a host
         # declares `age.secrets.*`.
         agenix.darwinModules.default
-        # local.tart.githubRunners.* option surface (ephemeral Tart-VM CI runners) —
-        # in the BASE list, not per-call extraModules, so EVERY mkDarwin
-        # composition has the options (a per-call wire broke an external caller's
-        # eval once — the PR #452 lesson).
-        # Inert unless a host sets local.tart.githubRunners or local.tart.baseImages
-        # (hosts/macos.nix sets baseImages).
-        tart-github-runner
-        # local.tart.gitlabRunner option surface (declarative gitlab-runner on the
-        # same Tart custom executor + slot budget). Same base-list rationale.
-        # Inert unless a host enables it (hosts/macos.nix).
+        # local.tart.gitlabRunner + local.tart.baseImages option surface (declarative
+        # gitlab-runner on the Tart custom executor + slot budget, and the local base
+        # VMs it clones) — in the BASE list, not per-call extraModules, so EVERY
+        # mkDarwin composition has the options (a per-call wire broke an external
+        # caller's eval once — the PR #452 lesson).
+        # Inert unless a host enables the lane or sets local.tart.baseImages
+        # (hosts/macos.nix does both).
         tart-gitlab-runner
         # local.wgEgress option surface (the WireGuard egress roster). Same base-list
         # rationale; inert until a host enables it (checks.wg-egress-inert).

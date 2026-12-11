@@ -217,8 +217,9 @@ Part of the [repo map](../repo-map.md) — the full fleet architecture.
   - **Labels:** `extraLabels` (default `[ "nix" ]`) is passed as `--labels` **without**
     `--no-default-labels`, so the effective set is `{self-hosted, macOS, ARM64} ∪ extraLabels`
     — GitHub assigns the first three server-side. `nix` is the **positive** toolchain
-    discriminator against the Tart-VM lane (`local.tart.githubRunners.*`, which carries `tart` and
-    runs in a stock Cirrus guest with no nix/cachix/postgres). Both lanes register into
+    discriminator against the Tart-VM lane (`local.tart.githubRunners.*`, retired 2026-12-10; it carried `tart` and
+    ran in a stock Cirrus guest with no nix/cachix/postgres), kept so a restored lane cannot
+    take this lane's jobs. Both lanes registered into
     `dontsell-ai`'s single `Default` group, so without `nix` the only thing telling this lane
     apart is the *absence* of `tart`, and GitHub has no negative selector. **Widening a label
     set is free; narrowing is not** — `runs-on:` is a hard AND-match, so always: widen → verify

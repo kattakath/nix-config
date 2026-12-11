@@ -61,25 +61,23 @@ so the old operator-only vault was a second copy that went stale on every rotati
   never decrypts anything with its host key** for it: a fresh SD flash rotates that key, so a
   host-decrypted token would lock out the tunnel, the sole remote path in.
 
-### 1–4. `gh-app-dontsell-ai-key.age`, `gh-app-fleet-key.age`, `gitlab-runner-token.age`, `chrome-enrollment-token.age` — host-decrypted on `macos`
+### 1–3. `gh-app-dontsell-ai-key.age`, `gitlab-runner-token.age`, `chrome-enrollment-token.age` — host-decrypted on `macos`
 
-The three credentials the `macos` CI runner lanes need, plus Chrome's browser enrollment token.
+The two credentials the `macos` CI runner lanes need, plus Chrome's browser enrollment token.
 Recipients are the operator **plus the `macos` SSH host key**, so these *are* decrypted at
 activation into `/run/agenix/<name>` by the host itself.
 
 | Secret | Consumer | Content |
 |---|---|---|
 | `gh-app-dontsell-ai-key.age` | `local.macosGithubRunner` (`modules/darwin/github-runner.nix`) — the bare-metal runner **daemons**; root-owned, read before the drop to `_github-runner-NN` (`github-runner.nix` § PRIVILEGE SPLIT) | GitHub App RS256 `.pem` |
-| `gh-app-fleet-key.age` | `local.tart.githubRunners.*` (the `tart-vms` capsule, `hosts/macos.nix`) — the login-user Tart **agents**; still declared, but no lane is enabled since 2026-12-10 | the *same* App's RS256 `.pem` |
 | `gitlab-runner-token.age` | `local.tart.gitlabRunner` — renders `config.toml` at agent start | the bare `glrt-` token, one line |
 | `chrome-enrollment-token.age` | `local.chromeEnterprise` (`modules/darwin/chrome-enterprise.nix`) — the only one with a custom `path`: agenix links it to `/Library/Google/Chrome/CloudManagementEnrollmentToken`, where Chrome reads it as the login user | the bare enrollment token, one line |
 
-**The two `gh-app-*` files hold identical key material, and that is deliberate — not duplication
-to clean up.** Both authenticate as the `ismailkattakath-ci` App (`fleetAppId` in `hosts/macos.nix`), but an agenix
-secret has exactly **one** owner, and the consumers run as different users (root, for the runner
-daemons, vs. the login user, whose Tart agents need a GUI session for Virtualization.framework).
-Rotating the App key therefore means re-encrypting **both**, with `age -R` and a recipient-tag
-check — never `agenix -e`. `secrets/secrets.nix` carries the full App history (this App replaced
+**One `gh-app-*` file, one agenix copy of the App key.** It authenticates as the
+`ismailkattakath-ci` App (`fleetAppId` in `hosts/macos.nix`). Until 2026-12-10 a login-user twin,
+`gh-app-fleet-key.age`, held identical key material for the Tart GitHub lane; it was retired with
+that lane ([`macvm-readd-runbook.md`](macvm-readd-runbook.md)). Rotate the App key with `age -R`
+and a recipient-tag check — never `agenix -e`. `secrets/secrets.nix` carries the full App history (this App replaced
 the retired `kattakath-fleet-ci`, `kattakath-ci` and `dontsell-ai` Apps on 2026-09-06) and the
 two-key split against the `kattakath` org secret `CI_BOT_APP_PRIVATE_KEY`.
 

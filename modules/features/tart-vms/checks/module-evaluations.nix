@@ -4,7 +4,7 @@
 # At that move only the plumbing changed, and only because the capsule
 # invariant forced it:
 #
-#   * the module files and the four tart-runner sub-derivations arrive as
+#   * the module files and the base-image engine's sub-derivations arrive as
 #     ARGUMENTS instead of as `./modules/…` / `pkgs.callPackage ./packages/…`
 #     literals. A leaf inside a capsule may not reach UP with `..`
 #     (ast-grep/rules/capsule-must-not-reach-out.yml, severity error), so the
@@ -27,13 +27,12 @@
   lib,
   pkgs,
   # The capsule's module files, passed down from ../flake-module.nix.
-  githubRunnerModule,
   gitlabRunnerModule,
   slotsModule,
   baseImagesModule,
-  # `pkgs.callPackage ./packages/tart-runner.nix { }`, likewise passed down —
-  # the `state-dir` check greps the built controller/setup/api/poll scripts.
-  tartRunner,
+  # `pkgs.callPackage ./packages/tart-base-images.nix { }`, likewise passed down —
+  # the `state-dir` and `base-images` checks grep the built setup/owner scripts.
+  baseImagesEngine,
 }:
 let
   # The nix-darwin option surface the runner modules write to or read
@@ -121,76 +120,6 @@ let
   homeAgents = eval: (eval.config.home-manager.users.tester or { }).launchd.agents or { };
 in
 {
-  runner-module =
-    let
-      eval = lib.evalModules {
-        modules = [
-          githubRunnerModule
-          darwinStubs
-          {
-            _module.args.pkgs = pkgs;
-            local.tart.githubRunners.smoke = {
-              scope = {
-                type = "org";
-                value = "example-org";
-              };
-              appId = 1;
-              installationId = 1;
-              privateKeyPath = "/etc/github-runner/key.pem";
-              baseImage = "smoke";
-            };
-            local.tart.baseImages.smoke = {
-              oci = "ghcr.io/cirruslabs/macos-runner:tahoe";
-              digest = "sha256:0000000000000000000000000000000000000000000000000000000000000000";
-            };
-          }
-        ];
-      };
-      # THE SELF-HEALING LANE, not `launchd.user.agents` (moved 2026-10-02).
-      # `.config`, not `.serviceConfig`: the two layers store the raw plist
-      # under different attribute names, which is the same trap
-      # modules/darwin/launchd-sources.nix records as its `key` field.
-      unit = (homeAgents eval)."tart-runner-smoke" or absentUnit;
-      agent = unit.config;
-      slotAssert = builtins.head eval.config.assertions;
-    in
-    pkgs.runCommand "runner-module-eval"
-      {
-        arg0 = builtins.head agent.ProgramArguments;
-        label = agent.Label;
-        enabled = if unit.enable then "1" else "0";
-        launcherName = unit.launcher.name;
-        waits = if unit.waitForNixStore then "1" else "0";
-        strandedCount = toString (builtins.length (builtins.attrNames eval.config.launchd.user.agents));
-        slotsOk = if slotAssert.assertion then "1" else "0";
-      }
-      ''
-        fail() { echo "$*" >&2; exit 1; }
-
-        # `enable` defaults to FALSE upstream and `agentPlists` filters on it,
-        # so without this leg a lane change renders ZERO plists with no eval
-        # error anywhere.
-        [ "$enabled" = 1 ] || fail "the agent is not declared-and-enabled in home-manager launchd.agents: it renders no plist at all"
-        # The lane itself. A unit back on nix-darwin's launchd.user.agents is
-        # on the selfHeals = false, domain = gui row that NOTHING repairs.
-        [ "$strandedCount" = 0 ] || fail "$strandedCount unit(s) went back to nix-darwin launchd.user.agents, which repairs nothing"
-        # The LABEL is the unit's on-disk identity and its BTM approval key.
-        [ "$label" = "org.nixos.tart-runner-smoke" ] || fail "Label drifted off its pinned on-disk value: $label"
-
-        # arg0 rule. In a real composition upstream's mutateConfig replaces
-        # ProgramArguments with a launcher named `launcher.name`, so THOSE two
-        # options are what decide the arg0 launchd and BTM see.
-        [ "$waits" = 0 ] || fail "waitForNixStore left on: arg0 would become Apple's /bin/sh"
-        [ "$launcherName" = nix-tart-runner-smoke ] || fail "launcher name is not nix-<attr>: $launcherName"
-        case "$(basename "$arg0")" in
-          tart-runner-smoke-run) : ;;
-          *) fail "inner script renamed: $arg0" ;;
-        esac
-        [ "$slotsOk" = "1" ] || fail "default runnerSlots failed its own assertion"
-        test -x "$arg0"
-        touch "$out"
-      '';
-
   gitlab-runner-module =
     let
       eval = lib.evalModules {
@@ -207,8 +136,10 @@ in
           }
         ];
       };
-      # Self-healing lane, `.config` not `.serviceConfig` — see the
-      # runner-module note above.
+      # THE SELF-HEALING LANE, not `launchd.user.agents` (moved 2026-10-02).
+      # `.config`, not `.serviceConfig`: the two layers store the raw plist
+      # under different attribute names, which is the same trap
+      # modules/darwin/launchd-sources.nix records as its `key` field.
       unit = (homeAgents eval).gitlab-runner or absentUnit;
       agent = unit.config;
     in
@@ -225,8 +156,14 @@ in
       ''
         fail() { echo "$*" >&2; exit 1; }
 
+        # `enable` defaults to FALSE upstream and `agentPlists` filters on it,
+        # so without this leg a lane change renders ZERO plists with no eval
+        # error anywhere.
         [ "$enabled" = 1 ] || fail "the agent is not declared-and-enabled in home-manager launchd.agents: it renders no plist at all"
+        # A unit back on nix-darwin's launchd.user.agents is on the
+        # selfHeals = false, domain = gui row that NOTHING repairs.
         [ "$strandedCount" = 0 ] || fail "$strandedCount unit(s) went back to nix-darwin launchd.user.agents, which repairs nothing"
+        # The LABEL is the unit's on-disk identity and its BTM approval key.
         [ "$label" = "org.nixos.gitlab-runner" ] || fail "Label drifted off its pinned on-disk value: $label"
         # The token PathState gate must survive the lane change — without it
         # the agent starts before the consumer materializes the token.
@@ -249,28 +186,16 @@ in
       '';
 
   # The cross-lane state-dir contract, which nothing asserted before
-  # 2026-09-05: BOTH lanes must derive slots, pins and logs from the
+  # 2026-09-05: every Tart agent must derive slots, pins and logs from the
   # ONE local.tart.runnerStateDir. A base-dir move used to pass every check
-  # whether or not it was internally consistent, and the /tmp literal
-  # left behind in github-runner.nix's log paths went unnoticed for
+  # whether or not it was internally consistent, and a /tmp literal left
+  # behind in the (since retired) GitHub lane's log paths went unnoticed for
   # as long as it existed.
   state-dir =
     let
       stateDir = "/Users/tester/.local/state/tart-runner";
-      # Two instances on ONE base image: neither may own its pull/pin/GC.
-      sharedRunner = {
-        scope = {
-          type = "org";
-          value = "example-org";
-        };
-        appId = 1;
-        installationId = 1;
-        privateKeyPath = "/etc/github-runner/key.pem";
-        baseImage = "smoke";
-      };
       eval = lib.evalModules {
         modules = [
-          githubRunnerModule
           gitlabRunnerModule
           darwinStubs
           {
@@ -280,10 +205,6 @@ in
               oci = "ghcr.io/cirruslabs/macos-runner:tahoe";
               digest = "sha256:0000000000000000000000000000000000000000000000000000000000000000";
             };
-            local.tart.githubRunners = {
-              alpha = sharedRunner;
-              beta = sharedRunner;
-            };
             local.tart.gitlabRunner = {
               enable = true;
               runnerName = "smoke";
@@ -292,34 +213,25 @@ in
           }
         ];
       };
-      # BOTH lanes land in the one home-manager agent set now; `anything`
-      # merges the two modules' definitions recursively, so this is also the
-      # proof that the lane change did not split them apart.
+      # The GitLab lane and the base owner land in the one home-manager agent
+      # set; `anything` merges the two modules' definitions recursively, so this
+      # is also the proof that the lane change did not split them apart.
       agents = homeAgents eval;
-      gh = n: (agents."tart-runner-${n}" or absentUnit).config;
       gl = (agents.gitlab-runner or absentUnit).config;
       bi = (agents.tart-base-images or absentUnit).config;
     in
     pkgs.runCommand "state-dir-eval"
       {
         inherit stateDir;
-        alphaArg0 = builtins.head (gh "alpha").ProgramArguments;
-        betaArg0 = builtins.head (gh "beta").ProgramArguments;
         glArg0 = builtins.head gl.ProgramArguments;
         biArg0 = builtins.head bi.ProgramArguments;
         logPaths = [
           bi.StandardOutPath
           bi.StandardErrorPath
-          (gh "alpha").StandardOutPath
-          (gh "alpha").StandardErrorPath
-          (gh "beta").StandardOutPath
-          (gh "beta").StandardErrorPath
           gl.StandardOutPath
           gl.StandardErrorPath
         ];
-        inherit (tartRunner) controller setup;
-        ghApi = tartRunner.api;
-        ghPoll = tartRunner.poll;
+        inherit (baseImagesEngine) setup;
         assertionsOk = if lib.all (a: a.assertion) eval.config.assertions then "1" else "0";
       }
       ''
@@ -335,12 +247,12 @@ in
         # (c) THE cross-lane invariant: one slots dir, or the
         # two-guest semaphore silently stops being shared and a third
         # guest fails inside Virtualization.framework mid-job.
-        for w in "$alphaArg0" "$betaArg0" "$glArg0" "$biArg0"; do
+        for w in "$glArg0" "$biArg0"; do
           grep -Eq "TR_SLOTS_DIR='?$stateDir/slots'?$" "$w" || fail "lane wrapper does not resolve $stateDir/slots: $w"
         done
 
         # (d) no volatile literal survives in any wrapper.
-        for w in "$alphaArg0" "$betaArg0" "$glArg0"; do
+        for w in "$glArg0" "$biArg0"; do
           if grep -q "/tmp/" "$w"; then fail "wrapper still carries a /tmp literal: $w"; fi
         done
         for p in $logPaths; do
@@ -348,16 +260,11 @@ in
         done
 
         # (e) no whitespace anywhere ssh will re-tokenize: it splits
-        # the -o UserKnownHostsFile argument on it.
+        # the -o UserKnownHostsFile argument on it. The base owner carries
+        # each pin path inside TR_BASE_SPECS (`name|oci|digest|base|pin`).
         case "$stateDir" in *[[:space:]]*) fail "state dir contains whitespace" ;; esac
-        grep -Eq "TR_KNOWN_HOSTS='?$stateDir/pins/[0-9a-f]{12}\.known_hosts'?$" "$alphaArg0" \
+        grep -Eq "\|$stateDir/pins/[0-9a-f]{12}\.known_hosts'?$" "$biArg0" \
           || fail "pin path is not a whitespace-free, digest-keyed path under $stateDir"
-
-        # (f) the controller's pre-flight gates on BOTH artifacts a
-        # digest bump renames, and runs OUTSIDE the job function.
-        ctl="$controller/bin/tart-runner-controller"
-        grep -q 'ensure_image || continue' "$ctl" || fail "controller main loop lost its pre-flight guard"
-        grep -q 'base_present && pin_present' "$ctl" || fail "pre-flight no longer gates on BOTH the base image and the host-key pin"
 
         # (g) the digest-pinned reference must never carry a tag as
         # well. `repo:tag@sha256:…` is rejected by tart's parser
@@ -374,94 +281,18 @@ in
           fail "setup pulls tag+digest together — tart's parser rejects that ref"
         fi
 
-        # (h) ONE owner of pull, pin and GC: the base-images agent. No GitHub
-        # lane carries an owner flag or a live-base set, and the controller
-        # deletes no tr-base-* (it may only wait for one).
-        for w in "$alphaArg0" "$betaArg0"; do
-          if grep -Eq "TR_SETUP_OWNER|TR_LIVE_BASES" "$w"; then fail "a GitHub lane still carries base-image ownership: $w"; fi
-        done
+        # (h) ONE owner of pull, pin and GC: the base-images agent carries
+        # the live base set its GC keeps.
         grep -Eq "TR_LIVE_BASES='?tr-base-[0-9a-f]{12}'?$" "$biArg0" \
           || fail "the base-images agent does not carry the live base set"
-        if grep -q 'tart-runner-setup\|gc_superseded_bases\|\^tr-base-' "$ctl"; then
-          fail "the controller pulls, pins or deletes base images again; base-images.nix owns that"
-        fi
-
-        # (i) THE 2026-09-06 invariant: the controller must NOT wait
-        # for work inside a pre-booted guest. Before this, every lane
-        # cloned an 8 GB guest and ran `./run.sh` in it, so an idle
-        # lane held one of Apple's two guest slots indefinitely. The
-        # comments above say so; these greps are what actually stops
-        # a future edit from putting the long poll back in the guest.
-        apiBin="$ghApi/bin/tart-runner-api"
-        pollBin="$ghPoll/bin/tart-runner-poll"
-        test -x "$pollBin" || fail "no host-side queued-work poller is built"
-
-        # Invocation forms, not the bare words — the controller's own
-        # comments name both scripts to explain why they are gone.
-        if grep -q '\./config\.sh' "$ctl"; then
-          fail "controller still registers the runner with config.sh inside the guest"
-        fi
-        if grep -q '\./run\.sh' "$ctl"; then
-          fail "controller still drives the guest through run.sh (a restart loop, not a one-shot)"
-        fi
-        if grep -q 'registration-token' "$apiBin"; then
-          fail "the API helper still mints legacy runner registration tokens"
-        fi
-        grep -q 'generate-jitconfig' "$apiBin" \
-          || fail "the API helper no longer mints a JIT config"
-        grep -q 'ACTIONS_RUNNER_INPUT_JITCONFIG' "$ctl" \
-          || fail "controller no longer hands the guest a JIT config on stdin"
-        # The `run` subcommand is mandatory: without it Runner.Listener
-        # writes its config, prints usage and exits 0 — a supervisor
-        # reading exit 0 as success would spin launching no-op runners.
-        grep -q 'Runner\.Listener run' "$ctl" \
-          || fail "controller does not invoke Runner.Listener with the mandatory 'run' subcommand"
-        # Bearer tokens must reach curl through --config on stdin, never -H (argv is world-readable via ps).
-        if grep -q 'Authorization: Bearer' "$apiBin"; then
-          fail "the API helper puts a bearer token on a curl command line"
-        fi
-
-        # A guest is booted ONLY on the poll saying there is work.
-        grep -q 'tart-runner-poll' "$ctl" \
-          || fail "controller has no host-side queued-work poll"
-        # Assert the INVARIANT, not one line's shape: every CALL of
-        # run_one_job must sit inside the poll's `0)` arm. An earlier
-        # version pinned the literal `0) run_one_job ;;`, which broke
-        # the moment that arm legitimately grew a backoff — a test
-        # that fails on correct refactors teaches people to delete it.
-        grep -Eq '^[[:space:]]*0\)' "$ctl" \
-          || fail "controller lost the queued-work poll's result case arm"
-        awk '
-          /^[[:space:]]*0\)/ { inarm = 1 }
-          inarm && /^[[:space:]]*;;/ { inarm = 0 }
-          /run_one_job/ && !/run_one_job\(\)/ && !/^[[:space:]]*#/ {
-            if (!inarm) bad++
-          }
-          END { exit (bad ? 1 : 0) }
-        ' "$ctl" \
-          || fail "run_one_job is called outside the poll's 0) arm — an idle lane would boot a guest"
-        # And a runner is created at the forge only AFTER a slot is
-        # held: minting first would leave a registered runner behind
-        # on a slot-wait timeout, and GitHub would dispatch to it.
-        slotLine=$(grep -n 'if ! slot_acquire_pid; then' "$ctl" | head -n1 | cut -d: -f1)
-        jitLine=$(grep -n 'tart-runner-api jitconfig' "$ctl" | head -n1 | cut -d: -f1)
-        [ -n "$slotLine" ] && [ -n "$jitLine" ] \
-          || fail "cannot locate the slot acquire / JIT mint pair in the controller"
-        [ "$slotLine" -lt "$jitLine" ] \
-          || fail "the JIT config is minted before the guest slot is held"
-
-        # (j) the poll interval reaches the lane wrapper — a default
-        # baked only into the controller would silently ignore the option.
-        grep -Eq "TR_POLL_INTERVAL='?[0-9]+'?$" "$alphaArg0" \
-          || fail "lane wrapper does not carry a poll interval"
 
         touch "$out"
       '';
 
   # ---- THE LANE-NEUTRAL BASE OWNER (2026-12-10) ------------------------------
   #
-  # The macos shape after `dontsell-vm` went: ZERO GitHub lanes, the GitLab lane,
-  # one base image. Before, the pull/pin/GC owner lived in the GitHub controller,
+  # The macos shape after `dontsell-vm` went: the GitLab lane and one base image
+  # (the GitHub Tart lane itself was retired the same day). Before, the pull/pin/GC owner lived in the GitHub controller,
   # so this shape had NO owner. Two legs: the owner exists with the GitLab base in
   # its live set; and an empty `baseImages` renders no owner, so nothing can run a
   # GC with an empty live set (which would delete every tr-base-*).
@@ -482,7 +313,6 @@ in
         extra:
         lib.evalModules {
           modules = [
-            githubRunnerModule
             gitlabRunnerModule
             darwinStubs
             {
@@ -507,21 +337,19 @@ in
         baseName = eval.config.local.tart.baseImageNames.tahoe;
         pin = eval.config.local.tart.baseImagePins.tahoe;
         defaultImage = eval.config.local.tart.gitlabRunner.defaultImage;
-        ghLanes = toString (builtins.length (builtins.attrNames eval.config.local.tart.githubRunners));
         enabled = if unit.enable then "1" else "0";
         label = unit.config.Label;
         launcherName = unit.launcher.name;
         arg0 = builtins.head unit.config.ProgramArguments;
         emptyOwner = if (homeAgents empty) ? tart-base-images then "1" else "0";
-        engine = tartRunner.baseImages;
+        engine = baseImagesEngine.baseImages;
       }
       ''
         fail() { echo "$*" >&2; exit 1; }
-        [ "$ghLanes" = 0 ] || fail "fixture should have zero GitHub lanes"
         [ "$baseName" = tr-base-bc7e3433ff71 ] || fail "base name drifted off the live tr-base-bc7e3433ff71: $baseName"
         case "$pin" in */pins/bc7e3433ff71.known_hosts) : ;; *) fail "pin path drifted: $pin" ;; esac
         [ "$defaultImage" = tr-base-bc7e3433ff71 ] || fail "GitLab defaultImage is not the local base: $defaultImage"
-        [ "$enabled" = 1 ] || fail "no base-images owner with zero GitHub lanes"
+        [ "$enabled" = 1 ] || fail "no base-images owner for the GitLab lane's base"
         [ "$label" = org.nixos.tart-base-images ] || fail "owner Label drifted: $label"
         [ "$launcherName" = nix-tart-base-images ] || fail "owner launcher is not nix-<attr>: $launcherName"
         grep -Eq "TR_LIVE_BASES='?tr-base-bc7e3433ff71'?$" "$arg0" || fail "owner's live set lacks the GitLab base"
@@ -535,25 +363,24 @@ in
 
   # ---- THE KILL-SWITCH GATE (ADR-002 §2 anatomy, wave 5) -------------------
   #
-  # NEW — the satellite never needed it, and this fleet does. Both runner modules
-  # (and ./slots.nix, which each imports) sit in mkDarwin's BASE list
+  # NEW — the satellite never needed it, and this fleet does. The GitLab runner
+  # module (and ./slots.nix + ./base-images.nix, which it imports) sits in mkDarwin's BASE list
   # (modules/parts/compose.nix), so they are
   # evaluated by EVERY darwin composition — the fleet's own and any future
   # caller's of `lib.mkDarwin` alike. compose.nix asserts in prose that they are "inert
-  # unless a host sets local.tart.githubRunners"; nothing measured it, and a module
+  # unless a host enables them"; nothing measured it, and a module
   # that quietly contributes a launchd agent or a systemPackage to every
   # composition is exactly the failure ADR-002 §8 describes — invisible to
   # `nix flake check`, visible only on the Mac.
   #
   # So: evaluate them together with ZERO configuration and assert the
-  # contributions are EMPTY. `local.tart.gitlabRunner.enable` defaults false; the two
-  # attrset options default `{ }`. If any of that changes, this fails here
+  # contributions are EMPTY. `local.tart.gitlabRunner.enable` defaults false;
+  # `local.tart.baseImages` defaults `{ }`. If any of that changes, this fails here
   # rather than on the operator's daily machine.
   inert =
     let
       eval = lib.evalModules {
         modules = [
-          githubRunnerModule
           gitlabRunnerModule
           slotsModule
           baseImagesModule

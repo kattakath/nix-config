@@ -45,8 +45,8 @@ name: nix-ci
 #
 # ALL-HOSTED BY CHOICE. No leg of THIS repo's CI targets a self-hosted runner —
 # a statement about this workflow, NOT about the fleet. `macos` runs self-hosted
-# lanes for OTHER consumers (`local.macosGithubRunner`, `local.tart.githubRunners.*`,
-# `local.tart.gitlabRunner`); hosts/macos.nix declares which are enabled.
+# lanes for OTHER consumers (`local.macosGithubRunner`, `local.tart.gitlabRunner`);
+# hosts/macos.nix declares which are enabled.
 # We stay hosted because hosted native-ARM + macOS STANDARD runners are free &
 # unlimited for public repos, Cachix serves the warmed closure so cold builds stay
 # fast, and hosted removes both the availability SPOF AND the public-repo fork-PR RCE

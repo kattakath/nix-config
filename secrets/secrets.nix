@@ -39,56 +39,41 @@ builtins.listToAttrs (
     # dontsell-ai repo, not just app. Content is the raw .pem.
     #
     # 2026-09-06: the App behind this key changed. It was "dontsell-ai" (4689619,
-    # org-owned, Self-hosted-runners RW only); it is now "ismailkattakath-ci"
-    # (`fleetAppId`, hosts/macos.nix) — the SAME App as gh-app-fleet-key below. The old one was retired
-    # because ismailkattakath-ci was already installed on dontsell-ai with
-    # repos=all, so a second narrower credential for the same job protected
-    # nothing that was still unprotected.
+    # org-owned, Self-hosted-runners RW only); it is now the fleet-wide CI App
+    # "ismailkattakath-ci" (`fleetAppId`, hosts/macos.nix, PUBLIC so it installs
+    # beyond its owning personal account). The old one was retired because
+    # ismailkattakath-ci was already installed on dontsell-ai with repos=all, so a
+    # second narrower credential for the same job protected nothing that was still
+    # unprotected. That App REPLACED both "kattakath-fleet-ci" (4845230) and the
+    # org-owned Actions bot "kattakath-ci" (4243998). Its permissions are the union
+    # of those roles — Repository Contents/Pull-requests/Actions RW + Metadata R,
+    # Organization Self-hosted-runners RW; Administration was deliberately NOT
+    # granted (only repo-scoped runner registration needs it, and every lane is
+    # org-scoped).
     #
-    # SO THIS FILE AND gh-app-fleet-key.age NOW HOLD IDENTICAL KEY MATERIAL, and
-    # that is deliberate, not duplication to clean up: an agenix secret has ONE
-    # owner, and the two consumers run as different users — this one is owned by
-    # root (the bare-metal launchd DAEMONS read it as root and drop to
-    # `_github-runner-NN` to run jobs — modules/darwin/github-runner.nix § PRIVILEGE
-    # SPLIT), the other by the login user (the Tart USER AGENTS, which need a GUI
-    # session for Virtualization.framework). The Tart twin has NOT had that split
-    # yet: its key is still readable by the uid its agents run as — an open
-    # follow-up, not an oversight here. Rotating the App key means re-encrypting BOTH,
+    # Owned by root: the bare-metal launchd DAEMONS read it as root and drop to
+    # `_github-runner-NN` to run jobs (modules/darwin/github-runner.nix § PRIVILEGE
+    # SPLIT). Until 2026-12-10 a login-user twin, gh-app-fleet-key.age, held the
+    # SAME key material for the Tart GitHub lane; it was retired with that lane
+    # (docs/macvm-readd-runbook.md), so this is now the only agenix copy. Rotate it
     # with `age -R` and a recipient-tag check — never `agenix -e`.
-    "gh-app-dontsell-ai-key.age"
-    # The fleet-wide CI GitHub App ("ismailkattakath-ci", `fleetAppId` in hosts/macos.nix, PUBLIC
-    # so it installs beyond its owning personal account) — ONE key serves every
-    # install: kattakath + a client org + dontsell-ai and the personal
-    # account. Powers local.tart.githubRunners.* — the ephemeral Tart-VM-per-job
-    # runners (modules/features/tart-vms/github-runner.nix). Same
-    # model as the dontsell key above: HOST-decrypted at activation. Content is
-    # the raw .pem.
     #
-    # 2026-09-06: this App REPLACED both "kattakath-fleet-ci" (4845230) and the
-    # org-owned Actions bot "kattakath-ci" (4243998). Its permissions are the
-    # union of those roles — Repository Contents/Pull-requests/Actions RW +
-    # Metadata R, Organization Self-hosted-runners RW; Administration was
-    # deliberately NOT granted (only repo-scoped runner registration needs it,
-    # and every lane is org-scoped).
-    #
-    # SPLIT 2026-09-06 — agenix and the org secret are now DIFFERENT App keys.
+    # SPLIT 2026-09-06 — agenix and the org secret are DIFFERENT App keys.
     # The App issues up to TWO private keys; both authenticate as that App, and
     # each is revocable without touching the other:
-    #   agenix (this file + gh-app-dontsell-ai-key)  pub-sha256 inRKykzB+W3Ppu…
+    #   agenix (this file)                           pub-sha256 inRKykzB+W3Ppu…
     #   kattakath org secret CI_BOT_APP_PRIVATE_KEY  pub-sha256 QXTEhxCXS1TgXP…
     # (public-half digests, safe to record — they are how you confirm a rotation
     # landed without ever reading key material.)
     #
-    # So rotating ONE side is now one download + one API write, not both places
-    # at once. What the split does NOT change: App permissions are App-GLOBAL,
-    # so either key still carries the full permission set on every installation.
+    # So rotating ONE side is one download + one API write, not both places at
+    # once. What the split does NOT change: App permissions are App-GLOBAL, so
+    # either key still carries the full permission set on every installation.
     # This buys independent REVOCATION, not reduced blast radius.
     #
     # At two keys the App is at its ceiling: a future rotation must DELETE one
     # before generating its replacement.
-    # The name is unchanged from the file's creation ("fleet key") because the
-    # role is unchanged; only the App behind it moved.
-    "gh-app-fleet-key.age"
+    "gh-app-dontsell-ai-key.age"
     # The macos GitLab runner's glrt- authentication token (runner
     # named by gitlabRunner.runnerName in hosts/macos.nix), for local.tart.gitlabRunner
     # (modules/features/tart-vms/gitlab-runner.nix): HOST-decrypted at
