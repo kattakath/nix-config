@@ -115,9 +115,16 @@ copy made.** If the full Brain Signals output style is ever needed, the option i
 ## Same-task replay
 
 `scripts/agent-replay.sh <sha> <claude|grok>` checks out a worktree at `<sha>^` and gives the
-agent the commit's subject and body as a task, never its diff. It then scores the result:
-`nix flake check --no-build`, the diff size against the landed commit, guard hits, turns and
-wall time. Five landed commits were replayed, one of each kind: nix module, package, docs, bug
+agent a task, never the diff: the commit's subject and body, or (`AGENT_REPLAY_TASK_FILE`) an
+intent-level text. It then scores the result: the repo's check (`AGENT_REPLAY_CHECK`), the
+landed commit's own tests over the agent's tree (`AGENT_REPLAY_HIDDEN`), the diff size against
+the landed commit, guard hits, turns and wall time; `AGENT_REPLAY_SOURCE` points it at another
+repo. Its instruments live in `scripts/agent-replay/` and are gated by
+`checks.agent-replay-tools`: `clone.sh` (a clone ending at `<sha>^`, proven clean by blob),
+`audit.py` (every tool call in the run's stream transcript, resolved against its cwd, checked
+for a route to the fix), `similarity.py` (patch-vs-patch closeness and the judges'
+normalisation) and `judge.sh` (a fresh, blinded pairwise judge). Round 1 below predates them:
+it checked with `nix flake check --no-build`, which builds no check. Five landed commits were replayed, one of each kind: nix module, package, docs, bug
 fix, refactor. None touched `.claude/hooks`. A fresh reviewer then judged the patches blind:
 labels shuffled, agent names stripped.
 
@@ -159,7 +166,11 @@ slower: its median wall time was 111 s against Claude's 70 s, and the nix-module
   replay in a fresh clone truncated at `<sha>^`. `scripts/agent-replay.sh` has that mode
   (`AGENT_REPLAY_CLEAN_CLONE=<dir>`), but the run was **dropped** (operator, 2026-12-10): a
   clone outside the trusted checkout has no folder trust, so Claude ignores the project allow
-  list and Grok refuses to start. The caveat stays **UNRESOLVED**.
+  list and Grok refuses to start. The caveat stays **UNRESOLVED** for round 1. The re-measure
+  (task #3) places each clone under the source checkout's `.claude/worktrees/` and runs Grok
+  with `--trust` per run (operator's choice): a nested clone is a separate workspace that a
+  parent's trust does not cover, and on Grok 1.0.92 `grok -p --trust` loaded a canary project
+  instruction that the same run without it did not.
 - **Diff size is a proxy for closeness.** The blind review read the content; the numbers do
   not.
 - **One run per agent per task is signal.** Model variance can exceed the gap measured.
