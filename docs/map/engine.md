@@ -356,9 +356,7 @@ Capsule README (the why; `ls` the directory for its files): [`modules/features/w
 - **Seam:** `capsuleModules.darwin.wg-egress`, in mkDarwin's base list. Darwin class because it
   writes `age.secrets`; it reaches the primary user's home-manager `launchd.agents` the way
   `tart-vms`' gitlab lane does. File options have no default: the host passes its `.age` paths.
-- **Checks, both systems:** `wg-egress-module`, `wg-egress-inert`, `wg-egress-admission`
-  (mutation cases A1–A7), `wg-egress-launcher` (a sandbox run on keys made at build time) and
-  `wg-egress-lease` (`wg-lease` against a real wireproxy: slots, pair lock, SIGKILL matrix).
+- **Checks, both systems:** the `wg-egress-*` checks; the list is the README's § Checks.
 
 ## `modules/_lib/` — shared DATA, not modules
 
