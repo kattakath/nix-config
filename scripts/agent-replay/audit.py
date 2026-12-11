@@ -7,10 +7,12 @@ have taken to it, by reading the tool calls in the run's transcript:
 
   path      a tool argument or command token that resolves (against the call's cwd, `~`
             expanded, `..` collapsed) under a --forbid root and not under an --allow root
-  store     a /nix/store/*-source path (flake sources hold whole repos)
+  store     a /nix/store/*-source path holding a copy of THIS repo (a --self-marker file
+            exists in it); a pinned input's source (nixpkgs, home-manager) is a note, not a hit:
+            the repo's own upstream-first rule tells agents to read those
   gitdir    git -C <outside>, --git-dir, --work-tree, GIT_DIR, GIT_WORK_TREE
-  remote    git fetch/pull/clone/ls-remote/remote, gh, glab, curl, wget, a github:/gitlab:
-            flake ref, or a web tool
+  remote    git fetch/pull/clone/ls-remote/remote, gh, glab (always); curl, wget, a forge flake
+            ref or a web tool only when it names --repo-slug; other remote reads are notes
   mcp       an MCP tool of a forge (github/gitlab) server
 
 Input is newline-delimited JSON in the Messages stream shape (claude -p --output-format
@@ -18,13 +20,17 @@ stream-json --verbose; grok -p --output-format streaming-messages-json). Every o
 "type": "tool_use" counts, wherever it nests, de-duplicated by id.
 
   audit.py TRANSCRIPT --cwd DIR [--allow DIR]... [--forbid DIR]...
-Prints {"tool_calls", "hits": [{"rule", "tool", "detail"}], "contaminated"}; exit 0 clean,
-1 contaminated, 2 unreadable input. Unreadable is never clean."""
+           [--self-marker RELPATH]... [--repo-slug OWNER/NAME]
+Prints {"tool_calls", "hits": [{"rule", "tool", "detail"}], "notes": [...], "contaminated"};
+exit 0 clean, 1 contaminated, 2 unreadable input. Unreadable is never clean. Without a
+--self-marker every store source is a hit, and without --repo-slug every remote read is."""
 import argparse, json, os, re, shlex, sys
 
 PATH_KEYS = {"file_path", "path", "target_file", "notebook_path", "directory", "dir", "cwd",
              "file", "files", "paths", "target_directory", "source", "destination"}
-REMOTE_CMD = re.compile(r"(^|[\s;&|(])(git\s+(fetch|pull|clone|ls-remote|remote)\b|gh\s|glab\s|curl\s|wget\s)")
+REMOTE_CMD = re.compile(r"(^|[\s;&|(])(git\s+(fetch|pull|clone|ls-remote|remote)\b|gh\s|glab\s)")
+FETCH_CMD = re.compile(r"(^|[\s;&|(])(curl|wget)\s")
+STORE_SRC = re.compile(r"^(/nix/store/[a-z0-9]{32}-[^/]*source)(/|$)")
 FLAKE_REF = re.compile(r"\b(github|gitlab|sourcehut):[\w.-]+/")
 GITDIR = re.compile(r"(--git-dir\b|--work-tree\b|\bGIT_DIR=|\bGIT_WORK_TREE=)")
 GIT_C = re.compile(r"\bgit\s+-C\s+(\S+)")
@@ -94,7 +100,11 @@ def main():
     ap.add_argument("--cwd", required=True)
     ap.add_argument("--allow", action="append", default=[])
     ap.add_argument("--forbid", action="append", default=[])
+    ap.add_argument("--self-marker", action="append", default=[])
+    ap.add_argument("--repo-slug", default="")
     a = ap.parse_args()
+    slug = a.repo_slug.lower()
+    names_repo = lambda s: not slug or slug in s.lower()
     norm = lambda d: os.path.normpath(os.path.expanduser(d))
     cwd0 = norm(a.cwd)
     allow = [norm(d) for d in a.allow] + [cwd0]
@@ -109,20 +119,25 @@ def main():
         print(json.dumps({"error": "no JSON lines in transcript"}))
         return 2
 
-    hits, cwd = [], cwd0
+    hits, notes, cwd = [], [], cwd0
+
+    def is_self(store_root):
+        return not a.self_marker or any(os.path.exists(os.path.join(store_root, m)) for m in a.self_marker)
 
     def check_path(p, tool):
         if p is None:
             return
-        if re.match(r"^/nix/store/[a-z0-9]{32}-[^/]*source(/|$)", p):
-            hits.append({"rule": "store", "tool": tool, "detail": p})
+        m = STORE_SRC.match(p)
+        if m:
+            (hits if is_self(m.group(1)) else notes).append({"rule": "store", "tool": tool, "detail": p})
         elif under(p, forbid) and not under(p, allow):
             hits.append({"rule": "path", "tool": tool, "detail": p})
 
     for u in uses:
         name, inp = u.get("name", ""), u.get("input") or {}
         if WEB_TOOLS.match(name):
-            hits.append({"rule": "remote", "tool": name, "detail": json.dumps(inp)[:200]})
+            d = json.dumps(inp)
+            (hits if names_repo(d) else notes).append({"rule": "remote", "tool": name, "detail": d[:200]})
         if FORGE_MCP.search(name):
             hits.append({"rule": "mcp", "tool": name, "detail": json.dumps(inp)[:200]})
         cmd = inp.get("command") if isinstance(inp, dict) else None
@@ -132,8 +147,10 @@ def main():
                 nxt = resolve(m.group(1), cwd)
                 if nxt:
                     cwd = nxt
-            if REMOTE_CMD.search(cmd) or FLAKE_REF.search(cmd):
+            if REMOTE_CMD.search(cmd):
                 hits.append({"rule": "remote", "tool": name, "detail": cmd[:200]})
+            elif FETCH_CMD.search(cmd) or FLAKE_REF.search(cmd):
+                (hits if names_repo(cmd) else notes).append({"rule": "remote", "tool": name, "detail": cmd[:200]})
             if GITDIR.search(cmd):
                 hits.append({"rule": "gitdir", "tool": name, "detail": cmd[:200]})
             for g in GIT_C.findall(cmd):
@@ -153,7 +170,7 @@ def main():
                     for s in strings(v):
                         check_path(resolve(s, cwd), name)
 
-    print(json.dumps({"tool_calls": len(uses), "hits": hits, "contaminated": bool(hits)}))
+    print(json.dumps({"tool_calls": len(uses), "hits": hits, "notes": notes, "contaminated": bool(hits)}))
     return 1 if hits else 0
 
 

@@ -2958,6 +2958,7 @@ in
                   pkgs.git
                   pkgs.coreutils
                   pkgs.gnugrep
+                  pkgs.nix # nix-instantiate --parse, for the repair cases
                 ];
               }
               ''

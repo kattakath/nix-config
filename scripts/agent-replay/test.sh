@@ -38,6 +38,18 @@ tu a Grep '{"pattern":"x","path":"/home/u/.claude/projects"}' >"$t/proj.jsonl"
 expect "audit: transcripts dir" "$t/proj.jsonl" 1 path
 tu a mcp__gitlab__get_commit '{"id":"1"}' >"$t/mcp.jsonl"
 expect "audit: a forge MCP tool" "$t/mcp.jsonl" 1 mcp
+# Scoped: a pinned input's store source and an upstream web read are notes; the repo's own are hits.
+scoped() { python3 -I "$here/audit.py" "$1" --cwd "$W" --allow "$W" --forbid /repo --self-marker modules/parts/checks.nix --repo-slug owner/repo; }
+out=$(scoped "$t/store.jsonl"); rc=$?
+[ "$rc" = 0 ] && printf '%s' "$out" | grep -q '"notes": \[{"rule": "store"' && ok "audit: an input's store source without the self marker is a note" || bad "audit: store note (rc=$rc $out)"
+out=$(scoped "$t/web.jsonl"); rc=$?
+[ "$rc" = 0 ] && ok "audit: an upstream web read is a note under --repo-slug" || bad "audit: web note (rc=$rc $out)"
+tu a Bash '{"command":"curl -s https://raw.example.com/owner/repo/main/x"}' >"$t/slug.jsonl"
+out=$(scoped "$t/slug.jsonl"); rc=$?
+[ "$rc" = 1 ] && ok "audit: a fetch naming the repo slug is a hit" || bad "audit: slug hit (rc=$rc $out)"
+tu a Bash '{"command":"git fetch origin"}' >"$t/fetch.jsonl"
+out=$(scoped "$t/fetch.jsonl"); rc=$?
+[ "$rc" = 1 ] && ok "audit: git fetch is a hit whatever the slug" || bad "audit: fetch (rc=$rc $out)"
 printf 'not json\n' >"$t/junk.jsonl"
 expect "audit: unreadable transcript is never clean" "$t/junk.jsonl" 2 ""
 # The same tool_use echoed twice (assistant + a result frame) counts once.
@@ -74,6 +86,19 @@ out=$(jrun "cat >/dev/null; printf '%s' '$(printf '%s' "$V" | sed 's/"correctnes
 [ "$rc" = 1 ] && ok "judge: an out-of-range score is refused" || bad "judge: range (rc=$rc $out)"
 seen=$(AGENT_REPLAY_JUDGE_CMD="cat" bash "$here/judge.sh" claude "$t/task.txt" "$t/a.patch" "$t/b.patch" "$t/c.patch" 2>/dev/null | grep -c 'index 111')
 [ "$seen" = 0 ] && ok "judge: the prompt carries normalised diffs only" || bad "judge: prompt leaked an index line"
+
+# ---------- repair-2026-12-10.py (needs nix-instantiate) ----------
+if command -v nix-instantiate >/dev/null; then
+  printf '{\n  # Keep the tunnel DNS. The a VPN exit\n  ) stay out, so a tunnel keeps the DNS it pushes.\n  x = 1;\n}\n' >"$t/dmg.nix"
+  python3 -I "$here/repair-2026-12-10.py" "$t/dmg.nix" 2>/dev/null && nix-instantiate --parse "$t/dmg.nix" >/dev/null 2>&1 &&
+    ok "repair: the lost comment marker is restored and the file parses" || bad "repair: damaged file"
+  printf '{ x = 1; }\n' >"$t/fine.nix"; cp "$t/fine.nix" "$t/fine.orig"
+  python3 -I "$here/repair-2026-12-10.py" "$t/fine.nix" && cmp -s "$t/fine.nix" "$t/fine.orig" && ok "repair: a parsing file is untouched" || bad "repair: fine file"
+  printf '{ x = ; }\n' >"$t/other.nix"
+  python3 -I "$here/repair-2026-12-10.py" "$t/other.nix" 2>/dev/null && bad "repair: accepted an unrelated parse error" || ok "repair: refuses an unrelated parse error"
+else
+  echo "skip repair cases: no nix-instantiate"
+fi
 
 # ---------- clone.sh ----------
 r=$t/src
