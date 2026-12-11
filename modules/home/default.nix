@@ -458,8 +458,8 @@ in
       ui.dark_skin_settings_proxy = 1;
       # "Continue where you left off" (operator decision 2026-12-09): EVERY launch restores
       # the last session, a Dock launch included. Without it this profile opened an empty
-      # start page on a plain launch, and the VPN guard's relaunch then had nothing to
-      # carry over (switch-over: 2 web tabs at quit, 0 after). A throwaway restored 2/2.
+      # start page on a plain launch, so a relaunch had nothing to carry over (2 web tabs
+      # at quit, 0 after). A throwaway restored 2/2.
       session.restore_on_startup = 1;
       rich_wallpapers.selected_id = "mods/nmjhlffnfbljefgnhlbkodikkmlpeogm/default";
       ui.browser.sidebar = {
