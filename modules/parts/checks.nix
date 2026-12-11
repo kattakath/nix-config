@@ -1610,7 +1610,8 @@ in
           # The pinned kattakath/skills disk-cleanup plugin requires disk-report's flags and
           # its per-item `cleaner` field; the contract is READ from the pinned plugin
           # (packages/skills-cli-contracts.py). gif-meme's contract with media-gif lives in
-          # the media-cli capsule (media-cli-gif-meme-contract).
+          # the media-cli capsule (media-cli-gif-meme-contract), whose script is also the one
+          # skill-flag extractor this check loads.
           # ---- opera-bookmarks-on-path: the CLI is on the USER PATH, not only in sessions ----
           #
           # c7dde179 left it only on the plugin's bin/ (PATH inside Claude sessions), which
@@ -1643,7 +1644,8 @@ in
                 python3 -I ${../../packages/skills-cli-contracts.py} \
                   ${inputs.kattakath-skills}/plugins \
                   ${../../packages/disk-report.py} \
-                  ${pkgs.callPackage ../../packages/disk-report.nix { }}/bin/disk-report > "$out" \
+                  ${pkgs.callPackage ../../packages/disk-report.nix { }}/bin/disk-report \
+                  ${../features/media-cli/checks/gif-meme-contract.py} > "$out" \
                   || { cat "$out"; exit 1; }
                 cat "$out"
               '';
