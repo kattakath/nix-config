@@ -635,6 +635,30 @@ in
             severity = "warning";
           };
         })
+        # ONLINE-ONLY GUARD: the archive folder must be Drive "Online only" (one Finder click,
+        # docs/new-mac-runbook.md; no CLI sets it). An online-only file holds ~0 blocks, so
+        # on-disk near the apparent size means the click is missing and the whole archive
+        # also sits on the Mac's disk. Over half, for a day (operator's choice 2026-12-10,
+        # canon review kattakath/.github#8): Drive evicts lazily, so fresh months stay local
+        # for a while; a day lets that settle. Weakest assumption: eviction finishes within
+        # a day for a large archive (unmeasured).
+        (mkRule {
+          uid = "fleet-claude-archive-on-disk";
+          name = "Claude state archive kept on the Mac's disk";
+          summary = "{{ printf \"%.0f\" $values.A.Value }}% of the Claude archive is stored on the Mac's disk";
+          description = "From claude_state_archive_on_disk_bytes / claude_state_archive_total_bytes (fleet-gauges, hourly). In Finder, right-click the archive folder > Offline access > Online only (docs/new-mac-runbook.md).";
+          expr = "100 * max(last_over_time(claude_state_archive_on_disk_bytes[${h.macHold}])) / max(last_over_time(claude_state_archive_total_bytes[${h.macHold}]))";
+          op = "gt";
+          threshold = 50;
+          for = "24h0m0s";
+          labels = {
+            area = "jobs";
+            domain = "infra";
+            host = "macos";
+            severity = "info";
+          };
+          repeat = "1w";
+        })
         # The doctors run on demand only: ADR-013 § 6 retired their weekly schedule on
         # 2026-11-19, and nothing (launchd, CI, a Desktop or cloud task) schedules them since.
         # So this rule is the reminder: it fires when the OLDER of the two latest published
