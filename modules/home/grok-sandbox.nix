@@ -65,7 +65,7 @@ in
       home.sessionVariables.GROK_SANDBOX = profile;
 
       home.activation.grokSandbox = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-        run ${installer}/bin/grok-sandbox-install --grok ${pkgs.grok-build}/bin/grok \
+        run ${installer}/bin/grok-sandbox-install install --grok ${pkgs.grok-build}/bin/grok \
           --profile ${profile} --target "$HOME/.grok/sandbox.toml" ${rendered}
       '';
     })
