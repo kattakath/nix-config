@@ -1,0 +1,136 @@
+"""grok-sandbox-install — validate and install Grok's ~/.grok/sandbox.toml (ADR-025 phase 2).
+
+  grok-sandbox-install validate FILE
+  grok-sandbox-install install --grok BIN --profile NAME --target PATH CANDIDATE
+
+Why validate: Grok treats an unknown profile key, or a file that does not parse, as an error
+that makes it IGNORE THE WHOLE sandbox.toml (18-sandbox.md § Custom Profiles), so a typo would
+silently drop every deny. The keys allowed are the documented profile fields; a `//` is refused
+because Grok refuses an empty path segment in a deny entry and would not start.
+
+Why install this way: the file must be a plain file (Grok reads it from ~/.grok), and the old one
+must survive any failure. The candidate is validated, then swapped in by an atomic rename, then
+`grok --sandbox NAME -p "echo ok"` proves Grok starts under it. A failing smoke renames the old
+file back and exits 1, which aborts activation. The smoke is a paid, networked model call, so it
+runs ONLY when the bytes change: an unchanged activation, offline or not, calls nothing.
+The smoke runs from a fresh empty folder so no project config joins in.
+"""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import tomllib
+
+ALLOWED = {"extends", "restrict_network", "read_only", "read_write", "workspace_write", "deny"}
+LISTS = {"read_only", "read_write", "deny"}
+BOOLS = {"restrict_network", "workspace_write"}
+SMOKE_TIMEOUT = 300
+
+
+def problems(raw):
+    """Every reason Grok would ignore or refuse this file; empty when it is fine."""
+    try:
+        doc = tomllib.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
+        return [f"does not parse as TOML: {e}"]
+    out = [f"unknown top-level key {k!r} (only 'profiles')" for k in doc if k != "profiles"]
+    profiles = doc.get("profiles")
+    if not isinstance(profiles, dict) or not profiles:
+        return out + ["no [profiles.<name>] table"]
+    for name, prof in profiles.items():
+        if not isinstance(prof, dict):
+            out.append(f"profile {name!r} is not a table")
+            continue
+        for k, v in prof.items():
+            if k not in ALLOWED:
+                out.append(f"profile {name!r}: unknown key {k!r} (allowed: {', '.join(sorted(ALLOWED))})")
+            elif k in LISTS and not (isinstance(v, list) and all(isinstance(x, str) and x for x in v)):
+                out.append(f"profile {name!r}: {k} must be a list of non-empty strings")
+            elif k in BOOLS and not isinstance(v, bool):
+                out.append(f"profile {name!r}: {k} must be a boolean")
+            elif k == "extends" and not isinstance(v, str):
+                out.append(f"profile {name!r}: extends must be a string")
+        for x in prof.get("deny", []) if isinstance(prof.get("deny"), list) else []:
+            if isinstance(x, str) and "//" in x:
+                out.append(f"profile {name!r}: deny entry {x!r} has a // (empty path segment)")
+    return out
+
+
+def die(msg):
+    print(f"grok-sandbox-install: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def validate(path):
+    errs = problems(open(path, "rb").read())
+    if errs:
+        die(f"{path} is not a valid Grok sandbox file:\n  " + "\n  ".join(errs))
+
+
+def install(grok, profile, target, candidate):
+    new = open(candidate, "rb").read()
+    errs = problems(new)
+    if errs:
+        die(f"rendered profile is invalid, {target} left as it was:\n  " + "\n  ".join(errs))
+    old = None
+    if os.path.isfile(target) and not os.path.islink(target):
+        old = open(target, "rb").read()
+    if old == new:
+        return
+    tdir = os.path.dirname(target)
+    os.makedirs(tdir, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".sandbox.toml.", dir=tdir)
+    with os.fdopen(fd, "wb") as f:
+        f.write(new)
+    os.chmod(tmp, 0o644)
+    backup = None
+    if os.path.lexists(target):
+        fd, backup = tempfile.mkstemp(prefix=".sandbox.toml.prev.", dir=tdir)
+        os.close(fd)
+        os.replace(target, backup)
+    os.replace(tmp, target)
+
+    work = tempfile.mkdtemp(prefix="grok-sandbox-smoke.")
+    try:
+        r = subprocess.run(
+            [grok, "--sandbox", profile, "-p", "echo ok"],
+            cwd=work, capture_output=True, text=True, timeout=SMOKE_TIMEOUT,
+        )
+        ok, detail = r.returncode == 0, (r.stderr or r.stdout).strip()[-800:]
+    except (OSError, subprocess.TimeoutExpired) as e:
+        ok, detail = False, str(e)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+    if ok:
+        if backup:
+            os.unlink(backup)
+        print(f"grok-sandbox-install: installed {target}; `grok --sandbox {profile}` starts")
+        return
+    if backup:
+        os.replace(backup, target)
+    else:
+        os.unlink(target)
+    die(
+        f"`grok --sandbox {profile} -p 'echo ok'` failed with the new profile, so {target} was "
+        f"restored to its previous content and activation stops. Grok said:\n  {detail or '(nothing)'}\n"
+        "Offline or signed out? Re-run `activate` once Grok can reach its API."
+    )
+
+
+def main(argv):
+    if len(argv) == 2 and argv[0] == "validate":
+        validate(argv[1])
+        return
+    if argv and argv[0] == "install":
+        opts, rest = {}, argv[1:]
+        while len(rest) > 1 and rest[0] in ("--grok", "--profile", "--target"):
+            opts[rest[0]], rest = rest[1], rest[2:]
+        if len(rest) == 1 and len(opts) == 3:
+            install(opts["--grok"], opts["--profile"], opts["--target"], rest[0])
+            return
+    die("usage: grok-sandbox-install validate FILE | install --grok BIN --profile NAME --target PATH CANDIDATE")
+
+
+main(sys.argv[1:])

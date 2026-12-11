@@ -1,0 +1,115 @@
+"""checks.<system>.grok-managed-config: the sandbox installer validates, and installs safely.
+
+Usage: python3 -I grok-sandbox-install-test.py <built grok-sandbox-install bin> <rendered sandbox.toml>
+
+Drives the BUILT installer (the one home.activation.grokSandbox runs) with a stub `grok`, so no
+case makes a model call. Each case is named; any failure exits 1.
+  validate-rejects-unknown-key    a profile key Grok does not know (Grok would ignore the WHOLE file)
+  validate-rejects-unparseable    not TOML
+  validate-rejects-double-slash   a `//` in a deny entry (an empty segment: Grok refuses to start)
+  validate-accepts-rendered-file  the file Nix rendered for this host
+  install-new-runs-smoke          a new file is installed and smoke-tested once
+  install-unchanged-no-smoke      same bytes again: no smoke (paid, networked), even when offline
+  install-smoke-fail-keeps-old    a failing smoke restores the previous file and exits non-zero
+  install-invalid-keeps-old       an invalid candidate never reaches the target or the smoke
+"""
+import os
+import subprocess
+import sys
+import tempfile
+
+installer, rendered = sys.argv[1], sys.argv[2]
+fails = []
+
+
+def check(cond, what):
+    print(("ok   " if cond else "FAIL ") + what)
+    if not cond:
+        fails.append(what)
+
+
+tmp = tempfile.mkdtemp()
+
+
+def write(name, text):
+    p = os.path.join(tmp, name)
+    with open(p, "w") as f:
+        f.write(text)
+    return p
+
+
+def run(*args, env=None):
+    return subprocess.run([installer, *args], capture_output=True, text=True, env=env)
+
+
+good = '[profiles.fleet-guard]\nextends = "devbox"\ndeny = ["/run/agenix", "~/.aws/sso/cache"]\n'
+
+r = run("validate", write("unknown.toml", good + "bogus = true\n"))
+check(r.returncode != 0 and "bogus" in r.stderr, "validate-rejects-unknown-key")
+
+r = run("validate", write("unparseable.toml", "[profiles.fleet-guard\n"))
+check(r.returncode != 0, "validate-rejects-unparseable")
+
+r = run("validate", write("slash.toml", '[profiles.fleet-guard]\nextends = "devbox"\ndeny = ["//run/agenix"]\n'))
+check(r.returncode != 0 and "//" in r.stderr, "validate-rejects-double-slash")
+
+r = run("validate", rendered)
+check(r.returncode == 0, "validate-accepts-rendered-file " + r.stderr.strip())
+
+# A stub grok: counts its calls in a file, and exits with $STUB_EXIT (default 0).
+calls = os.path.join(tmp, "calls")
+stub = write(
+    "grok",
+    f"#!{sys.executable} -I\n"
+    "import os, sys\n"
+    f"open({calls!r}, 'a').write(' '.join(sys.argv[1:]) + '\\n')\n"
+    "sys.exit(int(os.environ.get('STUB_EXIT', '0')))\n",
+)
+os.chmod(stub, 0o755)
+
+
+def body(p):
+    return open(p).read() if os.path.exists(p) else None
+
+
+def ncalls():
+    return len(open(calls).read().splitlines()) if os.path.exists(calls) else 0
+
+
+target = os.path.join(tmp, "home", ".grok", "sandbox.toml")
+cand1 = write("cand1.toml", good)
+cand2 = write("cand2.toml", good.replace("/run/agenix", "/run/agenix.d"))
+env_ok = dict(os.environ, STUB_EXIT="0")
+env_fail = dict(os.environ, STUB_EXIT="1")
+inst = lambda cand, env: run("install", "--grok", stub, "--profile", "fleet-guard", "--target", target, cand, env=env)
+
+r = inst(cand1, env_ok)
+check(
+    r.returncode == 0 and body(target) == good and ncalls() == 1
+    and "--sandbox fleet-guard" in (body(calls) or "") and not os.path.islink(target),
+    f"install-new-runs-smoke (rc {r.returncode}, calls {ncalls()}) {r.stderr.strip()}",
+)
+
+r = inst(cand1, env_fail)
+check(r.returncode == 0 and ncalls() == 1, f"install-unchanged-no-smoke (rc {r.returncode}, calls {ncalls()})")
+
+r = inst(cand2, env_fail)
+check(
+    r.returncode != 0 and body(target) == good and ncalls() == 2,
+    f"install-smoke-fail-keeps-old (rc {r.returncode}, calls {ncalls()})",
+)
+
+r = inst(write("bad.toml", good + "bogus = 1\n"), env_ok)
+check(
+    r.returncode != 0 and body(target) == good and ncalls() == 2,
+    f"install-invalid-keeps-old (rc {r.returncode}, calls {ncalls()})",
+)
+
+tdir = os.path.dirname(target)
+leftovers = [n for n in (os.listdir(tdir) if os.path.isdir(tdir) else []) if n != "sandbox.toml"]
+check(not leftovers, f"no temp or backup files left beside the target: {leftovers}")
+
+if fails:
+    print(f"{len(fails)} failing case(s)", file=sys.stderr)
+    sys.exit(1)
+print("grok-sandbox-install: all cases pass")

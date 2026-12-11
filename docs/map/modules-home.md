@@ -2,7 +2,7 @@ Part of the [repo map](../repo-map.md) — the full fleet architecture.
 
 ## `modules/home/`
 
-`modules/home/{default.nix,plugin-mcp.nix,pinned-chrome.nix,default-browser.nix,kdeconnect.nix,opera.nix,opera-bookmarks.nix,terminal-theme.nix,house-style.nix,terminal-app.nix,launchd-launcher.nix,containers.nix,beancount.nix,metube.nix,yt-dlp-web-ui.nix,macos-user-agents.nix,claude-otel.nix,fleet-gauges.nix,terranix-drift.nix,jobseek-weekly.nix,claude-bedrock-gate.nix,claude-brain.nix,claude-code-settings.nix,claude-plugins.nix,claude-guardrails.nix,claude-profiles.nix,tor-browser-backup-exclusion.nix}`
+`modules/home/{default.nix,plugin-mcp.nix,pinned-chrome.nix,default-browser.nix,kdeconnect.nix,opera.nix,opera-bookmarks.nix,terminal-theme.nix,house-style.nix,terminal-app.nix,launchd-launcher.nix,containers.nix,beancount.nix,metube.nix,yt-dlp-web-ui.nix,macos-user-agents.nix,claude-otel.nix,fleet-gauges.nix,terranix-drift.nix,jobseek-weekly.nix,claude-bedrock-gate.nix,claude-brain.nix,claude-code-settings.nix,grok-sandbox.nix,claude-plugins.nix,claude-guardrails.nix,claude-profiles.nix,tor-browser-backup-exclusion.nix}`
 — the Home Manager profile loaded on every host, and **nothing else**: it is the `.nix` files,
 all home-manager, since `nix-cache.nix` and `nix-ld-libraries.nix` left on 2026-10-02
 (ADR-009 §9b) and `macos-user-agents.nix` arrived from `modules/darwin/core.nix` the
@@ -286,6 +286,13 @@ in the repo can catch that; see that fixture file's header for the measurement.
   scope); nor can the floor move up to managed, whose § SCOPE RULE admits only the two
   never-negotiable rules and whose § COVERAGE LIMIT records that managed settings do not
   reach an Anthropic-hosted cloud session.
+- **`grok-sandbox.nix`** (macos with `local.grokManagedConfig`) — Grok's `fleet-guard`
+  sandbox profile in `~/.grok/sandbox.toml` (`extends = "devbox"`), whose kernel `deny` is
+  rendered from `_lib/secret-read-paths.nix` plus Grok's own profile and pins, and
+  `GROK_SANDBOX=fleet-guard` as the session default. A PLAIN file: activation validates it,
+  swaps it in atomically and smoke-tests the profile only when the bytes change
+  (`packages/grok-sandbox-install.py`; a failure restores the old file and stops activation).
+  [ADR-025](../agent-grok-harness-adr.md) phase 2.
 - **`claude-otel.nix`** — `local.claudeOtel`, real-Mac-only: a local OTel Collector
   receiving Claude Code's native OpenTelemetry `tool_decision`/`tool_result` events over
   localhost OTLP, writing a rotating JSONL for `/routing-review` to mine for
