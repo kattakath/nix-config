@@ -101,12 +101,14 @@ let
   #   uplink-watchdog: action=wifi-heal iface=<wifiInterface> the carrier self-heal fired
   # (and wifi-reject-bounce's own `action=reject-bounce` line, below).
   #
-  # ONE line per change, not per tick: the last announced state lives in /run (absent =
+  # `heal` (heal_wifi) is an action, not a state: one line per heal, state untouched.
+  #
+  # State lines: ONE per change, not per tick: the last announced state lives in /run (absent =
   # primary, so the ladder's first healthy tick is silent). A step-3 "nothing helped" restore does NOT announce
   # primary: the uplink is still down, and the ladder re-engages within minutes, so
   # announcing it would print a fallback/primary pair every ~5 min of an outage. primary
-  # is announced only when a probe passes on NORMAL routing (see the healthy branch). Both
-  # calls end in `|| true`: under `set -e` a failed announce must never stop the ladder.
+  # is announced only when a probe passes on NORMAL routing (see the healthy branch). Every
+  # announce call ends in `|| true`: under `set -e` a failed announce must never stop the ladder.
   #
   # `restate` (the uplink-watchdog-restate unit, below) re-prints the CURRENT state, the
   # same line, without changing it: once per boot whatever the state (a marker in /run),
