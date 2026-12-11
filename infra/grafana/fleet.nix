@@ -460,21 +460,19 @@ in
           ];
           uid = "dg353sam3ckxse";
         }
-        (mkRule {
-          uid = "fleet-hc-status";
-          name = "healthchecks.io check down or overdue";
-          summary = "healthchecks.io check {{ $labels.slug }} is down, or never pinged past its first due time";
-          description = "From hc_check_overdue (fleet-gauges, hourly): down, or still new after its first ping was due (first seen + period or next cron fire + grace), so a just-created weekly check does not page. healthchecks.io emails on down itself; this catches a pinger that never pinged. The career checks alert from the career group instead.";
-          expr = h.hcOverdue { career = false; };
-          op = "gt";
-          threshold = 0;
-          for = "1h0m0s";
-          labels = {
-            area = "jobs";
-            domain = "infra";
-            severity = "warning";
-          };
-        })
+        (mkRule (
+          h.hcStatusRule { career = false; }
+          // {
+            uid = "fleet-hc-status";
+            name = "healthchecks.io check down or overdue";
+            description = "From hc_check_overdue (fleet-gauges, hourly): down, or still new after its first ping was due (first seen + period or next cron fire + grace), so a just-created weekly check does not page. healthchecks.io emails on down itself; this catches a pinger that never pinged. The career checks alert from the career group instead.";
+            labels = {
+              area = "jobs";
+              domain = "infra";
+              severity = "warning";
+            };
+          }
+        ))
         (mkRule {
           uid = "fleet-gauges-source-errors";
           name = "fleet-gauges source failing";

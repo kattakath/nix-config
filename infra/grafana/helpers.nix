@@ -83,6 +83,17 @@ rec {
     { career }:
     assert careerHeartbeatSlugs != [ ];
     "max by (slug) (last_over_time(hc_check_overdue{slug${if career then "=~" else "!~"}\"${builtins.concatStringsSep "|" careerHeartbeatSlugs}\"}[${macHold}]))";
+  # The hc rule's shared body: fleet.nix's fleet-hc-status and career.nix's career-hc-status
+  # differ only in the slug selector (and their uid, name, description and labels).
+  hcStatusRule =
+    { career }:
+    {
+      summary = "healthchecks.io check {{ $labels.slug }} is down, or never pinged past its first due time";
+      expr = hcOverdue { inherit career; };
+      op = "gt";
+      threshold = 0;
+      for = "1h0m0s";
+    };
 
   # The public site's host, from the same hostedSites entry the probe targets.
   publicSiteHost = builtins.head (builtins.match "https://([^/]+)/" publicSiteUrl);
