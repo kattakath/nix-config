@@ -663,8 +663,8 @@ in
           };
           repeat = "1w";
         })
-        # Egress: an HTTPS request THROUGH each local proxy (every enabled
-        # local.wireproxyAgents instance, plus mail-cloak) must get its 204 (fleet-gauges,
+        # Egress: an HTTPS request THROUGH each local proxy (every local.wgEgress
+        # consumer, plus mail-cloak) must get its 204 (fleet-gauges,
         # hourly; packages/fleet-gauges.py egress()). A port probe would stay green through
         # a revoked WireGuard key; only a request that crosses the tunnel goes red.
         # "Down for 2 consecutive samples" is a VALUE, not a window: fleet-gauges counts the
@@ -699,7 +699,7 @@ in
           uid = "fleet-egress-wireproxy-orphan";
           name = "Unsupervised wireproxy running";
           summary = "A wireproxy has run under no launchd job for {{ $values.A }} fleet-gauges runs in a row";
-          description = "From orphan_processes{kind=\"wireproxy\"} and its streak (fleet-gauges). Find it with ps -axo pid,ppid,ucomm | grep wireproxy, and compare with launchctl print gui/$UID. Stop it, or declare it as a local.wireproxyAgents instance.";
+          description = "From orphan_processes{kind=\"wireproxy\"} and its streak (fleet-gauges). Find it with ps -axo pid,ppid,ucomm | grep wireproxy, and compare with launchctl print gui/$UID. Stop it, or make it a local.wgEgress consumer.";
           expr = ''max(last_over_time(orphan_processes_streak{kind="wireproxy"}[${h.macHold}]))'';
           op = "gt";
           threshold = 1;
