@@ -165,7 +165,7 @@ the ten docs CLAUDE.md alone used to name. Add a new `docs/*.md` row HERE.
   Linux builder; one retention policy on every host — `nh clean all` daily, keep 3 generations, 3-day
   window, `auto-optimise-store`; determinate-nixd's collector `disabled`. § 3a: the `linux-builder-vz` spike.)
   [`ADR-018`](../upstream-nix-migration-adr.md) (**DECIDED 2026-11-27**: move every host to upstream Nix +
-  nix-darwin's `nix.linux-builder` (`-vz`), least live host first. **COMPLETE 2026-11-27**: all four hosts moved, Determinate code retired in `aa929669`. All four gates passed:
+  nix-darwin's `nix.linux-builder` (`-vz`), least live host first. **COMPLETE 2026-11-27**: all four hosts moved, Determinate code retired in `32256636`. All four gates passed:
   the switch is scripted and rehearsed (§ 4b), and the cost is evaluation speed (§ 4c).)
   [`ADR-019`](../project-sessions-adr.md) (**DECIDED 2026-11-28**: one named background session per
   Claude Code project, created or resumed by `<host>:<owner>/<repo>`; resume only by bare full id. § 6: hooks create it, `/ps` hands work over — auto-handover measured ~1 in 3.)
