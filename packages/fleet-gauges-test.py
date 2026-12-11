@@ -173,8 +173,10 @@ check("grafana-exposure is its own error family (not merged into grafana)",
       "grafana-exposure" in fg.SOURCES and fg.errors_by_family({"grafana-exposure:x": 1}) == {"grafana-exposure": 1})
 
 # ---- egress_proxy_up -----------------------------------------------------------
-check("mail-cloak: absent keys -> the plugin's defaults",
-      fg.mail_cloak_listener("MSMTP_ACCOUNT=x\n") == "socks5h://127.0.0.1:25344")
+check("mail-cloak: absent keys -> loopback and the Nix-given default port",
+      fg.mail_cloak_listener("MSMTP_ACCOUNT=x\n", "40001") == "socks5h://127.0.0.1:40001")
+check("mail-cloak: absent SOCKS_PORT and no default -> no URL (an egress error, never a 0)",
+      fg.mail_cloak_listener("MSMTP_ACCOUNT=x\n") is None)
 check("mail-cloak: quoted SOCKS_PORT, other keys ignored",
       fg.mail_cloak_listener("SOCKS_HOST=127.0.0.1\nSOCKS_PORT=\"40003\"\nWIREPROXY_CONFIG=/x\n")
       == "socks5h://127.0.0.1:40003")

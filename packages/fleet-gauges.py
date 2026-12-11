@@ -96,7 +96,9 @@ source that errors is skipped and counted in fleet_gauges_source_errors, never f
       an `on-demand` one has no listener unless it holds a wg-lease slot, so it gets no point at all, never a 0 that would
       start a down streak (wg-lease probes it itself before its command runs). Plus `mail-cloak`, whose
       SOCKS5 listener is SOCKS_HOST/SOCKS_PORT in the plugin's own config
-      (EGRESS_MAIL_CLOAK_CONFIG; the plugin's defaults 127.0.0.1:25344). An instance
+      (EGRESS_MAIL_CLOAK_CONFIG); an absent SOCKS_HOST is 127.0.0.1 and an absent
+      SOCKS_PORT is EGRESS_MAIL_CLOAK_DEFAULT_PORT, the wg-egress `mail` consumer's
+      listener port, filled in at build time (none = an error). An instance
       whose config is missing or names no listener is an `egress` source error, never
       a 0. The egress IP is never requested, so it can be neither logged nor exported.
   wg_render_failed{consumer}, wg_stale_generation{consumer}
@@ -677,12 +679,12 @@ def unpushed():
 # Android and ChromeOS probe captive portals with. It returns no IP, so the probe never
 # learns the egress address. HTTPS, so a proxy cannot fake the 204.
 EGRESS_PROBE_URL = "https://www.gstatic.com/generate_204"
-MAIL_CLOAK_DEFAULT = ("127.0.0.1", "25344")  # mail-cloak egress-check.sh se_load_config
 
 
-def mail_cloak_listener(text):
-    """mail-cloak's KEY=VALUE config -> its SOCKS5 URL (remote DNS), the plugin's defaults
-    for an absent key. Only SOCKS_HOST and SOCKS_PORT are read."""
+def mail_cloak_listener(text, default_port=None):
+    """mail-cloak's KEY=VALUE config -> its SOCKS5 URL (remote DNS). Only SOCKS_HOST and
+    SOCKS_PORT are read; an absent SOCKS_HOST is loopback, and an absent SOCKS_PORT is
+    default_port (the wg-egress `mail` listener's port, from Nix), or no URL without one."""
     vals = {}
     for raw in text.splitlines():
         line = raw.strip()
@@ -692,7 +694,10 @@ def mail_cloak_listener(text):
         key, value = key.strip(), value.strip().strip("'\"")
         if key in ("SOCKS_HOST", "SOCKS_PORT") and value:
             vals[key] = value
-    return f"socks5h://{vals.get('SOCKS_HOST', MAIL_CLOAK_DEFAULT[0])}:{vals.get('SOCKS_PORT', MAIL_CLOAK_DEFAULT[1])}"
+    port = vals.get("SOCKS_PORT", default_port)
+    if not port:
+        return None  # the caller turns no URL into an `egress` error, never a 0
+    return f"socks5h://{vals.get('SOCKS_HOST', '127.0.0.1')}:{port}"
 
 
 def probe_verdict(returncode, stdout):
@@ -729,7 +734,9 @@ def egress_targets():
         else:
             fail(f"egress:{name}", ValueError("entry has no url"))
     if os.environ.get("EGRESS_MAIL_CLOAK_CONFIG"):
-        sources.append(("mail-cloak", os.environ["EGRESS_MAIL_CLOAK_CONFIG"], mail_cloak_listener))
+        default_port = os.environ.get("EGRESS_MAIL_CLOAK_DEFAULT_PORT")
+        sources.append(("mail-cloak", os.environ["EGRESS_MAIL_CLOAK_CONFIG"],
+                        lambda text: mail_cloak_listener(text, default_port)))
     for name, path, parse in sources:
         try:
             with open(path) as f:
