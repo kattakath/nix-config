@@ -36,3 +36,5 @@ github.com/ismailkattakath/repo-kit
 github.com/ismailkattakath/agentic-jobseek
 # operator's choice 2026-12-03 (Apify assessment, decision D6): run under fleet rules (direct push, leak gates, canon review); NOT orbit, nothing here pins or loads it
 github.com/ismailkattakath/scrape-harness
+# operator's choice 2026-12-11: run under fleet rules (direct push, leak gates, canon review); NOT orbit, nothing here pins or loads it
+github.com/kattakath/nix-apify
