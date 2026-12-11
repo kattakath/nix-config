@@ -222,7 +222,8 @@ let
         (tofuGcsBackend "cf-tunnel")
         {
           _module.args = {
-            inherit domainName hostedSites;
+            # heartbeats: the connector probe's slug and cron (tunnel-connector-probe.nix).
+            inherit domainName hostedSites heartbeats;
             accountId = cloudflareAccountId;
             zoneId = cloudflareZoneId;
             accessIdpId = accessOrg.googleIdp.id;
