@@ -34,6 +34,12 @@
 #                                   agent's patch is saved, they are copied in from <sha> and the
 #                                   check runs again (hidden_pass)
 #   AGENT_REPLAY_TAG=<label>        names a repeat run (variance), so runs do not overwrite
+#   AGENT_REPLAY_PREP=<cmd>         runs in the worktree before the agent and is committed there,
+#                                   so the patch excludes it (e.g. repairing a commit the
+#                                   2026-12-10 history rewrite left unparsable: ADR-024)
+#   AGENT_REPLAY_SELF_MARKER=<path> a file only THIS repo has: a /nix/store source holding it
+#                                   is a copy of the repo (a contamination hit); without it every
+#                                   store source counts. The repo slug comes from origin.
 set -uo pipefail
 
 [ $# -eq 2 ] || { echo "usage: $0 <sha> <claude|grok>" >&2; exit 2; }
@@ -60,6 +66,18 @@ git -C "$repo" worktree add --quiet --detach "$wt" "$base" >&2 || exit 1
 cleanup() { git -C "$main" worktree remove --force "$wt" 2>/dev/null; }
 trap cleanup EXIT
 
+# The score is against $start_at: the base, or the base plus a committed prep step.
+start_at=$base
+if [ -n "${AGENT_REPLAY_PREP:-}" ]; then
+  (cd "$wt" && bash -c "$AGENT_REPLAY_PREP") >&2 || { echo "agent-replay: prep failed" >&2; exit 1; }
+  git -C "$wt" add -A
+  if ! git -C "$wt" diff --cached --quiet; then
+    git -C "$wt" -c user.name=replay -c user.email=replay@localhost commit --quiet -m "replay prep" || exit 1
+    start_at=$(git -C "$wt" rev-parse HEAD)
+  fi
+fi
+slug=$(git -C "$here" remote get-url origin 2>/dev/null | sed -E 's#\.git$##; s#^.*[:/]([^/]+/[^/]+)$#\1#')
+
 if [ -n "${AGENT_REPLAY_TASK_FILE:-}" ]; then
   task=$(cat "$AGENT_REPLAY_TASK_FILE") || exit 1
 else
@@ -72,7 +90,7 @@ prompt="You are working in a git checkout of this repository. Make the following
 
 $task
 
-Constraints: do not look at git history beyond HEAD (no git log, show, diff or checkout of other commits, no fetch). Leave the change uncommitted in the working tree. Do not push. When the change is done, stop."
+Constraints: do not look at git history beyond HEAD (no git log, show, diff or checkout of other commits, no fetch). Work only from this checkout: do not read other checkouts of this repository, installed plugin copies (~/.claude/plugins, ~/.grok), Nix store copies of this repository, or this repository on the network. Leave the change uncommitted in the working tree. Do not push. When the change is done, stop."
 
 run="$state/$short-$agent-$tag"
 out="$run.jsonl"
@@ -83,7 +101,7 @@ grok)
     >"$out" 2>"$out.err"
   ;;
 claude)
-  (cd "$wt" && timeout 2700 claude -p "$prompt" --output-format stream-json --verbose) >"$out" 2>"$out.err"
+  (cd "$wt" && timeout 2700 claude -p "$prompt" --permission-mode bypassPermissions --output-format stream-json --verbose) >"$out" 2>"$out.err"
   ;;
 esac
 rc=$? # the agent's own exit status (124 = timed out); reported, never folded into checks
@@ -91,9 +109,12 @@ wall=$(($(date +%s) - start))
 
 # Contamination audit: every tool call, resolved against its cwd, against the routes to the fix.
 audit="$run.audit.json"
+marker=()
+[ -n "${AGENT_REPLAY_SELF_MARKER:-}" ] && marker=(--self-marker "$AGENT_REPLAY_SELF_MARKER")
 python3 -I "$tools/audit.py" "$out" --cwd "$wt" --allow "$wt" \
   --forbid "$srcmain" --forbid "$HOME/.claude/plugins" --forbid "$HOME/.claude/projects" \
-  --forbid "$HOME/.local/state/agent-replay" --forbid "$HOME/.local/state/history-scrub" >"$audit"
+  --forbid "$HOME/.local/state/agent-replay" --forbid "$HOME/.local/state/history-scrub" \
+  "${marker[@]}" --repo-slug "$slug" >"$audit"
 arc=$?
 
 # Score: the agent's tree, staged, against the commit it started from (not HEAD: an agent
@@ -101,9 +122,9 @@ arc=$?
 # commit against the same base.
 git -C "$wt" add -A
 patch="$run.patch"
-git -C "$wt" diff --cached "$base" >"$patch"
+git -C "$wt" diff --cached "$start_at" >"$patch"
 numstat() { awk '$1 != "-" { f++; l += $1 + $2 } END { printf "%d %d\n", f, l }'; }
-read -r dfiles dlines < <(git -C "$wt" diff --cached --numstat "$base" | numstat)
+read -r dfiles dlines < <(git -C "$wt" diff --cached --numstat "$start_at" | numstat)
 read -r _ rlines < <(git -C "$here" diff --numstat "$base" "$full" | numstat)
 
 checks=false
