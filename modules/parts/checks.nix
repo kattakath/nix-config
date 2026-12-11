@@ -1143,6 +1143,7 @@ in
           grok-managed-config =
             let
               mac = config.flake.darwinConfigurations.macos.config;
+              hm = mac.home-manager.users.${mac.system.primaryUser};
               # deny 41 - 2 Skill() + 6 Read(//) that also gain an Edit(); ask 105, none dropped.
               minDeny = 45;
               minAsk = 105;
@@ -1156,16 +1157,27 @@ in
                 askHook = mac.system.build.grokAskHook;
                 askPaths = mac.system.build.grokAskPaths;
                 askVerbs = mac.system.build.grokAskVerbs;
+                # Phase 2: the sandbox profile Home Manager installs, the data it must carry, and
+                # the installer activation runs (its own cases run against the built copy).
+                sandbox = hm.local.grokSandbox.file;
+                secretPaths = builtins.toJSON (import ../_lib/secret-read-paths.nix);
+                sandboxInstall = pkgs.callPackage ../../packages/grok-sandbox-install.nix { };
+                # The secrets loader as rendered, so the env policy's sentinel is the loader's own.
+                loader =
+                  pkgs.writeText "secrets-loader.sh"
+                    hm.home.file.${hm.local.keychainSecrets.loaderRelPath}.text;
                 nativeBuildInputs = [
                   pkgs.python3
                   pkgs.jq
                 ];
               }
               ''
+                python3 -I ${../../packages/grok-sandbox-install-test.py} "$sandboxInstall/bin/grok-sandbox-install" "$sandbox" >&2
+                printf '%s' "$secretPaths" > secret-paths.json
                 jq '.permissions.deny // []' "$managed" > managed-deny.json
                 python3 -I - "$grok" managed-deny.json ${toString minDeny} ${toString minAsk} "$marker" "$guardRun" ${mac.local.grokManagedConfig.guardMode} \
-                  ${mac.local.grokManagedConfig.askMode} "$askHook" "$askPaths" "$askVerbs" <<'PY' > "$out"
-                import json, os, sys, tomllib
+                  ${mac.local.grokManagedConfig.askMode} "$askHook" "$askPaths" "$askVerbs" "$sandbox" secret-paths.json "$loader" <<'PY' > "$out"
+                import fnmatch, json, os, sys, tomllib
                 grok, managed, min_deny, min_ask = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
                 marker, guard_run, mode = sys.argv[5], sys.argv[6], sys.argv[7]
                 cfg = tomllib.load(open(grok, "rb"))
@@ -1248,10 +1260,49 @@ in
                         missing.append(r)
                 if missing:
                     fail.append("managed-floor rules absent from Grok deny: " + "; ".join(missing))
+                # Phase 2 (C4): the sandbox profile denies every secret path, read from the same
+                # data the Bash guard and Claude's denies render, plus Grok's own profile and pins.
+                sandbox_file, sp = sys.argv[12], json.load(open(sys.argv[13]))
+                raw = open(sandbox_file).read()
+                prof = tomllib.loads(raw).get("profiles", {}).get("fleet-guard", {})
+                if prof.get("extends") != "devbox":
+                    fail.append(f"sandbox fleet-guard extends {prof.get('extends')!r}, want 'devbox'")
+                want = sp["absolute"] + ["~/" + p for p in sp["underHome"]] + ["~/.grok/sandbox.toml", "~/.grok/requirements.toml"]
+                if not sp["absolute"] or not sp["underHome"]:
+                    fail.append("secret-read-paths.nix lost a class: the sandbox floor would shrink")
+                gone = [p for p in want if p not in prof.get("deny", [])]
+                if gone:
+                    fail.append("sandbox fleet-guard deny misses: " + ", ".join(gone))
+                if "//" in raw:
+                    fail.append("a // reached sandbox.toml (Grok refuses an empty path segment)")
+                # C5: the env policy keeps the environment but drops the loader's hooks and the
+                # built-in secret-name patterns. The loader's sentinel must still ARRIVE (as 1), or
+                # a child zsh's .zshenv re-loads every Keychain secret into the agent's shell. The
+                # sentinel's name is read from the rendered loader, and Grok's documented order is
+                # replayed: inherit, built-in patterns, `exclude`, then `set` (18-sandbox.md).
+                import re
+                ep = cfg.get("shell_environment_policy", {})
+                def arrives(name):
+                    n = name.upper()
+                    gone = (ep.get("ignore_default_excludes") is False and any(fnmatch.fnmatchcase(n, p) for p in ("*KEY*", "*SECRET*", "*TOKEN*"))) \
+                        or any(fnmatch.fnmatchcase(n, x.upper()) for x in ep.get("exclude", []))
+                    return ep.get("set", {}).get(name, None if gone else "inherited")
+                sentinels = re.findall(r"export (__[A-Z_]+_LOADED)=1\b", open(sys.argv[14]).read())
+                if not sentinels:
+                    fail.append("no `export __…_LOADED=1` sentinel found in the rendered secrets loader")
+                for s in sentinels:
+                    if arrives(s) not in ("1", "inherited"):
+                        fail.append(f"the env policy drops the loader sentinel {s} (got {arrives(s)!r}): a child zsh re-loads every secret")
+                if ep.get("inherit") != "all":
+                    fail.append(f"shell_environment_policy.inherit is {ep.get('inherit')!r}, want 'all'")
+                if not {"BASH_ENV", "ENV"} <= set(ep.get("exclude", [])):
+                    fail.append("shell_environment_policy.exclude lacks BASH_ENV or ENV")
+                if ep.get("ignore_default_excludes") is not False:
+                    fail.append("shell_environment_policy.ignore_default_excludes is not false: *KEY*/*SECRET*/*TOKEN* reach the agent's shell")
                 if fail:
                     print("grok-managed-config:\n  " + "\n  ".join(fail), file=sys.stderr)
                     sys.exit(1)
-                print(f"grok managed config parses; deny {len(deny)} (floor {min_deny}), ask {len(ask)} (floor {min_ask}); every managed-floor rule reaches Grok")
+                print(f"grok managed config parses; deny {len(deny)} (floor {min_deny}), ask {len(ask)} (floor {min_ask}); every managed-floor rule reaches Grok; sandbox fleet-guard denies all {len(want)} secret paths; env policy drops BASH_ENV/ENV")
                 PY
               '';
 

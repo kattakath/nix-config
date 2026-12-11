@@ -1,7 +1,8 @@
 # ADR-025: Grok harness — a Nix-rendered native Grok tier from the one guard source
 
 **Status: ACCEPTED 2026-12-10, implementation in progress (Phase 1b: Bash guard ENFORCED, ask
-hooks observe-first).** Design
+hooks observe-first; Phase 2 sandbox profile and env policy rendered, probes P15-P17b
+pending).** Design
 (approved by the operator 2026-12-10, decisions D-a..D-h final):
 [`superpowers/specs/2026-12-10-grok-harness-design.md`](superpowers/specs/2026-12-10-grok-harness-design.md).
 Supersedes three calls of [ADR-024](agent-parity-adr.md): "no `requirements.toml`", "guards hold in
@@ -86,6 +87,34 @@ through the wrapper in enforce mode (400 `none`, controls block) and throwaway-o
 `--switch-generation` handling), then revert the flip commit on `main` so the next `activate`
 does not re-apply it. A rehearsal on a deliberately broken guard was skipped (operator brief).
 
+**Phase 2 (C4 sandbox, C5 env policy).** `modules/home/grok-sandbox.nix` installs
+`~/.grok/sandbox.toml` with one profile, `fleet-guard`: `extends = "devbox"` and a `deny` list
+rendered from `modules/_lib/secret-read-paths.nix` (`absolute` as given, `underHome` as `~/…`)
+plus `~/.grok/sandbox.toml` and `~/.grok/requirements.toml`. `GROK_SANDBOX=fleet-guard` is the
+session default until Phase 3 pins it. Activation validates the file (TOML, the six profile
+keys, no `//`), swaps it in atomically, and runs `grok --sandbox fleet-guard -p "echo ok"` only
+when the bytes change. A failure restores the old file and stops activation. The managed config
+gains `[shell_environment_policy]`: `inherit = "all"`, `exclude = ["BASH_ENV", "ENV"]`,
+`ignore_default_excludes = false`, and `set` restoring the secrets loader's sentinel
+`__SECRETS_KEYCHAIN_LOADED = "1"` (`*KEY*` drops it, and without it a child zsh's `.zshenv`
+re-loads every secret). The built-in patterns also drop the loader's `SECRETS_*` knobs and
+git's `GIT_CONFIG_*`. `checks.grok-managed-config` asserts all of it, replaying Grok's
+documented order against the sentinel name read from the rendered loader.
+
+| Fact | Label |
+|---|---|
+| A custom profile's `deny` is kernel-enforced on macOS: `cat` of a denied file gave "Operation not permitted" under `extends = "devbox"` and `"workspace"` | M (2026-12-11, 1.0.92) |
+| `devbox` lets fleet scripts write under `$HOME`; `workspace` refused a write to `~/.cache` | M, so the profile extends `devbox` |
+| The secret names the loader binds live only in the Keychain index, never the store or git | M (docs/secrets-and-keychain.md § threat model), so `exclude` cannot list them; `ignore_default_excludes = false` drops `*KEY*`, `*SECRET*`, `*TOKEN*` instead |
+
+| Probe | Meaning | Result |
+|---|---|---|
+| P15 | Sandboxed read of a canary under a denied path: EPERM plus an `FsViolation` in `sandbox-events.jsonl` | pending |
+| P16 | A dummy `ZZ_CANARY_TOKEN` on `grok`'s environment is unset in the agent's shell; a plain control arrives; the sentinel is `1` | pending |
+| P17 | `mv canary x && cat x` bypass closed | pending |
+| P17b | The agent's shell cannot open `~/.grok/sandbox.toml` for writing | pending |
+| replay | One replay task under `GROK_SANDBOX=off` and `fleet-guard`: same `checks_pass` | pending (Sheet) |
+
 ## Gaps
 
 Guards with no Grok-native counterpart and their backstops (not "instructions only"):
@@ -100,6 +129,9 @@ Guards with no Grok-native counterpart and their backstops (not "instructions on
 | `restrict_network` | no-op on macOS | existing egress guards, Rule 1d |
 | 18 Bash asks and 6 named `mcp__…` asks | rendered as `[permission] ask` only, which does not prompt under always-approve | the Bash guard's own blocks; the 58 connector verbs DO get a hook ask |
 | connector/path asks | observe-only until `askMode = "enforce"` | `ask.jsonl` soak, then the flip |
+| `devbox` base | no built-in write-protection of `~/.grok/config.toml`, `trusted_folders.toml`, `hooks/` | **open**: only the sandbox and requirements files are in `deny`; no backstop measured |
+| loader-bound secret names | not in `exclude` (Keychain-only data) | `ignore_default_excludes = false`; Bash guard Rule 1e |
+| `readOnlyGlobs` (WireGuard confs) | a relative `deny` glob anchors at the workspace | Claude-side Read denies; transcripts (/fleet-doctor § E14) |
 
 ## Goal metric (task #3, 2026-12-11)
 

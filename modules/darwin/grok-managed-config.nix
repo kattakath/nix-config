@@ -145,6 +145,26 @@ let
       deny = deny.out;
       ask = ask.out;
     };
+
+    # C5 (ADR-025 phase 2): which variables the agent's shell inherits. `all`, not `core`:
+    # fleet scripts need inherited variables (agentic-jobseek stops without JOBSEEK_DRIVE_DIR).
+    # Dropped: the loader's two startup hooks, so a child shell cannot re-run it; and, with
+    # `ignore_default_excludes = false`, Grok's built-in *KEY* / *SECRET* / *TOKEN* patterns.
+    # The secrets the loader binds are NOT listed by name: their names live only in the
+    # Keychain index and never reach the store or git (docs/secrets-and-keychain.md § threat
+    # model), and this file is in the store.
+    # `set` puts the loader's sentinel back: `*KEY*` matches `__SECRETS_KEYCHAIN_LOADED`, and
+    # without it a child zsh's .zshenv loads every secret again. Grok applies `set` after the
+    # excludes (18-sandbox.md § Shell Environment Policy); the check reads the name from the loader.
+    shell_environment_policy = {
+      "inherit" = "all"; # quoted: `inherit` is a Nix keyword
+      ignore_default_excludes = false;
+      exclude = [
+        "BASH_ENV"
+        "ENV"
+      ];
+      set.__SECRETS_KEYCHAIN_LOADED = "1";
+    };
   };
 
   file = (pkgs.formats.toml { }).generate "grok-managed-config.toml" rendered;

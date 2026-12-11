@@ -1,0 +1,73 @@
+# Grok's kernel sandbox floor: a `fleet-guard` profile in ~/.grok/sandbox.toml whose `deny`
+# list is the secret paths of ../_lib/secret-read-paths.nix (ADR-025 phase 2, C4). Seatbelt
+# enforces a non-empty `deny` on macOS for reads AND writes/renames, so it holds under `bash`,
+# `grep` and subagents, where the `[permission]` rules and the Bash guard see only tool text.
+#
+# ONE SOURCE: the deny list is rendered from secret-read-paths.nix, never retyped. `absolute`
+# entries go in as given; `underHome` entries as `~/…` (Grok anchors `~/` at the real home).
+# `readOnlyGlobs` stay out: a relative glob anchors at the WORKSPACE in Grok (18-sandbox.md
+# § Globs in deny), so it would not reach the Drive folder it names. Grok's own sandbox.toml and
+# requirements.toml are added, so a session cannot rewrite its own profile or pins.
+#
+# `extends = "devbox"`, not `workspace` (ADR-025 § Never): fleet scripts write under $HOME, and
+# `workspace` refused a write to ~/.cache (measured 2026-12-11, Grok 1.0.92). The cost, stated:
+# devbox skips Grok's built-in write-protection of ~/.grok/config.toml, trusted_folders.toml and
+# hooks/ (18-sandbox.md § Grok's own files).
+#
+# A PLAIN FILE, written by activation, never a store link: an unknown key or an unreadable file
+# makes Grok ignore the WHOLE sandbox.toml (18-sandbox.md § Custom Profiles), so every write is
+# validated first and smoke-tested once installed, and a failure restores the old file and
+# aborts activation (packages/grok-sandbox-install.py).
+#
+# upstream option: none — home-manager has no programs.grok (searched the pinned input's
+# modules/programs for grok); `home.file` would install a store symlink, which is what the
+# validate-then-swap above replaces.
+{
+  lib,
+  pkgs,
+  osConfig ? { },
+  ...
+}:
+let
+  isMacosHost = import ../_lib/is-macos-host.nix osConfig;
+  enabled = isMacosHost && (osConfig.local.grokManagedConfig.enable or false);
+  secretPaths = import ../_lib/secret-read-paths.nix;
+  profile = "fleet-guard";
+
+  rendered = (pkgs.formats.toml { }).generate "grok-sandbox.toml" {
+    profiles.${profile} = {
+      extends = "devbox";
+      deny =
+        secretPaths.absolute
+        ++ map (p: "~/${p}") secretPaths.underHome
+        ++ [
+          "~/.grok/sandbox.toml"
+          "~/.grok/requirements.toml"
+        ];
+    };
+  };
+  installer = pkgs.callPackage ../../packages/grok-sandbox-install.nix { };
+in
+{
+  options.local.grokSandbox.file = lib.mkOption {
+    type = lib.types.package;
+    readOnly = true;
+    internal = true;
+    description = "The rendered ~/.grok/sandbox.toml; checks.<system>.grok-managed-config reads it.";
+  };
+
+  config = lib.mkMerge [
+    # Defined unconditionally so the byte-level check keeps asking when `enable` flips.
+    { local.grokSandbox.file = rendered; }
+    (lib.mkIf enabled {
+      # The profile is the default for every `grok` this login starts. A default, not
+      # enforcement: the env var is removable; Phase 3 pins it in requirements.toml.
+      home.sessionVariables.GROK_SANDBOX = profile;
+
+      home.activation.grokSandbox = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+        run ${installer}/bin/grok-sandbox-install --grok ${pkgs.grok-build}/bin/grok \
+          --profile ${profile} --target "$HOME/.grok/sandbox.toml" ${rendered}
+      '';
+    })
+  ];
+}
