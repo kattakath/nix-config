@@ -138,8 +138,12 @@ let
           if [ "$current" = fallback ] || [ ! -e "$RESTATED" ]; then say "$current"; fi
           touch "$RESTATED"
           ;;
+        heal)
+          # An action, not a state: every heal is logged, and the state is untouched.
+          echo "<4>uplink-watchdog: action=wifi-heal iface=${cfg.wifiInterface}"
+          ;;
         *)
-          echo "usage: uplink-watchdog-announce primary|fallback|restate" >&2
+          echo "usage: uplink-watchdog-announce primary|fallback|restate|heal" >&2
           exit 64
           ;;
       esac
@@ -258,7 +262,7 @@ let
         since=$(cat "$NOCARRIER")
         last=$(cat "$LASTHEAL" 2>/dev/null || echo 0)
         if [ $(( now - since )) -ge ${toString cfg.wifiHealAfter} ] && [ $(( now - last )) -ge ${toString cfg.wifiHealBackoff} ]; then
-          echo "<4>uplink-watchdog: action=wifi-heal iface=${cfg.wifiInterface}"
+          ${announce}/bin/uplink-watchdog-announce heal || true
           echo "uplink-watchdog: ${cfg.wifiInterface} without carrier for $(( now - since )) s — restarting ${cfg.supplicantUnit}"
           systemctl restart ${cfg.supplicantUnit} || true
           printf '%s' "$now" > "$LASTHEAL"

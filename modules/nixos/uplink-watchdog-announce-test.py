@@ -4,7 +4,8 @@ Usage: python3 -I uplink-watchdog-announce-test.py <uplink-watchdog-announce> <r
 
 Proves: one WARNING line per primary<->fallback change and none per tick, a fresh boot is
 silent, `restate` re-logs once per boot and then daily only while on fallback, the
-exact stable shape a LogQL rule matches, and that the shipper's redactions
+exact stable shape a LogQL rule matches, `heal` (heal_wifi's action line, every call, no state
+change), and that the shipper's redactions
 (modules/_lib/log-redactions.nix, applied by Alloy before Loki) leave every line byte
 for byte. Python's `re` stands in for RE2 here; the patterns use no construct where the
 two differ.
@@ -61,10 +62,15 @@ os.remove(os.path.join(state_dir, "uplink-watchdog.restated"))  # a reboot clear
 os.remove(os.path.join(state_dir, "uplink-watchdog.announced"))
 check("restate at the next start: the primary line again", say("restate") == (0, PRIMARY_LINE))
 
-# The lines the shipper sees: the announcer's two, and the two action lines whose shape
-# uplink-watchdog.nix spells out (heal_wifi, wifi-reject-bounce).
-lines = [first.rstrip("\n"), back.rstrip("\n"),
-         "<4>uplink-watchdog: action=wifi-heal iface=wlan0",
+# heal (heal_wifi's line): printed on every call, and it never changes the state.
+rc, heal = say("heal")
+check("heal: one action line, exact shape", rc == 0 and heal == "<4>uplink-watchdog: action=wifi-heal iface=wlan0\n")
+check("heal again: the line again (an action, not a state)", say("heal") == (0, heal))
+check("heal leaves the state: primary is still silent", say("primary") == (0, ""))
+
+# The lines the shipper sees: the announcer's three, and wifi-reject-bounce's action line,
+# whose shape uplink-watchdog.nix spells out (wifi-reject-bounce-test.py runs its producer).
+lines = [first.rstrip("\n"), back.rstrip("\n"), heal.rstrip("\n"),
          "<4>wifi-reject-bounce: action=reject-bounce iface=wlan0 next_gap_s=60"]
 check("state lines match the stable LogQL shape", all(SHAPE.match(x) for x in lines[:2]))
 with open(REDACTIONS) as f:
