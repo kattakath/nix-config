@@ -81,8 +81,8 @@ The design must use Claude Code's own features and stay invisible to other devel
 - **Known gaps:**
   - Pinning stays manual.
   - Each new repo needs a trust click.
-  - Progress is invisible from outside: `claude agents --json` has no task field, so the
-    delegating session asks for one `✓ n/N <subject>` SendMessage line per finished step.
+  - Progress is invisible from outside: `claude agents --json` has no task field. What a
+    session does about it (native task list, progress lines) is the plugin's `conduct.md` (§ 7).
   - On-sight creation leaves an idle process for each repo.
 
 ## 6. Outcome (measured 2026-11-28, plugin 1.0 → 1.3)
@@ -121,3 +121,24 @@ side effect is that SendMessage is the only way in, and the model seldom chooses
 
 **Evals must not touch a real checkout.** Allow rules let `Edit` through in `-p --permission-mode
 default`. v1 edited the main checkout's README, and the edit was restored.
+
+## 7. Task-list conduct (plugin 1.7.0, 2026-12-11)
+
+**The incident.** A long background job kept progress only in a ledger file and answered "show me
+the task list" with markdown tables while its native list was empty. Nothing enforced the list:
+only a sender's brief asked for it, and both plugin hooks exited silently in background sessions.
+
+**The fix lives in the plugin.** One source, `plugins/project-sessions/conduct.md`, which
+`hooks/task-list.js` emits verbatim in every top-level session (silent in subagents: the hook
+input carries `agent_id`). It acts on a "task list" prompt, on a plan or ledger write (Write, Edit
+or a Bash redirect), at Stop (warn-only), at SessionStart and before compaction. The study, with
+its incident timeline and adversarial reviews, is the operator's Google Doc "Project-session
+Task List: What the Fleet Requires and Why This Session Drifted".
+
+**Decisions (operator, 2026-12-11):**
+
+| Question | Decision | Evidence |
+|---|---|---|
+| Stop hook: warn or block | **Warn-only**; revisit after a week of warn logs | Replay over 40 transcripts: 0 warns while tasks were open; `*ledger*` also matches accounting files |
+| Restore a named per-repo list (§ 1 "Task list") | **No, keep 1.4.0** | A working named list existed for only ~2.6 h (1.3.1 to 1.4.0); it would persist a list, not make a session create one |
+| Does the SessionStart/PreCompact text add anything over the triggers | **A/B later** (10 runs, after the current re-measure) | § 6 measured standing lines failing (0/10) |
