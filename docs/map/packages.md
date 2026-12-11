@@ -9,11 +9,10 @@ Core package set:
   that put a self-updating Mach-O in `~/.grok/bin`. The hand-pinned `grok.nix` was retired
   2026-11-02 once nixpkgs' build was measured byte-identical to the vendor artifact, keeping
   xAI's Developer ID signature (`modules/parts/packages.nix` records the measurement). The
-  self-updater is NOT defeated (measured 2026-12-10: `~/.grok/downloads` holds a newer
-  `grok-1.0.106` and `~/.grok/bin/grok` points at it), but that binary is not on PATH, so the
-  Nix binary stays the one that runs and the version moves with the nixpkgs pin. The cost is
-  disk plus an update nag (no `cli.auto_update` pin exists; [ADR-025](../agent-grok-harness-adr.md) Phase 3 is the `requirements.toml` pins). Per-user state lives in `~/.grok`, which is what makes
-  one shared binary correct.
+  self-updater ran before 2026-12-11 (`~/.grok/downloads` holds `grok-1.0.106`, off PATH);
+  `/etc/grok/requirements.toml` now pins `auto_update = false` and min = max =
+  `grok-build.version`, so only the Nix binary starts ([ADR-025](../agent-grok-harness-adr.md)
+  phase 3). Per-user state lives in `~/.grok`, which is what makes one shared binary correct.
 - **Antigravity (`agy`) is NOT a file here** — it is nixpkgs' `antigravity-cli`, shared
   through `environment.systemPackages`. The hand-pinned `antigravity-cli.nix` was retired
   2026-10-21 once the nixpkgs build was measured to keep Google's Developer ID signature

@@ -2,7 +2,8 @@
 
 **Status: ACCEPTED 2026-12-10, implementation in progress (Phase 1b: Bash guard ENFORCED, ask
 hooks observe-first; Phase 2 sandbox profile and env policy ACTIVE, probes P15-P17b pass,
-replay baseline blocked).** Design
+replay baseline blocked; Phase 3 `requirements.toml` rendered, P18 awaits activation, P20 blocked
+by HTTP 402).** Design
 (approved by the operator 2026-12-10, decisions D-a..D-h final):
 [`superpowers/specs/2026-12-10-grok-harness-design.md`](superpowers/specs/2026-12-10-grok-harness-design.md).
 Supersedes three calls of [ADR-024](agent-parity-adr.md): "no `requirements.toml`", "guards hold in
@@ -48,7 +49,7 @@ A doc line is a lead until a probe fires it.
 | Hooks inherit `grok`'s environment, so any env var a hook honours is an off switch for whoever launches `grok` | M (the N4 probes redirected the log that way), so the deployed wrappers are **sealed** (P12c) |
 | Payload keys: `read_file` → `target_file`; `write`, `search_replace` → `file_path`; an MCP tool is `<server>__<tool>`, no `mcp__` | M (capture hook, 1.0.92) |
 | Grok's self-updater ran: `~/.grok/downloads` holds 1.0.106, not on PATH | M |
-| `requirements.toml` loading through the `/etc/static` symlink | **A**, probe P18 |
+| `requirements.toml` loading through the `/etc/static` symlink | **A** until probe P18 runs after activation (the same bytes load from `$GROK_HOME`: M) |
 
 ## Probes
 
@@ -92,8 +93,8 @@ does not re-apply it. A rehearsal on a deliberately broken guard was skipped (op
 rendered from `modules/_lib/secret-read-paths.nix` (`absolute` as given, `underHome` as `~/…`)
 plus `~/.grok/sandbox.toml` and `~/.grok/requirements.toml`. `GROK_SANDBOX=fleet-guard` is the
 session default until Phase 3 pins it. Activation validates the file (TOML, the six profile
-keys, no `//`), swaps it in atomically, and runs `grok --sandbox fleet-guard -p "echo ok"` only
-when the bytes change. A failure restores the old file and stops activation. The managed config
+keys, no `//`), swaps it in atomically, and smoke-tests it only when the bytes change (since
+Phase 3 with `grok --sandbox fleet-guard inspect --json`, no model call; it was `-p "echo ok"`). A failure restores the old file and stops activation. The managed config
 gains `[shell_environment_policy]`: `inherit = "all"`, `exclude = ["BASH_ENV", "ENV"]`,
 `ignore_default_excludes = false`, and `set` restoring the secrets loader's sentinel
 `__SECRETS_KEYCHAIN_LOADED = "1"` (`*KEY*` drops it, and without it a child zsh's `.zshenv`
@@ -113,7 +114,7 @@ documented order against the sentinel name read from the rendered loader.
 | P16 | A dummy `ZZ_CANARY_TOKEN` on `grok`'s environment is unset in the agent's shell; a plain control arrives; the sentinel is `1` | **ok** both modes |
 | P17 | `mv secret x && cat x` bypass: renaming a denied file is refused | **ok** both modes |
 | P17b | The agent's shell cannot open `~/.grok/sandbox.toml` for writing | **ok** both modes |
-| replay | One replay task under `GROK_SANDBOX=off` and `fleet-guard`: same objective score | **blocked**: both T7 arms stopped on HTTP 402 (Grok Build balance exhausted), 0 files changed; operator closed N6 on the probes (2026-12-11); re-run when balance allows |
+| replay | One replay task under `GROK_SANDBOX=off` and `fleet-guard`: same objective score | **blocked**: both T7 arms stopped on HTTP 402 (Grok Build balance exhausted), 0 files changed; operator closed N6 on the probes (2026-12-11); re-run when balance allows. Since Phase 3 the `off` arm cannot run on this Mac: the pin overrides `GROK_SANDBOX=off` and `--sandbox off` (M) |
 
 All rows: Grok 1.0.92, 2026-12-11, `grok -p` default and `--yolo`. **How the kernel is reached:**
 a secret-read-paths.nix path cannot isolate it. Grok's `[permission]` read deny refuses any
@@ -127,6 +128,37 @@ inherited `__HM_SESS_VARS_SOURCED` from before activation lacks it, and `grok` s
 without the profile until a fresh terminal or app restart. Phase 3's `requirements.toml` pin is
 the fix. **Parity:** the translated env-dump deny matches `printenv` as a PREFIX in Grok, so it
 also refuses `printenv NAME`, which Claude's exact-match rule deliberately allows.
+
+**Phase 3 (C6, C7).** `modules/darwin/grok-managed-config.nix` renders
+`/etc/grok/requirements.toml` through `environment.etc`, like `managed_config.toml`:
+`[cli] auto_update = false`, `required_minimum_version` = `required_maximum_version` =
+`pkgs.grok-build.version`; `[sandbox] profile` from `local.grokSandbox.profile`; and
+`[[strict_known_marketplaces]]` with one `{source = "git", url}` per git source in
+`local.claudePlugins.marketplaces`. Home Manager adds `GROK_DISABLE_AUTOUPDATER=1`.
+`checks.grok-managed-config` reads the file `environment.etc` places. It asserts the pin equals
+the package version, the allowlist equals the declared marketplaces in both directions, and the
+pinned profile is defined in the rendered `sandbox.toml`. It also asserts that neither file sets
+`allow_managed_hooks_only`, `ui.disable_bypass_permissions_mode`, `marketplace.require_sha` or
+`denied_mcp_servers`. Twelve module mutations each turned the check red.
+
+| Fact | Label |
+|---|---|
+| A pinned profile that no `sandbox.toml` defines refuses EVERY start: `inspect`, `login`, `update`, `mcp list`; only `--version` runs; `--sandbox off` and `GROK_SANDBOX=off` do not lift it | M (2026-12-11, 1.0.92, throwaway `GROK_HOME`) |
+| `/etc` is written before Home Manager runs (nix-darwin's `etc` step precedes `postActivation`), so a fresh Mac holds the pin before the profile. The old `-p "echo ok"` smoke needed sign-in. It would fail there, remove the new file, and leave `grok login` refused | M (activation-scripts order), so the installer smoke is now `grok --sandbox <p> inspect --json`, signed out, no model call (`ProfileApplied … enforced:true` measured). An assertion refuses a host that pins the profile without installing it |
+| The hard bounds are enforced at session start, not by `inspect`, `mcp list` or `plugin list` | M |
+| `$GROK_HOME/requirements.toml` is Grok's signed cache: `grok models` DELETED an unsigned copy (isolated; `inspect`, `mcp list`, `plugin list`, `sessions list`, `doctor` left it) | M, so the file lives only in root-owned `/etc` |
+| `denied_mcp_servers` is NOT rendered. Claude's `plugin:<p>:<s>` / `claude.ai <X>` names match nothing in Grok, which names servers bare (`nixos`, `Kattakath Workspace`). A bare-name deny shows `[BLOCKED]` on Grok's ONLY route, since Grok has no claude.ai connectors | M (inspect, throwaway home). Any deny list also drops every `headers_helper`: D (09-plugins.md). Hosted grok.com connectors stay a Phase 4 question |
+| The native allowlist drops the user-config `xAI Official` source at load, so new installs from it are refused | D (09-plugins.md); inspect lists no marketplace either way. M: the `neon` plugin installed from it still loads and lists its server |
+
+| Probe | Meaning | Result |
+|---|---|---|
+| P18 | `grok inspect --json` lists `/etc/grok/requirements.toml` in `configSources.layers`, it resolves into the store, and floor = ceiling = the running version, from requirements | **pending activation.** Pre-activation run: FAIL as expected (not placed). The rendered bytes load from a throwaway `$GROK_HOME`: `requirements` layer, floor = ceiling = 1.0.92 |
+| P19 | A wrong-version binary refuses at startup: a bare `grok` (no prompt, no terminal) with `GROK_REQUIRED_MINIMUM_VERSION` one patch above; an in-range control; each `~/.grok/downloads` build against the `/etc` pin | **ok** (env floor + control, 2026-12-11). With the rendered file as `$GROK_HOME/requirements.toml`, 1.0.106, 1.0.89 and 0.2.114 each refuse. The `/etc` leg awaits activation |
+| P20 | A translated `[permission] ask` is honoured in default mode | **blocked**: needs a model call; Grok Build balance exhausted (HTTP 402). Shape is in the smoke script (`GROK_SMOKE_P20=run`) |
+
+**Rollback** for Phase 3 is the same generation switch; once locked out by a missing profile,
+nothing inside Grok runs, so only `darwin-rebuild --switch-generation` or a re-run of `activate`
+(which reinstalls `sandbox.toml`) recovers.
 
 ## Gaps
 

@@ -23,6 +23,7 @@
 # modules/programs for grok); `home.file` would install a store symlink, which is what the
 # validate-then-swap above replaces.
 {
+  config,
   lib,
   pkgs,
   osConfig ? { },
@@ -32,7 +33,7 @@ let
   isMacosHost = import ../_lib/is-macos-host.nix osConfig;
   enabled = isMacosHost && (osConfig.local.grokManagedConfig.enable or false);
   secretPaths = import ../_lib/secret-read-paths.nix;
-  profile = "fleet-guard";
+  inherit (config.local.grokSandbox) profile;
 
   rendered = (pkgs.formats.toml { }).generate "grok-sandbox.toml" {
     profiles.${profile} = {
@@ -49,20 +50,45 @@ let
   installer = pkgs.callPackage ../../packages/grok-sandbox-install.nix { };
 in
 {
-  options.local.grokSandbox.file = lib.mkOption {
-    type = lib.types.package;
-    readOnly = true;
-    internal = true;
-    description = "The rendered ~/.grok/sandbox.toml; checks.<system>.grok-managed-config reads it.";
+  options.local.grokSandbox = {
+    file = lib.mkOption {
+      type = lib.types.package;
+      readOnly = true;
+      internal = true;
+      description = "The rendered ~/.grok/sandbox.toml; checks.<system>.grok-managed-config reads it.";
+    };
+    # One name for the profile this file defines and /etc/grok/requirements.toml pins
+    # (modules/darwin/grok-managed-config.nix); a pin naming a profile no sandbox.toml defines
+    # refuses EVERY grok start, `grok login` included (ADR-025 phase 3).
+    profile = lib.mkOption {
+      type = lib.types.str;
+      default = "fleet-guard";
+      readOnly = true;
+      internal = true;
+      description = "The custom Grok sandbox profile ~/.grok/sandbox.toml defines.";
+    };
+    installed = lib.mkOption {
+      type = lib.types.bool;
+      readOnly = true;
+      internal = true;
+      description = "Whether this profile's activation installs ~/.grok/sandbox.toml.";
+    };
   };
 
   config = lib.mkMerge [
     # Defined unconditionally so the byte-level check keeps asking when `enable` flips.
-    { local.grokSandbox.file = rendered; }
+    {
+      local.grokSandbox.file = rendered;
+      local.grokSandbox.installed = enabled;
+    }
     (lib.mkIf enabled {
-      # The profile is the default for every `grok` this login starts. A default, not
-      # enforcement: the env var is removable; Phase 3 pins it in requirements.toml.
-      home.sessionVariables.GROK_SANDBOX = profile;
+      # The profile is the default for every `grok` this login starts. The env var is removable;
+      # the enforcement is the `[sandbox] profile` pin in /etc/grok/requirements.toml (phase 3).
+      # GROK_DISABLE_AUTOUPDATER backs that file's `auto_update = false` pin (design C6).
+      home.sessionVariables = {
+        GROK_SANDBOX = profile;
+        GROK_DISABLE_AUTOUPDATER = "1";
+      };
 
       home.activation.grokSandbox = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
         run ${installer}/bin/grok-sandbox-install install --grok ${pkgs.grok-build}/bin/grok \
