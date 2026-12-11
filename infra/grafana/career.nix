@@ -494,26 +494,24 @@ in
         }
         # The career heartbeats (helpers.nix careerHeartbeatSlugs: the `jobseek`-tagged
         # registry entries), split off fleet.nix's fleet-hc-status so they alert under
-        # area=career and stay off the Fleet overview board (study D1). Same expression,
-        # threshold and `for` as that rule; only the slug selector differs.
-        (h.mkRule {
-          uid = "career-hc-status";
-          board = board // {
-            panel = "Last discovery run: age";
-          };
-          name = "Career heartbeat down or overdue";
-          summary = "healthchecks.io check {{ $labels.slug }} is down, or never pinged past its first due time";
-          description = "From hc_check_overdue (fleet-gauges, hourly), for the jobseek-tagged checks only (modules/parts/heartbeats.nix). healthchecks.io emails on down itself; this catches a pinger that never pinged.";
-          expr = h.hcOverdue { career = true; };
-          op = "gt";
-          threshold = 0;
-          for = "1h0m0s";
-          labels = {
-            area = "career";
-            domain = "career";
-            severity = "warning";
-          };
-        })
+        # area=career and stay off the Fleet overview board (study D1). The shared body is
+        # helpers.nix hcStatusRule; only the slug selector differs.
+        (h.mkRule (
+          h.hcStatusRule { career = true; }
+          // {
+            uid = "career-hc-status";
+            board = board // {
+              panel = "Last discovery run: age";
+            };
+            name = "Career heartbeat down or overdue";
+            description = "From hc_check_overdue (fleet-gauges, hourly), for the jobseek-tagged checks only (modules/parts/heartbeats.nix). healthchecks.io emails on down itself; this catches a pinger that never pinged.";
+            labels = {
+              area = "career";
+              domain = "career";
+              severity = "warning";
+            };
+          }
+        ))
       ];
     };
   };
