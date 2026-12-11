@@ -234,7 +234,8 @@ Smaller, single-purpose CLIs:
   default, never prunes transcripts; a CLI rather than a check or activation step because all
   of it is a property of the running machine.
 - **`disk-report.nix`** (+ `disk-report.py`) — READ-ONLY report of where the Mac's disk went:
-  per item ≥ 1 GiB its path, category, a reclaimable UPPER BOUND and a risk (safe/ask/keep)
+  per item ≥ 1 GiB its path, category, a clone- and hard-link-aware reclaim (math and the
+  stale-gcroot limitation in the `.nix` header) and a risk (safe/ask/keep)
   from generic rules, plus volumes, free/purgeable, snapshots, Nix dead paths, Docker and
   cloud placeholders. dua does the walk (APFS clones counted once); client folders come from
   `$DISK_REPORT_KEEP_PATHS` or `~/.config/disk-report/rules.toml`, never the repo.
