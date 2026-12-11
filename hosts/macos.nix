@@ -21,13 +21,6 @@
   ...
 }:
 let
-  # The ONE GitHub App both self-hosted runner lanes authenticate as —
-  # "ismailkattakath-ci", operator-owned and public — declared once so both lanes
-  # read one id (rotation story: secrets/secrets.nix). `installationId` differs per
-  # ORG, not per lane: both dontsell-ai lanes share the one below.
-  fleetAppId = 4849830;
-  dontsellOrg = "dontsell-ai";
-  dontsellInstallationId = 159496676;
   # The Android SDK root and its ONE adb, each declared once as a Home Manager session
   # variable (modules/home/default.nix) and read back here, never re-spelled.
   hmSessionVars = config.home-manager.users.${loginName}.home.sessionVariables;
@@ -38,7 +31,6 @@ in
   imports = [
     ../modules/darwin/claude-managed-settings.nix
     ../modules/darwin/core.nix
-    ../modules/darwin/github-runner.nix
     ../modules/darwin/grok-managed-config.nix
     ../modules/darwin/launchd-reconcile.nix
     ../modules/darwin/logging.nix
@@ -147,23 +139,18 @@ in
   # these faces; `chrome.fontSettings.setFont` is extension-only.
   fonts.packages = [ pkgs.noto-fonts ];
 
-  # ---- Self-hosted GitHub Actions runner(s) for dontsell-ai ------------------
-  # The why/how: modules/darwin/github-runner.nix. Org-level registration serves every
-  # dontsell-ai repo. count = 2: app's ci.yml fans one push into 7 parallel jobs.
-  # appId/installationId are the "ismailkattakath-ci" App (`fleetAppId`); neither
-  # value is secret.
-  #
-  # TWO agenix secrets for ONE App, on purpose: an agenix secret has one owner, and
-  # these daemons read it as root while the Tart agents read theirs as the login user.
-  # A key rotation re-encrypts BOTH, with `age -R` and a recipient-tag check — NEVER
-  # `agenix -e` (it silently encrypts empty stdin when non-interactive).
-  # Story: secrets/secrets.nix.
-  local.macosGithubRunner = {
-    enable = true;
-    org = dontsellOrg;
-    appId = fleetAppId;
-    installationId = dontsellInstallationId;
-    count = 2;
+  # ---- The "ismailkattakath-ci" GitHub App key — KEPT, NO CONSUMER -------------------
+  # Its last reader, the bare-metal dontsell-ai runner lane (`local.macosGithubRunner`),
+  # was retired 2026-12-10: dontsell.ai deploys from GitHub-hosted runners and no workflow
+  # asks for a self-hosted one (docs/macvm-readd-runbook.md restores the lane). Whether to
+  # revoke this key is the operator's decision, pending; until then it stays declared, with
+  # the SAME name, owner and mode the lane gave it, so activation keeps decrypting it to the
+  # same root-only path and the revoke-or-restore choice stays open. Rotation story:
+  # secrets/secrets.nix.
+  age.secrets."gh-app-dontsell-ai-key" = {
+    file = ../secrets/gh-app-dontsell-ai-key.age;
+    owner = "root";
+    mode = "0400";
   };
 
   # ---- Tart-VM CI (the tart-vms capsule, `local.tart` below) ---------------------
@@ -294,9 +281,10 @@ in
 
     # No GitHub Tart lane since 2026-12-10. `dontsell-vm` was deleted: no dontsell-ai
     # workflow targets it, and 0 of ~305 jobs in the last 60 app runs used it. The
-    # `kattakath` org lane went 2026-11-02. If one comes back, keep labels positive on
-    # both sides (`tart` here, `nix` on the bare-metal lane): GitHub matches runners
-    # on a label SUPERSET and has no negative selector.
+    # `kattakath` org lane went 2026-11-02, and the bare-metal lane on the same day as
+    # this one. If both come back, keep labels positive on both sides (`tart` here,
+    # `nix` on the bare-metal lane): GitHub matches runners on a label SUPERSET and has
+    # no negative selector.
 
     # GitLab lane on the SAME slot budget: declarative
     # gitlab-runner → Tart custom executor. Replaced the brew service +

@@ -90,7 +90,7 @@ checks inventory is still never generated.
    against `modules/_lib/terranix-stacks.nix`, both ways, and the prose stays hand-written.
    `CLAUDE.md`'s `infra/` row now points at it instead of listing stacks, which saved 268 bytes.
    A row-set gate is the lighter form of A: use it wherever a hand table has prose columns.
-4. **B — SHIPPED:** `values-once`, first entry `fleetAppId` (the most-copied literal). An entry
+4. **B — SHIPPED:** `values-once`, first entry `fleetAppId` (the most-copied literal; gone with its binding when the bare-metal runner lane retired 2026-12-10). An entry
    reads its value from the evaluated config, never from a second literal. Add one entry per
    binding that hygiene finds copied.
 5. **Audit wiring — SHIPPED:** `nix-hygiene` (the skill and the `nix-hygiene-pass` workflow) skips

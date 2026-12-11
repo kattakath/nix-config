@@ -2561,7 +2561,8 @@ in
           # binding; docs and comments name the binding. Each entry reads its value from the
           # evaluated config (never a second literal here), and the check fails if the value,
           # as a whole word, appears in any tracked file but `home`, or twice in `home`.
-          # fleetAppId first: hygiene found its digits ~10 times (NH-C-fact-twice, 2026-11).
+          # The first entry, fleetAppId (hygiene found its digits ~10 times, NH-C-fact-twice,
+          # 2026-11), left with its binding when the bare-metal runner lane retired 2026-12-10.
           values-once =
             let
               vmForward =
@@ -2572,11 +2573,6 @@ in
                   ) null self.nixosConfigurations.nixos.config.virtualisation.vmVariant.virtualisation.forwardPorts)
                   .host.port;
               entries = [
-                {
-                  name = "fleetAppId";
-                  home = "hosts/macos.nix";
-                  value = toString self.darwinConfigurations.macos.config.local.macosGithubRunner.appId;
-                }
                 {
                   name = "the nixos VM's SSH forward";
                   home = "hosts/nixos.nix";

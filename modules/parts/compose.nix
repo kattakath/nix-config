@@ -369,7 +369,7 @@ let
         )
         nix-homebrew.darwinModules.nix-homebrew # declaratively install brew (arch-correct prefix)
         # Provides `age.secrets.*` (host-decrypted agenix secrets, e.g.
-        # modules/darwin/github-runner.nix's GitHub App key). Inert unless a host
+        # hosts/macos.nix's GitLab runner token). Inert unless a host
         # declares `age.secrets.*`.
         agenix.darwinModules.default
         # local.tart.gitlabRunner + local.tart.baseImages option surface (declarative

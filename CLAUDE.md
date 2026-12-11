@@ -177,8 +177,8 @@ gateway is DELETED ([`claude-code.md`](docs/map/claude-code.md) § MCP after the
   `allowed_signers`, …), which are his: never write them. Client facts live in Google Workspace ([`engine.md`](docs/map/engine.md)).
 - **Whole features are ONE in-tree enable flag** (`local.mediaCli`, `local.keychainSecrets`);
   they are capsules now, not flake inputs.
-- **`macos` runs self-hosted runners for other repos only;** this repo's CI is 100%
-  GitHub-hosted ([`hosts.md`](docs/map/hosts.md)).
+- **`macos` runs ONE self-hosted runner, a GitLab one, for other repos;** no GitHub runner
+  since 2026-12-10, and this repo's CI is 100% GitHub-hosted ([`ci.md`](docs/map/ci.md)).
 
 ## Using Subagents
 

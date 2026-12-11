@@ -24,8 +24,8 @@
 # tags key to render, and the legacy `--tag-list` belonged to the dead
 # REGISTRATION_TOKEN flow. So tags are manual for exactly the same reason
 # minting the token is — same one-time act, same place to do it. GitHub's runner
-# lane (nix-config's local.macosGithubRunner) is the opposite: labels ARE declared
-# in Nix and applied at every re-registration.
+# lanes (nix-config's local.macosGithubRunner, retired 2026-12-10) were the opposite:
+# labels ARE declared in Nix and applied at every re-registration.
 #
 # GitLab matches a job's `tags:` as a subset of the runner's tag_list, same
 # AND-semantics as GitHub's `runs-on:` — so the same flip order applies, and
