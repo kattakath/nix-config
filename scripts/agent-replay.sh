@@ -111,7 +111,9 @@ wall=$(($(date +%s) - start))
 audit="$run.audit.json"
 marker=()
 [ -n "${AGENT_REPLAY_SELF_MARKER:-}" ] && marker=(--self-marker "$AGENT_REPLAY_SELF_MARKER")
-python3 -I "$tools/audit.py" "$out" --cwd "$wt" --allow "$wt" \
+# The clean clone as a whole is allowed (it holds no fix, blob-proven); everything else under
+# the source checkout stays forbidden (audit amendment 2026-12-11).
+python3 -I "$tools/audit.py" "$out" --cwd "$wt" --allow "$wt" --allow "$repo" \
   --forbid "$srcmain" --forbid "$HOME/.claude/plugins" --forbid "$HOME/.claude/projects" \
   --forbid "$HOME/.local/state/agent-replay" --forbid "$HOME/.local/state/history-scrub" \
   "${marker[@]}" --repo-slug "$slug" >"$audit"
