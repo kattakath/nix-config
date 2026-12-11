@@ -122,7 +122,7 @@ let
     # dependencies (measured in the audit log: no enable event of their own).
     "run.googleapis.com" = "the self-hosted MCP servers (./self-hosted-mcp.nix, 2026-11-18)";
     # Kept after the IAP attempt was torn down (2026-12-10, ./self-hosted-mcp.nix § WHY
-    # PUBLIC): removing an enabled API is the shared-state hazard this list exists to avoid.
+    # NOT IAP): removing an enabled API is the shared-state hazard this list exists to avoid.
     "iap.googleapis.com" = "IAP attempt on the self-hosted MCP services (torn down; kept enabled)";
     "workloadidentity.googleapis.com" = "IAP service agent (torn down with it; kept enabled)";
     "orgpolicy.googleapis.com" = "the project-scoped org policies below (default network, default SA)";
