@@ -515,7 +515,7 @@ in the repo can catch that; see that fixture file's header for the measurement.
   renders no plist and throws no error) and the arg0.
 
 - **`metube.nix`** / **`yt-dlp-web-ui.nix`** (macos only) — `local.meTube` (127.0.0.1, `local.meTube.port`,
-  for the sideloaded Chrome extension) and `local.ytDlpWebUi` (127.0.0.1:3033, replacing the
+  for the sideloaded Chrome extension) and `local.ytDlpWebUi` (127.0.0.1, `local.ytDlpWebUi.port`, replacing the
   Colima container of the same name). Both are loopback-only `KeepAlive` agents whose wrapper
   does the `mkdir -p`, the legacy-layout migration and the env exports that home-manager's
   pure-`exec` launcher structurally cannot.

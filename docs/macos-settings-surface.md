@@ -83,7 +83,7 @@ slice**, not the ceiling — §2 shows how much more is reachable.
   no launchd agent at all.
 - `launchd.agents.{metube,yt-dlp-web-ui}` (`modules/home/{metube,yt-dlp-web-ui}.nix`,
   Home-Manager side, **macos only**) — the two loopback download servers, on
-  `local.meTube.port` and `127.0.0.1:3033`. Both were nix-darwin `launchd.user.agents` until
+  `local.meTube.port` and `local.ytDlpWebUi.port`. Both were nix-darwin `launchd.user.agents` until
   2026-09-22; Home Manager re-bootstraps an agent that has left its launchd domain and the
   system tier does not.
 - `launchd.agents.file-rotation-logs` (Home-Manager side) + `launchd.daemons.file-rotation-logs-system`

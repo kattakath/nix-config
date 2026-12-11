@@ -2592,6 +2592,13 @@ in
                     toString
                       self.darwinConfigurations.macos.config.home-manager.users.${loginName}.local.meTube.port;
                 }
+                {
+                  name = "local.ytDlpWebUi.port";
+                  home = "modules/home/yt-dlp-web-ui.nix";
+                  value =
+                    toString
+                      self.darwinConfigurations.macos.config.home-manager.users.${loginName}.local.ytDlpWebUi.port;
+                }
               ];
             in
             pkgs.runCommand "values-once"
