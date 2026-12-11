@@ -22,8 +22,9 @@
 #    deduplicable path.
 #
 # 2. THE UNFREE NARROWING IS KEPT, DELIBERATELY. `allowUnfreePredicate` names exactly
-#    tart (FSL), packer (BUSL) and tart-guest-agent, so a FOURTH unfree package arriving
-#    through a nixpkgs bump fails the build instead of shipping silently. It cannot ride
+#    tart (FSL) — packer and tart-guest-agent left the list with their packages on
+#    2026-12-10 — so a SECOND unfree package arriving through a nixpkgs bump fails the
+#    build instead of shipping silently. It cannot ride
 #    the shared perSystem `pkgs` (widening it weakens every output), so this capsule
 #    imports its OWN nixpkgs, scoped to its `packages`/`checks`; the darwin modules build
 #    against the HOST's pkgs, so nothing in the fleet build moves.
@@ -39,12 +40,12 @@
 #    `nix-hardcoded-home-path` is SCOPED by those literal names — see that rule's header.
 #
 # Layout: modules sit at the capsule ROOT because `..` anywhere under modules/features/ is
-# an ast-grep ERROR (capsule-must-not-reach-out.yml); tart-vm.nix's template is a mandatory
-# ARGUMENT (the fetched ./packages/vanilla-tahoe-template.nix). The BUILD checks fold into
-# ONE `tart-vms-packages` below: building a `writeShellApplication` runs shellcheck, and
-# the darwin CI leg builds checks but no packages (ADR-002 §7.4). No `apps`: `nix run
-# .#tart-vm` resolves through `packages`. ./darwin.nix (`local.tart.vms.*`) was RETIRED
-# 2026-11-02; docs/macvm-readd-runbook.md restores it from git history.
+# an ast-grep ERROR (capsule-must-not-reach-out.yml). The BUILD checks fold into ONE
+# `tart-vms-packages` below: building a `writeShellApplication` runs shellcheck, and the
+# darwin CI leg builds checks but no packages (ADR-002 §7.4). No `apps`. RETIRED, all
+# restorable from git history by docs/macvm-readd-runbook.md: ./darwin.nix
+# (`local.tart.vms.*`, 2026-11-02); the GitHub lane, and the `tart-vm` CLI with
+# `packer-plugin-tart`, `tart-guest-agent` and the vanilla-tahoe template (2026-12-10).
 #
 # UPSTREAM FIRST → ✅ `flake-parts.flakeModules.modules` exists and is already
 # adopted by modules/parts/capsules.nix → using its shape. Grepped the pinned
@@ -87,30 +88,13 @@
       isDarwin = pkgs.stdenv.hostPlatform.isDarwin;
 
       # §2 above: the narrowed unfree predicate, scoped to this capsule's own
-      # outputs. tart carries FSL and packer BUSL; tart-guest-agent's derivation
-      # sets `meta.license.free = false` itself, hence its name in the list too.
-      # A FOURTH unfree package arriving via a nixpkgs bump must fail here.
+      # outputs. tart carries FSL. A SECOND unfree package arriving via a nixpkgs
+      # bump must fail here.
       pkgsTart = import inputs.nixpkgs {
         inherit system;
-        config.allowUnfreePredicate =
-          pkg:
-          builtins.elem (lib.getName pkg) [
-            "tart"
-            "packer"
-            "tart-guest-agent"
-          ];
+        config.allowUnfreePredicate = pkg: builtins.elem (lib.getName pkg) [ "tart" ];
       };
 
-      packer-plugin-tart = pkgsTart.callPackage ./packages/packer-plugin-tart.nix { };
-      # cirruslabs' template, fetched at a pinned rev minus the ansible stanza.
-      vanillaTahoeTemplate = pkgsTart.callPackage ./packages/vanilla-tahoe-template.nix { };
-      tart-guest-agent = pkgsTart.callPackage ./packages/tart-guest-agent.nix { };
-      tart-vm = pkgsTart.callPackage ./packages/tart-vm.nix {
-        inherit packer-plugin-tart;
-        # Was `? ../templates/vanilla-tahoe.pkr.hcl` in the satellite; a capsule
-        # leaf may not reach up, so the entry file passes the template down.
-        defaultTemplate = vanillaTahoeTemplate;
-      };
       # GitLab: cirruslabs' executor + the slot-shim config printer (the stanza
       # it prints embeds the shim store paths).
       gitlabTart = pkgsTart.callPackage ./packages/gitlab-tart.nix {
@@ -131,16 +115,11 @@
     in
     {
       packages = lib.optionalAttrs isDarwin {
-        inherit packer-plugin-tart tart-guest-agent tart-vm;
         gitlab-tart-executor = gitlabTart.executor;
         tart-gitlab-print-config = gitlabTart.printConfig;
       };
 
       checks = lib.optionalAttrs isDarwin {
-        # No packer-template check: `tart-vm bake` runs `packer validate` before it
-        # builds (packages/tart-vm.nix). Unfree packer never substitutes from
-        # cache.nixos.org, so the check cost the darwin CI leg a ~12 min source build.
-
         tart-vms-gitlab-runner-module = evalChecks.gitlab-runner-module;
         tart-vms-state-dir = evalChecks.state-dir;
         tart-vms-base-images = evalChecks.base-images;
@@ -149,17 +128,14 @@
         # anything they leak lands on every composition in the fleet.
         tart-vms-inert = evalChecks.inert;
 
-        # The satellite's five BUILD checks in one derivation. Building each is
-        # what runs shellcheck over its `writeShellApplication` script.
+        # The capsule's BUILD checks in one derivation. Building each is what runs
+        # shellcheck over its `writeShellApplication` script.
         tart-vms-packages = pkgsTart.runCommand "tart-vms-packages" { } ''
-          for bin in ${tart-vm}/bin/tart-vm \
-                     ${baseImagesEngine.setup}/bin/tart-runner-setup \
+          for bin in ${baseImagesEngine.setup}/bin/tart-runner-setup \
                      ${baseImagesEngine.baseImages}/bin/tart-base-images \
                      ${gitlabTart.printConfig}/bin/tart-gitlab-print-config; do
             test -x "$bin"
           done
-          test -d ${packer-plugin-tart}/libexec/packer/plugins
-          test -d ${tart-guest-agent}
           echo ok > "$out"
         '';
       };

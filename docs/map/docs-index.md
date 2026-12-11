@@ -194,7 +194,8 @@ the ten docs CLAUDE.md alone used to name. Add a new `docs/*.md` row HERE.
 - [`docs/new-mac-runbook.md`](../new-mac-runbook.md) — standing up `macos` from a wiped
   Mac (no key recovery: rotate, don't transport); also the manual steps Nix can't do.
 - [`docs/macvm-readd-runbook.md`](../macvm-readd-runbook.md) — re-adding the removed `macvm`
-  Tart guest (2026-09-05); what survives in the `tart-vms` capsule.
+  Tart guest (2026-09-05); what survives in the `tart-vms` capsule; restoring the 2026-12-10
+  retirements (the GitHub Tart lane, the `tart-vm` packages).
 - [`docs/claude-code-observability-runbook.md`](../claude-code-observability-runbook.md) — local
   OTel for Claude Code's `tool_decision` telemetry + the `/routing-review` loop.
 - [`docs/claude-hook-messages.md`](../claude-hook-messages.md) — decoder for this repo's hook
