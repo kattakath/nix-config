@@ -11,8 +11,13 @@
 #
 # `extends = "devbox"`, not `workspace` (ADR-025 § Never): fleet scripts write under $HOME, and
 # `workspace` refused a write to ~/.cache (measured 2026-12-11, Grok 1.0.92). The cost, stated:
-# devbox skips Grok's built-in write-protection of ~/.grok/config.toml, trusted_folders.toml and
-# hooks/ (18-sandbox.md § Grok's own files).
+# devbox skips Grok's built-in write-protection of `mustStayReadable` below (18-sandbox.md
+# § Direct global write protection), and no custom-profile field can restore it on this base
+# (measured 2026-12-11, Grok 1.0.92, ADR-025 § Gaps): `read_only` is an additive directory
+# grant, so it skips a file entry and cannot take `hooks/` out of devbox's write grant on its
+# parent; `deny` is read+write and the sandbox covers Grok's own process (§ How It Works), so
+# Grok then loses its user config layer, folder trust (project hooks with it) and global hooks.
+# Hence these paths stay OUT of `deny`; checks.<system>.grok-managed-config gates that.
 #
 # A PLAIN FILE, written by activation, never a store link: an unknown key or an unreadable file
 # makes Grok ignore the WHOLE sandbox.toml (18-sandbox.md § Custom Profiles), so every write is
@@ -66,6 +71,19 @@ in
       readOnly = true;
       internal = true;
       description = "The custom Grok sandbox profile ~/.grok/sandbox.toml defines.";
+    };
+    # Grok's own files it must READ from inside its sandbox (the header says why they are not
+    # in `deny`); the check refuses a `deny` entry that covers one.
+    mustStayReadable = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [
+        "~/.grok/config.toml"
+        "~/.grok/trusted_folders.toml"
+        "~/.grok/hooks"
+      ];
+      readOnly = true;
+      internal = true;
+      description = "Grok-owned paths the fleet-guard profile must never deny.";
     };
     installed = lib.mkOption {
       type = lib.types.bool;
