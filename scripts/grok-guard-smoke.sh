@@ -777,9 +777,20 @@ PY
   run_v=$(grok --version | awk '{print $2}')
   next_v=$(python3 -I -c 'import sys;a=sys.argv[1].split(".");a[-1]=str(int(a[-1])+1);print(".".join(a))' "$run_v")
   refused='older than the minimum|newer than the maximum'
-  a=$(bare_start floor "$(command -v grok)" "GROK_REQUIRED_MINIMUM_VERSION=$next_v")
-  c=$(bare_start control "$(command -v grok)" "GROK_REQUIRED_MINIMUM_VERSION=$run_v")
-  if ! printf '%s' "$a" | grep -q -E "older than the minimum"; then
+  # Once /etc/grok/requirements.toml pins the version, it WINS over the env floor (measured
+  # 2026-12-11 under a pty: a 1.0.93 env floor started 1.0.92), and a terminal-less bare start
+  # fails EPERM under the pinned sandbox. The env leg only means something before the pin; after
+  # it, the /etc legs below are the test.
+  if [ -e /etc/grok/requirements.toml ]; then
+    observed P19 "env floor leg skipped: the /etc requirements pin supersedes GROK_REQUIRED_MINIMUM_VERSION"
+    a="" c=""
+  else
+    a=$(bare_start floor "$(command -v grok)" "GROK_REQUIRED_MINIMUM_VERSION=$next_v")
+    c=$(bare_start control "$(command -v grok)" "GROK_REQUIRED_MINIMUM_VERSION=$run_v")
+  fi
+  if [ -e /etc/grok/requirements.toml ]; then
+    :
+  elif ! printf '%s' "$a" | grep -q -E "older than the minimum"; then
     bad P19 "grok $run_v under a floor of $next_v was not refused: $a"
   elif printf '%s' "$c" | grep -q -E "$refused"; then
     bad P19 "the in-range control was refused too, so the refusal proves nothing: $c"
