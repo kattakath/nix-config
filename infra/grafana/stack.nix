@@ -102,13 +102,16 @@ let
     # `exposure_reader_id` output), then adopted the same way. The token has no block.
     "grafana_mute_timing.always" = "always-muted";
     "grafana_service_account.exposure_reader" = "25";
-    # The folder's live permission set, adopted so the plan shows the one change against
-    # it (access.nix) instead of a create that silently overwrites the set.
-    "grafana_folder_permission.agentic_jobseek" = "agentic-jobseek";
-    "grafana_folder_permission.grafana_cloud" = "eg01oz9l4sr28f";
-    "grafana_dashboard_permission.alert_groups_insights" = "c4f593b6-d59d-43c4-9352-ac44cb6a61a0";
-    "grafana_dashboard_permission.incident_insights" = "9e775f6c-dab6-4fe1-bf97-223bc5d48c86";
-  };
+  }
+  # The live permission sets (access.nix), adopted so the plan shows the one change against
+  # each instead of a create that silently overwrites it. A permission's import id IS its
+  # folder or dashboard uid, so it is read from the resource, never written twice.
+  // lib.mapAttrs' (
+    n: r: lib.nameValuePair "grafana_folder_permission.${n}" r.folder_uid
+  ) resources.grafana_folder_permission
+  // lib.mapAttrs' (
+    n: r: lib.nameValuePair "grafana_dashboard_permission.${n}" r.dashboard_uid
+  ) resources.grafana_dashboard_permission;
 in
 {
   terraform.required_providers.grafana.source = "grafana/grafana";
