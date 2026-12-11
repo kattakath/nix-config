@@ -272,6 +272,7 @@ in
     # LAYERED ~/.claude/settings.json: a writable file with Nix's keys merged back in on every
     # rebuild. It disables upstream's home.file entry, so it must be imported at all.
     ./claude-code-settings.nix
+    ./grok-sandbox.nix # Grok's `fleet-guard` sandbox deny profile from secret-read-paths.nix (macos + local.grokManagedConfig)
     ./default-browser.nix # local.defaultBrowser — the macOS LaunchServices http/https claim
     ./opera.nix # local.opera — merges declared appearance prefs into Opera's Default/Preferences
     ./opera-bookmarks.nix # local.opera.bookmarks — the opera-bookmarks plugin's config.json (options from its schema) and Node runtime
