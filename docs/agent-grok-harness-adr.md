@@ -2,7 +2,7 @@
 
 **Status: ACCEPTED 2026-12-10, implementation in progress (Phase 1b: Bash guard ENFORCED, ask
 hooks observe-first; Phase 2 sandbox profile and env policy ACTIVE, probes P15-P17b pass,
-replay baseline blocked; Phase 3 `requirements.toml` rendered, P18 awaits activation, P20 blocked
+replay baseline blocked; Phase 3 `requirements.toml` ACTIVE, P18 and P19 pass, P20 blocked
 by HTTP 402).** Design
 (approved by the operator 2026-12-10, decisions D-a..D-h final):
 [`superpowers/specs/2026-12-10-grok-harness-design.md`](superpowers/specs/2026-12-10-grok-harness-design.md).
@@ -49,7 +49,7 @@ A doc line is a lead until a probe fires it.
 | Hooks inherit `grok`'s environment, so any env var a hook honours is an off switch for whoever launches `grok` | M (the N4 probes redirected the log that way), so the deployed wrappers are **sealed** (P12c) |
 | Payload keys: `read_file` → `target_file`; `write`, `search_replace` → `file_path`; an MCP tool is `<server>__<tool>`, no `mcp__` | M (capture hook, 1.0.92) |
 | Grok's self-updater ran: `~/.grok/downloads` holds 1.0.106, not on PATH | M |
-| `requirements.toml` loading through the `/etc/static` symlink | **A** until probe P18 runs after activation (the same bytes load from `$GROK_HOME`: M) |
+| `requirements.toml` loading through the `/etc/static` symlink | M (P18 after activation, 2026-12-11) |
 
 ## Probes
 
@@ -152,8 +152,8 @@ pinned profile is defined in the rendered `sandbox.toml`. It also asserts that n
 
 | Probe | Meaning | Result |
 |---|---|---|
-| P18 | `grok inspect --json` lists `/etc/grok/requirements.toml` in `configSources.layers`, it resolves into the store, and floor = ceiling = the running version, from requirements | **pending activation.** Pre-activation run: FAIL as expected (not placed). The rendered bytes load from a throwaway `$GROK_HOME`: `requirements` layer, floor = ceiling = 1.0.92 |
-| P19 | A wrong-version binary refuses at startup: a bare `grok` (no prompt, no terminal) with `GROK_REQUIRED_MINIMUM_VERSION` one patch above; an in-range control; each `~/.grok/downloads` build against the `/etc` pin | **ok** (env floor + control, 2026-12-11). With the rendered file as `$GROK_HOME/requirements.toml`, 1.0.106, 1.0.89 and 0.2.114 each refuse. The `/etc` leg awaits activation |
+| P18 | `grok inspect --json` lists `/etc/grok/requirements.toml` in `configSources.layers`, it resolves into the store, and floor = ceiling = the running version, from requirements | **ok** after activation (2026-12-11): the layer resolves into the store, floor = ceiling = 1.0.92 from requirements. `~/.grok/downloads` unchanged across the activation and probe runs |
+| P19 | A wrong-version binary refuses at startup: a bare `grok` (no prompt, no terminal) with `GROK_REQUIRED_MINIMUM_VERSION` one patch above; an in-range control; each `~/.grok/downloads` build against the `/etc` pin | **ok**: before activation the env floor refused and the control passed; after it the `/etc` pin refuses 1.0.106, 1.0.89 and 0.2.114 (2026-12-11). Once pinned, the `/etc` floor WINS over `GROK_REQUIRED_MINIMUM_VERSION` (a 1.0.93 env floor started 1.0.92 under a pty), so the env leg is skipped; and a terminal-less bare `grok` fails EPERM under the pinned sandbox while the TUI (pty) and `grok -p` start normally |
 | P20 | A translated `[permission] ask` is honoured in default mode | **blocked**: needs a model call; Grok Build balance exhausted (HTTP 402). Shape is in the smoke script (`GROK_SMOKE_P20=run`) |
 
 **Rollback** for Phase 3 is the same generation switch; once locked out by a missing profile,
