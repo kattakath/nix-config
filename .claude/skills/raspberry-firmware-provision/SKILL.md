@@ -86,8 +86,7 @@ Nothing prints it.
   roster; `--save` appends a missing one (asks its role; never stores a PSK). `--from-current`
   exits 3 on today's macOS, which redacts the current SSID. The card is always the whole
   roster, in roster order. PSKs come only from `AirPort` Keychain items, System keychain first.
-  Exit codes: 1 usage/TTY, 2 roster, 3 current SSID hidden, 4 no Keychain item or prompt
-  denied, 5 not in roster, 6 conf invalid (network + field named).
+  Exit codes 1–6: the `raspberry-wifi-creds` header in `packages/raspberry-provision.nix`.
   **`--ssid` is repeatable**: each one opens a `network={}` block, the `--psk` after it
   belongs to it, and the blocks are ranked by a descending `priority=` — first is the
   AP `raspberry` prefers, the rest are fallbacks it drops to when that one is gone.
