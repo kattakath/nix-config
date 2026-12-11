@@ -102,7 +102,6 @@ secret is re-issuable by the vendor that minted it:
 
 | Secret | Re-issue from |
 |---|---|
-| `gh-app-dontsell-ai-key.age` | GitHub App settings — generate a new private key |
 | `gitlab-runner-token.age` | GitLab — re-register the runner |
 
 ## After activating, on a Mac whose old keypair is gone
@@ -114,8 +113,7 @@ secret is re-issuable by the vendor that minted it:
    new pubkey in `secrets/operator-key.nix`, and replace the `macos` recipient in
    `secrets/macos-host-key.nix` with the live `/etc/ssh/ssh_host_ed25519_key.pub`. Then `rm`
    each old `.age` and re-create it with its fresh vendor value, by the `agenix -e` command in
-   [`secrets-and-keychain.md`](secrets-and-keychain.md) § agenix — two vault models; for the
-   `gh-app-*` pair, by the `age -R` note in `secrets/secrets.nix` instead.
+   [`secrets-and-keychain.md`](secrets-and-keychain.md) § agenix — two vault models.
    Delete first: `agenix -e` decrypts an existing file before editing, and the new key
    cannot open it. The old ciphertext is encrypted to the
    lost key and to the lost host key; it is not coming back, and does not need to.
