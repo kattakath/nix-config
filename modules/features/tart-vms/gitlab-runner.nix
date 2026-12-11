@@ -156,7 +156,7 @@ in
     defaultImage = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
-      example = lib.literalExpression "config.local.tart.baseImageNames.tahoe";
+      example = lib.literalExpression "config.local.tart.baseImageNames.xcode";
       description = ''
         Tart image for a job whose .gitlab-ci.yml names no `image:`, passed to
         gitlab-tart-executor's prepare stage as `--default-image` through

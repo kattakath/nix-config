@@ -106,10 +106,10 @@ they bite any future second account:
   enables `local.macosGithubRunner` (its `count` is set here) for the **`dontsell-ai`** org (see [`modules-darwin.md`](modules-darwin.md)
   § `github-runner.nix`) — nix-config's *own* CI is fully GitHub-hosted and uses no runner, but
   this Mac is not runner-free. Also configures the `tart-vms` capsule (in `mkDarwin`'s BASE module
-  list): **`local.tart.baseImages.tahoe`**, a digest-pinned Cirrus runner image kept as a local base
+  list): **`local.tart.baseImages.xcode`**, a digest-pinned Cirrus runner image kept as a local base
   by ONE owner, the `tart-base-images` agent (pull, host-key pin, GC of superseded `tr-base-*`).
   Base and pin are content-keyed by `oci@digest`, so a digest bump renames both
-  (`tart-base-image-setup-tahoe [image|pin|all]` pre-warms it). The Tart GitHub lane
+  (`tart-base-image-setup-<name> [image|pin|all]`, here `tart-base-image-setup-xcode`, pre-warms it). The Tart GitHub lane
   (`local.tart.githubRunners.*`) was retired 2026-12-10 after idle `dontsell-vm` was deleted
   ([`../macvm-readd-runbook.md`](../macvm-readd-runbook.md) restores it).
   Apple's 2-concurrent-VM budget is shared by a slot semaphore. Slots, pins and

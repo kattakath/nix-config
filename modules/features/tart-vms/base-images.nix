@@ -70,7 +70,7 @@ in
           options = {
             oci = lib.mkOption {
               type = lib.types.str;
-              example = "ghcr.io/cirruslabs/macos-runner:tahoe";
+              example = "ghcr.io/cirruslabs/macos-tahoe-xcode:27.2";
             };
             digest = lib.mkOption {
               type = lib.types.strMatching "sha256:[0-9a-f]{64}";
