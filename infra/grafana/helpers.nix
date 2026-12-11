@@ -61,9 +61,9 @@ rec {
   # The same hold in a rule's `for`: fleet-gauges-source-errors fires after a source has
   # errored through one whole hold.
   macHoldFor = "${toString macHoldHours}h0m0s";
-  # The unpushed-work RPO line, in hours: unpushed-report.py's --stale-hours default (the
-  # gauge counts against it; the rule only names it). Change both together.
-  unpushedStaleHours = 24;
+  # The unpushed-work RPO line, in hours: the same binding unpushed-report's --stale-hours
+  # default is filled from (the gauge counts against it; the rule only names it).
+  unpushedStaleHours = (import ../../modules/_lib/unpushed-rpo.nix).staleHours;
   # The board's fleet-gauges stamp turns AMBER past this many hours (may be stale, no rule
   # fires); RED is fleetGaugesStaleHours (operator's choice 2026-12-03, study D2).
   fleetGaugesAmberHours = 2;

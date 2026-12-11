@@ -26,14 +26,25 @@
 # be a second scanner, not a reuse. RETIRE this if one gains all-branch counts + JSON.
 #
 # git is nixpkgs', pinned here; the user's git config (core.sshCommand, includeIf) still applies.
+# --stale-hours' default is the RPO in ../modules/_lib/unpushed-rpo.nix, which the grafana
+# stack's unpushed rule also reads.
 {
   lib,
   writers,
   git,
 }:
-writers.writePython3Bin "unpushed-report" {
-  flakeIgnore = [
-    "E501"
-    "W503"
-  ];
-} (lib.replaceStrings [ "@git@" ] [ (lib.getExe git) ] (builtins.readFile ./unpushed-report.py))
+let
+  rpo = import ../modules/_lib/unpushed-rpo.nix;
+in
+writers.writePython3Bin "unpushed-report"
+  {
+    flakeIgnore = [
+      "E501"
+      "W503"
+    ];
+  }
+  (
+    lib.replaceStrings [ "@git@" "@staleHours@" ] [ (lib.getExe git) (toString rpo.staleHours) ] (
+      builtins.readFile ./unpushed-report.py
+    )
+  )
