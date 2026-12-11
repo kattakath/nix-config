@@ -15,7 +15,8 @@ file for any other subcommand.
 RPO (recovery point objective, the operator's ~one day): an ITEM is a local
 branch with commits on no remote, or a stash. Its age is that of its OLDEST
 such commit (committer date, so a rebase resets it), or the stash's own date.
-An item older than --stale-hours (24) is STALE, unless the exempt file lists
+An item older than --stale-hours (default: the RPO in modules/_lib/unpushed-rpo.nix,
+filled in at build time) is STALE, unless the exempt file lists
 it; exempt items are counted apart and never stale. Exempt file, read at run
 time from outside the repo (UNPUSHED_REPORT_EXEMPT, else
 $XDG_CONFIG_HOME/nix-config/recovery-rpo-exempt.txt), one entry per line:
@@ -541,8 +542,8 @@ def main():
     ap.add_argument("--no-remote-check", action="store_true", help="skip the ls-remote access probe (offline)")
     ap.add_argument("--timeout", type=int, default=20, help="seconds per remote probe (default 20)")
     ap.add_argument("--jobs", type=int, default=8)
-    ap.add_argument("--stale-hours", type=float, default=24,
-                    help="an unpushed branch or stash older than this is stale (default 24, the RPO)")
+    ap.add_argument("--stale-hours", type=float, default=float("@staleHours@"),
+                    help="an unpushed branch or stash older than this is stale (default %(default)g, the RPO)")
     ap.add_argument("--exempt-file", default=default_exempt_path(),
                     help="exempt list (default $UNPUSHED_REPORT_EXEMPT, else "
                          "$XDG_CONFIG_HOME/nix-config/recovery-rpo-exempt.txt); absent = nothing exempt")
