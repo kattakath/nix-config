@@ -200,21 +200,24 @@ Capsule README (the why; `ls` the directory for its files): [`modules/features/k
 Capsule README (the why; `ls` the directory for its files): [`modules/features/tart-vms/README.md`](../../modules/features/tart-vms/README.md).
 `slot-defaults.nix` is the one spelling of the two-guest slot budget's defaults.
 
-`macos` declares one local base image and a GitLab lane off this capsule (no GitHub lane), and both runner
-modules sit in `mkDarwin`'s **base list**, so EVERY `mkDarwin` composition evaluates them —
+`macos` declares one local base image and a GitLab lane off this capsule (no GitHub lane), and the runner
+module sits in `mkDarwin`'s **base list**, so EVERY `mkDarwin` composition evaluates it —
 the one exported host (`macos`) and the stranger-identity Mac that
 `checks.<system>.template-consumer` composes alike, not just the host that enables them.
 
 - **Owns:** `local.tart.gitlabRunner`, `local.tart.runnerSlots` / `local.tart.runnerStateDir`,
-  `local.tart.baseImages` (one pull/pin/GC owner), and five packages. The GitHub Tart lane
-  (`local.tart.githubRunners.*`) was retired 2026-12-10.
+  `local.tart.baseImages` (one pull/pin/GC owner), and two packages (`gitlab-tart-executor`,
+  `tart-gitlab-print-config`). Retired 2026-12-10, restorable from git history by
+  [`macvm-readd-runbook.md`](../macvm-readd-runbook.md): the GitHub Tart lane
+  (`local.tart.githubRunners.*`) and the `tart-vm` / `packer-plugin-tart` / `tart-guest-agent`
+  packages.
 - **Seam:** `capsuleModules.darwin` — the RAW seam, for a reason independent of `home.packages`
   ordering: the runner module and `base-images.nix` both do `imports = [ ./slots.nix ]`, and
   **the module system dedupes by PATH identity**. `deferredModule` would hand the base list an
   anonymous `{ imports = [ … ] }` wrapper instead of a deduplicable path.
-- **It imports its OWN nixpkgs** with the satellite's narrowed `allowUnfreePredicate` (exactly
-  `tart` / `packer` / `tart-guest-agent`) rather than riding a blanket `allowUnfree`, so a
-  **fourth** unfree package arriving via a nixpkgs bump still fails the build. The darwin modules
+- **It imports its OWN nixpkgs** with a narrowed `allowUnfreePredicate` (exactly `tart`, since
+  `packer` and `tart-guest-agent` left with their packages) rather than riding a blanket
+  `allowUnfree`, so a **second** unfree package arriving via a nixpkgs bump still fails the build. The darwin modules
   keep building against the HOST's pkgs.
 - **No `capsuleSources` seam since 2026-11-02.** Its one entry fed the `nix-gitlab-tart-*` PATH
   shims, retired because the GitLab runner already references the store paths directly.
@@ -227,15 +230,16 @@ the one exported host (`macos`) and the stranger-identity Mac that
   `nix-home-path-lint` hook has drifted from them: the header of
   `ast-grep/rules/nix-hardcoded-home-path.yml`.
 - **Checks:** the satellite's eval checks carried verbatim (minus `tart-vms-darwin-module`, retired
-  with `./darwin.nix`), five build checks folded into one
-  `tart-vms-packages`, plus a NEW `tart-vms-inert` — `compose.nix` had always ASSERTED IN PROSE
+  with `./darwin.nix`, and `tart-vms-runner-module` with the GitHub lane), the build checks folded
+  into one `tart-vms-packages`, plus a NEW `tart-vms-inert` — `compose.nix` had always ASSERTED IN PROSE
   that these modules are inert in every composition, and nothing measured it.
 - **`./darwin.nix` (`local.tart.vms.*`) was RETIRED 2026-11-02** — it had no consumer.
   [`macvm-readd-runbook.md`](../macvm-readd-runbook.md)'s step 1 restores it from git history.
 - **Stale prose inside `''…''` shell script bodies is left alone on purpose:** fixing it
   changes the script text → the drv → `darwin-system` and restarts a live agent. The GitHub
   lane's retirement left two such comments naming it (`gitlab-runner.nix`'s `runner` script,
-  `packages/gitlab-tart.nix`'s slot-wait note).
+  `packages/gitlab-tart.nix`'s slot-wait note), and the `tart-vm` packages' one more
+  (`packages/gitlab-tart.nix`'s "the `packages/tart-vm.nix` pattern").
 
 ### `media-cli` (wave 5) — the LARGEST, with the narrowest live surface
 

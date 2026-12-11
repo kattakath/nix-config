@@ -3,10 +3,8 @@
 > **Rehomed.** This was the standalone `github:kattakath/nix-tart-vms` flake
 > until **ADR-002 wave 5** absorbed it into this repo as
 > `modules/features/tart-vms/` ([`docs/monoflake-capsule-adr.md`](../../../docs/monoflake-capsule-adr.md)).
-> History stays in the archived origin repo. The text below is the satellite's
-> own README, kept because it is the only prose that explains *why* each piece
-> exists — read § Install for the in-tree spelling of every command, and treat
-> a `github:kattakath/nix-tart-vms#x` invocation further down as `nix run .#x`.
+> History stays in the archived origin repo. The text below started as the
+> satellite's own README; § Install has the in-tree spelling of every command.
 >
 > **Capsule rules that now apply to everything in here:** nothing in this
 > directory may reach outside it with a `..` path literal
@@ -14,29 +12,19 @@
 > `flake-module.nix` is the only file anything outside imports. That header is
 > the authoritative account of what moved and what did not.
 
-Declarative lifecycle + plug-and-play provisioning for
-[Tart](https://tart.run) **macOS guest VMs** on Apple Silicon, as a single Nix
-flake: one `tart-vm` CLI that creates/pulls/**bakes** a generic image,
-starts/stops/doctors it, and **bootstraps** it over SSH into *your* machine
-(your login user, upstream Nix, your nix-darwin flake, your key). The host-side
-`local.tart.vms.<name>` module was retired 2026-11-02 for having no consumer — see
-[`docs/macvm-readd-runbook.md`](../../../docs/macvm-readd-runbook.md) to restore it.
+Tart-VM-per-job CI on Apple Silicon: a declarative **GitLab** runner whose every
+job runs in a disposable [Tart](https://tart.run) macOS guest, the **local base
+images** those guests clone, and the host-wide **slot semaphore** that keeps
+every guest inside Apple's two-concurrent-macOS-VM budget.
 
-**Why this exists:** the Tart ecosystem has excellent pieces — Tart itself,
-cirruslabs' [packer plugin](https://github.com/cirruslabs/packer-plugin-tart)
-and [image templates](https://github.com/cirruslabs/macos-image-templates),
-the [guest agent](https://github.com/cirruslabs/tart-guest-agent) — but **no
-Nix flake stitches them into a lifecycle**: nixpkgs packages the `tart`
-binary, the guest agent is packaged nowhere, and "clone image → wait for SSH →
-create user → install Nix → activate flake → rotate password" is a runbook
-people re-type by hand. This flake is that runbook, mechanized and idempotent.
+**Retired, restorable from git history** via
+[`docs/macvm-readd-runbook.md`](../../../docs/macvm-readd-runbook.md):
 
-**Design principle — the image is operator-neutral; identity injects at
-bootstrap.** A pulled or baked image knows only a throwaway `admin`/`admin`
-setup user with SSH on. Everything that makes the VM *yours* — login name,
-flake, authorized key, passwords — arrives at `tart-vm bootstrap` time, from
-flags. So one image serves every operator, images stay shareable/cacheable,
-and no personal data is ever baked into a disk you might publish.
+| Piece | Retired |
+|---|---|
+| `local.tart.vms.<name>` host module (`darwin.nix`) | 2026-11-02 |
+| the GitHub Tart lane (`local.tart.githubRunners.*`) | 2026-12-10 |
+| the `tart-vm` lifecycle CLI (`create`/`pull`/`bake`/`bootstrap`/`doctor`), `packer-plugin-tart`, `tart-guest-agent`, the vanilla-tahoe Packer template | 2026-12-10 |
 
 ## Prerequisites
 
@@ -51,12 +39,10 @@ and no personal data is ever baked into a disk you might publish.
   > **THIS CAPSULE does not do Linux. `tart` DOES.** Two different statements;
   > collapsing them is precisely what went wrong.
   >
-  > **This capsule is still macOS-only — re-verified:** zero occurrences of
-  > "linux" in `packages/tart-vm.nix`,
-  > `gitlab-runner.nix`, `flake-module.nix` and `slots.nix`; `create` runs
-  > `tart create --from-ipsw=` and nothing else (`cmd_create` in `packages/tart-vm.nix`);
-  > `pull`/`bake`/`bootstrap` assume a macOS setup user (`admin`/`admin` → Setup
-  > Assistant / SSH). That is a real, deliberate limit of the wiring here.
+  > **This capsule is still macOS-only:** the guests it clones are Cirrus macOS
+  > runner images, and the retired `tart-vm` CLI's `create` ran
+  > `tart create --from-ipsw=` and nothing else. That is a real, deliberate limit
+  > of the wiring here.
   >
   > **What `tart` itself supports** — measured against the PINNED BINARY, which
   > is the authority here: nixpkgs packages a release tarball, not the Swift
@@ -104,11 +90,11 @@ and no personal data is ever baked into a disk you might publish.
   >
   > (No URL needed fixing. Upstream moved `cirruslabs/tart` →
   > `github.com/openai/tart`, which is what nixpkgs fetches, but this README
-  > never linked the tart repo — the `cirruslabs/*` links below are the packer
-  > plugin, image templates and guest agent, all still cirruslabs' own.)
+  > never linked the tart repo — the `cirruslabs/*` links here are cirruslabs'
+  > own.)
 - **Nix** with flakes enabled.
-- Disk space under `~/.tart/` — VM disks and IPSWs live there, **never** in
-  the Nix store or this repo.
+- Disk space under `~/.tart/` — VM disks live there, **never** in the Nix store
+  or this repo.
 
 ## Install — IN-TREE (there is no input any more)
 
@@ -116,8 +102,9 @@ Nothing to add to `flake.nix`. The capsule registers itself, so:
 
 | Was (satellite) | Is (in-tree) |
 |---|---|
-| `nix run github:kattakath/nix-tart-vms#tart-vm -- …` | `nix run .#tart-vm -- …` |
-| `packages.aarch64-darwin.tart-vm` | same attribute, on **this** flake |
+| `nix run github:kattakath/nix-tart-vms#tart-vm -- …` | retired 2026-12-10 (git history; see the re-add runbook) |
+| `packages.aarch64-darwin.{tart-vm,packer-plugin-tart,tart-guest-agent}` | retired 2026-12-10 (same) |
+| `packages.aarch64-darwin.{gitlab-tart-executor,tart-gitlab-print-config}` | same attributes, on **this** flake |
 | `darwinModules.default` / `.tart` | retired 2026-11-02 (git history; see the re-add runbook) |
 | `darwinModules.github-runner` / `.runner` | retired 2026-12-10 (git history; see the re-add runbook) |
 | `darwinModules.gitlab-runner` | `config.capsuleModules.darwin.tart-gitlab-runner` |
@@ -131,173 +118,22 @@ rather than assumes.
 Use it as a bare PATH in a module list, never wrapped: it and `base-images.nix`
 both `imports = [ ./slots.nix ]`, and the module system dedupes by **path identity**.
 
-## Quick start
-
-Two ways to get a generic image — a trust decision, not a convenience one:
-
-| | `tart-vm pull` (registry) | `tart-vm bake` (local Packer build) |
-|---|---|---|
-| **Source** | cirruslabs' prebuilt images on ghcr.io | Apple's signed IPSW, fetched from Apple's CDN |
-| **Trust** | You trust cirruslabs' build pipeline | You trust only Apple + cirruslabs' template at a hash-pinned rev (readable HCL) |
-| **Pin** | `--digest sha256:…` is **required** — bare `:latest` is refused | Template is fetched at a pinned rev + hash |
-| **Time** | Minutes (a large download) | ~1h (full macOS install + scripted Setup Assistant) |
-| **Result** | Identical either way: setup user `admin`/`admin`, SSH on | Identical either way |
-
-```sh
-# A) pull a prebuilt image, digest-pinned (resolve the digest once, then pin it)
-nix run .#tart-vm -- pull dev --image ghcr.io/cirruslabs/macos-tahoe-vanilla \
-  --digest sha256:<64-hex-from-the-registry>
-
-# B) or bake your own golden image from Apple's IPSW (see "Golden-image bake")
-nix run .#tart-vm -- bake dev
-
-# start it (shares ~/Downloads into the guest by default; --no-share to skip)
-nix run .#tart-vm -- start dev
-```
-
-## Bootstrap — plug-and-play provisioning
-
-Point `bootstrap` at the running generic VM and at *your* nix-darwin flake
-(the installable you'd run inside the guest to activate it — e.g. an app that
-wraps `darwin-rebuild switch`):
-
-```sh
-nix run .#tart-vm -- bootstrap dev \
-  --user alice \
-  --fullname "Alice Example" \
-  --flake github:alice/nix-config#devvm \
-  --authorized-key "ssh-ed25519 AAAA… alice@host" \
-  --drop-admin
-```
-
-What it does, over SSH, **idempotently** (each step probes before acting, so a
-failed run resumes where it stopped):
-
-1. waits for SSH as the image's setup user (password auth),
-2. creates `alice` as an admin with a random in-session password,
-3. grants her a secure token (from the setup admin's), ensures the home dir,
-4. plants the authorized key, writes a `NOPASSWD` sudoers drop-in
-   (host-driven re-activation has no TTY for a sudo prompt),
-5. installs upstream Nix (the NixOS nix-installer) if missing,
-6. runs `nix run github:alice/nix-config#devvm` **as alice** (skipped if
-   `/run/current-system` already exists; `--force-activate` overrides),
-7. rotates alice's password to a fresh random secret and prints it **once**
-   (store it immediately — it exists nowhere else),
-8. `--drop-admin` then deletes the setup admin, via alice's own session.
-
-Day-to-day after that:
-
-```sh
-nix run .#tart-vm -- ssh dev --user alice -- uname -a
-nix run .#tart-vm -- ssh dev --user alice -- nix run --refresh github:alice/nix-config#devvm
-nix run .#tart-vm -- doctor dev       # exit-coded health checks
-nix run .#tart-vm -- stop dev
-```
-
-Env overrides: `TART_VM_DISK_GB` / `TART_VM_CPUS` / `TART_VM_MEMORY_MB`
-(create defaults), `TART_VM_DOWNLOADS` (host dir shared as `Downloads`),
-`TART_VM_LOG_DIR`, `TART_VM_SSH_IDENTITY`, `TART_VM_IP_WAIT`.
-
-## The nix-darwin module — retired
-
-`local.tart.vms.<name>` (`./darwin.nix`: cpu/memory/shares and an optional
-start-at-login launchd agent behind a `nix-tart-vm-<name>` arg0 wrapper) was
-retired 2026-11-02, since no host composed it. Creating a VM stays imperative
-(`tart-vm create|pull|bake`) by design — disks and IPSWs never enter the Nix
-store. To bring the module back, follow step 1 of
-[`docs/macvm-readd-runbook.md`](../../../docs/macvm-readd-runbook.md).
-
-## Guest agent
-
-`packages.aarch64-darwin.tart-guest-agent` packages cirruslabs'
-[tart-guest-agent](https://github.com/cirruslabs/tart-guest-agent) (nixpkgs
-does not carry it) for use **inside** the guest: clipboard sync between host
-and guest (Apple's Virtualization.framework does not sync the pasteboard for
-macOS guests on its own), `tart exec` RPC, and `tart ip --resolver=agent`.
-Run it as a per-user LaunchAgent in the guest — pasteboard access needs a
-live GUI session, so a root LaunchDaemon cannot sync the clipboard:
-
-```nix
-# in the GUEST's nix-darwin config
-launchd.user.agents.tart-guest-agent.serviceConfig = {
-  Label = "org.cirruslabs.tart-guest-agent";
-  ProgramArguments = [ "${tartGuestAgentWrapper}/bin/nix-tart-guest-agent" ];
-  RunAtLoad = true;
-  KeepAlive = true;
-};
-```
-
-(with `nix-tart-guest-agent` a one-line `writeShellScriptBin` wrapper execing
-`tart-guest-agent --run-agent` — same arg0 rule as above.)
-
-## Golden-image bake
-
-`tart-vm bake` wraps `packer build` over cirruslabs' vanilla template,
-**fetched at a pinned rev + hash**
-([`packages/vanilla-tahoe-template.nix`](./packages/vanilla-tahoe-template.nix) —
-source repo, rev, license, and the one local delta, applied at build time, are
-recorded in its header). The pinned
-[`packer-plugin-tart`](./packages/packer-plugin-tart.nix) is pre-laid on
-`PACKER_PLUGIN_PATH`, so there is no `packer init` and no plugin download at
-bake time. The build fetches the macOS IPSW from Apple's CDN, boots it, and
-**types its way through Setup Assistant** via scripted keystrokes, ending in
-a generic image: setup user `admin`/`admin`, passwordless sudo, SSH and
-Screen Sharing on, auto-login, no sleep.
-
-```sh
-nix run .#tart-vm -- bake dev            # bakes, then renames to "dev"
-nix run .#tart-vm -- bake                # keeps the template's own vm_name
-nix run .#tart-vm -- bake dev --template ./my-fork.pkr.hcl
-```
-
-Do not touch the VM window while it runs — the keystroke script is blind.
-
-### Refreshing the template
-
-The `boot_command` is **release-specific**: it navigates *that* macOS
-release's Setup Assistant screens, so a newer IPSW usually needs a refreshed
-script. To refresh, bump the rev + hash in
-[`packages/vanilla-tahoe-template.nix`](./packages/vanilla-tahoe-template.nix)
-(`nix store prefetch-file <raw URL at the new rev>` prints the hash; a new
-release also changes the file name in the URL). The build drops the `ansible`
-stanza with `--replace-fail`, so it fails loudly if upstream reshaped it. If the
-plugin floor moved, bump
-[`packages/packer-plugin-tart.nix`](./packages/packer-plugin-tart.nix) too.
-
-## Commands
-
-| Subcommand | Role |
-|---|---|
-| `create` | `tart create --from-ipsw` + `tart set` cpu/ram (manual Setup Assistant path) |
-| `pull` | `tart clone` a registry image — **digest pin required**, `:latest` refused |
-| `bake` | Packer golden-image build from Apple's IPSW (pinned template) |
-| `start` | Detached `tart run` + VirtioFS dir share + DHCP IP wait |
-| `stop` / `ip` / `ssh` / `list` | What they say |
-| `doctor` | Exit-coded health checks (tart, packer+plugin, VM state, share dir) |
-| `bootstrap` | The plug-and-play chain above |
-
-VM name is always a parameter: leading positional (`tart-vm start dev`) or
-`--vm dev` — nothing is hardcoded.
-
 ## Security model
 
-- **No secret ever lands in the Nix store, git, or an image.** The one
-  credential this tool creates — the login user's final password — is
-  generated in-session, printed exactly once to your terminal, and stored
-  nowhere.
-- **Registry pulls are digest-pinned by force.** A moving tag (`:latest`
-  included) can be repointed by the registry owner at any time; `pull`
-  refuses to proceed without `--digest sha256:…`.
-- **Bake trusts less:** Apple's signed IPSW + a readable, hash-pinned
-  HCL template + a hash-pinned plugin binary (checked against upstream's
-  published SHA256SUMS).
+- **No secret ever lands in the Nix store, git, or an image.** The GitLab
+  runner token is read from a runtime file at agent start and rendered into a
+  0600 config; nothing else here handles a credential.
+- **Base images are digest-pinned by force.** `local.tart.baseImages.<name>.digest`
+  must match `sha256:…` at eval; a moving tag alone is refused.
+- **Guests are host-key pinned.** Every guest of a base shares one SSH host key,
+  pinned once by a throwaway boot and checked under `StrictHostKeyChecking=yes`.
 - Details and reporting: the repo-root [`SECURITY.md`](../../../SECURITY.md) —
   this capsule has no policy of its own (the archived `nix-tart-vms` satellite
   carried one; absorption folded reporting into the mono-repo's single policy).
 
 ## Used in production
 
-The machinery here is extracted and generalized from
+The machinery here was extracted and generalized from
 **[kattakath/nix-config](https://github.com/kattakath/nix-config)**, where it
 ran a persistent `macvm` sandbox guest until 2026-09-05 (see its
 [`docs/macvm-readd-runbook.md`](https://github.com/kattakath/nix-config/blob/main/docs/macvm-readd-runbook.md)
@@ -406,8 +242,6 @@ the privileged `localnetworkhelper` or the RFC1918 pre-allow.
 
 ## License
 
-MIT © Ismail Kattakath — except the Packer template that
-[`packages/vanilla-tahoe-template.nix`](./packages/vanilla-tahoe-template.nix)
-fetches, which is MIT-licensed
-[cirruslabs/macos-image-templates](https://github.com/cirruslabs/macos-image-templates)
-(attribution in that file's header).
+MIT © Ismail Kattakath — except the host-key-pin code from
+[a1678991/github-tart-runner](https://github.com/a1678991/github-tart-runner)
+(MIT; notice preserved in `packages/tart-base-images.nix`).

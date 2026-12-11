@@ -38,7 +38,8 @@ Found by `git grep -l determinate` on 2026-11-27:
 - **darwin:** `modules/darwin/{core,github-runner,store-clean}.nix`, `hosts/macos.nix`.
 - **NixOS:** `modules/nixos/{core,nix-cache}.nix` (the `install.determinate.systems` substituter and
   `/etc/determinate/config.json`).
-- **Install paths:** `bootstrap.sh` (a new Mac) and the `tart-vms` capsule's `tart-vm.nix` (CI guests).
+- **Install paths:** `bootstrap.sh` (a new Mac) and the `tart-vms` capsule's `tart-vm.nix` (CI guests;
+  retired 2026-12-10, [`macvm-readd-runbook.md`](macvm-readd-runbook.md) restores it).
 - **CI:** `nix-ci{,-impl}.yml`, `warm-raspberry-cache.yml`, `no-build-change.yml`,
   `update-flake-lock.yml` and `flakehub-publish.yml`. CI can stay on Determinate independently. It
   then tests a Nix the hosts no longer run, which is the gap `nix-ci-impl.yml` closed on 2026-09-21.
