@@ -13,7 +13,13 @@ case makes a model call. Each case is named; any failure exits 1.
   install-unchanged-no-smoke      same bytes again: no smoke, even when offline
   install-smoke-fail-keeps-old    a failing smoke restores the previous file and exits non-zero
   install-invalid-keeps-old       an invalid candidate never reaches the target or the smoke
+  smoke-no-user-layer-fails       inspect exits 0 but drops ~/.grok/config.toml's layer: restore, exit 1
+  smoke-hook-load-error-fails     inspect exits 0 but reports hookLoadErrors: restore, exit 1
+  smoke-unparseable-fails         inspect exits 0 with no JSON: restore, exit 1
+  smoke-no-config-file-ok         no config.toml (a fresh Mac): no user layer is expected
+The stub prints $STUB_JSON (a file) when set, else a healthy inspect naming the target's config.toml.
 """
+import json
 import os
 import subprocess
 import sys
@@ -59,11 +65,19 @@ check(r.returncode == 0, "validate-accepts-rendered-file " + r.stderr.strip())
 
 # A stub grok: counts its calls in a file, and exits with $STUB_EXIT (default 0).
 calls = os.path.join(tmp, "calls")
+target = os.path.join(tmp, "home", ".grok", "sandbox.toml")
+user_cfg = os.path.join(os.path.dirname(target), "config.toml")
+os.makedirs(os.path.dirname(target))
+open(user_cfg, "w").close()
+layers = lambda *user: {"layers": [{"role": "system-managed", "path": "/etc/grok/managed_config.toml"}]
+                        + [{"role": "user", "path": p} for p in user]}
+healthy = write("healthy.json", json.dumps({"configSources": layers(user_cfg), "hooks": []}))
 stub = write(
     "grok",
     f"#!{sys.executable} -I\n"
     "import os, sys\n"
     f"open({calls!r}, 'a').write(' '.join(sys.argv[1:]) + '\\n')\n"
+    f"sys.stdout.write(open(os.environ.get('STUB_JSON') or {healthy!r}).read())\n"
     "sys.exit(int(os.environ.get('STUB_EXIT', '0')))\n",
 )
 os.chmod(stub, 0o755)
@@ -77,7 +91,6 @@ def ncalls():
     return len(open(calls).read().splitlines()) if os.path.exists(calls) else 0
 
 
-target = os.path.join(tmp, "home", ".grok", "sandbox.toml")
 cand1 = write("cand1.toml", good)
 cand2 = write("cand2.toml", good.replace("/run/agenix", "/run/agenix.d"))
 env_ok = dict(os.environ, STUB_EXIT="0")
@@ -112,6 +125,26 @@ check(
     r.returncode != 0 and body(target) == good and ncalls() == 2,
     f"install-invalid-keeps-old (rc {r.returncode}, calls {ncalls()})",
 )
+
+# Inspect exits 0 even when the profile blinds Grok to its own config, trust or hooks (a `deny`
+# on them, measured 2026-12-11): the smoke must read the JSON, not only the exit code.
+for name, doc in [
+    ("smoke-no-user-layer-fails", {"configSources": layers(), "hooks": []}),
+    ("smoke-hook-load-error-fails", {"configSources": layers(user_cfg),
+                                     "hookLoadErrors": ["failed to read hook file ~/.grok/hooks: Operation not permitted (os error 1)"]}),
+    ("smoke-unparseable-fails", None),
+]:
+    n = ncalls()
+    bad = write(name + ".json", json.dumps(doc) if doc else "not json\n")
+    r = inst(cand2, dict(os.environ, STUB_EXIT="0", STUB_JSON=bad))
+    check(
+        r.returncode != 0 and body(target) == good and ncalls() == n + 1,
+        f"{name} (rc {r.returncode}, calls {ncalls() - n}) {r.stderr.strip()[-160:]}",
+    )
+
+os.unlink(user_cfg)
+r = inst(cand2, dict(os.environ, STUB_EXIT="0", STUB_JSON=write("nouser.json", json.dumps({"configSources": layers()}))))
+check(r.returncode == 0 and body(target) == open(cand2).read(), f"smoke-no-config-file-ok (rc {r.returncode}) {r.stderr.strip()}")
 
 tdir = os.path.dirname(target)
 leftovers = [n for n in (os.listdir(tdir) if os.path.isdir(tdir) else []) if n != "sandbox.toml"]
