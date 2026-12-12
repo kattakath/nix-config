@@ -16,9 +16,12 @@ signed out and with no model call (measured 2026-12-11, 1.0.92). It replaced `-p
 because /etc/grok/requirements.toml pins the profile (ADR-025 phase 3): a fresh Mac is not yet
 signed in, a model smoke fails, the new file is removed, and with the pin naming a missing
 profile even `grok login` refuses to start, a lock-out with no way back but a rollback.
+Exit 0 is not enough: the JSON must still list ~/.grok/config.toml's user layer (when that
+file exists) and no hookLoadErrors (`loads_own_files`).
 A failing smoke renames the old file back and exits 1, which aborts activation. It still runs
 ONLY when the bytes change. It runs from a fresh empty folder so no project config joins in.
 """
+import json
 import os
 import shutil
 import subprocess
@@ -72,6 +75,29 @@ def validate(path):
         die(f"{path} is not a valid Grok sandbox file:\n  " + "\n  ".join(errs))
 
 
+def loads_own_files(stdout, user_config):
+    """(ok, reason) from `inspect --json`: Grok must still read its own config and hooks.
+
+    Inspect exits 0 even when the profile blinds Grok to them (a `deny` on config.toml drops
+    the user layer; one on hooks/ fails hook loading with EPERM; measured 2026-12-11, 1.0.92).
+    Trust is NOT judged: the smoke runs in a fresh, never-trusted folder, where
+    `projectTrusted` is false either way.
+    """
+    try:
+        doc = json.loads(stdout)
+        layers = doc["configSources"]["layers"]
+    except (ValueError, KeyError, TypeError) as e:
+        return False, f"inspect --json printed no usable report ({e}): {stdout.strip()[-300:]}"
+    if os.path.isfile(user_config):
+        want = os.path.realpath(user_config)
+        if not any(l.get("role") == "user" and os.path.realpath(l.get("path", "")) == want for l in layers):
+            return False, f"inspect lists no user config layer for {user_config}: Grok cannot read it under this profile"
+    errs = doc.get("hookLoadErrors") or []
+    if errs:
+        return False, "inspect reports hookLoadErrors:\n  " + "\n  ".join(map(str, errs))
+    return True, ""
+
+
 def install(grok, profile, target, candidate):
     new = open(candidate, "rb").read()
     errs = problems(new)
@@ -102,6 +128,8 @@ def install(grok, profile, target, candidate):
             cwd=work, capture_output=True, text=True, timeout=SMOKE_TIMEOUT,
         )
         ok, detail = r.returncode == 0, (r.stderr or r.stdout).strip()[-800:]
+        if ok:
+            ok, detail = loads_own_files(r.stdout, os.path.join(tdir, "config.toml"))
     except (OSError, subprocess.TimeoutExpired) as e:
         ok, detail = False, str(e)
     finally:

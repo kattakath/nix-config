@@ -287,7 +287,7 @@ in the repo can catch that; see that fixture file's header for the measurement.
   never-negotiable rules and whose § COVERAGE LIMIT records that managed settings do not
   reach an Anthropic-hosted cloud session.
 - **`grok-sandbox.nix`** (macos with `local.grokManagedConfig`) — Grok's `fleet-guard`
-  sandbox profile in `~/.grok/sandbox.toml` (`extends = "devbox"`), whose kernel `deny` is
+  sandbox profile in `~/.grok/sandbox.toml` (`workspace` base + `read_write = ["~"]`), whose kernel `deny` is
   rendered from `_lib/secret-read-paths.nix` plus Grok's own profile and pins, and
   `GROK_SANDBOX=fleet-guard` as the session default. A PLAIN file: activation validates it,
   swaps it in atomically and smoke-tests the profile only when the bytes change, with a

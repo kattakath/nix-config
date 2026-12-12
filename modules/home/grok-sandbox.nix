@@ -9,15 +9,17 @@
 # § Globs in deny), so it would not reach the Drive folder it names. Grok's own sandbox.toml and
 # requirements.toml are added, so a session cannot rewrite its own profile or pins.
 #
-# `extends = "devbox"`, not `workspace` (ADR-025 § Never): fleet scripts write under $HOME, and
-# `workspace` refused a write to ~/.cache (measured 2026-12-11, Grok 1.0.92). The cost, stated:
-# devbox skips Grok's built-in write-protection of `mustStayReadable` below (18-sandbox.md
-# § Direct global write protection), and no custom-profile field can restore it on this base
-# (measured 2026-12-11, Grok 1.0.92, ADR-025 § Gaps): `read_only` is an additive directory
-# grant, so it skips a file entry and cannot take `hooks/` out of devbox's write grant on its
-# parent; `deny` is read+write and the sandbox covers Grok's own process (§ How It Works), so
-# Grok then loses its user config layer, folder trust (project hooks with it) and global hooks.
-# Hence these paths stay OUT of `deny`; checks.<system>.grok-managed-config gates that.
+# `extends = "workspace"` plus `read_write = ["~"]` (operator lifted ADR-025's "never workspace",
+# 2026-12-11). The base keeps Grok's built-in kernel write-deny of its config, trust and hooks
+# files, `mustStayReadable` below, while Grok and its hooks still read them (18-sandbox.md
+# § Direct global write protection). `devbox` drops that protection, and no profile field can
+# restore it there: `read_only` is an additive directory grant, and `deny` also blocks Grok's
+# own reads, because the sandbox covers the grok process itself (§ How It Works). `read_write =
+# ["~"]` gives back the $HOME writes fleet scripts need (bare `workspace` refused ~/.cache).
+# Measured 2026-12-11 on Grok 1.0.92, model-free: nix builds still run through the daemon. Writes
+# devbox allowed outside $HOME and the temp dirs (/Applications, /Users/Shared, /opt/homebrew,
+# /Library/Caches) are refused, and no fleet script writes there (ADR-025 § Gaps).
+# `mustStayReadable` stays OUT of `deny`; checks.<system>.grok-managed-config gates that.
 #
 # A PLAIN FILE, written by activation, never a store link: an unknown key or an unreadable file
 # makes Grok ignore the WHOLE sandbox.toml (18-sandbox.md § Custom Profiles), so every write is
@@ -42,7 +44,8 @@ let
 
   rendered = (pkgs.formats.toml { }).generate "grok-sandbox.toml" {
     profiles.${profile} = {
-      extends = "devbox";
+      extends = "workspace";
+      read_write = [ "~" ];
       deny =
         secretPaths.absolute
         ++ map (p: "~/${p}") secretPaths.underHome

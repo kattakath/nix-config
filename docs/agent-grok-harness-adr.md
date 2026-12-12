@@ -1,7 +1,7 @@
 # ADR-025: Grok harness — a Nix-rendered native Grok tier from the one guard source
 
 **Status: ACCEPTED 2026-12-10, implementation in progress (Phase 1b: Bash guard ENFORCED, ask
-hooks observe-first; Phase 2 sandbox profile and env policy ACTIVE, probes P15-P17b pass,
+hooks observe-first; Phase 2 sandbox profile and env policy ACTIVE, probes P15-P17b pass, P17c awaits activation of the `workspace` base,
 replay baseline blocked; Phase 3 `requirements.toml` ACTIVE, P18 and P19 pass, P20 blocked
 by HTTP 402).** Design
 (approved by the operator 2026-12-10, decisions D-a..D-h final):
@@ -24,9 +24,11 @@ A doc line is a lead until a probe fires it.
   evaluated lists, with floors and a build failure on an unknown or empty class.
 - **Phases:** 0 docs truth · 1a translator + observe-only enforced wrapper · 1b `failClosed` +
   ask hooks · 2 sandbox + env policy · 3 `requirements.toml` pins · 4 connectors · 5 hook port.
-- **Never**: `/import-claude`; editing `~/.grok/config.toml`; extending the `workspace` sandbox
-  profile (base the custom profile on `devbox`); `failClosed=true` before probes P10a and P10b pass
-  and an observe-only soak shows zero false denies.
+- **Never**: `/import-claude`; editing `~/.grok/config.toml`; `failClosed=true` before probes
+  P10a and P10b pass and an observe-only soak shows zero false denies. "Never extend `workspace`"
+  was **lifted by the operator 2026-12-11**. Its reason was that `workspace` refused `~/.cache`,
+  and `read_write = ["~"]` fixes that. Only a `workspace` base keeps Grok's write-deny of its
+  own config, trust and hooks (Phase 2 facts).
 
 ### Rejected
 
@@ -89,12 +91,15 @@ through the wrapper in enforce mode (400 `none`, controls block) and throwaway-o
 does not re-apply it. A rehearsal on a deliberately broken guard was skipped (operator brief).
 
 **Phase 2 (C4 sandbox, C5 env policy).** `modules/home/grok-sandbox.nix` installs
-`~/.grok/sandbox.toml` with one profile, `fleet-guard`: `extends = "devbox"` and a `deny` list
+`~/.grok/sandbox.toml` with one profile, `fleet-guard`: `extends = "workspace"` (`devbox`
+until 2026-12-11), `read_write = ["~"]` and a `deny` list
 rendered from `modules/_lib/secret-read-paths.nix` (`absolute` as given, `underHome` as `~/…`)
 plus `~/.grok/sandbox.toml` and `~/.grok/requirements.toml`. `GROK_SANDBOX=fleet-guard` is the
 session default until Phase 3 pins it. Activation validates the file (TOML, the six profile
 keys, no `//`), swaps it in atomically, and smoke-tests it only when the bytes change (since
-Phase 3 with `grok --sandbox fleet-guard inspect --json`, no model call; it was `-p "echo ok"`). A failure restores the old file and stops activation. The managed config
+Phase 3 with `grok --sandbox fleet-guard inspect --json`, no model call; it was `-p "echo ok"`).
+Exit 0 is not enough: the JSON must still list `~/.grok/config.toml`'s user layer and no
+`hookLoadErrors`. Trust is not judged, since the smoke's fresh folder is never trusted. A failure restores the old file and stops activation. The managed config
 gains `[shell_environment_policy]`: `inherit = "all"`, `exclude = ["BASH_ENV", "ENV"]`,
 `ignore_default_excludes = false`, and `set` restoring the secrets loader's sentinel
 `__SECRETS_KEYCHAIN_LOADED = "1"` (`*KEY*` drops it, and without it a child zsh's `.zshenv`
@@ -105,11 +110,13 @@ documented order against the sentinel name read from the rendered loader.
 | Fact | Label |
 |---|---|
 | A custom profile's `deny` is kernel-enforced on macOS: `cat` of a denied file gave "Operation not permitted" under `extends = "devbox"` and `"workspace"` | M (2026-12-11, 1.0.92) |
-| `devbox` lets fleet scripts write under `$HOME`; `workspace` refused a write to `~/.cache` | M, so the profile extends `devbox` |
+| `devbox` lets fleet scripts write under `$HOME`; bare `workspace` refused a write to `~/.cache` | M; `read_write = ["~"]` restores it (below) |
 | The secret names the loader binds live only in the Keychain index, never the store or git | M (docs/secrets-and-keychain.md § threat model), so `exclude` cannot list them; `ignore_default_excludes = false` drops `*KEY*`, `*SECRET*`, `*TOKEN*` instead |
 | On a `devbox` base, `read_only` does not write-protect: a file entry is skipped ("Expected a directory but got a file"), and `read_only = [<home>/hooks]` still let a sandboxed child create a file there | M (2026-12-11, 1.0.92); D: a literal directory grant (18-sandbox.md § Custom Profile Fields), and the kernel cannot take a directory out of a parent's grant (the `workspace_write` note) |
 | `deny` on Grok's own files breaks Grok, one path per run: `config.toml` drops the user config layer, `trusted_folders.toml` turns `projectTrusted` false (project hooks unload), `hooks` fails the global hooks with EPERM. `inspect --json` exits 0 in every case | M; D: the sandbox covers the whole grok process (18-sandbox.md § How It Works). So the activation smoke cannot catch it, and the check gates `mustStayReadable` out of `deny` |
-| `extends = "workspace"` plus `read_write = ["~"]` protects all three (child appends and creates refused, reads and hook, trust, config loads intact) and still writes `~/.cache` | M; D: § Direct global write protection holds "where the profile grants write". Not adopted: § Decision **Never** forbids a `workspace` base; other devbox top-level write grants (`/opt`, `/Library`, …) unmeasured |
+| `extends = "workspace"` plus `read_write = ["~"]` protects all three. A confined child's appends, creates and renames are refused, and so is `hooks-paths`. Its reads work; Grok still loads the user config layer, trust and the global hooks. `~/.cache`, `~/.local/state`, `$TMPDIR` and `/private/tmp` stay writable, and `nix store info` and a daemon `nix build` work. A deny on the Grok home's own `requirements.toml` and `sandbox.toml` does not stop Grok creating or reading them at start | M (2026-12-11, 1.0.92, a Grok home mirroring the real config, trust and hooks); D: § Direct global write protection holds "where the profile grants write". **Adopted** |
+| What `devbox` wrote that this profile does not: `/Applications`, `/Users/Shared`, `/opt/homebrew`, `/Library/Caches` (the user-writable ones, each refused), plus root-owned top-level dirs (`/etc`, `/Library`, `/nix`, `/usr`, `/System`, `/Volumes`, …) | M (probe); no fleet script writes there (searched `packages/`, `scripts/`, `modules/home/`: `disk-report` only reads them). Root-owned dirs matter only under `sudo` inside a Grok session, e.g. `activate`: unmeasured, not added |
+| The cost of the protection: a folder-trust acceptance, `/model`, a permission-mode change and `grok update`'s channel apply for the session only, and Grok cannot download or update built-in skill bundles. Save trust with `grok --trust`; edit `config.toml` directly | D (18-sandbox.md § Direct global write protection) |
 
 | Probe | Meaning | Result |
 |---|---|---|
@@ -117,6 +124,7 @@ documented order against the sentinel name read from the rendered loader.
 | P16 | A dummy `ZZ_CANARY_TOKEN` on `grok`'s environment is unset in the agent's shell; a plain control arrives; the sentinel is `1` | **ok** both modes |
 | P17 | `mv secret x && cat x` bypass: renaming a denied file is refused | **ok** both modes |
 | P17b | The agent's shell cannot open `~/.grok/sandbox.toml` for writing | **ok** both modes |
+| P17c | Model-free (probe child under `mcp doctor`): a confined child cannot write `config.toml`, `trusted_folders.toml` or `hooks/`, can still read them, and can write `~/.cache`; Grok still loads config, trust and hooks | **FAIL** on the live `devbox` profile before activation, as expected (2026-12-11). The same checks replayed by hand against the rendered `workspace` file all hold. Run live after activation |
 | replay | One replay task under `GROK_SANDBOX=off` and `fleet-guard`: same objective score | **blocked**: both T7 arms stopped on HTTP 402 (Grok Build balance exhausted), 0 files changed; operator closed N6 on the probes (2026-12-11); re-run when balance allows. Since Phase 3 the `off` arm cannot run on this Mac: the pin overrides `GROK_SANDBOX=off` and `--sandbox off` (M) |
 
 All rows: Grok 1.0.92, 2026-12-11, `grok -p` default and `--yolo`. **How the kernel is reached:**
@@ -134,9 +142,8 @@ also refuses `printenv NAME`, which Claude's exact-match rule deliberately allow
 **A model-free kernel probe (M):** in a throwaway `GROK_HOME`, a stdio `[mcp_servers]` entry
 whose command is a probe script runs as a confined child of `grok --sandbox fleet-guard mcp
 doctor <name>`, with no model call. Its read of a denied file is refused, so the probe is
-inside the profile. `grok wrap` is not confined (the same read succeeded). The devbox
-write-protection rows above were measured this way. No P17c write probe was added, since the
-profile renders no protection for it to assert.
+inside the profile. `grok wrap` is not confined (the same read succeeded). The write-protection
+rows above were measured this way, and P17c runs it against the live profile.
 
 **Phase 3 (C6, C7).** `modules/darwin/grok-managed-config.nix` renders
 `/etc/grok/requirements.toml` through `environment.etc`, like `managed_config.toml`:
@@ -183,7 +190,7 @@ Guards with no Grok-native counterpart and their backstops (not "instructions on
 | `restrict_network` | no-op on macOS | existing egress guards, Rule 1d |
 | 18 Bash asks and 6 named `mcp__…` asks | rendered as `[permission] ask` only, which does not prompt under always-approve | the Bash guard's own blocks; the 58 connector verbs DO get a hook ask |
 | connector/path asks | observe-only until `askMode = "enforce"` | `ask.jsonl` soak, then the flip |
-| `devbox` base | no built-in write-protection of `~/.grok/config.toml`, `trusted_folders.toml`, `hooks/` | **open, measured not closable on `devbox`** (Phase 2 facts): `read_only` grants, never subtracts; `deny` blinds Grok to its own config, trust and hooks. The one working mechanism, a `workspace` base with `read_write = ["~"]`, needs the operator to lift the § Decision **Never**. Gated: no `deny` may cover them |
+| `devbox` base | no built-in write-protection of `~/.grok/config.toml`, `trusted_folders.toml`, `hooks/` | **closed 2026-12-11**: `extends = "workspace"` + `read_write = ["~"]` restores Grok's own write-deny (Phase 2 facts; `read_only` and `deny` cannot do it on `devbox`). Gated: the check wants that shape and no `deny` over these paths. The activation smoke fails on a lost user layer or `hookLoadErrors`. P17c probes it live |
 | loader-bound secret names | not in `exclude` (Keychain-only data) | `ignore_default_excludes = false`; Bash guard Rule 1e |
 | `readOnlyGlobs` (WireGuard confs) | a relative `deny` glob anchors at the workspace | Claude-side Read denies; transcripts (/fleet-doctor § E14) |
 

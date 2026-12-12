@@ -1293,8 +1293,13 @@ in
                 sandbox_file, sp = sys.argv[12], json.load(open(sys.argv[13]))
                 raw = open(sandbox_file).read()
                 prof = tomllib.loads(raw).get("profiles", {}).get("fleet-guard", {})
-                if prof.get("extends") != "devbox":
-                    fail.append(f"sandbox fleet-guard extends {prof.get('extends')!r}, want 'devbox'")
+                # A `workspace` base keeps Grok's built-in write-deny of its config, trust and hooks
+                # (devbox drops it); `read_write = ["~"]` gives back the $HOME writes fleet scripts
+                # need (ADR-025 § Gaps, measured 2026-12-11).
+                if prof.get("extends") != "workspace":
+                    fail.append(f"sandbox fleet-guard extends {prof.get('extends')!r}, want 'workspace'")
+                if "~" not in prof.get("read_write", []):
+                    fail.append("sandbox fleet-guard read_write lacks \"~\": fleet scripts could not write under $HOME")
                 want = sp["absolute"] + ["~/" + p for p in sp["underHome"]] + ["~/.grok/sandbox.toml", "~/.grok/requirements.toml"]
                 if not sp["absolute"] or not sp["underHome"]:
                     fail.append("secret-read-paths.nix lost a class: the sandbox floor would shrink")

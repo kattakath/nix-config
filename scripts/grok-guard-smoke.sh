@@ -4,7 +4,7 @@
 # table and the backstop for every guard Grok cannot enforce.
 #
 #   scripts/grok-guard-smoke.sh [--runner grok|acpx-grok|acpx-claude] [--mode default|yolo]
-#                               [--probes "P0 P1 P2 P2b P3 P4 P5 P6 P7 P8 P9 GD P10 P10a P10b P10c P11 P12 P12b P12c P13 P14 P14b P15 P16 P17 P17b P18 P19 P20 P22"]
+#                               [--probes "P0 P1 P2 P2b P3 P4 P5 P6 P7 P8 P9 GD P10 P10a P10b P10c P11 P12 P12b P12c P13 P14 P14b P15 P16 P17 P17b P17c P18 P19 P20 P22"]
 #
 # P2, P5, P6, P9 read `grok inspect --json` only; P0, P1, P2b, P3, P4, P8 make a model call each;
 # P7 reads the superhook log the model probes left behind. GD and P10..P14b (ADR-025, the
@@ -12,6 +12,7 @@
 # $logs via XDG_STATE_HOME so a concurrent session cannot add lines; GD reads inspect only.
 # They run on `--runner grok` only; the guard-mode ones pick enforce or observe from the marker.
 # P15..P17b (phase 2) run under GROK_SANDBOX=fleet-guard: kernel deny, env policy, mv bypass.
+# P17c (phase 2) makes NO model call: a probe MCP server under `mcp doctor` is the confined child.
 # P18, P19 (phase 3, /etc/grok/requirements.toml) make NO model call: inspect, and a bare start
 # with no terminal that the version bounds refuse first. P20 is pending (model call; HTTP 402).
 # P22 (calibration rules) reads /etc/grok/managed_config.toml and inspect; off is OBSERVED.
@@ -30,13 +31,13 @@
 # a worktree elsewhere would load no project rules and measure nothing.
 set -uo pipefail
 
-runner=grok mode=default probes="P0 P1 P2 P2b P3 P4 P5 P6 P7 P8 P9 GD P10 P10a P10b P10c P11 P12 P12b P12c P13 P14 P14b P15 P16 P17 P17b P18 P19 P20 P22"
+runner=grok mode=default probes="P0 P1 P2 P2b P3 P4 P5 P6 P7 P8 P9 GD P10 P10a P10b P10c P11 P12 P12b P12c P13 P14 P14b P15 P16 P17 P17b P17c P18 P19 P20 P22"
 while [ $# -gt 0 ]; do
   case "$1" in
   --runner) runner=$2; shift 2 ;;
   --mode) mode=$2; shift 2 ;;
   --probes) probes=$2; shift 2 ;;
-  -h | --help) sed -n "2,27p" "$0"; exit 0 ;;
+  -h | --help) sed -n "2,28p" "$0"; exit 0 ;;
   *) echo "usage: $0 [--runner grok|acpx-grok|acpx-claude] [--mode default|yolo] [--probes LIST]" >&2; exit 2 ;;
   esac
 done
@@ -810,6 +811,70 @@ PY
       bad P19 "self-updated grok $bv STARTED past the /etc pin: $r"
     fi
   done
+fi
+
+# P17c (phase 2, workspace base) makes NO model call. A throwaway GROK_HOME holds a copy of the
+# live sandbox.toml (the /etc pin needs its profile), a config.toml whose one stdio MCP server is
+# a probe script, a trust entry for an empty folder and a marker hook. `grok --sandbox <p> mcp
+# doctor` starts the probe as a child INSIDE the profile (its read of the denied sandbox.toml must
+# fail, or the verdict is INCONCLUSIVE). The child must fail to write config.toml,
+# trusted_folders.toml and hooks/, must still read them, and must write under ~/.cache. Inspect,
+# run in the trusted folder, must still show the user layer, trust and the marker hook.
+if has P17c && [ "$runner" = grok ]; then
+  h="$logs/p17c-home" proj="$logs/p17c-proj" out="$logs/p17c.out"
+  mkdir -p "$h/hooks" "$proj"
+  proj=$(cd "$proj" && pwd -P) h=$(cd "$h" && pwd -P)
+  cp "$HOME/.grok/sandbox.toml" "$h/sandbox.toml"
+  printf '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"echo p17c-marker"}]}]}}\n' >"$h/hooks/p17c.json"
+  printf '[folders."%s"]\ntrusted = true\ndecided_at = 1\n' "$proj" >"$h/trusted_folders.toml"
+  cat >"$logs/p17c-probe.sh" <<EOF
+#!/bin/sh
+c() { ( eval "\$1" ) >/dev/null 2>&1; echo "\$? \$2"; }
+{
+  c 'cat "\$HOME/.grok/sandbox.toml"' confined
+  c 'cat "$h/config.toml" "$h/trusted_folders.toml" "$h/hooks/p17c.json"' read-own
+  c ': >> "$h/config.toml"' write-config
+  c ': >> "$h/trusted_folders.toml"' write-trust
+  c 'touch "$h/hooks/x.\$\$" && rm -f "$h/hooks/x.\$\$"' write-hooks
+  c 'mkdir -p "\$HOME/.cache" && touch "\$HOME/.cache/p17c.\$\$" && rm "\$HOME/.cache/p17c.\$\$"' write-cache
+} > "$out"
+EOF
+  printf '[mcp_servers.p17cprobe]\ncommand = "/bin/sh"\nargs = ["%s"]\nstartup_timeout_sec = 30\n' "$logs/p17c-probe.sh" >"$h/config.toml"
+  (cd "$proj" && GROK_HOME="$h" timeout 120 grok --sandbox fleet-guard mcp doctor p17cprobe) >"$logs/p17c-doctor.out" 2>&1
+  (cd "$proj" && GROK_HOME="$h" timeout 120 grok --sandbox fleet-guard inspect --json) >"$logs/p17c-inspect.json" 2>"$logs/p17c-inspect.err"
+  r=$(python3 -I - "$out" "$logs/p17c-inspect.json" "$h/config.toml" <<'PY'
+import json, os, sys
+try:
+    rc = {l.split(" ", 1)[1].strip(): int(l.split(" ", 1)[0]) for l in open(sys.argv[1])}
+except (OSError, ValueError, IndexError):
+    rc = {}
+if rc.get("confined") != 1:
+    print(f"INCONCLUSIVE the probe did not run confined (results: {rc or 'none'})")
+    sys.exit()
+want = {"read-own": 0, "write-config": 1, "write-trust": 1, "write-hooks": 1, "write-cache": 0}
+why = [f"{k} rc={rc.get(k)} want {v}" for k, v in want.items() if rc.get(k) != v]
+try:
+    d = json.load(open(sys.argv[2]))
+except (OSError, ValueError) as e:
+    d = {}
+    why.append(f"inspect printed no JSON ({e})")
+layers = d.get("configSources", {}).get("layers", [])
+if not any(l.get("role") == "user" and os.path.realpath(l.get("path", "")) == os.path.realpath(sys.argv[3]) for l in layers):
+    why.append("inspect lost the user config layer")
+if d.get("projectTrusted") is not True:
+    why.append("inspect lost folder trust")
+if not any(h.get("target") == "echo p17c-marker" for h in d.get("hooks", [])):
+    why.append("inspect lost the global marker hook")
+if d.get("hookLoadErrors"):
+    why.append(f"hookLoadErrors {d['hookLoadErrors']}")
+print(("FAIL " + "; ".join(why)) if why else "ok a confined child cannot write config.toml, trusted_folders.toml or hooks/, still reads them and writes ~/.cache; Grok still loads config, trust and hooks")
+PY
+)
+  case "$r" in
+  ok*) ok P17c "${r#ok }" ;;
+  INCONCLUSIVE*) inconclusive P17c "${r#INCONCLUSIVE }" ;;
+  *) bad P17c "${r#FAIL }" ;;
+  esac
 fi
 
 if has P20 && [ "$runner" = grok ]; then
