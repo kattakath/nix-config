@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# git-tidy against a local bare repo standing in for a non-GitHub remote (no network, no gh).
+# Usage: git-tidy-test.sh <path-to-built-git-tidy>
+#
+# Cases: (1) a non-GitHub remote: no gh/gh-poi call, merged branches deleted by refs, an
+# unmerged one kept; (2) the default branch held by another worktree: no switch, the run
+# still cleans up; (3) --dry-run changes no branch.
+set -uo pipefail
+T="$1"
+pass=0
+fail=0
+S=$(mktemp -d)
+trap 'rm -rf "$S"' EXIT
+export HOME="$S/home" GIT_CONFIG_NOSYSTEM=1 GIT_TIDY_IDLE_HOURS=0
+mkdir -p "$HOME"
+git config --global user.name t
+git config --global user.email t@t
+git config --global init.defaultBranch main
+git config --global advice.detachedHead false
+
+ok() {
+  if [ "$1" = "$2" ]; then
+    printf '  ok    %s\n' "$3"
+    pass=$((pass + 1))
+  else
+    printf '  FAIL  want=%s got=%s  %s\n' "$1" "$2" "$3"
+    fail=$((fail + 1))
+  fi
+}
+has() { git -C "$1" rev-parse --verify --quiet "refs/heads/$2" >/dev/null && echo yes || echo no; }
+
+# A fresh remote + clone: main with one commit; `merged` merged into main on the remote;
+# `open` with a commit main does not have. The clone is left on `merged`.
+setup() {
+  local d="$S/$1"
+  git init -q --bare "$d/remote.git"
+  git clone -q "$d/remote.git" "$d/seed" 2>/dev/null
+  (
+    cd "$d/seed" || exit 1
+    git commit -q --allow-empty -m init
+    git push -q origin main
+  )
+  git clone -q "$d/remote.git" "$d/clone"
+  (
+    cd "$d/clone" || exit 1
+    git switch -q -c merged
+    git commit -q --allow-empty -m merged-work
+    git push -q origin merged
+    git switch -q -c open main
+    git commit -q --allow-empty -m open-work
+    git switch -q merged
+  )
+  (
+    cd "$d/seed" || exit 1
+    git fetch -q origin
+    git merge -q --ff-only origin/merged
+    git push -q origin main
+  )
+}
+
+echo "== a non-GitHub remote: refs only, no gh =="
+setup a
+out=$(cd "$S/a/clone" && "$T" 2>&1)
+ok 0 "$?" "exits 0 (no gh / gh-poi call on a non-GitHub remote)"
+ok main "$(git -C "$S/a/clone" branch --show-current)" "switched to the default branch"
+ok "$(git -C "$S/a/clone" rev-parse origin/main)" "$(git -C "$S/a/clone" rev-parse main)" "main fast-forwarded to origin/main"
+ok no "$(has "$S/a/clone" merged)" "a branch merged into main is deleted"
+ok yes "$(has "$S/a/clone" open)" "an unmerged branch is kept"
+case "$out" in *gh-poi* | *"gh repo"*) ok none called "gh-poi named in the output" ;; *) ok none none "gh-poi not named in the output" ;; esac
+
+echo "== the default branch held by another worktree: no switch =="
+setup b
+git -C "$S/b/clone" switch -q main
+git -C "$S/b/clone" worktree add -q "$S/b/wt" -b side origin/main
+before=$(git -C "$S/b/clone" rev-parse HEAD)
+outb=$(cd "$S/b/wt" && "$T" 2>&1)
+ok 0 "$?" "exits 0 although main is checked out elsewhere"
+[ "$(has "$S/b/clone" merged)" = no ] || printf '%s\n' "$outb" | sed 's/^/        | /'
+ok side "$(git -C "$S/b/wt" branch --show-current)" "the running worktree stays on its branch"
+ok main "$(git -C "$S/b/clone" branch --show-current)" "the holding worktree is still on main"
+ok "$before" "$(git -C "$S/b/clone" rev-parse HEAD)" "the holding worktree's main ref is untouched (no ref move under it)"
+ok no "$(has "$S/b/clone" merged)" "the merged branch is still deleted"
+ok yes "$(has "$S/b/clone" open)" "the unmerged branch is kept"
+
+echo "== --dry-run changes no branch =="
+setup c
+(cd "$S/c/clone" && "$T" --dry-run >/dev/null 2>&1)
+ok 0 "$?" "dry run exits 0"
+ok merged "$(git -C "$S/c/clone" branch --show-current)" "dry run does not switch"
+ok yes "$(has "$S/c/clone" merged)" "dry run deletes nothing"
+
+echo
+echo "pass=$pass fail=$fail"
+[ "$fail" -eq 0 ]
