@@ -1876,6 +1876,28 @@ in
             cat "$out"
           '';
 
+          # ---- git-tidy: works off GitHub, never switches onto a held default branch --------
+          #
+          # Against a local bare repo standing in for a non-GitHub remote
+          # (packages/git-tidy-test.sh): no gh / gh-poi call there, merged branches go by refs,
+          # an unmerged one stays; a default branch checked out in another worktree is never
+          # switched to or moved; --dry-run changes no branch.
+          git-tidy =
+            pkgs.runCommand "git-tidy-check"
+              {
+                nativeBuildInputs = [
+                  pkgs.shellcheck
+                  pkgs.git
+                ];
+              }
+              ''
+                shellcheck ${../../packages/git-tidy-test.sh}
+                bash ${../../packages/git-tidy-test.sh} \
+                  ${pkgs.callPackage ../../packages/git-tidy.nix { }}/bin/git-tidy > "$out" 2>&1 \
+                  || { cat "$out"; exit 1; }
+                cat "$out"
+              '';
+
           # ---- cf-tunnel-rotate: the old state intact, or the new state complete -------------
           #
           # The BUILT tool against a fake Cloudflare API and a fake Pi
