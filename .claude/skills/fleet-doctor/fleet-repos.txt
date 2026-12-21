@@ -40,3 +40,11 @@ github.com/ismailkattakath/scrape-harness
 github.com/kattakath/nix-apify
 # operator's choice 2026-12-21: run under fleet rules (direct push, leak gates, canon review); NOT orbit, nothing here pins or loads it
 github.com/kattakath/apify-structured-data
+# operator's choice 2026-12-21 (CI bot key coverage): run under fleet rules (direct push, leak gates, canon review); NOT orbit, nothing here pins or loads it
+github.com/ismailkattakath/free-rag
+# operator's choice 2026-12-21 (CI bot key coverage): run under fleet rules (direct push, leak gates, canon review); NOT orbit, nothing here pins or loads it
+github.com/ismailkattakath/agentic-nomad
+# operator's choice 2026-12-21 (CI bot key coverage): run under fleet rules (direct push, leak gates, canon review); NOT orbit, nothing here pins or loads it
+github.com/ismailkattakath/agentic-ledger
+# operator's choice 2026-12-21 (CI bot key coverage): run under fleet rules (direct push, leak gates, canon review); NOT orbit, nothing here pins or loads it
+github.com/ismailkattakath/jsonresume-connect
