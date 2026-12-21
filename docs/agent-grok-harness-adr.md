@@ -235,6 +235,21 @@ The first port of that gap. The A/B that decides whether it ships is **not run y
 - **Planned A/B:** fresh runs of the four gap tasks in an off/on/on/off block order. It is decided on the
   known-missed clauses plus per-task completeness. Its escalation arm is a Grok `Stop` hook carrying the same text.
 
+## Version bump gate: 1.0.92 → 1.0.116 (2026-12-21)
+
+Every row above was measured on 1.0.92. The bump lands only if the model-free suite, re-run after
+activation (the `/etc` pin refuses any other version before it), matches 1.0.92; any difference
+means roll back to the previous generation and ask the operator.
+
+| Probe | 1.0.92 | 1.0.116 |
+|---|---|---|
+| P23 session start (model-free ACP `session/new`) | ok | **first bump: REFUSED** ("a config file did not load … `[agent_host.sandbox]`"): rolled back, reverted. Cause: `fleet-guard` read-denied `~/.grok/requirements.toml`, and 1.0.116's new session-start guard fails closed on it. After the fix (requirements.toml readable, still write-denied by the `workspace` base; P17c): **ok** |
+| P5, P6, P9, GD, P17c, P18, P19, P22 | ok / observed | same |
+| P2 loaded rule count | 376 (FAIL vs 226 file rules) | **387** (FAIL). Same three sources, same five skipped entries: 1.0.116 expands identical inputs into 11 more internal rules. `inspect` exposes only the count, so allow vs deny is unknown until the model probes (P2b, P10-P14b) run |
+| Model probes (P15-P17b, P10-P14b, P20) | — | pending: Grok's free usage limit (needs paid balance) |
+
+Operator (menu, 2026-12-21): keep 1.0.116 with the P2 difference, pending the model probes.
+
 ## Reopen when
 
 Grok changes its hook or permission surface (a version bump): rerun the smoke script in both modes.
