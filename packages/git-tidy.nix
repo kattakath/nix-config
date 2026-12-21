@@ -15,8 +15,9 @@
 # Fast-forward ONLY: if the default branch has diverged (a history rewrite upstream,
 # or local commits), it stops and says so rather than resetting anything.
 #
-# Off GitHub, gh-poi cannot ask a forge, so the branch half is git-trim, which finds merged
-# AND squash-merged branches from refs alone (flags and trade-off: beside the call).
+# git-trim then runs on every remote, GitHub included. It finds merged AND squash-merged
+# branches from refs alone, so a direct-pushed branch (no PR) goes too (flags and trade-off:
+# beside the call).
 # When another worktree holds the default branch, it neither switches nor moves that ref.
 # Both are pinned by checks.git-tidy (packages/git-tidy-test.sh).
 #
@@ -98,9 +99,11 @@ writeShellApplication {
       fi
     fi
 
-    # gh-poi asks GitHub for PR state, so it runs only for a GitHub origin. Elsewhere it is
-    # git-trim (nixpkgs, foriequal0/git-trim), which also finds SQUASH merges from refs alone.
-    # Its flags are load-bearing, measured 2026-12-21 against a local bare remote:
+    # gh-poi asks GitHub for PR state, so it runs only for a GitHub origin. git-trim (nixpkgs,
+    # foriequal0/git-trim) then runs on EVERY remote: it finds merged and SQUASH-merged branches
+    # from refs alone. On GitHub that covers what gh-poi cannot see, a branch landed by DIRECT
+    # PUSH (ci-land), which has no PR (a fleet repo kept 4 such branches; measured 2026-12-21).
+    # git-trim's flags are load-bearing, measured 2026-12-21 against a local bare remote:
     #   -d merged-local,local  local branches only. The DEFAULT `merged:origin` also deleted
     #                          the remote's merged branches.
     #   --no-detach            without it, it detached the worktree it ran in and deleted
@@ -112,14 +115,13 @@ writeShellApplication {
     # only the branch's own commit messages.
     # Rejected: git-delete-merged-branches, which needs interactive per-repo setup and exits 1
     # without a TTY, even with its keys supplied through GIT_CONFIG_COUNT.
-    case "$(git remote get-url origin)" in
+    # The URL as configured, not `git remote get-url`, which expands insteadOf rewrites.
+    case "$(git config --get remote.origin.url)" in
       *github.com[:/]*) gh-poi "$@" ;;
-      *)
-        trim=(--no-confirm --no-update --no-detach -d "merged-local,local")
-        [ "$dry" = 1 ] && trim+=(--dry-run)
-        git-trim "''${trim[@]}"
-        ;;
     esac
+    trim=(--no-confirm --no-update --no-detach -d "merged-local,local")
+    [ "$dry" = 1 ] && trim+=(--dry-run)
+    git-trim "''${trim[@]}"
     [ "$dry" = 1 ] || git worktree prune
 
     # LANDED worktrees: a direct push has no PR, so gh-poi never sees its branch. A linked

@@ -101,6 +101,22 @@ ok merged "$(git -C "$S/c/clone" branch --show-current)" "dry run does not switc
 ok yes "$(has "$S/c/clone" merged)" "dry run deletes nothing"
 ok yes "$(has "$S/c/clone" squash)" "dry run keeps the squash-merged branch too"
 
+echo "== a GitHub remote: gh-poi runs, AND direct-push merges are cleaned =="
+# A github.com URL that git rewrites (insteadOf) onto the local bare repo: GitHub-shaped to
+# git-tidy, no network. The check builds git-tidy with a stub gh-poi that logs its calls to
+# $GH_POI_LOG and deletes nothing, so any deletion here comes from the direct-push pass.
+setup d
+git -C "$S/d/clone" remote set-url origin https://github.com/example/repo.git
+git config --global url."$S/d/remote.git".insteadOf https://github.com/example/repo.git
+export GH_POI_LOG="$S/d/gh-poi.log"
+(cd "$S/d/clone" && "$T" >/dev/null 2>&1)
+ok 0 "$?" "exits 0 on a GitHub-shaped remote"
+ok 1 "$(grep -c '' "$GH_POI_LOG" 2>/dev/null || echo 0)" "gh-poi runs once for a GitHub remote"
+ok no "$(has "$S/d/clone" merged)" "a branch merged by DIRECT PUSH (no PR) is deleted"
+ok no "$(has "$S/d/clone" squash)" "a squash-merged branch is deleted"
+ok yes "$(has "$S/d/clone" open)" "an unmerged branch is kept"
+git config --global --unset url."$S/d/remote.git".insteadOf
+
 echo
 echo "pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]
