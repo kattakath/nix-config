@@ -2888,6 +2888,10 @@ in
           # collapsed) to the block phrases that carry it, or to [ ] (not carried). It fails
           # when the motto's sentences stop matching the keys (re-pair) or the block drops a
           # pinned phrase (edit the block, re-paste the field).
+          # Since 2026-12-21 it is also the read-only drift check for the behavioural rules:
+          # all 10 § Motto handle rows are paired with the block (or [ ]), every Home
+          # pointer resolves to a heading, and the decision-reminder line exists where
+          # brain-signals reads it. Proved by planting a divergent block: it fails.
           desktop-instructions-motto =
             let
               pairs = {
@@ -2949,12 +2953,90 @@ in
                   lib.take (lib.lists.findFirstIndex (l: l == "```") (builtins.length afterOpen) afterOpen) afterOpen
                 )
               );
+
+              # ---- the behavioural rules (one home per rule, 2026-12-21) ----
+              # Every § Motto handle row maps to the block phrases that carry it, or to [ ]
+              # (not carried). The keys must be exactly the table's handles, so a new or
+              # renamed row fails until it is paired, the same contract as `pairs` above.
+              handlePairs = {
+                "look first" = [ "search before concluding nothing exists" ];
+                "one source" = [ "Keep one source of truth" ];
+                "as-code" = [ ];
+                "receipts" = [ "Name the alternative it beat" ];
+                "staff work" = [ "Put the recommended option first and mark it \"(Recommended)\"" ];
+                "exceptions only" = [ ];
+                "gates" = [ "Confirm before anything irreversible or outward-facing" ];
+                "plain shape" = [
+                  "Verdict first"
+                  "Use active voice"
+                ];
+                "no data" = [ "Repos hold code and generic config only" ];
+                "push main" = [ ];
+              };
+              mdLines = lib.splitString "\n" (builtins.readFile ../../claude/CLAUDE.md);
+              headings = map (lib.removePrefix "## ") (builtins.filter (lib.hasPrefix "## ") mdLines);
+              rows = builtins.filter (lib.hasPrefix "| **") mdLines;
+              cells = r: map lib.trim (lib.init (lib.drop 1 (lib.splitString "|" r)));
+              handleOf = r: builtins.head (lib.splitString "**" (lib.removePrefix "| **" r));
+              handles = map handleOf rows;
+              # A Home cell is `;`-separated: `this row`, `bullets below`, or `§ <heading prefix>`.
+              homeRefs = r: map lib.trim (lib.splitString ";" (lib.last (cells r)));
+              resolves =
+                ref:
+                builtins.elem ref [
+                  "this row"
+                  "bullets below"
+                ]
+                || (lib.hasPrefix "§ " ref && lib.any (lib.hasPrefix (lib.removePrefix "§ " ref)) headings);
+              # The per-turn reminder line: the first non-empty line after the marker
+              # (brain-signals' decision-reminder.js reads it the same way, 600 chars max).
+              markerAt = lib.lists.findFirstIndex (lib.hasInfix "<!-- decision-reminder -->") null mdLines;
+              reminder =
+                if markerAt == null then
+                  ""
+                else
+                  lib.findFirst (l: l != "") "" (map lib.trim (lib.drop (markerAt + 1) mdLines));
             in
             mkHostContract {
               inherit pkgs;
               name = "desktop-instructions-motto";
-              subject = "the Desktop instructions block carries its pinned motto phrases";
+              subject = "the Desktop block and every rule pointer agree with their home in claude/CLAUDE.md";
               expect = [
+                {
+                  name = "the handle table has exactly the 10 paired handles (else pair the new row in handlePairs)";
+                  ok = lib.sort lib.lessThan handles == builtins.attrNames handlePairs;
+                }
+                {
+                  name = "the decision-reminder marker is followed by one non-comment rule line of at most 600 chars";
+                  ok =
+                    reminder != ""
+                    && !(lib.hasPrefix "<!--" reminder)
+                    && builtins.stringLength reminder <= 600
+                    && lib.hasInfix "AskUserQuestion" reminder
+                    && lib.hasInfix "(Recommended)" reminder;
+                }
+                {
+                  name = "the Desktop block carries the reminder's rule (labelled options, recommended first)";
+                  ok = lib.hasInfix (norm "(Recommended)") block && lib.hasInfix (norm "2-4 labelled options") block;
+                }
+              ]
+              ++ lib.concatMap (
+                r:
+                map (ref: {
+                  name = "${handleOf r}: Home pointer \"${ref}\" resolves to a heading of claude/CLAUDE.md";
+                  ok = resolves ref;
+                }) (homeRefs r)
+              ) rows
+              ++ lib.concatLists (
+                lib.mapAttrsToList (
+                  h: ps:
+                  map (p: {
+                    name = "${h}: in the block: ${p}";
+                    ok = lib.hasInfix (norm p) block;
+                  }) ps
+                ) handlePairs
+              )
+              ++ [
                 {
                   name = "the motto's sentences are exactly the keys of pairs (else re-pair)";
                   ok = lib.sort lib.lessThan sentences == builtins.attrNames pairs;
@@ -2972,6 +3054,9 @@ in
                 "Motto changed: re-pair its sentences in the pairs attrset (modules/parts/checks.nix)."
                 "Phrase missing: edit the fenced block in docs/claude-desktop-instructions.md, then"
                 "re-paste the field (Claude Desktop -> Settings -> Your Claude -> Instructions)."
+                "Handle row added or renamed: pair it in handlePairs. A Home pointer that does not resolve:"
+                "fix the § name in the row or the heading. Reminder broken: one rule line right after"
+                "<!-- decision-reminder --> in claude/CLAUDE.md § Decisions."
               ];
             };
 
