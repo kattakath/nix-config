@@ -7,20 +7,20 @@ name: build-installers-impl
 # as its own run in the Actions list.
 #
 # WHY A REUSABLE WORKFLOW. The build must be SKIPPED wholesale when the gate says
-# nothing changed (the cold RPi kernel — see build-installers.yml's gate). Isolating
+# nothing changed (a cold image build — see build-installers.yml's gate). Isolating
 # the write-token'd build in its own called workflow lets the caller gate it with a
 # single `if:` on ONE job (`installers`), and keeps the build steps reusable.
 #
 # GITHUB-HOSTED (ubuntu-24.04-arm). Runs on a free-for-public-repo hosted ARM runner
 # — THIS repo's CI targets no self-hosted runner, by choice (the Mac's one
 # self-hosted lane, GitLab, serves other projects; see nix-ci.yml header). The heaviest
-# job (cold RPi kernel, ~1h) fits inside hosted's 6h limit, and Cachix serves the
-# warmed closure so it is usually minutes. Hosted lacks Nix + the substituter, so this
+# job (a cold closure, ~1h while raspberry ran the vendor linux-rpi kernel) fits inside
+# hosted's 6h limit, and Cachix serves the warmed closure so it is usually minutes. Hosted lacks Nix + the substituter, so this
 # workflow installs them (install-nix-action + cachix-action, same pins as build-installers.yml / gitleaks.yml).
 #
 # CACHIX — WARM the toplevel, EXCLUDE the image. cachix-action pushes the paths
 # realised during the build, so a real `nixos-rebuild switch --flake .#raspberry` on the
-# Pi 4 SUBSTITUTES the custom RPi kernel + unfree bits instead of building them. But
+# Pi 4 SUBSTITUTES what cache.nixos.org lacks (the unfree bits) instead of building it. But
 # the finished multi-GB IMAGE ships via the Release (a `dd`-able artifact belongs
 # there, not in the 5 GB Cachix tier), so `pushFilter` keeps it OUT of the push.
 # Writes need CACHIX_AUTH_TOKEN (a repo secret); this workflow is push-to-main /
@@ -88,7 +88,7 @@ jobs:
 
       - name: Build the raspberry SD image (for the Release)
         # -L / --print-build-logs surfaces builder stderr directly in the CI log, so a
-        # failing derivation (e.g. the RPi kernel modules-shrunk) is diagnosable without
+        # failing derivation (e.g. the kernel's modules-shrunk) is diagnosable without
         # a separate `nix log` on the runner.
         run: nix build .#packages.aarch64-linux.raspberry-sd-image --out-link result --print-build-logs
 
