@@ -366,6 +366,12 @@ list of untracked files Claude Code copies into a new worktree. The GitHub commu
 (README, `CONTRIBUTING.md`, SECURITY, LICENSE; the Code of Conduct is the org default) and `.gitignore` sit beside them.
 None is read by any flake output.
 
+### `.gitleaks.toml`
+
+The gitleaks config both leak gates read from the repo root: `ci-land`'s pre-push scan and CI's
+`gitleaks` job. It extends the default ruleset with ONE allowlist (age PUBLIC recipients); the
+measured pass/flag pair to re-run after a gitleaks bump is in its header.
+
 ### `.devcontainer/devcontainer.json`
 
 Points VS Code / Codespaces at the prebuilt devcontainer IMAGE — it builds nothing itself. The
