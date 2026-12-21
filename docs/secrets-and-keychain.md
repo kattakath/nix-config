@@ -78,6 +78,16 @@ App (only it: match its `pub-sha256` digest in git history). The App itself stay
 other key) runs the fleet's CI bot workflows. Restoring a runner lane means a NEW App key
 ([`macvm-readd-runbook.md`](macvm-readd-runbook.md)); the App's history is in git.
 
+### CI bot App key: the user-repo holders
+
+Every `ismailkattakath` repo in `infra/github/repos.nix` holds the App key as repo secret
+`CI_BOT_APP_PRIVATE_KEY`, from the Keychain item `ciBotAppKey` (`modules/_lib/keychain-items.nix`
+says how it is stored). `github-plan` exits 2 while a holder is missing or older than
+`rotatedAt`; `github-apply` re-sets only those (`ciBotKeyStep`). The org secret is out of scope.
+
+- **Rotate:** store the new key in that item, bump `rotatedAt` in `infra/github/ci-bot-key.nix`,
+  run `github-plan` then `github-apply`, then revoke the old key at the App.
+
 That is safe here for the reason it wasn't for `raspberry`: `macos` is a persistent machine whose host
 key isn't reflashed, and the keys never leave it. (The GitLab `glrt-` token is long-lived by
 design; rotating it means re-registering the runner.)

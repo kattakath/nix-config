@@ -2470,6 +2470,131 @@ let
       }
     '';
 
+  # CI BOT APP KEY COVERAGE (infra/github/ci-bot-key.nix): every `${userName}` repo in
+  # repos.nix holds the CI bot App key as repo secret CI_BOT_APP_PRIVATE_KEY. Actions secrets
+  # stay out of tofu (the provider keeps the value in state, stack.nix header), so this is the
+  # pvrStep shape over REST: mode "check" lists each repo's secrets (names and dates only;
+  # the API never returns a value) and exits 2 while one is MISSING or its updated_at is
+  # before `rotatedAt`; mode "apply" re-sets only those from the Keychain item, then reads
+  # each back. The value goes Keychain -> `secret exec` env -> base64 -d -> gh's stdin:
+  # never argv, never printed. A failed or shapeless read is an error (1), never drift.
+  # `secret` is a store path (null where the flake has none): this wrapper runs with
+  # inheritPath = false, and BASH_ENV's loader defines a same-named function (grafana
+  # postApply). The inner shell drops BASH_ENV for the same reason.
+  # Replaced kattakath/.github new-repo.sh's step 4, which set it once at creation only.
+  # Tested by checks.<system>.github-ci-bot-key with a stubbed gh and secret.
+  ciBotKeyRows = nixpkgs.lib.concatStringsSep "\n" (
+    builtins.attrNames (import ../../infra/github/repos.nix).${userName}
+  );
+  ciBotKeyStep =
+    {
+      mode,
+      name,
+      secret,
+      bash,
+      rows ? ciBotKeyRows,
+      rotatedAt ? (import ../../infra/github/ci-bot-key.nix).rotatedAt,
+    }:
+    assert builtins.elem mode [
+      "apply"
+      "check"
+    ];
+    assert nixpkgs.lib.assertMsg (
+      builtins.match "[0-9]{4}-[0-9]{2}-[0-9]{2}" rotatedAt != null
+    ) "infra/github/ci-bot-key.nix: rotatedAt '${rotatedAt}' is not YYYY-MM-DD";
+    let
+      apply = mode == "apply";
+      inherit (nixpkgs.lib) escapeShellArg;
+      # One line per repo: FRESH|STALE <updated_at>, or MISSING -. Anything else errors.
+      readState = escapeShellArg ''
+        if (.secrets | type) != "array" then error("no secrets array") else
+          ([.secrets[] | select(.name == "CI_BOT_APP_PRIVATE_KEY")][0]) as $s
+          | if $s == null then "MISSING -"
+            elif ($s.updated_at | type) != "string"
+              or ($s.updated_at | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T") | not)
+              then error("updated_at is not a timestamp")
+            elif $s.updated_at[0:10] < $r then "STALE \($s.updated_at)"
+            else "FRESH \($s.updated_at)" end
+        end
+      '';
+    in
+    ''
+      ck_read=0
+      ck_stale=0
+      ck_state() {
+        ck_s=$(GH_TOKEN=$TF_VAR_github_user_token gh api "repos/${userName}/$1/actions/secrets?per_page=100" |
+          jq -r --arg r ${escapeShellArg rotatedAt} ${readState}) || ck_s=""
+        case "$ck_s" in
+          "FRESH "* | "STALE "* | "MISSING -") ;;
+          *)
+            echo "ERROR: the CI bot key step could not read ${userName}/$1's Actions secrets." >&2
+            exit 1
+            ;;
+        esac
+      }
+      while IFS= read -r ck_repo; do
+        [ -n "$ck_repo" ] || continue
+        ck_state "$ck_repo"
+        ck_read=$((ck_read + 1))
+        [ "''${ck_s%% *}" != FRESH ] || continue
+        ck_stale=$((ck_stale + 1))
+        ${
+          if apply then
+            ''
+              ${
+                if secret == null then
+                  ''
+                    echo "ERROR: the apply LANDED, but ${userName}/$ck_repo's CI_BOT_APP_PRIVATE_KEY is ''${ck_s%% *} and there is no secret command on this system to re-set it." >&2
+                    exit 1
+                  ''
+                else
+                  ''
+                    # shellcheck disable=SC2016 # expands inside the child, where secret exec put the value
+                    GH_TOKEN=$TF_VAR_github_user_token ${secret} exec CI_BOT_APP_PRIVATE_KEY=${items.ciBotAppKey} -- \
+                      env -u BASH_ENV ${bash} -c 'printf %s "$CI_BOT_APP_PRIVATE_KEY" | base64 -d | gh secret set CI_BOT_APP_PRIVATE_KEY -R "$1"' _ "${userName}/$ck_repo" || {
+                      echo "ERROR: the apply LANDED, but setting CI_BOT_APP_PRIVATE_KEY on ${userName}/$ck_repo failed." >&2
+                      echo "  Re-run ${name}: a no-change apply re-runs the step." >&2
+                      exit 1
+                    }
+                    ck_state "$ck_repo"
+                    if [ "''${ck_s%% *}" != FRESH ]; then
+                      echo "ERROR: ${userName}/$ck_repo's CI_BOT_APP_PRIVATE_KEY still reads $ck_s after the set." >&2
+                      exit 1
+                    fi
+                    echo "re-set CI_BOT_APP_PRIVATE_KEY on ${userName}/$ck_repo from Keychain item ${items.ciBotAppKey} (value not shown; now ''${ck_s#* })" >&2
+                  ''
+              }
+            ''
+          else
+            ''
+              if [ "$ck_s" = "MISSING -" ]; then
+                echo "DRIFT: ${userName}/$ck_repo CI_BOT_APP_PRIVATE_KEY is MISSING; github-apply sets it." >&2
+              else
+                echo "DRIFT: ${userName}/$ck_repo CI_BOT_APP_PRIVATE_KEY is STALE (updated ''${ck_s#* }, before ciBotKeyRotatedAt ${rotatedAt}); github-apply re-sets it." >&2
+              fi
+            ''
+        }
+      done <<<${escapeShellArg rows}
+      if [ "$ck_read" -eq 0 ]; then
+        echo "ERROR: the CI bot key step read no repos." >&2
+        exit 1
+      fi
+      ${
+        if apply then
+          ''
+            echo "CI bot key step: $ck_read repos read, $ck_stale re-set" >&2
+          ''
+        else
+          ''
+            if [ "$ck_stale" -gt 0 ]; then
+              echo "DRIFT: $ck_stale repo(s) with a missing or stale CI_BOT_APP_PRIVATE_KEY (no provider resource, so the tofu plan above cannot show it)." >&2
+              exit 2
+            fi
+            echo "CI bot key check: $ck_read repos read, all set on or after ${rotatedAt}" >&2
+          ''
+      }
+    '';
+
   mkGithubTofu =
     {
       system,
@@ -2478,6 +2603,15 @@ let
     }:
     let
       yq = "${(pkgsFor system).yq-go}/bin/yq";
+      ciBotKeyArgs = {
+        inherit name;
+        secret =
+          let
+            p = withSystem system ({ config, ... }: config.packages.secret or null);
+          in
+          if p == null then null else "${p}/bin/secret";
+        bash = "${(pkgsFor system).bash}/bin/bash";
+      };
     in
     mkAdoptedTofu {
       inherit system name action;
@@ -2495,7 +2629,8 @@ let
         if [ -z "''${GITHUB_TOKEN:-}" ] || [ -z "''${TF_VAR_github_user_token:-}" ]; then
           echo "ERROR: GITHUB_TOKEN (${orgName}) and TF_VAR_github_user_token (${userName}) must both be set." >&2
           echo "  nix develop -c secret exec GITHUB_TOKEN=${githubOrgTokenItem} TF_VAR_github_user_token=${githubUserTokenItem} -- nix run .#${name}" >&2
-          echo "  Each needs Administration + Variables (write: bypass_actors) on its owner." >&2
+          echo "  Each needs Administration + Variables (write: bypass_actors) on its owner;" >&2
+          echo "  ${userName}'s also Secrets (read and write: the CI bot key step)." >&2
           exit 1
         fi
         export GH_TOKEN="$GITHUB_TOKEN"
@@ -2583,6 +2718,7 @@ let
           mode = "apply";
           inherit name;
         }}
+        ${ciBotKeyStep (ciBotKeyArgs // { mode = "apply"; })}
       '';
       postPlan = combinePostChecks [
         (prtPolicyStep {
@@ -2593,6 +2729,7 @@ let
           mode = "check";
           inherit name;
         })
+        (ciBotKeyStep (ciBotKeyArgs // { mode = "check"; }))
       ];
     };
 
@@ -3016,6 +3153,136 @@ in
 
           echo "github-pvr: 4 cases pass" > "$out"
         '';
+
+      # ciBotKeyStep against a stubbed gh and a stubbed `secret` (the Keychain is not in the
+      # sandbox). The stub item holds the base64 of a sentinel, so the test can prove the
+      # decoded value reached `gh secret set` on stdin (its hash) and never argv, stdout,
+      # stderr or a log. Cases: stale + missing + fresh (check 2 naming each holder, never a
+      # write or a Keychain read; apply re-sets only the two, then a re-plan passes), all
+      # fresh (no write), a failed or shapeless read (1, never drift), a set that does not
+      # take (the re-read fails the apply), no `secret` on the system (1).
+      checks.github-ci-bot-key =
+        let
+          rows = "free-rag\nrepo-kit\nuserscripts";
+          step =
+            mode: secret:
+            pkgs.writeText "ci-bot-key-${mode}.sh" (postPlanRun {
+              run = "exit 0";
+              post = combinePostChecks [
+                (ciBotKeyStep {
+                  inherit mode rows secret;
+                  name = "github-x";
+                  rotatedAt = "2026-12-10";
+                  bash = "${pkgs.bash}/bin/bash";
+                })
+              ];
+            });
+          stubSecret = pkgs.writeShellScript "secret" ''
+            # secret exec ENV=ITEM -- CMD...: the item's value is the base64 of $SENTINEL.
+            [ "$1" = exec ] || exit 64
+            spec=$2
+            [ "$3" = -- ] || exit 64
+            shift 3
+            echo "exec $spec" >> "$SECRET_LOG"
+            export "''${spec%%=*}=$(printf %s "$SENTINEL" | ${pkgs.coreutils}/bin/base64 -w0)"
+            exec "$@"
+          '';
+        in
+        pkgs.runCommand "github-ci-bot-key"
+          {
+            nativeBuildInputs = [
+              pkgs.jq
+              pkgs.coreutils
+            ];
+          }
+          ''
+            mkdir bin fix
+            cat > bin/gh <<EOS
+            #!${pkgs.bash}/bin/bash
+            # argv and GH_TOKEN to the log; a 'secret set' logs only the HASH of its stdin.
+            echo "\$* \$GH_TOKEN" >> "\$GH_LOG"
+            if [ "\$1" = api ]; then
+              f="\$FIX/\$(echo "\$2" | tr '/?=' '___')"
+              [ -f "\$f" ] || exit 1
+              cat "\$f"
+            elif [ "\$1 \$2" = "secret set" ]; then
+              echo "stdin-sha256 \$(sha256sum | cut -d' ' -f1)" >> "\$GH_LOG"
+              r=\''${5#*/}
+              f="\$FIX/repos_ismailkattakath_\''${r}_actions_secrets_per_page_100"
+              [ -n "\''${NOFLIP:-}" ] ||
+                echo '{"total_count":1,"secrets":[{"name":"CI_BOT_APP_PRIVATE_KEY","updated_at":"2026-12-21T09:00:00Z"}]}' > "\$f"
+            else
+              exit 64
+            fi
+            EOS
+            chmod +x bin/gh
+            export PATH=$PWD/bin:$PATH FIX=$PWD/fix GH_LOG=$PWD/log SECRET_LOG=$PWD/slog
+            export GITHUB_TOKEN=orgtok TF_VAR_github_user_token=usertok
+            export SENTINEL=SENTINEL-PEM-0b5e7c
+            want_hash=$(printf %s "$SENTINEL" | sha256sum | cut -d' ' -f1)
+            fx() { echo "$PWD/fix/repos_${userName}_$1_actions_secrets_per_page_100"; }
+            sec() { echo "{\"total_count\":2,\"secrets\":[{\"name\":\"OTHER\",\"updated_at\":\"2026-12-20T00:00:00Z\"},{\"name\":\"CI_BOT_APP_PRIVATE_KEY\",\"updated_at\":\"$1\"}]}"; }
+            rc() { rm -f log slog; touch log slog; r=0; bash -euo pipefail "$1" >stdout 2>err || r=$?; echo "$r"; }
+            fail() { echo "FAIL: $*"; cat err log slog; exit 1; }
+            expect() { got=$(rc "$2"); [ "$got" = "$1" ] || fail "$3 (exit $got, want $1)"; }
+            no_leak() {
+              b64=$(printf %s "$SENTINEL" | base64 -w0)
+              ! grep -qF -e "$SENTINEL" -e "$b64" stdout err log slog || fail "$1: the key value leaked"
+            }
+
+            # 1 stale (free-rag), missing (repo-kit), fresh (userscripts)
+            sec 2026-11-02T20:16:22Z > "$(fx free-rag)"
+            echo '{"total_count":1,"secrets":[{"name":"OTHER","updated_at":"2026-12-20T00:00:00Z"}]}' > "$(fx repo-kit)"
+            sec 2026-12-10T00:00:01Z > "$(fx userscripts)"
+            expect 2 ${step "check" stubSecret} "stale: check must exit 2"
+            grep -q "${userName}/free-rag .*STALE.*2026-11-02T20:16:22Z" err || fail "check must name the stale holder and its date"
+            grep -q "${userName}/repo-kit .*MISSING" err || fail "check must name the missing holder"
+            ! grep -q userscripts err || fail "check must not name a fresh holder"
+            ! grep -q "secret set" log || fail "check must never write"
+            [ ! -s slog ] || fail "check must never read the Keychain"
+            grep -q "api repos/${userName}/free-rag/actions/secrets?per_page=100 usertok" log || fail "reads use the user token"
+
+            expect 0 ${step "apply" stubSecret} "stale: apply must succeed"
+            [ "$(grep -c '^secret set' log)" = 2 ] || fail "apply sets exactly the two stale holders"
+            grep -qx "secret set CI_BOT_APP_PRIVATE_KEY -R ${userName}/free-rag usertok" log || fail "free-rag set with the user token"
+            grep -qx "secret set CI_BOT_APP_PRIVATE_KEY -R ${userName}/repo-kit usertok" log || fail "repo-kit set"
+            ! grep -q "userscripts usertok$" <(grep '^secret set' log) || fail "a fresh holder is never written"
+            [ "$(grep -c "^stdin-sha256 $want_hash$" log)" = 2 ] || fail "the DECODED key must reach gh on stdin"
+            [ "$(grep -c '^exec CI_BOT_APP_PRIVATE_KEY=${items.ciBotAppKey}$' slog)" = 2 ] || fail "one Keychain read per stale holder"
+            no_leak "apply"
+            expect 0 ${step "check" stubSecret} "after apply: a re-plan must pass"
+
+            # 2 all fresh: no write, no Keychain read
+            expect 0 ${step "apply" stubSecret} "fresh: apply must succeed"
+            ! grep -q "secret set" log || fail "fresh: no write"
+            [ ! -s slog ] || fail "fresh: no Keychain read"
+            expect 0 ${step "check" null} "fresh with no secret binary: check needs none"
+
+            # 3 a failed or shapeless read is an error, never drift
+            mv "$(fx repo-kit)" held
+            expect 1 ${step "check" stubSecret} "unreadable: check must exit 1"
+            expect 1 ${step "apply" stubSecret} "unreadable: apply must fail closed"
+            echo '{"message":"x"}' > "$(fx repo-kit)"
+            expect 1 ${step "check" stubSecret} "no secrets array: check must exit 1"
+            : > "$(fx repo-kit)"
+            expect 1 ${step "check" stubSecret} "empty body: check must exit 1"
+            sec yesterday > "$(fx repo-kit)"
+            expect 1 ${step "check" stubSecret} "malformed updated_at: check must exit 1"
+            mv held "$(fx repo-kit)"
+
+            # 4 a set that does not take: the re-read fails the apply
+            sec 2026-11-02T20:16:22Z > "$(fx free-rag)"
+            export NOFLIP=1
+            expect 1 ${step "apply" stubSecret} "unchanged after set: apply must exit 1"
+            unset NOFLIP
+            grep -q "free-rag" err || fail "the failed re-read must name the repo"
+
+            # 5 no secret binary on this system: a stale holder cannot be re-set
+            expect 1 ${step "apply" null} "no secret binary: apply must exit 1"
+            ! grep -q "secret set" log || fail "no secret binary: no write"
+
+            echo "github-ci-bot-key: 5 cases pass" > "$out"
+          '';
 
       # TRIGGER GUARD, local half: each registered caller in THIS repo must trigger on
       # pull_request_target and nothing else, because its policy is a path-scoped ALLOWLIST
