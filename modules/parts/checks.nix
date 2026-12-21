@@ -4216,13 +4216,6 @@ in
           # scope leg forbids only what no enabled tool needs (send, settings, full
           # Drive/Calendar/Chat, Keep).
           #
-          # WIDENED 2026-12-21 (operator-approved design, spike S1): a SECOND portal, the bot
-          # one, reached only with an Access service token and running its servers on the
-          # admin credential (`on_behalf = false`), for unattended jobs. The user-portal legs
-          # now pick the user portal by HOSTNAME, so `on_behalf = false` there still fails;
-          # the bot legs pin its server and tool list to a literal here, its policy to one
-          # service token, and that policy to the bot app and its servers' apps alone.
-          #
           # NOT COVERED: anything live — a dashboard edit, a server's one-time admin
           # authorization, a Google token minted before a scope was narrowed. The daily
           # mcp-portal-probe workflow covers the unauthenticated surface.
@@ -4240,53 +4233,8 @@ in
 
               portals = lib.attrValues (res.cloudflare_zero_trust_access_ai_controls_mcp_portal or { });
               servers = res.cloudflare_zero_trust_access_ai_controls_mcp_server or { };
-              # Every attachment on every portal: the write leg reads these.
               attached = lib.concatMap (p: p.servers or [ ]) portals;
-              # The USER portal, picked by HOSTNAME, never by which servers it holds: a rule
-              # keyed on servers would let `on_behalf = false` slip onto the user portal for a
-              # server the bot also uses.
-              userPortals = lib.filter (p: (p.hostname or null) == portalHost) portals;
-              userAttached = lib.concatMap (p: p.servers or [ ]) userPortals;
-              attachedIds = lib.sort lib.lessThan (map (s: s.server_id or "") userAttached);
-
-              # ---- the BOT portal (2026-12-21, jobseek-weekly spike S1) ----
-              # Its server -> enabled-tools map is a deliberate SECOND COPY of
-              # workspace-mcp-apps.nix `bot.tools`, like the guardrail list below: deriving it
-              # from the file it checks would pass any widening. Widen it here, on purpose.
-              botExpected = {
-                drive = [
-                  "get_file_metadata"
-                  "search_files"
-                ];
-              };
-              botHost = "${mcpApps.bot.portalLabel}.${domainName}";
-              botPortals = lib.filter (p: (p.hostname or null) == botHost) portals;
-              botAttached = lib.concatMap (p: p.servers or [ ]) botPortals;
-              botActual = lib.listToAttrs (
-                map (s: {
-                  name = appOf s;
-                  value = lib.sort lib.lessThan (
-                    map (t: t.name) (lib.filter (t: t.enabled or false) (s.updated_tools or [ ]))
-                  );
-                }) botAttached
-              );
-              badBotAttach = map appOf (
-                lib.filter (s: (s.on_behalf or null) != false || (s.default_disabled or null) != true) botAttached
-              );
-              botPolicyId = "\${cloudflare_zero_trust_access_policy.bot_service_token.id}";
-              botPolicy = res.cloudflare_zero_trust_access_policy.bot_service_token or { };
-              botTokenRef = "\${cloudflare_zero_trust_access_service_token.jobseek.id}";
-              # Which Access apps carry the bot policy: exactly the bot portal's and the
-              # server_<app> of each bot server.
-              botPolicyHolders = lib.sort lib.lessThan (
-                lib.attrNames (
-                  lib.filterAttrs (_: a: lib.any (p: (p.id or null) == botPolicyId) (a.policies or [ ])) accessApps
-                )
-              );
-              botPolicyWant = lib.sort lib.lessThan (
-                [ "bot_portal" ] ++ map (n: "server_${n}") (lib.attrNames botExpected)
-              );
-              botApp = accessApps.bot_portal or { };
+              attachedIds = lib.sort lib.lessThan (map (s: s.server_id or "") attached);
               serverIds = lib.sort lib.lessThan (map (n: "${serverRef}${n}.id}") (lib.attrNames servers));
               # A `public` app (public data, no secret; operator 2026-11-19) is the ONE class
               # reached with no upstream credential and no per-user grant. Every other server
@@ -4310,7 +4258,7 @@ in
               );
               badAttach = lib.filter (
                 s: (s.default_disabled or null) != true || (s.on_behalf or null) != !(isPublic (appOf s))
-              ) userAttached;
+              ) attached;
               # A server id is an HCL reference to `<server>.<app>.id`; name the app, since
               # a dollar-brace inside a leg name is a bash substitution in mkHostContract's echo.
               serverRef = "\${cloudflare_zero_trust_access_ai_controls_mcp_server.";
@@ -4503,40 +4451,16 @@ in
               subject = "workspace MCP portal: tools off unless listed, per-user grants, gated apps, listed DCR clients";
               expect = [
                 {
-                  name = "exactly TWO portals: the user one at ${portalHost}, attaching every declared server exactly once, and the bot one at ${botHost}";
+                  name = "ONE portal, at ${portalHost}, attaching every declared server exactly once";
                   ok =
-                    lib.length portals == 2
-                    && lib.length userPortals == 1
-                    && lib.length botPortals == 1
+                    lib.length portals == 1
+                    && ((lib.head portals).hostname or null) == portalHost
                     && serverIds != [ ]
                     && attachedIds == serverIds;
                 }
                 {
-                  name = "every server on the USER portal has default_disabled = true, and on_behalf = true unless its app is public (broken: ${toString (map appOf badAttach)})";
-                  ok = userAttached != [ ] && badAttach == [ ];
-                }
-                {
-                  name = "the BOT portal attaches exactly ${toString (lib.attrNames botExpected)}, each on_behalf = false + default_disabled = true, enabling exactly the check's own tool list (broken: ${toString badBotAttach})";
-                  ok = botAttached != [ ] && badBotAttach == [ ] && botActual == botExpected;
-                }
-                {
-                  name = "the bot policy is non_identity and includes exactly the one service token";
-                  ok =
-                    (botPolicy.decision or null) == "non_identity"
-                    && (botPolicy.include or [ ]) == [ { service_token.token_id = botTokenRef; } ];
-                }
-                {
-                  name = "the bot policy guards ONLY the bot portal app and its servers' apps (on: ${toString botPolicyHolders})";
-                  ok = botPolicyHolders == botPolicyWant;
-                }
-                {
-                  name = "the bot portal app is mcp_portal at ${botHost} with the bot policy alone: no IdP, no managed OAuth or DCR";
-                  ok =
-                    (botApp.type or null) == "mcp_portal"
-                    && (botApp.domain or null) == botHost
-                    && map (p: p.id or null) (botApp.policies or [ ]) == [ botPolicyId ]
-                    && !(botApp ? allowed_idps)
-                    && !(botApp ? oauth_configuration);
+                  name = "every attached server has default_disabled = true, and on_behalf = true unless its app is public (broken: ${toString (map appOf badAttach)})";
+                  ok = attached != [ ] && badAttach == [ ];
                 }
                 {
                   name = "only a `public` self-hosted app is unauthenticated: run.app /mcp, no credential, no secret; every other server is oauth (broken: ${toString badPublic})";
@@ -4551,8 +4475,8 @@ in
                   ok = guarded != [ ] && noHook == [ ];
                 }
                 {
-                  name = "two mcp_portal Access apps (user + bot), and EVERY Access app has a policy (none: ${toString unguarded})";
-                  ok = lib.length portalApps == 2 && unguarded == [ ];
+                  name = "one mcp_portal Access app, and EVERY Access app has a policy (none: ${toString unguarded})";
+                  ok = lib.length portalApps == 1 && unguarded == [ ];
                 }
                 {
                   name = "the allow policy admits exactly the Workspace domain (one email_domain include = ${domainName}), never everyone";
