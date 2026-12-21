@@ -40,8 +40,8 @@ onto him; it is a *failed* answer. The order is fixed:
    permission to try, or ask for `sudo -v`.
 2. **Only if a blocking mechanism forbids you** — a **deny rule**, a **managed setting**, or
    a **blocking hook**, nothing else — hand it over: `ghostty-split --type-only -- <cmd>`
-   types it in a new Ghostty split below his pane, and he presses Enter (project-sessions'
-   bin/, on PATH while that plugin is enabled). The deny rule is `permissions.deny` in `modules/home/claude-guardrails.nix`
+   types it in a new Ghostty split below his pane, and he presses Enter (a nix-config
+   PATH shim onto the installed project-sessions plugin's scripts/). The deny rule is `permissions.deny` in `modules/home/claude-guardrails.nix`
    (secret egress — reveal, decryption, decrypted-secret reads, environment dumps matched
    EXACTLY, so `printenv NAME` and `env FOO=1 cmd` stay allowed — plus the Google-rule skill denies); above it, the MANAGED tier
    (`modules/darwin/claude-managed-settings.nix`); and a project hook that BLOCKS (nix-config's
