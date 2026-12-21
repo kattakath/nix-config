@@ -148,8 +148,7 @@ let
           # — a consumer left writing
           # `localRagModule.homeManagerModules.default` fails loudly instead of
           # half-resolving. RAW seam again, for the `home.packages` ordering
-          # reason above: `local.rag.ollama` turns on home-manager's own
-          # `services.ollama`, which contributes to that list.
+          # reason above: the capsule's modules may contribute to that list.
           localRagModule = local-rag;
           # Fourth of the same shape (ADR-004 phase 3, born in-tree — no flake
           # input ever existed): the AWS CLI + `~/.aws/config.example` capsule,

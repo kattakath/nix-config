@@ -14,8 +14,8 @@
 # launcher as `DATABASE_URI`. ./checks/module-evaluations.nix pins its value as a
 # LITERAL so a port/role/db rename fails a check instead of quietly returning zero rows.
 #
-# ollama-local.nix and pgvector-local.nix stay ADJACENT (both byte-identical to the
-# origin): pgvector-local.nix does `imports = [ ./ollama-local.nix ]`, which is how
+# ollama-local.nix and pgvector-local.nix stay ADJACENT (both have diverged from the
+# origin since the absorption): pgvector-local.nix does `imports = [ ./ollama-local.nix ]`, which is how
 # `local.rag.pgvector` single-sources `embedModel`/`embedDim` even when a consumer
 # imports only the postgres half, and a SIBLING path is what the capsule invariant permits.
 # The origin's treefmt block was dropped: this repo's treefmt.nix already covers the tree.
