@@ -296,7 +296,11 @@ let
       modules = [
         {
           nixpkgs.hostPlatform = system;
-          nixpkgs.overlays = [ nix-vscode-extensions.overlays.default ];
+          nixpkgs.overlays = [
+            nix-vscode-extensions.overlays.default
+            # xAI's stable grok until nixpkgs catches up (self-retiring; the file says why).
+            (import ../../packages/grok-build.nix)
+          ];
         }
         # nix-darwin owns the Nix daemon and /etc/nix/nix.conf (`nix.enable`, the
         # default; upstream Nix since ADR-018). The Linux builder and the
