@@ -40,6 +40,23 @@
   # (https://mcp.example.com/mcp; operator, 2026-11-14). The app names below are the
   # Cloudflare MCP server ids, and so the prefix of every tool name (gmail_search_threads).
   portalLabel = "mcp";
+  # The BOT portal (https://<label>.<zone>/mcp): a second, service-token-only portal for
+  # unattended jobs (jobseek-weekly), whose servers run on the ADMIN credential
+  # (`on_behalf = false`) because a service token cannot complete a per-user grant
+  # (Cloudflare's MCP portals doc, "Connect with a service token"). Kept apart from the
+  # domain-wide portal so no user's calls ever ride the admin's Google grant.
+  # `tools` maps an app above to the subset the bot may call; checks.<system>.mcp-portal-posture
+  # pins it to a literal copy, so a widening edits the check too. Spike S1 (2026-12-21):
+  # Drive reads only.
+  bot = {
+    portalLabel = "mcp-bot";
+    tools = {
+      drive = [
+        "search_files"
+        "get_file_metadata"
+      ];
+    };
+  };
   # A self-hosted app's host: Cloud Run's deterministic URL form. The ONE copy of the
   # formula, called by every stack that addresses a self-hosted server (the portal's
   # upstream, the service's own advertised URL, the Synthetic Monitoring target).
