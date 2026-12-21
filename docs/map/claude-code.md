@@ -167,7 +167,7 @@ and, above it on `macos`, root-owned managed scope in
 `modules/darwin/claude-managed-settings.nix`
 ([`modules-darwin.md`](modules-darwin.md) § `modules/darwin/`).
 
-- **`stop-gate.js`** — Stop gate: blocks until configs evaluate clean, among other conditions listed in its header.
+- **`stop-gate.js`** — Stop gate: blocks on purity/syntax; a red background flake check blocks the next Stop (header).
 - **`pretooluse-bash-guard.js`** — `PreToolUse:Bash`: deterministic port of the
   Cloudflare-API-call / Cloudflare-docs / approved-CLI policy that
   used to live as a `type: "prompt"` LLM-judged hook; see the file header for the 2026-08-19

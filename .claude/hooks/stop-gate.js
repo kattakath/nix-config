@@ -7,7 +7,8 @@
  *   1. Git purity — no untracked `.nix` files (flakes ignore untracked files).
  *   2. Syntax validity — every tracked `.nix` file parses.
  *   3. Flake evaluation — `nix flake check --no-build` evaluates (runs no check derivation; host system only) if `nix` is available;
- *      otherwise the gate degrades to syntax-only and says so explicitly.
+ *      otherwise the gate degrades to syntax-only and says so explicitly. On host nix it runs
+ *      in a DETACHED background worker; its red result blocks the next Stop on the same tree.
  * Checks 2 and 3 are skipped when a whole-tree key matches the stamp of the last
  * green host run (`$XDG_STATE_HOME/nix-config/stop-gate/`, one file per checkout).
  *
@@ -283,6 +284,61 @@ const stampGreen = (key) => {
     /* a missing stamp only costs the next Stop a full run */
   }
 };
+// BACKGROUND FLAKE CHECK (2026-12-21, enforcement plan Phase 3c). The inline
+// `nix flake check` made Stop p90 30.8 s (490 Stops since 2026-12-07, transcript
+// durationMs). Now a changed tree gets a DETACHED worker (this file, `--worker <key>`)
+// and the Stop approves at once. The worker stamps the key it was given: green
+// (`.key`) or red (`.red`, with the failure). The next Stop on that same key BLOCKS
+// with the stored failure, so a red check still stops the session; it just lands one
+// Stop later. `asyncRewake` would wake an idle session sooner, but the docs do not
+// confirm it on Stop hooks (checked 2026-12-21), so this relies on the next Stop.
+const redFile = stampFile.replace(/\.key$/, ".red");
+const workerFile = stampFile.replace(/\.key$/, ".worker");
+/** @param {string} f @returns {any} */
+const readJson = (f) => {
+  try {
+    return JSON.parse(fs.readFileSync(f, "utf8"));
+  } catch {
+    return null;
+  }
+};
+/** @param {number} pid */
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+if (process.argv[2] === "--worker") {
+  const key = process.argv[3] || "";
+  /** @type {"green" | "red" | "env"} */
+  let outcome = "green";
+  let detail = "";
+  try {
+    runLong("nix flake check --no-build 2>&1", 600_000);
+  } catch (/** @type {any} */ e) {
+    detail = formatCheckFailure(e);
+    // An ENVIRONMENT failure is not the tree's fault: neither stamp, so the next
+    // Stop simply starts the check again.
+    outcome = ENV_FAILURE.test(detail) ? "env" : "red";
+  }
+  // Both stamps carry the tree key, and a Stop honours one only for that exact key, so
+  // a worker that a newer tree overtook can stamp harmlessly.
+  if (outcome === "green") stampGreen(key);
+  if (outcome === "red") {
+    try {
+      fs.writeFileSync(redFile, JSON.stringify({ key, detail }));
+    } catch {
+      /* a lost red stamp only costs a re-run on the next Stop */
+    }
+  }
+  const w = readJson(workerFile);
+  if (w && w.pid === process.pid) fs.rmSync(workerFile, { force: true });
+  process.exit(0);
+}
+
 const greenKey = has("nix") ? treeKey() : "";
 if (greenKey) {
   let last = "";
@@ -306,21 +362,59 @@ try {
 } catch (/** @type {any} */ e) {
   gitQueryFailed(e, "list tracked .nix files", "neither the syntax check nor `nix flake check` ran");
 }
+// ONE parser call for every file: the per-file loop cost 15.4 s for 250 files, a single
+// call 0.17 s (measured 2026-12-21). nix-instantiate names the file and line in its error.
 if (nixFiles && has("nix-instantiate")) {
-  for (const f of nixFiles.split("\n").filter(Boolean)) {
-    try {
-      run(`nix-instantiate --parse ${JSON.stringify(f)} > /dev/null`);
-    } catch (/** @type {any} */ e) {
-      block(
-        `✘ stop-gate BLOCKED — Nix syntax error in ${f}:\n${(e.stderr || e.stdout || e.message || "").trim()}`,
-      );
-    }
+  const { spawnSync } = require("node:child_process");
+  const r = spawnSync("nix-instantiate", ["--parse", ...nixFiles.split("\n").filter(Boolean)], {
+    cwd: projectDir,
+    encoding: "utf8",
+    stdio: ["ignore", "ignore", "pipe"],
+    maxBuffer: BIG_BUF,
+  });
+  if (r.status !== 0) {
+    block(`✘ stop-gate BLOCKED — Nix syntax error:\n${(r.stderr || String(r.error || "")).trim()}`);
   }
 }
 
 // 3. Full evaluation. Prefer host nix; else run the REAL check inside the
 //    prebuilt devcontainer; else degrade to the syntax-only advisory.
-if (nixFiles && has("nix")) {
+if (nixFiles && has("nix") && greenKey) {
+  const red = readJson(redFile);
+  if (red && red.key === greenKey) {
+    block(
+      `✘ stop-gate BLOCKED — the background \`nix flake check --no-build\` failed for this exact tree:\n` +
+        `${red.detail}`,
+    );
+  }
+  const w = readJson(workerFile);
+  if (w && w.key === greenKey && alive(w.pid)) {
+    finishOk("⏳ stop-gate: `nix flake check --no-build` is still running in the background for this tree; a failure blocks the next Stop.");
+  }
+  if (w && w.key !== greenKey && alive(w.pid)) {
+    try {
+      process.kill(-w.pid, "SIGTERM"); // the worker leads its own group: stop its nix too
+    } catch {
+      /* already gone */
+    }
+  }
+  const { spawn } = require("node:child_process");
+  const child = spawn(process.execPath, [__filename, "--worker", greenKey], {
+    cwd: projectDir,
+    detached: true,
+    stdio: "ignore",
+    env: { ...process.env, CLAUDE_PROJECT_DIR: projectDir },
+  });
+  child.unref();
+  try {
+    fs.mkdirSync(require("node:path").dirname(workerFile), { recursive: true });
+    fs.writeFileSync(workerFile, JSON.stringify({ pid: child.pid, key: greenKey }));
+  } catch {
+    /* without the file, the next Stop may start a second worker: wasteful, never wrong */
+  }
+  finishOk("⏳ stop-gate: syntax OK; `nix flake check --no-build` started in the background for this tree. A failure blocks the next Stop.");
+} else if (nixFiles && has("nix")) {
+  // No tree key (it could not be computed), so nothing can be stamped: check inline.
   // Host has nix — evaluate directly. Budget matches superhook Stop timeout (10m).
   // Note: this only fully evaluates checks for the *host* system; other
   // systems are omitted unless --all-systems (CI covers aarch64-linux).
