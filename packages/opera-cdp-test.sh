@@ -34,6 +34,7 @@ case "$1" in
   count) echo 2 ;;
   reconcile) echo reconcile >>"$S/log"; cat "$S/reconcile" 2>/dev/null || printf '{"total":2,"restored":2,"reopened":0,"failed":0}' ;;
   notify) echo notify >>"$S/log" ;;
+  cdp-exts) cat "$S/cdpexts" 2>/dev/null || echo 0 ;;
 esac
 STUB
 chmod +x "$stub"
@@ -229,5 +230,17 @@ touch "$S/noquit"
 "$bin" on >/dev/null 2>&1; r=$?
 [ "$r" = 1 ] && [ "$(count quit)" = 1 ] && [ "$(count open-cdp)" = 0 ] && [ "$(count notify)" = 1 ] && [ -e "$snap" ] \
   && ok "quit refused: exactly 1 quit, no retry, no relaunch, notified, snapshot kept" || no "give-up: rc=$r $(tr '\n' ' ' <"$S/log")"
+
+# 20. CDP-loaded extensions: Chromium deletes them on every start, so a relaunch WARNS
+#     (stderr, events.log, one notification), counts only, and still relaunches.
+reset
+echo 2 >"$S/cdpexts"
+err="$("$bin" on 2>&1 >/dev/null)"; r=$?
+[ "$r" = 0 ] && [ "$(count open-cdp)" = 1 ] && ok "CDP-loaded extensions: the relaunch still happens" || no "cdp exts blocked the relaunch: rc=$r $(tr '\n' ' ' <"$S/log")"
+case "$err" in *"2 extension(s) loaded over CDP"*) ok "stderr warns with the count" ;; *) no "no warning on stderr: $err" ;; esac
+[ "$(count notify)" = 1 ] && grep -q '2 CDP-loaded extension(s)' "$ev" && ok "one notification, logged in events.log" || no "notify $(count notify), ev: $(cat "$ev" 2>/dev/null)"
+reset
+"$bin" on >/dev/null 2>&1
+[ "$(count notify)" = 0 ] && ! grep -q 'CDP-loaded' "$ev" && ok "no CDP-loaded extension -> no warning" || no "warned with none"
 
 exit "$fail"

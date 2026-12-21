@@ -129,6 +129,19 @@ writeShellApplication {
       if [ -n "$stub" ]; then "$stub" quit; return; fi
       /usr/bin/osascript -e 'with timeout of 20 seconds' -e 'tell application "Opera" to quit' -e 'end timeout' >/dev/null 2>&1 || true
     }
+    # Extensions loaded through CDP Extensions.loadUnpacked carry INSTALLED_VIA_CDP
+    # (creation flag 1 << 15), and Chromium DELETES them on every start
+    # (ExtensionPrefs::CleanUpCdpInstalledExtensions; reproduced on a throwaway Opera
+    # profile 2026-12-21: gone from both prefs files after one restart). opera-cdp cannot
+    # keep them, since Secure Preferences is HMAC-protected, so a relaunch only WARNS
+    # (operator decision 2026-12-21). A real "Load unpacked" has no such flag and survives.
+    # Opera keeps them under extensions.opsettings; stock Chromium under .settings.
+    cdp_ext_count() {
+      if [ -n "$stub" ]; then "$stub" cdp-exts; return; fi
+      jq '[(.extensions.opsettings // {}), (.extensions.settings // {}) | .[]
+           | select(((.creation_flags // 0) / 32768 | floor) % 2 == 1)] | length' \
+        "$(dirname "$prefs_file")/Secure Preferences" 2>/dev/null || echo 0
+    }
     user_idle_s() {
       if [ -n "$stub" ]; then "$stub" user-idle; return; fi
       # awk reads ALL of ioreg's output: an early `exit` kills ioreg with SIGPIPE, which
@@ -214,6 +227,13 @@ writeShellApplication {
           return 1
         fi
         log_event "relaunch $1: snapshot $snapped tab(s), per window $(jq -c 'map(length)' "$snapfile" 2>/dev/null), $(live_leases) live lease(s)"
+        local nx
+        nx="$(cdp_ext_count)"
+        if [ "''${nx:-0}" -gt 0 ] 2>/dev/null; then
+          echo "opera-cdp: $nx extension(s) loaded over CDP (Extensions.loadUnpacked); Opera drops them on restart. Load them with opera://extensions > Load unpacked to keep them" >&2
+          log_event "relaunch $1: $nx CDP-loaded extension(s) will be dropped by Opera"
+          notify "Relaunching Opera drops $nx CDP-loaded extension(s). Use Load unpacked to keep them."
+        fi
         quit
         for _ in $(seq 1 60); do running || break; sleep 0.5; done
         if running; then
