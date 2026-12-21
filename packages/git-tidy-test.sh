@@ -46,14 +46,22 @@ setup() {
     git switch -q -c merged
     git commit -q --allow-empty -m merged-work
     git push -q origin merged
+    git switch -q -c squash main
+    echo s1 >s && git add s && git commit -q -m s1
+    echo s2 >>s && git commit -q -am s2
+    git push -q -u origin squash
     git switch -q -c open main
-    git commit -q --allow-empty -m open-work
+    # Real content: git-trim counts a branch whose every patch is already on main as merged
+    # (patch equivalence; operator's choice 2026-12-21), so an empty commit would not be
+    # "unmerged" to it.
+    echo o >o && git add o && git commit -q -m open-work
     git switch -q merged
   )
   (
     cd "$d/seed" || exit 1
     git fetch -q origin
     git merge -q --ff-only origin/merged
+    git merge -q --squash origin/squash >/dev/null && git commit -q -m "squash of squash"
     git push -q origin main
   )
 }
@@ -65,7 +73,9 @@ ok 0 "$?" "exits 0 (no gh / gh-poi call on a non-GitHub remote)"
 ok main "$(git -C "$S/a/clone" branch --show-current)" "switched to the default branch"
 ok "$(git -C "$S/a/clone" rev-parse origin/main)" "$(git -C "$S/a/clone" rev-parse main)" "main fast-forwarded to origin/main"
 ok no "$(has "$S/a/clone" merged)" "a branch merged into main is deleted"
+ok no "$(has "$S/a/clone" squash)" "a squash-merged branch is deleted"
 ok yes "$(has "$S/a/clone" open)" "an unmerged branch is kept"
+ok "main merged squash" "$(git -C "$S/a/remote.git" for-each-ref --format='%(refname:short)' refs/heads | sort | tr '\n' ' ' | sed 's/ $//')" "the remote's branches are untouched"
 case "$out" in *gh-poi* | *"gh repo"*) ok none called "gh-poi named in the output" ;; *) ok none none "gh-poi not named in the output" ;; esac
 
 echo "== the default branch held by another worktree: no switch =="
@@ -80,6 +90,7 @@ ok side "$(git -C "$S/b/wt" branch --show-current)" "the running worktree stays 
 ok main "$(git -C "$S/b/clone" branch --show-current)" "the holding worktree is still on main"
 ok "$before" "$(git -C "$S/b/clone" rev-parse HEAD)" "the holding worktree's main ref is untouched (no ref move under it)"
 ok no "$(has "$S/b/clone" merged)" "the merged branch is still deleted"
+ok no "$(has "$S/b/clone" squash)" "the squash-merged branch is still deleted"
 ok yes "$(has "$S/b/clone" open)" "the unmerged branch is kept"
 
 echo "== --dry-run changes no branch =="
@@ -88,6 +99,7 @@ setup c
 ok 0 "$?" "dry run exits 0"
 ok merged "$(git -C "$S/c/clone" branch --show-current)" "dry run does not switch"
 ok yes "$(has "$S/c/clone" merged)" "dry run deletes nothing"
+ok yes "$(has "$S/c/clone" squash)" "dry run keeps the squash-merged branch too"
 
 echo
 echo "pass=$pass fail=$fail"
