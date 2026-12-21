@@ -67,6 +67,10 @@ The full pre-trim text is `git show 53b31429:claude/CLAUDE.md`.
 - **The "one escape" dropped** — Ismail, 2026-12-21: attribution on request is no longer an
   exception; CI and the settings at 3 scopes are the one source. Use count before removal: 0
   operator requests in 1,401 main-session transcripts.
+- **9 unrequested Claude trailers stay in history** — Ismail, 2026-12-21: 9 commits under
+  the owner's account (2026-11-01 → 2026-12-02) carry `Co-Authored-By: Claude`. No rewrite
+  and no force-push. The empty `attribution` keys and the nix-ci commit-message scan stop
+  new ones.
 
 ## Landing
 
