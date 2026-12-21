@@ -203,6 +203,10 @@
       url = "github:trailofbits/skills";
       flake = false;
     };
+    # rubric.pyz (0.7.1+): never run its run-batches / check / intake in untrusted repos —
+    # run-batches takes permissionMode/extraArgs from repo config
+    # (marketplace-fullstack-dev-skills batches.py:163-195), check/intake run repo-configured
+    # shell commands (operator, 2026-12-21, after a read-only review of the pyz).
     marketplace-fullstack-dev-skills = {
       url = "github:Jeffallan/claude-skills";
       flake = false;
