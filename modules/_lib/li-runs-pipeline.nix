@@ -86,6 +86,14 @@ rec {
     # Loki's reject window anyway), and offsets persist in storageDir across restarts.
     start_at = "end";
     storage = "file_storage/li_runs";
+    # Battery: the default 200ms poll opens every matched file 5x/s, and runsDir is a Drive
+    # File Provider folder. A/B on macos, 2026-12-21, 56 files, this receiver alone: 200ms =
+    # 216 wakeups/s and 29 CPU ms/s; 10s = 4 wakeups/s and 2 ms/s. Offsets persist, so a
+    # slower poll delays lines but never drops them.
+    poll_interval = "10s";
+    # A finished run's file is never appended to again, and Loki rejects lines older than
+    # about a week anyway, so files idle that long need not be opened at all.
+    exclude_older_than = "168h";
     include_file_name = true;
     include_file_path = false;
     operators = [
