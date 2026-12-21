@@ -36,7 +36,8 @@
 #
 # NOT DECLARED, on purpose:
 #   - Actions SECRETS, the deploy environment's two included: the provider keeps a secret's
-#     value in state (ADR-012 § 3).
+#     value in state (ADR-012 § 3). The user repos' CI_BOT_APP_PRIVATE_KEY is kept current
+#     over REST instead (ci-bot-key.nix, modules/parts/terranix.nix ciBotKeyStep).
 #   - Pages (ADR-016 § 5): deleting it turns the feature off. `pages` stays unset, so the
 #     provider keeps reading it and never writes it.
 #   - Private, archived and forked repos (no private name enters this public repo).
