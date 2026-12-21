@@ -261,11 +261,11 @@
     "marketplace-context7": {
       "flake": false,
       "locked": {
-        "lastModified": 1796830927,
-        "narHash": "sha256-/DhT9o8SVQ44rxD4046J13KcieuMgO0L9dOOHqe/xbM=",
+        "lastModified": 1797847857,
+        "narHash": "sha256-zl/eoSaZCNR7H6/y6kMVgoWD3C1GkFem+WY4UEW8F/I=",
         "owner": "upstash",
         "repo": "context7",
-        "rev": "1d1ee6edbfc4654057a3dfee0bcf35d07d0c45ee",
+        "rev": "fe136e1ac9ea7a8376089128ec5c627861f2fdd8",
         "type": "github"
       },
       "original": {
@@ -277,11 +277,11 @@
     "marketplace-fullstack-dev-skills": {
       "flake": false,
       "locked": {
-        "lastModified": 1796848325,
-        "narHash": "sha256-Wgt/dGasgm+5C2nJ2NTo+LK7OcZhPeYT6wPOBHWzjFI=",
+        "lastModified": 1797775317,
+        "narHash": "sha256-hA/haq7x+6bsdqhJrRu4vLppH1tZQ0eWjJzy+wSeKBU=",
         "owner": "Jeffallan",
         "repo": "claude-skills",
-        "rev": "14dd6441ddd9f9931c961c42806c00509a8bf1b0",
+        "rev": "2a775921812cc1621a104c29adc2a72d0d243b9d",
         "type": "github"
       },
       "original": {
@@ -309,11 +309,11 @@
     "marketplace-trailofbits": {
       "flake": false,
       "locked": {
-        "lastModified": 1794505727,
-        "narHash": "sha256-8NBnk9sFW1IMkd+qmTvLKweh3CkeJaALEZBLs3GaxlM=",
+        "lastModified": 1796907664,
+        "narHash": "sha256-ew/kU7S/xbXe/7GNb1caiPRzaKhKahKYVgowDgnuzZI=",
         "owner": "trailofbits",
         "repo": "skills",
-        "rev": "149d7b21f4067765b82e67029730b42d228ef4b4",
+        "rev": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
         "type": "github"
       },
       "original": {
