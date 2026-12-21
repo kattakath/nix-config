@@ -270,6 +270,11 @@ for the kernel alone** (measured 2026-12-09, fixed tag: nixos-26.05 rebuilt it 3
 and unstable 2 times in 4, so ~0.4 vs ~0.5 per week). That is ~8 CI-min a week saved for a second
 pin. Re-measure before re-proposing.
 
+**Mainline-kernel TRIAL (spare card only):** `packages.aarch64-linux.raspberry-mainline-trial-sd-image`
+is the live config plus nixpkgs' `linuxPackages` (on cache.nixos.org, no compile) and
+`useGenerationDeviceTree`. A package, not a host: nothing can deploy it. Boot check:
+[`raspberry-sd-flashing-runbook.md`](../raspberry-sd-flashing-runbook.md) § 5b.
+
 A **full-tunnel VPN** (MTU 1420) blackholes its TLS 1.3 source fetches: disconnect, or `--target-host`.
 
 ### Two operator lanes the Access gate and Rule 1d leave open
