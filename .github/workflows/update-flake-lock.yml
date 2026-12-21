@@ -136,12 +136,10 @@ jobs:
           body: ${{ steps.decide.outputs.body }}
           assignee-id: ${{ vars.OPERATOR_ID }}
           details: |
-            Report only: nothing was bumped. To upgrade, set grok-build's `version` and its three
-            per-platform hashes where the flake overrides nixpkgs' recipe (`nix store prefetch-file
-            https://x.ai/cli/grok-<version>-<platform>`), or drop the override once nixpkgs' own
-            grok-build has reached stable. Then re-measure
-            the macOS binary as modules/parts/packages.nix's grok comment records (`cmp` against the
-            vendor artifact, `codesign --verify --strict`, TeamIdentifier 5Y6N3AJ54S) and activate.
+            Report only: nothing was bumped. To upgrade, set `version` and the per-platform hashes
+            in packages/grok-build.nix (its header has the hash recipe), or delete that overlay once
+            nixpkgs' own grok-build has reached stable. Then re-measure the macOS binary the way
+            modules/parts/packages.nix's grok comment records, and activate.
 
   lockfile:
     needs: scan
