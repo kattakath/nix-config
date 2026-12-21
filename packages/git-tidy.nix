@@ -15,8 +15,8 @@
 # Fast-forward ONLY: if the default branch has diverged (a history rewrite upstream,
 # or local commits), it stops and says so rather than resetting anything.
 #
-# Off GitHub, gh-poi cannot ask a forge, so the branch half falls back to refs: a local
-# branch merged into the remote default branch goes with `branch -d` (squash merges stay).
+# Off GitHub, gh-poi cannot ask a forge, so the branch half is git-trim, which finds merged
+# AND squash-merged branches from refs alone (flags and trade-off: beside the call).
 # When another worktree holds the default branch, it neither switches nor moves that ref.
 # Both are pinned by checks.git-tidy (packages/git-tidy-test.sh).
 #
@@ -34,6 +34,7 @@
   writeShellApplication,
   git,
   gh-poi,
+  git-trim,
   coreutils,
   gawk,
   gnused,
@@ -45,6 +46,7 @@ writeShellApplication {
   runtimeInputs = [
     git
     gh-poi
+    git-trim
     coreutils # GNU `stat -c %Y`; BSD stat spells it -f %m
     gawk
     gnused
@@ -96,22 +98,26 @@ writeShellApplication {
       fi
     fi
 
-    # gh-poi asks GitHub for PR state, so it runs only for a GitHub origin. Elsewhere the
-    # branch half is refs only: every local branch merged into the remote default branch goes
-    # with `branch -d` (never -D, so git refuses an unmerged or checked-out one). That misses
-    # squash merges, which only a forge's PR state can see.
+    # gh-poi asks GitHub for PR state, so it runs only for a GitHub origin. Elsewhere it is
+    # git-trim (nixpkgs, foriequal0/git-trim), which also finds SQUASH merges from refs alone.
+    # Its flags are load-bearing, measured 2026-12-21 against a local bare remote:
+    #   -d merged-local,local  local branches only. The DEFAULT `merged:origin` also deleted
+    #                          the remote's merged branches.
+    #   --no-detach            without it, it detached the worktree it ran in and deleted
+    #                          that worktree's branch.
+    #   --no-update            the fetch above already ran.
+    # "Merged" here is PATCH equivalence (as in `git cherry`): a branch whose every patch is
+    # already on the default branch is deleted even when it is not reachable from it. That is
+    # what finds squash merges; the operator accepted it on 2026-12-21. It loses no content,
+    # only the branch's own commit messages.
+    # Rejected: git-delete-merged-branches, which needs interactive per-repo setup and exits 1
+    # without a TTY, even with its keys supplied through GIT_CONFIG_COUNT.
     case "$(git remote get-url origin)" in
       *github.com[:/]*) gh-poi "$@" ;;
       *)
-        cur=$(git branch --show-current)
-        git for-each-ref --merged "$def" --format='%(refname:short)' refs/heads | while read -r b; do
-          [ "$b" != "$branch" ] && [ "$b" != "$cur" ] || continue
-          if [ "$dry" = 1 ]; then echo "git-tidy (dry run): would delete merged branch $b"; continue; fi
-          # `branch -d` checks against the upstream, else HEAD, and HEAD may be a stale branch
-          # (the held-default case). Pointing the upstream at the default branch makes git's
-          # own merge check the one this loop selected on; -d still refuses anything unmerged.
-          { git branch -q --set-upstream-to="$def" "$b" && git branch -d "$b"; } || echo "git-tidy: kept $b" >&2
-        done
+        trim=(--no-confirm --no-update --no-detach -d "merged-local,local")
+        [ "$dry" = 1 ] && trim+=(--dry-run)
+        git-trim "''${trim[@]}"
         ;;
     esac
     [ "$dry" = 1 ] || git worktree prune

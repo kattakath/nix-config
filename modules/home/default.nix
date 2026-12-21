@@ -803,7 +803,7 @@ in
       shellcheck # bash-language-server's diagnostics backend (found on PATH); was a Homebrew formula (hosts/macos.nix)
       shfmt # bash-language-server's formatter backend (found on PATH)
       mermaidAscii # render Mermaid graphs as ASCII in the terminal (packages/mermaid-ascii.nix)
-      gitTidy # `git-tidy` — switch to the default branch, fast-forward, delete branches whose GitHub PR merged (gh-poi, so squash merges count; off GitHub, branches merged into the default) (packages/git-tidy.nix)
+      gitTidy # `git-tidy` — switch to the default branch, fast-forward, delete branches whose GitHub PR merged (gh-poi, so squash merges count; off GitHub, git-trim) (packages/git-tidy.nix)
     ]
     # The markup-lsp plugin's language servers (yaml/toml/json/html/css/xml/md). Its
     # servers.nix is the ONE list behind the plugin's `.lsp.json`, evaluated against
