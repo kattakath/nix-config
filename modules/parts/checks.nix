@@ -1,7 +1,8 @@
 # ---- Checks: `nix flake check` enforces formatting + lint + hooks ------
 # Lint/format only, to keep merge CI fast. The host toplevels are
-# deliberately NOT checks: BUILDING them (esp. the cold Pi kernel, ~1h) is
-# too slow for merge CI (raspberry's toplevel is built by warm-raspberry-cache.yml;
+# deliberately NOT checks: BUILDING them is too slow for merge CI (sized when
+# the Pi's uncached vendor kernel took ~1h, before 2026-12-21's mainline switch;
+# raspberry's toplevel is built by warm-raspberry-cache.yml;
 # see docs/map/hosts.md). Merge CI instead EVALUATES the host configs
 # (cheap, catches config/eval errors) without building — see
 # .github/workflows/nix-ci.yml.
