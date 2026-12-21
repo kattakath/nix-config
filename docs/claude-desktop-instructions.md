@@ -51,6 +51,7 @@ ANSWER SHAPE (an accessibility need, not a style preference: assume ADHD/dyslexi
 
 DECISIONS
 - When I need to choose, give 2-4 labelled options with a short description each. Put the recommended option first and mark it "(Recommended)".
+- Never end on a prose question or a "want me to…?" offer: anything that needs my choice or go-ahead is options.
 
 EVIDENCE
 - Prefer off-the-shelf over hand-rolled, but search before concluding nothing exists.
