@@ -6,12 +6,16 @@
 # ONE SOURCE: the deny list is rendered from secret-read-paths.nix, never retyped. `absolute`
 # entries go in as given; `underHome` entries as `~/…` (Grok anchors `~/` at the real home).
 # `readOnlyGlobs` stay out: a relative glob anchors at the WORKSPACE in Grok (18-sandbox.md
-# § Globs in deny), so it would not reach the Drive folder it names. Grok's own sandbox.toml and
-# requirements.toml are added, so a session cannot rewrite its own profile or pins.
+# § Globs in deny), so it would not reach the Drive folder it names. Grok's own sandbox.toml is
+# added, so a session can neither read nor rewrite its profile (P15/P17b measure that deny).
+# ~/.grok/requirements.toml is NOT denied: the `workspace` base below already write-denies it,
+# and Grok 1.0.116 refuses EVERY session when it cannot read a config file it loads ("a config
+# file did not load, so whether the config names a sandbox … is not known"); 1.0.92 tolerated
+# the denied read. It is in `mustStayReadable`, so the check refuses re-adding it (ADR-025).
 #
 # `extends = "workspace"` plus `read_write = ["~"]` (operator lifted ADR-025's "never workspace",
-# 2026-12-11). The base keeps Grok's built-in kernel write-deny of its config, trust and hooks
-# files, `mustStayReadable` below, while Grok and its hooks still read them (18-sandbox.md
+# 2026-12-11). The base keeps Grok's built-in kernel write-deny of its config, trust, hooks and
+# pin files, `mustStayReadable` below, while Grok and its hooks still read them (18-sandbox.md
 # § Direct global write protection). `devbox` drops that protection, and no profile field can
 # restore it there: `read_only` is an additive directory grant, and `deny` also blocks Grok's
 # own reads, because the sandbox covers the grok process itself (§ How It Works). `read_write =
@@ -47,12 +51,7 @@ let
       extends = "workspace";
       read_write = [ "~" ];
       deny =
-        secretPaths.absolute
-        ++ map (p: "~/${p}") secretPaths.underHome
-        ++ [
-          "~/.grok/sandbox.toml"
-          "~/.grok/requirements.toml"
-        ];
+        secretPaths.absolute ++ map (p: "~/${p}") secretPaths.underHome ++ [ "~/.grok/sandbox.toml" ];
     };
   };
   installer = pkgs.callPackage ../../packages/grok-sandbox-install.nix { };
@@ -83,6 +82,7 @@ in
         "~/.grok/config.toml"
         "~/.grok/trusted_folders.toml"
         "~/.grok/hooks"
+        "~/.grok/requirements.toml"
       ];
       readOnly = true;
       internal = true;

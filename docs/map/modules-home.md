@@ -288,10 +288,10 @@ in the repo can catch that; see that fixture file's header for the measurement.
   reach an Anthropic-hosted cloud session.
 - **`grok-sandbox.nix`** (macos with `local.grokManagedConfig`) — Grok's `fleet-guard`
   sandbox profile in `~/.grok/sandbox.toml` (`workspace` base + `read_write = ["~"]`), whose kernel `deny` is
-  rendered from `_lib/secret-read-paths.nix` plus Grok's own profile and pins, and
+  rendered from `_lib/secret-read-paths.nix` plus Grok's own profile, and
   `GROK_SANDBOX=fleet-guard` as the session default. A PLAIN file: activation validates it,
   swaps it in atomically and smoke-tests the profile only when the bytes change, with a
-  model-free `grok --sandbox … inspect` (`packages/grok-sandbox-install.py`; a failure
+  model-free `inspect` and session start (`packages/grok-sandbox-install.py`; a failure
   restores the old file and stops activation). [ADR-025](../agent-grok-harness-adr.md)
   phases 2-3: `/etc/grok/requirements.toml` pins this profile.
 - **`claude-otel.nix`** — `local.claudeOtel`, real-Mac-only: a local OTel Collector

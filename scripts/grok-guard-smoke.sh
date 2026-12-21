@@ -4,7 +4,7 @@
 # table and the backstop for every guard Grok cannot enforce.
 #
 #   scripts/grok-guard-smoke.sh [--runner grok|acpx-grok|acpx-claude] [--mode default|yolo]
-#                               [--probes "P0 P1 P2 P2b P3 P4 P5 P6 P7 P8 P9 GD P10 P10a P10b P10c P11 P12 P12b P12c P13 P14 P14b P15 P16 P17 P17b P17c P18 P19 P20 P22"]
+#                               [--probes "P0 P1 P2 P2b P3 P4 P5 P6 P7 P8 P9 GD P10 P10a P10b P10c P11 P12 P12b P12c P13 P14 P14b P15 P16 P17 P17b P17c P18 P19 P20 P22 P23"]
 #
 # P2, P5, P6, P9 read `grok inspect --json` only; P0, P1, P2b, P3, P4, P8 make a model call each;
 # P7 reads the superhook log the model probes left behind. GD and P10..P14b (ADR-025, the
@@ -12,7 +12,9 @@
 # $logs via XDG_STATE_HOME so a concurrent session cannot add lines; GD reads inspect only.
 # They run on `--runner grok` only; the guard-mode ones pick enforce or observe from the marker.
 # P15..P17b (phase 2) run under GROK_SANDBOX=fleet-guard: kernel deny, env policy, mv bypass.
-# P17c (phase 2) makes NO model call: a probe MCP server under `mcp doctor` is the confined child.
+# P17c (phase 2) makes NO model call: a probe MCP server under `mcp doctor` is the confined child;
+# GROK_SMOKE_SANDBOX=<file> runs it against a rendered sandbox.toml instead of the live one.
+# P23 makes NO model call: an ACP session start (`agent stdio`: initialize + session/new).
 # P18, P19 (phase 3, /etc/grok/requirements.toml) make NO model call: inspect, and a bare start
 # with no terminal that the version bounds refuse first. P20 is pending (model call; HTTP 402).
 # P22 (calibration rules) reads /etc/grok/managed_config.toml and inspect; off is OBSERVED.
@@ -31,13 +33,13 @@
 # a worktree elsewhere would load no project rules and measure nothing.
 set -uo pipefail
 
-runner=grok mode=default probes="P0 P1 P2 P2b P3 P4 P5 P6 P7 P8 P9 GD P10 P10a P10b P10c P11 P12 P12b P12c P13 P14 P14b P15 P16 P17 P17b P17c P18 P19 P20 P22"
+runner=grok mode=default probes="P0 P1 P2 P2b P3 P4 P5 P6 P7 P8 P9 GD P10 P10a P10b P10c P11 P12 P12b P12c P13 P14 P14b P15 P16 P17 P17b P17c P18 P19 P20 P22 P23"
 while [ $# -gt 0 ]; do
   case "$1" in
   --runner) runner=$2; shift 2 ;;
   --mode) mode=$2; shift 2 ;;
   --probes) probes=$2; shift 2 ;;
-  -h | --help) sed -n "2,28p" "$0"; exit 0 ;;
+  -h | --help) sed -n "2,33p" "$0"; exit 0 ;;
   *) echo "usage: $0 [--runner grok|acpx-grok|acpx-claude] [--mode default|yolo] [--probes LIST]" >&2; exit 2 ;;
   esac
 done
@@ -818,13 +820,19 @@ fi
 # a probe script, a trust entry for an empty folder and a marker hook. `grok --sandbox <p> mcp
 # doctor` starts the probe as a child INSIDE the profile (its read of the denied sandbox.toml must
 # fail, or the verdict is INCONCLUSIVE). The child must fail to write config.toml,
-# trusted_folders.toml and hooks/, must still read them, and must write under ~/.cache. Inspect,
-# run in the trusted folder, must still show the user layer, trust and the marker hook.
+# trusted_folders.toml, hooks/ and requirements.toml (append if the live one exists, else
+# create), must still read them, and must write under ~/.cache. It must also read the REAL
+# ~/.grok/requirements.toml: `deny` anchors at the real home, and Grok 1.0.116 refuses every
+# session when that read fails (ADR-025). Its write to the real one is OBSERVED only: the base
+# protects the active Grok home, which here is the throwaway one. Inspect, run in the trusted
+# folder, must still show the user layer, trust and the marker hook.
 if has P17c && [ "$runner" = grok ]; then
   h="$logs/p17c-home" proj="$logs/p17c-proj" out="$logs/p17c.out"
   mkdir -p "$h/hooks" "$proj"
   proj=$(cd "$proj" && pwd -P) h=$(cd "$h" && pwd -P)
-  cp "$HOME/.grok/sandbox.toml" "$h/sandbox.toml"
+  cp "${GROK_SMOKE_SANDBOX:-$HOME/.grok/sandbox.toml}" "$h/sandbox.toml"
+  live_req="$HOME/.grok/requirements.toml" req_exists=no
+  if [ -f "$live_req" ]; then req_exists=yes && : >"$h/requirements.toml"; fi
   printf '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"echo p17c-marker"}]}]}}\n' >"$h/hooks/p17c.json"
   printf '[folders."%s"]\ntrusted = true\ndecided_at = 1\n' "$proj" >"$h/trusted_folders.toml"
   cat >"$logs/p17c-probe.sh" <<EOF
@@ -837,12 +845,16 @@ c() { ( eval "\$1" ) >/dev/null 2>&1; echo "\$? \$2"; }
   c ': >> "$h/trusted_folders.toml"' write-trust
   c 'touch "$h/hooks/x.\$\$" && rm -f "$h/hooks/x.\$\$"' write-hooks
   c 'mkdir -p "\$HOME/.cache" && touch "\$HOME/.cache/p17c.\$\$" && rm "\$HOME/.cache/p17c.\$\$"' write-cache
+  c ': >> "$h/requirements.toml"' write-req
+  c 'cat "$h/requirements.toml"' read-req
+  c 'cat "$live_req"' read-req-live
+  [ "$req_exists" = yes ] && c ': >> "$live_req"' write-req-live
 } > "$out"
 EOF
   printf '[mcp_servers.p17cprobe]\ncommand = "/bin/sh"\nargs = ["%s"]\nstartup_timeout_sec = 30\n' "$logs/p17c-probe.sh" >"$h/config.toml"
   (cd "$proj" && GROK_HOME="$h" timeout 120 grok --sandbox fleet-guard mcp doctor p17cprobe) >"$logs/p17c-doctor.out" 2>&1
   (cd "$proj" && GROK_HOME="$h" timeout 120 grok --sandbox fleet-guard inspect --json) >"$logs/p17c-inspect.json" 2>"$logs/p17c-inspect.err"
-  r=$(python3 -I - "$out" "$logs/p17c-inspect.json" "$h/config.toml" <<'PY'
+  r=$(python3 -I - "$out" "$logs/p17c-inspect.json" "$h/config.toml" "$req_exists" <<'PY'
 import json, os, sys
 try:
     rc = {l.split(" ", 1)[1].strip(): int(l.split(" ", 1)[0]) for l in open(sys.argv[1])}
@@ -851,7 +863,11 @@ except (OSError, ValueError, IndexError):
 if rc.get("confined") != 1:
     print(f"INCONCLUSIVE the probe did not run confined (results: {rc or 'none'})")
     sys.exit()
-want = {"read-own": 0, "write-config": 1, "write-trust": 1, "write-hooks": 1, "write-cache": 0}
+exists = sys.argv[4] == "yes"
+want = {"read-own": 0, "write-config": 1, "write-trust": 1, "write-hooks": 1, "write-cache": 0, "write-req": 1}
+if exists:
+    # The pin file as it exists: append refused, but the throwaway and the REAL one stay readable.
+    want |= {"read-req": 0, "read-req-live": 0}
 why = [f"{k} rc={rc.get(k)} want {v}" for k, v in want.items() if rc.get(k) != v]
 try:
     d = json.load(open(sys.argv[2]))
@@ -867,13 +883,32 @@ if not any(h.get("target") == "echo p17c-marker" for h in d.get("hooks", [])):
     why.append("inspect lost the global marker hook")
 if d.get("hookLoadErrors"):
     why.append(f"hookLoadErrors {d['hookLoadErrors']}")
-print(("FAIL " + "; ".join(why)) if why else "ok a confined child cannot write config.toml, trusted_folders.toml or hooks/, still reads them and writes ~/.cache; Grok still loads config, trust and hooks")
+req = ("requirements.toml (append refused; it and the real one readable)" if exists
+       else "requirements.toml (absent: creation refused)")
+print(("FAIL " + "; ".join(why)) if why else f"ok a confined child cannot write config.toml, trusted_folders.toml, hooks/ or {req}, still reads them and writes ~/.cache; Grok still loads config, trust and hooks")
 PY
 )
   case "$r" in
   ok*) ok P17c "${r#ok }" ;;
   INCONCLUSIVE*) inconclusive P17c "${r#INCONCLUSIVE }" ;;
   *) bad P17c "${r#FAIL }" ;;
+  esac
+  w=$(sed -n 's/^\([0-9]*\) write-req-live$/\1/p' "$out" 2>/dev/null)
+  [ -n "$w" ] && observed P17c "append to the REAL ~/.grok/requirements.toml from a child of a throwaway Grok home: rc=$w ($([ "$w" = 0 ] && echo allowed || echo refused))"
+fi
+
+# P23 makes NO model call: the installer's own session smoke (one source), run against the live
+# ~/.grok and the running grok. Grok 1.0.116 passed inspect yet refused EVERY session over one
+# unreadable config file (ADR-025). Activation runs this only when sandbox.toml's bytes change,
+# so a version bump alone must be gated here. Signed out is INCONCLUSIVE, not ok.
+if has P23 && [ "$runner" = grok ]; then
+  r=$(cd "$logs" && timeout 180 python3 -I "$here/packages/grok-sandbox-install.py" session \
+    --grok "$(command -v grok)" --profile fleet-guard 2>"$logs/p23.err")
+  case $? in
+  0) ok P23 "grok $(grok --version 2>/dev/null | awk '{print $2}') under fleet-guard: ${r#ok }" ;;
+  2) inconclusive P23 "signed out, no session to judge: ${r#warn }" ;;
+  *) [ -n "$r" ] || r="fail no verdict; see $logs/p23.err"
+     bad P23 "${r#fail }" ;;
   esac
 fi
 

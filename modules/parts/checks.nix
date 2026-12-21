@@ -1289,7 +1289,7 @@ in
                 if missing:
                     fail.append("managed-floor rules absent from Grok deny: " + "; ".join(missing))
                 # Phase 2 (C4): the sandbox profile denies every secret path, read from the same
-                # data the Bash guard and Claude's denies render, plus Grok's own profile and pins.
+                # data the Bash guard and Claude's denies render, plus Grok's own profile.
                 sandbox_file, sp = sys.argv[12], json.load(open(sys.argv[13]))
                 raw = open(sandbox_file).read()
                 prof = tomllib.loads(raw).get("profiles", {}).get("fleet-guard", {})
@@ -1300,7 +1300,9 @@ in
                     fail.append(f"sandbox fleet-guard extends {prof.get('extends')!r}, want 'workspace'")
                 if "~" not in prof.get("read_write", []):
                     fail.append("sandbox fleet-guard read_write lacks \"~\": fleet scripts could not write under $HOME")
-                want = sp["absolute"] + ["~/" + p for p in sp["underHome"]] + ["~/.grok/sandbox.toml", "~/.grok/requirements.toml"]
+                # requirements.toml is NOT wanted: the base write-denies it, and Grok 1.0.116 refuses
+                # every session when it cannot read it (ADR-025); mustStayReadable keeps it out.
+                want = sp["absolute"] + ["~/" + p for p in sp["underHome"]] + ["~/.grok/sandbox.toml"]
                 if not sp["absolute"] or not sp["underHome"]:
                     fail.append("secret-read-paths.nix lost a class: the sandbox floor would shrink")
                 gone = [p for p in want if p not in prof.get("deny", [])]
@@ -1313,6 +1315,8 @@ in
                 must_read = json.loads(os.environ["sandboxMustRead"])
                 if not must_read:
                     fail.append("local.grokSandbox.mustStayReadable is empty")
+                if "~/.grok/requirements.toml" not in must_read:
+                    fail.append("local.grokSandbox.mustStayReadable lacks ~/.grok/requirements.toml: a deny on it refuses every Grok 1.0.116 session")
                 for p in must_read:
                     for d in prof.get("deny", []):
                         dn = d.rstrip("/") or "/"
