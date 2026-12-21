@@ -199,6 +199,14 @@ Part of the [repo map](../repo-map.md) — the full fleet architecture.
   day (the operator revokes it at the App). Restore:
   [`macvm-readd-runbook.md`](../macvm-readd-runbook.md) § Restoring the bare-metal GitHub lane.
 
+- **`grok-managed-config.nix`** — `local.grokManagedConfig` (`enable`, `guardMode`,
+  `askMode`, `calibrationRules`): the root-owned `/etc/grok/managed_config.toml` (its
+  `[permission]` section derived from the evaluated Claude rule lists through
+  `modules/_lib/grok-translate.nix`), `/etc/grok/requirements.toml` (version, sandbox profile
+  and marketplace pins) and the enforced-hook marker. It wires the `grok-guard-run` and
+  `grok-ask-hook` packages in as Grok hooks. Design and probe record:
+  [ADR-025](../agent-grok-harness-adr.md); the host's modes: `hosts/macos.nix`.
+
 - **`ollama-daemon.nix`** — `local.ollamaDaemon`: ONE machine-wide `ollama serve`, so
   every account shares one process and one model store. It exists because a second account
   cannot share home-manager's `services.ollama`: that emits `launchd.agents.ollama`, which

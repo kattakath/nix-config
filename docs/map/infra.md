@@ -301,6 +301,14 @@ only ever consumed by the `cachix` CLI at push time.
   resource must have an import block — `GRAFANA_ALLOW_CREATE`), a drop guard (a render that
   loses an object state holds refuses — `GRAFANA_ALLOW_DROPS`) and no `-auto-approve`.
 
+### `infra/google-workspace/chrome.nix` — the `gws-chrome` stack
+
+Chrome policy on the ONE organizational unit that holds enrolled browsers (ADR-005 § 3.3's
+narrow reopening): the force-installed extension list (its one source) and a few settings.
+The Mac half is `modules/darwin/chrome-enterprise.nix` (the enrollment token). Removing a row
+does NOT uninstall the extension; the order of operations and the other measured traps are
+in its header.
+
 ### `infra/github/stack.nix` — repos, rulesets, variables, environment (ADR-012, ADR-016)
 
 Adopted by `import` blocks, like grafana. Registries: `repos.nix` (the gate),
