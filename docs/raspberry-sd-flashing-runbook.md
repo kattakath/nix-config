@@ -557,29 +557,15 @@ is not.)
 
 ---
 
-## 5b. Mainline-kernel trial — boot check (SPARE card only)
+## 5b. Mainline kernel — post-promotion checks
 
-The trial image is `packages.aarch64-linux.raspberry-mainline-trial-sd-image`
-(`modules/parts/packages.nix`): the live config plus nixpkgs' `linuxPackages` and
-`boot.loader.generic-extlinux-compatible.useGenerationDeviceTree = true`. It is a package,
-not a host, so no deploy path reaches it.
+`raspberry` runs nixpkgs' mainline `linuxPackages` with
+`boot.loader.generic-extlinux-compatible.useGenerationDeviceTree = true` (`hosts/raspberry.nix`
+§ MAINLINE KERNEL). Both passed a spare-card trial on 2026-12-21 before the promotion. Run these
+after the first reboot into a mainline generation, and after any reflash. A deploy alone does
+not load the new kernel: magic rollback proves the switch, the reboot proves the kernel.
 
-**Never the live card.** Flash a SPARE card (§3c-test it first) with `--image`; keep the live
-card out of the reader. Plant Wi-Fi (§4b) or the `wpa_state` line below proves nothing about
-the kernel. On a SECOND Pi while the live one runs, plant Wi-Fi only (`raspberry-provision
---wifi`): with the token it joins the live tunnel as a replica and takes real traffic. Its
-mDNS name then loses the probe to the live Pi, so reach it by its DHCP address.
-
-```bash
-nix build --no-link --print-out-paths .#packages.aarch64-linux.raspberry-mainline-trial-sd-image
-# Same Pi, live card OUT: flash + plant token and Wi-Fi in one step (§4b)
-nix develop -c secret exec CLOUDFLARE_API_TOKEN=cf:cloudflare.com:api -- \
-  nix run .#raspberry-flash -- --disk /dev/diskN --image <out>/sd-image/<name>.img.zst
-# Second Pi, live one running: the §4 dd by hand, then Wi-Fi only
-nix run .#raspberry-provision -- --wifi
-```
-
-Then, on the trial Pi (all read-only):
+On the Pi (all read-only):
 
 | Check | Command | Pass |
 |---|---|---|
@@ -587,26 +573,45 @@ Then, on the trial Pi (all read-only):
 | Generation dtb configured | `grep -c FDTDIR /boot/extlinux/extlinux.conf` | `1` or more |
 | Generation dtb RECEIVED | `ls /proc/device-tree/__overrides__` | `No such file`: only the vendor dtb has that node |
 | Board | `tr -d '\0' < /proc/device-tree/model` | `Raspberry Pi 4 Model B …` |
-| Wi-Fi | `sudo wpa_cli -i wlan0 status \| grep wpa_state` | `wpa_state=COMPLETED` |
+| Wi-Fi | `sudo wpa_cli -p /run/wpa_supplicant -i wlan0 status \| grep wpa_state` | `wpa_state=COMPLETED` |
 | brcmfmac params | `modinfo -p brcmfmac \| grep -E 'roamoff\|feature_disable'`; `sudo cat /sys/module/brcmfmac/parameters/roamoff` | both listed; `1` |
 | Ethernet | `ip -br link show end0`; `cat /sys/class/net/end0/carrier` | `UP`; `1` (cable in) |
 | USB | `cat /sys/bus/usb/devices/*/product`, then plug a stick and a keyboard and run it + `lsblk` again (the image has no `lsusb`) | the VL805 hubs, then both new devices; the stick as `sdX` |
-| Units | `systemctl --failed` | `0 loaded units listed` |
+| Units | `systemctl --failed` | `0 loaded units listed` (after a reflash, a failed `expand-root-partition` is the § 6 row) |
 | Kernel log | `sudo dmesg --level=err,warn` | only the benign lines below |
-| config.txt | `grep dtoverlay /boot/firmware/config.txt` | `dtoverlay=vc4-kms-v3d`, the same as live |
+| config.txt | `grep dtoverlay /boot/firmware/config.txt` | `dtoverlay=vc4-kms-v3d`, unchanged |
 
 **config.txt is expected to keep `dtoverlay=vc4-kms-v3d`.** The overlay shapes only the
 VENDOR dtb the GPU firmware hands to U-Boot. With `FDTDIR`, U-Boot loads the generation's
 mainline dtb for the kernel instead, so the overlay never reaches Linux (nixos-hardware#1946).
 
-**Benign `dmesg` lines (expected, NOT yet measured on this kernel):**
-`raspberrypi-firmware soc:firmware: Request 0x… returned status 0x80000001`. The image ships the board-specific
-`brcmfmac43455-sdio.raspberrypi,4-model-b.{bin,txt,clm_blob}`, so a `Direct firmware load`
-or `no clm_blob` warning for that chip is NOT expected. Record every other line you see here.
+**Benign `dmesg` lines (measured on the 2026-12-21 trial):**
 
-**Not benign, so the trial FAILS:** `Undervoltage detected`, any `mmc`/`EXT4-fs error`,
-`pcie … link down` or `xhci` probe errors (USB is behind PCIe), brcmfmac with no
-`Firmware:` line. **Rollback:** put the live card back. Nothing on it changed.
+- **CMA reserve fails, then falls back:** the 512 MiB and 508 MiB reservations fail and a
+  32 MiB pool is used. The firmware's `vc4-kms-v3d-pi4.dtbo` asks for 508 MiB, and U-Boot
+  (`rpi.c` `update_fdt_from_fw`) copies that size over. The vendor kernel already fell back
+  the same way, to 6 MiB.
+- `cpufreq-dt` … `already registered`.
+- Staging-module warnings from `vchiq`, `snd_bcm2835`, `bcm2835_v4l2` and `bcm2835_mmal_vchiq`.
+- Dummy-regulator notices (`… using dummy regulator`).
+- `wifi-pwrseq` … `deferred probe pending`.
+
+The image ships the board-specific `brcmfmac43455-sdio.raspberrypi,4-model-b.{bin,txt,clm_blob}`,
+so a `Direct firmware load` or `no clm_blob` warning for that chip is NOT expected. Record any
+new line here.
+
+**Not benign:** `Undervoltage detected`, any `mmc`/`EXT4-fs error`, `pcie … link down` or
+`xhci` probe errors (USB is behind PCIe), brcmfmac with no `Firmware:` line.
+
+**Rollback — the two paths differ.** The extlinux builder rewrites EVERY menu entry with the
+flags of the generation that runs it (`extlinux-conf-builder.sh`, `addEntry`).
+
+- **Switch back** (magic rollback, or deploying a pre-promotion commit): that generation's own
+  installer runs with `-r`, so every entry loses `FDTDIR` again. That is the pre-promotion
+  state (measured: the `00b1881b` toplevel's `install-extlinux-conf.sh` passes `-r`).
+- **Pick an older entry at the U-Boot menu** (HDMI/serial) while a mainline generation is the
+  default: that entry carries `FDTDIR` too, pointing at the vendor kernel's own dtbs. That
+  combination was never booted: probably fine, but untested.
 
 ---
 
@@ -618,6 +623,7 @@ or `no clm_blob` warning for that chip is NOT expected. Record every other line 
 | Green ACT blinks normally for a while, then boot stalls with root never mounting (only visible on serial, or as "up but never reachable" after a *known-good* full write) | **systemd-initrd stage-1 hang** — the `linux-rpi` kernel (6.6.x when measured) wedges mounting `/sysroot` under systemd stage-1. Recovery: the stage-1 comment in `hosts/raspberry.nix`. | Pick the previous extlinux entry at the U-Boot menu (HDMI/serial), per that comment. |
 | A verified flash boots and serves fine, then root is **corrupt after a later reboot** (e2fsck: block-bitmap checksum mismatch), or first boot logs `EFSCORRUPTED` | **Fake-capacity card.** The image fits below its real edge, so the flash verifies; writes past the edge (first boot's `resize2fs`, store growth, a GC, the persistent journal) vanish | **f3-test the card** (§3c). On a FAIL, use another card |
 | Green ACT **never blinks at all**; only the **red** power LED is on | Firmware can't read the card at all — the Pi never even loads the bootloader off FAT. | Check **power (needs a solid 5V/3A supply — undervoltage is a classic cause), the SD slot, and the card itself** (reseat / try another card). |
+| Root is still ~3 GB and 98 % full after first boot; `systemctl --failed` lists `expand-root-partition.service` | nixpkgs' sd-image expand-root unit failed (root cause open; seen 2026-12-21 on a spare card; both kernels share the unit). It runs only while `/nix-path-registration` exists, and `register-nix-paths` deletes that file on first boot, so it never retries | Run the unit's own steps by hand: `echo ',+,' \| sudo sfdisk -N2 --no-reread /dev/mmcblk0`, then `sudo nix shell nixpkgs#parted -c partprobe` (the unit's own tool, not on the host's PATH; the unit already keeps it in the store), then `sudo resize2fs /dev/mmcblk0p2`. Check with `df -h /` |
 
 ---
 
@@ -660,13 +666,13 @@ If `/dev/disk/by-partuuid/` is missing the root partition entirely, the write
 was truncated — go re-flash. If the partition is present but the mount fails on
 ext4 errors, the card or write is corrupt.
 
-> **CRITICAL gotcha — do NOT add the Ethernet driver to
-> `boot.initrd.availableKernelModules`.** On the Pi 4 with the `linux-rpi`
-> kernel (6.6.51 when this was measured) the GENET Ethernet driver is **built into the kernel image**, so
-> there is no `bcmgenet.ko` / `genet.ko` to load. Listing `bcmgenet` (or
-> `genet`) in `availableKernelModules` makes the initrd build fail with a fatal
-> missing-module error (`boot.initrd.allowMissingModules` defaults `false`).
-> Just set `ip=dhcp` and enable initrd networking — the driver is already there.
+> **Gotcha — the Ethernet driver depends on the kernel.** On the vendor `linux-rpi`
+> kernel (6.6.51 when measured) GENET was **built into the image**: listing `bcmgenet` or
+> `genet` in `boot.initrd.availableKernelModules` failed the initrd build with a fatal
+> missing-module error (`boot.initrd.allowMissingModules` defaults `false`). The mainline
+> kernel the host runs now ships it as a MODULE (`kernel/drivers/net/ethernet/broadcom/genet/genet.ko.xz`
+> in 6.18.67), so that build failure no longer applies. Listing `genet` is probably what
+> `ip=dhcp` now needs to find `end0` (unverified: no initrd-ssh build has run on mainline).
 
 ---
 

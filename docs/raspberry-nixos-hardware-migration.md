@@ -45,6 +45,8 @@ kernel:
 SD-resident state: the Audiobookshelf database (its backups are on `/mnt/storage`), the
 persistent journal, and the SSH host key.
 
-**The kernel is HELD.** `update-flake-lock.yml` lists `nixos-hardware` in its weekly bump's
-`inputs-exclude`, so a bump never moves the LIVE Pi's kernel
-unannounced; move it deliberately with `/update-input nixos-hardware`.
+**The boot chain is HELD.** `update-flake-lock.yml` lists `nixos-hardware` in its weekly bump's
+`inputs-exclude`, so a bump never moves the LIVE Pi's `config.txt` or FIRMWARE installer
+unannounced; move it deliberately with `/update-input nixos-hardware`. The kernel no longer
+comes from nixos-hardware: since 2026-12-21 it is nixpkgs' mainline `linuxPackages`
+(`hosts/raspberry.nix` § MAINLINE KERNEL).

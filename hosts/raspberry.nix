@@ -1,6 +1,7 @@
 # NixOS host for Raspberry Pi 4 (aarch64-linux) — the fleet's LIVE server.
-# nixos-hardware's raspberry-pi/4 handles the kernel, firmware and config.txt;
-# nixpkgs' own sd-image module builds the card (see the BOOT CHAIN block below).
+# nixos-hardware's raspberry-pi/4 handles the firmware and config.txt; the kernel is
+# nixpkgs' mainline `linuxPackages` (see the BOOT CHAIN block below), and nixpkgs' own
+# sd-image module builds the card.
 # Build a flashable SD card image:
 #   nix build .#nixosConfigurations.raspberry.config.system.build.sdImage
 #
@@ -41,14 +42,14 @@
 }:
 {
   imports = [
-    # The Pi's own hardware: kernel, GPU firmware, config.txt and the
-    # firmware-partition installer, from the pinned nixos-hardware input threaded
+    # The Pi's own hardware: GPU firmware, config.txt, the firmware-partition
+    # installer and the initrd modules (its kernel default is overridden below), from the pinned nixos-hardware input threaded
     # through mkNixos specialArgs (modules/parts/compose.nix). Owned HERE so that
     # nix-config builds this host standalone.
     nixosHardware.nixosModules.raspberry-pi-4
     # nixpkgs' generic SD-card image builder. NOT sd-image-aarch64.nix: that wrapper
     # also imports profiles/base.nix (installer tools, and ZFS in
-    # boot.supportedFilesystems — a kernel module this vendor kernel need not
+    # boot.supportedFilesystems — an out-of-tree kernel module this host need not
     # build) and writes its own config.txt, which nixos-hardware's firmware module
     # mkForce-overrides anyway. Its one useful line is populateRootCommands, copied
     # below.
@@ -142,6 +143,23 @@
     uboot.enable = true;
   };
 
+  # MAINLINE KERNEL (operator decision 2026-12-21), not nixos-hardware's vendor linux-rpi.
+  # linux-rpi is never on cache.nixos.org, so every nixpkgs bump recompiled it in CI for
+  # ~100 min; nixpkgs' default kernel is Hydra-built and substitutes. Proved first on a
+  # spare card (docs/raspberry-sd-flashing-runbook.md § 5b, every check passed).
+  # nixos-hardware sets both with mkDefault, so plain assignments win.
+  #   kernelPackages — nixpkgs' default kernel series.
+  #   useGenerationDeviceTree — extlinux.conf gets FDTDIR, so U-Boot loads this
+  #     generation's MAINLINE dtb. Left false, U-Boot passes on the VENDOR dtb the GPU
+  #     firmware built, which a mainline kernel does not match. The cost: config.txt
+  #     `dtoverlay=` lines (vc4-kms-v3d) no longer reach Linux (nixos-hardware#1946);
+  #     this host is headless. hardware.raspberry-pi.firmware.useGenerationDeviceTree
+  #     stays unset: the GPU firmware and U-Boot keep the vendor dtb they boot on.
+  #   The extlinux builder writes FDTDIR into EVERY menu entry it lists, older
+  #     vendor-kernel generations included (extlinux-conf-builder.sh addEntry).
+  boot.kernelPackages = pkgs.linuxPackages;
+  boot.loader.generic-extlinux-compatible.useGenerationDeviceTree = true;
+
   # SD-card LAYOUT kept identical to the raspberry-pi-nix one this card was flashed
   # with (its sd-image/sd-image.nix vs nixpkgs installer/sd-card/sd-image.nix):
   # MBR, label-id 0x2178694e, FAT `FIRMWARE` then ext4 `NIXOS_SD` flagged
@@ -158,9 +176,9 @@
   # `nixos-image-…`, which would make `raspberry-flash --release` find nothing.
   image.baseName = "nixos-sd-image-${config.system.nixos.label}-${pkgs.stdenv.hostPlatform.system}";
   # nixpkgs' sd-image.nix sets enableAllHardware (an installer default), which
-  # adds ~70 initrd modules — sata_*, pata_*, sun4i-drm, rockchip — that
-  # bcm2711_defconfig does not build; makeModulesClosure treats every
-  # availableKernelModules entry as required, so modules-shrunk would fail. The
+  # adds ~70 initrd modules — sata_*, pata_*, sun4i-drm, rockchip — a Pi 4 never
+  # loads (the vendor bcm2711_defconfig did not even build them, and makeModulesClosure
+  # treats every availableKernelModules entry as required). The
   # Pi's own initrd modules come from nixos-hardware, and so does its Wi-Fi/BT firmware.
   hardware.enableAllHardware = lib.mkForce false;
   # The Pi study's R11: NO generic redistributable firmware. It pulled ~825 MiB of
@@ -223,8 +241,6 @@
   # stage-1 hung mounting /sysroot was gone; nixpkgs has since removed the scripted
   # initrd and its option, so nothing can switch back. If a boot ever hangs in stage-1, pick the previous extlinux entry at the
   # U-Boot menu (HDMI/serial) — every older generation boots the scripted initrd.
-
-  # No libbpf C23 patch: linux-rpi stable_20260911 already carries its one-line fix.
 
   # NO IPv6 TEMPORARY ADDRESSES. Privacy extensions (RFC 4941) hide a CLIENT from
   # tracking; a server named in DNS gains nothing from them — and here they piled up.
