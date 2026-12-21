@@ -84,6 +84,65 @@ jobs:
           commit-msg: "darwinConfigurations: bump third-party marketplace pins"
           pr-labels: dependencies
 
+  # grok's vendor drift, REPORT ONLY. The weekly bump cannot move grok past what nixpkgs
+  # ships, and xAI's stable channel (https://x.ai/cli/stable, the endpoint nixpkgs' own
+  # grok-build update.sh reads) runs ahead of it. This compares that channel with the ONE
+  # version the fleet installs and pins (/etc/grok/requirements.toml reads the same
+  # pkgs.grok-build), and keeps one issue open while stable is newer. It never bumps:
+  # an upgrade needs the cmp + codesign re-measurement in modules/parts/packages.nix.
+  # Here, not a new cron workflow: this weekly run is already watched (heartbeat-slug
+  # below), and a new schedule would need its own fleet.heartbeats entry. Rejected too:
+  # bump-watch (hourly: 168 evals a week for a weekly-scale signal), nixpkgs' updateScript
+  # (it rewrites the recipe, so it is a bumper, not a report), a flake check (sandboxed,
+  # no network).
+  grok-stable:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      # A failed read exits 1 with no issue write (the owner gets GitHub's failed-run mail).
+      # The body is a pure function of the two versions, so the keeper's dedupe holds.
+      - name: Compare xAI stable with the fleet's grok-build
+        id: decide
+        run: |
+          set -euo pipefail
+          pinned=$(nix eval --raw .#darwinConfigurations.macos.pkgs.grok-build.version)
+          stable=$(curl -fsS --proto '=https' -m 20 --retry 2 https://x.ai/cli/stable | tr -d '[:space:]')
+          for v in "$pinned" "$stable"; do
+            [[ "$v" =~ ^[0-9]+(\.[0-9]+)+$ ]] || { echo "::error::grok-stable: unreadable version '$v'"; exit 1; }
+          done
+          newest=$(printf '%s\n%s\n' "$pinned" "$stable" | sort -V | tail -n1)
+          if [ "$stable" != "$pinned" ] && [ "$newest" = "$stable" ]; then
+            state=problem body="xAI stable is grok $stable; the fleet installs and pins grok-build $pinned."
+          else
+            state=ok body="The fleet's grok-build $pinned has caught up with xAI stable $stable."
+          fi
+          echo "grok-stable: $state: $body"
+          { echo "state=$state"; echo "body=$body"; } >>"$GITHUB_OUTPUT"
+      - name: Keep one issue in step with grok's stable channel
+        uses: kattakath/.github/actions/issue-keeper@c3ee8525c92805251696f4c38c774cc3fc73054e # v1.2.1
+        with:
+          title: "grok: xAI stable is ahead of the fleet's grok-build"
+          state: ${{ steps.decide.outputs.state }}
+          body: ${{ steps.decide.outputs.body }}
+          assignee-id: ${{ vars.OPERATOR_ID }}
+          details: |
+            Report only: nothing was bumped. To upgrade, set grok-build's `version` and its three
+            per-platform hashes where the flake overrides nixpkgs' recipe (`nix store prefetch-file
+            https://x.ai/cli/grok-<version>-<platform>`), or drop the override once nixpkgs' own
+            grok-build has reached stable. Then re-measure
+            the macOS binary as modules/parts/packages.nix's grok comment records (`cmp` against the
+            vendor artifact, `codesign --verify --strict`, TeamIdentifier 5Y6N3AJ54S) and activate.
+
   lockfile:
     needs: scan
     uses: kattakath/.github/.github/workflows/update-flake-lock.yml@c3ee8525c92805251696f4c38c774cc3fc73054e # v1.2.1
