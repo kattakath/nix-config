@@ -114,7 +114,8 @@ More, each self-documenting in its header:
 - `update-flake-lock.yml` — the scheduled counterpart to `/update-input`: a thin caller of
   `kattakath/.github`'s reusable `update-flake-lock.yml` (SHA-pinned), which opens the weekly
   `nix flake update` PR with a GitHub App token, so `nix-ci` runs on it, and arms it.
-  The held-back inputs are its `inputs-exclude`. `bump-watch.yml` (hourly) keeps ONE assigned issue (via the shared
+  The held-back inputs are its `inputs-exclude`. `nixos-hardware` rides it: the check
+  `raspberry-boot-chain` turns the PR red when the Pi's FIRMWARE boot chain would move. `bump-watch.yml` (hourly) keeps ONE assigned issue (via the shared
   issue-keeper action) open while
   that PR is ejected, red or stale (> 2 h), and closes it when a bump merges (`scripts/bump-watch/`).
   Its `grok-stable` job is a report-only drift check: one issue while xAI's stable channel is
