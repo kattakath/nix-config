@@ -137,7 +137,7 @@ they bite any future second account:
   `gpg-agent` REFUSE TO START while `gpgconf --check-options` still passes (#832 → #834), so prove
   a change by starting the agent on it. `~/.gnupg/gpg.conf` (`encrypt-to` self) stays hand-placed —
   [`new-mac-runbook.md`](../new-mac-runbook.md) § Hand-placed files.
-- **`raspberry.nix`** — Pi 4, LIVE: nixos-hardware + U-Boot ([no in-place undo](../raspberry-nixos-hardware-migration.md)) + cloudflared + `services.caddy`. Its
+- **`raspberry.nix`** — Pi 4, LIVE: nixos-hardware + U-Boot + mainline kernel ([no in-place undo](../raspberry-nixos-hardware-migration.md)) + cloudflared + `services.caddy`. Its
   `sdImage` is prebuilt in CI and published to the `installer-latest` release, since it bakes
   no secrets.
   - **Renamed 2026-12**; git history uses the previous name. Every old-name alias (DNS,
@@ -263,16 +263,10 @@ measured 2026-11-27:
 closure on a real ARM runner and pushes it to Cachix. Heavy builds (the Pi SD image) go to CI
 for the same reason.
 
-**The Pi kernel recompiles once per nixpkgs bump** (~60 min of CI). nixos-hardware's `linux-rpi`
-is never on cache.nixos.org, and a new stdenv changes its hash even with the tag held. The warm's
-first step serializes runs, so a later push substitutes it. **Rejected: a second, stable nixpkgs
-for the kernel alone** (measured 2026-12-09, fixed tag: nixos-26.05 rebuilt it 3 times in 8 weeks
-and unstable 2 times in 4, so ~0.4 vs ~0.5 per week). That is ~8 CI-min a week saved for a second
-pin. Re-measure before re-proposing.
-
-**Mainline-kernel TRIAL (spare card only):** `packages.aarch64-linux.raspberry-mainline-trial-sd-image`
-is the live config plus nixpkgs' `linuxPackages` (on cache.nixos.org, no compile) and
-`useGenerationDeviceTree`. A package, not a host: nothing can deploy it. Boot check:
+**The Pi runs nixpkgs' MAINLINE kernel** (`linuxPackages`, since 2026-12-21), which substitutes
+from cache.nixos.org. The vendor `linux-rpi` it replaced was never cached, so every nixpkgs bump
+recompiled it in CI (103 of 106 min in `build-installers.yml`'s cited run). It passed a spare-card
+trial first; post-promotion checks:
 [`raspberry-sd-flashing-runbook.md`](../raspberry-sd-flashing-runbook.md) § 5b.
 
 A **full-tunnel VPN** (MTU 1420) blackholes its TLS 1.3 source fetches: disconnect, or `--target-host`.

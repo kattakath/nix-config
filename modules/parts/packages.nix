@@ -109,35 +109,6 @@ in
         # Secret-free — token + Wi-Fi are planted post-flash on the FIRMWARE
         # partition, so this public artifact carries only the operator PUBLIC key.
         raspberry-sd-image = self.nixosConfigurations.raspberry.config.system.build.sdImage;
-
-        # MAINLINE-KERNEL TRIAL (operator pick 2026-12-21), for a SPARE card only. The
-        # live config plus exactly two settings, via `extendModules`: one tree, no second
-        # nixpkgs pin. Deliberately a PACKAGE, not a nixosConfiguration: `nixos-rebuild
-        # --flake` and deploy-rs reach only nixosConfigurations / deploy.nodes, so this
-        # cannot be switched onto the live Pi by name. Boot check after flashing:
-        # docs/raspberry-sd-flashing-runbook.md § 5b.
-        #   kernelPackages — nixpkgs' default kernel, built by Hydra and on
-        #     cache.nixos.org, so the trial compiles no kernel (the vendor linux-rpi is
-        #     built by us). nixos-hardware sets it with mkDefault.
-        #   useGenerationDeviceTree — extlinux.conf gets FDTDIR, so U-Boot loads the
-        #     generation's MAINLINE dtb for the kernel. Left at firmware.nix's mkDefault
-        #     false, U-Boot passes on the dtb the GPU firmware built: the VENDOR dtb,
-        #     which a mainline kernel does not match. The cost: config.txt `dtoverlay=`
-        #     lines (vc4-kms-v3d) no longer reach the kernel (nixos-hardware#1946);
-        #     this host is headless. hardware.raspberry-pi.firmware.useGenerationDeviceTree
-        #     is NOT set: the firmware and U-Boot keep the vendor dtb they boot today.
-        raspberry-mainline-trial-sd-image =
-          (self.nixosConfigurations.raspberry.extendModules {
-            modules = [
-              (
-                { pkgs, ... }:
-                {
-                  boot.kernelPackages = pkgs.linuxPackages;
-                  boot.loader.generic-extlinux-compatible.useGenerationDeviceTree = true;
-                }
-              )
-            ];
-          }).config.system.build.sdImage;
       }
       // lib.optionalAttrs isDarwin (
         let

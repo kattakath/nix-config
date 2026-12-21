@@ -64,29 +64,24 @@
     # nothing ever forces it.)
     git-hooks.inputs.flake-compat.follows = "";
 
-    # Raspberry Pi 4 hardware for raspberry: the linux-rpi vendor kernel, the GPU firmware
-    # + config.txt, and the firmware-partition installer. Consumed as
+    # Raspberry Pi 4 hardware MODULES for raspberry: config.txt, the FIRMWARE-partition
+    # installer (GPU firmware + U-Boot), the initrd modules and the Wi-Fi firmware. Consumed as
     # `nixosModules.raspberry-pi-4`. Its one input, `nixpkgs`, feeds only its own
     # packages/checks/formatter (`eachSystem` in its flake.nix) — the nixosModules
     # evaluate against OUR pkgs — so `follows` dedupes a second nixos-unstable.
+    # The KERNEL is no longer its vendor linux-rpi: since 2026-12-21 raspberry runs
+    # nixpkgs' mainline `linuxPackages`, which substitutes from cache.nixos.org
+    # (hosts/raspberry.nix § MAINLINE KERNEL). The GPU firmware and U-Boot packages are
+    # nixpkgs' too (raspberrypifw, ubootRaspberryPiAarch64: firmware.nix's defaults).
     #
     # It replaced the archived raspberry-pi-nix (2026-10-21); nixpkgs' sd-image.nix builds
     # the image and nixos-hardware's firmware.nix fills FIRMWARE. Story:
     # hosts/raspberry.nix § BOOT CHAIN and docs/map/hosts.md.
     #
     # PINNED BY HAND: update-flake-lock.yml excludes this input, because a bump moves
-    # the LIVE Pi's kernel (common/kernel.nix pins one linux-rpi tag) and costs a cold
-    # kernel build. Move it deliberately with `/update-input nixos-hardware`, then let
-    # warm-raspberry-cache prove it before any deploy.
-    # NOT the only kernel mover: linux-rpi is built against OUR nixpkgs, so a nixpkgs
-    # bump rebuilds it too (measured: nixpkgs e713fda5 -> f13cc226 changed
-    # linux-config and kernel-intermediate-config, so a new kernel hash). So an
-    # automated nixpkgs bump can be a cold kernel build too, under the same warm-first
-    # rule; the rebuild rate is in docs/map/hosts.md.
-    #
-    # NOT via nixpkgs' `linux_rpi4`: also a Pi vendor kernel, and evaluating it against
-    # the pinned nixpkgs prints "linux-rpi series will be removed in a future release.
-    # Please change to use nixos-hardware." (measured 2026-09-21).
+    # the LIVE Pi's boot chain (config.txt, what the FIRMWARE installer writes). Move it
+    # deliberately with `/update-input nixos-hardware`, then let warm-raspberry-cache
+    # prove it before any deploy.
     nixos-hardware.url = "github:NixOS/nixos-hardware";
     nixos-hardware.inputs.nixpkgs.follows = "nixpkgs";
 
