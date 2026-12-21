@@ -27,6 +27,10 @@ The full pre-trim text is `git show 53b31429:claude/CLAUDE.md`.
   whose own comment keeps the lease form allowed as "the safe way to update an agent's own
   rebased PR branch". Both then handed him a command to paste. Hence the rule: a condensed
   list of categories is a pointer, not the policy — open the mechanism and quote it.
+- **ghostty-split's home moved** — Ismail, 2026-12-21: claude.ai's marketplace sync skips a
+  plugin that ships a top-level bin/, so project-sessions moved its CLIs to scripts/, which
+  Claude Code does not put on PATH. A nix-config shim (packages/plugin-script-shims.nix)
+  now keeps the name on PATH in every shell, and the line names the shim.
 
 ## Assume good faith
 
