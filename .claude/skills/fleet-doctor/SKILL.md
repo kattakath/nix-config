@@ -214,7 +214,7 @@ detail. That is a finding even though the PR looks healthy.
 Report CI status per PR; never merge here regardless of mode — see the confirm
 table above.
 
-### C. Per-repo: latest CI run — `FD-C-red-run`
+### C. Per-repo: latest CI run — `FD-C-red-run`, `FD-C-red-scheduled`
 
 ```bash
 gh run list --repo <owner>/<repo> --limit 1 --json workflowName,conclusion,createdAt,headBranch
@@ -224,6 +224,46 @@ A red/failed latest run is a finding, not an auto-fix — diagnosis is
 repo/workflow-specific (see this session's Cachix-name and
 `update-flake-lock` fixes as examples of "why generic auto-fix doesn't
 work here"). Suggest a fork to investigate if the user wants it fixed now.
+
+**A cron job can be red for days under a green newest run** (`mcp-portal-probe.yml`, eight
+scheduled reds 2026-12-15..21, unseen by `--limit 1`). So `FD-C-red-scheduled` reads every
+ACTIVE workflow whose `on:` has `schedule`. Its verdict is the newest conclusive run triggered
+by `schedule`, or by a `workflow_dispatch` on the default branch: a manual re-run after a fix
+is the same job, deliberately run (weakest assumption: a dispatch input such as
+`prune-devcontainer`'s `dry-run` can make it a lighter job). A push or PR run is not: it can
+run other jobs and mask the cron. A RED line names the consecutive red RUNS back to the last
+success; its ID is `doctor-report fingerprint FD-C-red-scheduled <owner>/<repo> <file>`. No
+conclusive run yet is examined and passes (it is waiting). `inputsExamined` = the repo's
+pass + RED lines, and a repo with none adds no check object: the rule is vacuous only when
+the whole manifest has none (a per-repo vacuous `warn` would pin every run at `warn`). A
+`FAILED` line is unexamined: report it. Report only: never re-run a workflow here.
+
+```bash
+# yq is yq-go (YAML 1.2; a 1.1 parser reads `on:` as true). Not on PATH: nix shell nixpkgs#yq-go
+r=<owner>/<repo>
+def=$(gh api "repos/$r" --jq .default_branch) &&
+  wf=$(gh api --paginate "repos/$r/actions/workflows" --jq '.workflows[] | [.path, .state] | @tsv') ||
+  { echo "FAILED $r: repo or workflow list"; wf=; }
+while IFS=$'\t' read -r wfile state; do        # state != active: not a finding
+  [[ $wfile == .github/workflows/* && $state == active ]] || continue
+  id="$r#${wfile##*/}"
+  body=$(gh api -H 'Accept: application/vnd.github.raw' "repos/$r/contents/$wfile") &&
+    s=$(yq '(.on | tag) == "!!map" and (.on | has("schedule"))' <<<"$body") ||
+    { echo "FAILED $id: read or parse"; continue; }
+  [ "$s" = true ] || continue
+  sched=$(gh run list --repo "$r" --workflow "${wfile##*/}" --event schedule --limit 40 \
+    --json conclusion,createdAt,url) &&
+    disp=$(gh run list --repo "$r" --workflow "${wfile##*/}" --event workflow_dispatch \
+      --branch "$def" --limit 10 --json conclusion,createdAt,url) ||
+    { echo "FAILED $id: run list"; continue; }
+  printf '%s\n%s\n' "$sched" "$disp" | jq -rs --arg id "$id" '
+    [add[] | select(.conclusion | IN("success","failure","timed_out","startup_failure"))]
+    | sort_by(.createdAt) | reverse as $r | ([$r | to_entries[] | select(.value.conclusion == "success") | .key] | first) as $g
+    | ($g // ($r | length)) as $n
+    | if $n == 0 then "\($id) pass"
+      else "\($id) RED \(if $g then "" else ">=" end)\($n) consecutive red runs since \($r[$n-1].createdAt[:10]), latest \($r[0].url)" end'
+done <<<"$wf"
+```
 
 ### D. Nix-config's own hygiene — `FD-D-hygiene`
 
