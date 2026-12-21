@@ -1893,7 +1893,12 @@ in
               ''
                 shellcheck ${../../packages/git-tidy-test.sh}
                 bash ${../../packages/git-tidy-test.sh} \
-                  ${pkgs.callPackage ../../packages/git-tidy.nix { }}/bin/git-tidy > "$out" 2>&1 \
+                  ${
+                    pkgs.callPackage ../../packages/git-tidy.nix {
+                      # A stub: no network, no GitHub auth. It logs each call and deletes nothing.
+                      gh-poi = pkgs.writeShellScriptBin "gh-poi" ''echo "gh-poi $*" >> "''${GH_POI_LOG:-/dev/null}"'';
+                    }
+                  }/bin/git-tidy > "$out" 2>&1 \
                   || { cat "$out"; exit 1; }
                 cat "$out"
               '';
