@@ -3,11 +3,16 @@
 # The EMBEDDING half of the local RAG stack. It does NOT serve Ollama: the one
 # `ollama serve` on this fleet is the machine-wide `local.ollamaDaemon`
 # (modules/darwin/ollama-daemon.nix), so every account shares one process and
-# one model store. This module adds the one thing no server module has an
-# opinion about — making sure an EMBED model is actually present, since nothing
-# in a pgvector store can generate embeddings on its own and
-# `local.rag.pgvector` (./pgvector-local.nix) calls Ollama over loopback HTTP
-# from an in-DB `embed()` function.
+# one model store. This module owns the EMBED model's name and dimension, which
+# `local.rag.pgvector` (./pgvector-local.nix) reads for its in-DB `embed()`
+# function (Ollama over loopback HTTP; nothing in a pgvector store can generate
+# embeddings on its own).
+#
+# `enable` gates ONE thing: a per-user agent that pulls `embedModel`. It is for a
+# host whose server does NOT pull declared models itself. macos leaves it off,
+# because `local.ollamaDaemon.pullMissing` already pulls the model as root into
+# the shared store (modules/home/default.nix asserts the daemon lists it);
+# enabling both pulls one model twice.
 #
 # The server's COORDINATES are home-manager's own `services.ollama.host` /
 # `.port` (upstream option exists -> using it, as plain data; its `enable` stays
@@ -37,8 +42,9 @@ in
 {
   options.local.rag.ollama = {
     enable = lib.mkEnableOption ''
-      the local RAG embedding runtime: a one-shot agent that pulls `embedModel`
-      into the ollama server at `services.ollama.host`/`.port` (darwin)
+      a one-shot agent that pulls `embedModel` into the ollama server at
+      `services.ollama.host`/`.port` (darwin). Leave it off when the server
+      pulls declared models itself (on this fleet, `local.ollamaDaemon.pullMissing`)
     '';
 
     embedModel = lib.mkOption {

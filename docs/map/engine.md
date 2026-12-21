@@ -286,8 +286,8 @@ Capsule README (the why; `ls` the directory for its files): [`modules/features/m
 Capsule README (the why; `ls` the directory for its files): [`modules/features/local-rag/README.md`](../../modules/features/local-rag/README.md).
 
 - **Owns:** `local.rag.ollama` + `local.rag.pgvector` — a loopback-only
-  Postgres + pgvector + pgsql-http, plus a one-shot agent that pulls the embed model into the
-  machine-wide `local.ollamaDaemon` (the capsule serves no Ollama), wired by bootstrap SQL into an
+  Postgres + pgvector + pgsql-http and the embed model's name (pulled on macos by
+  `local.ollamaDaemon.pullMissing`; the capsule serves no Ollama), wired by bootstrap SQL into an
   in-DB `public.embed(text)` `SECURITY DEFINER` function, a `public.docs` table and an HNSW
   cosine index. Ingest and retrieval are both **plain SQL**; no API key, nothing leaves the
   machine.

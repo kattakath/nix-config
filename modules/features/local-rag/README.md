@@ -43,12 +43,15 @@ There is no input to add and no flake to fetch. The capsule's
 [`flake-module.nix`](./flake-module.nix) registers both modules as one
 `capsuleModules.homeManager.local-rag`; `modules/parts/compose.nix` threads that
 through `extraSpecialArgs` as `localRagModule`, and `modules/home/default.nix`
-imports it **unconditionally** and enables it on `macos` only:
+imports it **unconditionally** and enables the postgres half on `macos` only:
 
 ```nix
-local.rag.ollama.enable = isMacosHost;
 local.rag.pgvector.enable = isMacosHost;
 ```
+
+`local.rag.ollama.enable` (the per-user pull agent) stays off on `macos`: the
+machine-wide `local.ollamaDaemon.pullMissing` pulls the embed model there, and
+`modules/home/default.nix` asserts the daemon's `models` list carries it.
 
 Both modules gate their own `config` on `enable && isDarwin`, so the import is a
 clean no-op on `raspberry`/`nixos`. Separately, `checks.<system>.local-rag-inert`
@@ -94,8 +97,9 @@ change them in one place: `services.ollama`'s `host`/`port` for the URL,
 `ollamaLocal`'s `embedModel`/`embedDim` for the model and column width. The
 `pgvectorLocal` module imports `ollamaLocal` itself, so it evaluates standalone
 even if you only reference the postgres module directly — but `embed()` needs an
-Ollama server at those coordinates (and `ollamaLocal.enable = true` to pull the
-model) to actually have something to call at runtime.
+Ollama server at those coordinates, with the model present (pulled by
+`ollamaLocal.enable = true`, or by the server's own pull job), to actually have
+something to call at runtime.
 
 ## Usage
 

@@ -361,7 +361,20 @@ in
 
   # RAG stack (Ollama + pgvector) backs the postgres MCP server — real Mac only.
 
-  local.rag.ollama.enable = isMacosHost;
+  # `local.rag.ollama.enable` stays OFF here: it gates only the capsule's per-user pull agent,
+  # and on macos the daemon's `pullMissing` is the ONE pull mechanism (as root, into the shared
+  # store, hourly retry); enabling both pulls one model twice. What ties the capsule to the
+  # daemon is this assertion: the embed model `embed()` calls must be a tag the daemon pulls.
+  assertions = lib.optional isMacosHost (
+    let
+      d = osConfig.local.ollamaDaemon;
+      tag = m: if lib.hasInfix ":" m then m else "${m}:latest";
+    in
+    {
+      assertion = d.pullMissing && lib.elem (tag config.local.rag.ollama.embedModel) (map tag d.models);
+      message = "local.rag.ollama.embedModel '${config.local.rag.ollama.embedModel}' is not pulled by the daemon: add it to local.ollamaDaemon.models with pullMissing = true (hosts/macos.nix), or embed() calls a model the store lacks.";
+    }
+  );
   # ONE endpoint: both capsules default to 127.0.0.1:11434 independently and may
   # not reach out, so the daemon's coordinates are threaded in here. No `or`
   # fallback — isMacosHost implies hosts/macos.nix, which imports the daemon.
