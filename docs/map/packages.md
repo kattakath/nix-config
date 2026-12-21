@@ -14,6 +14,10 @@ Core package set:
   `/etc/grok/requirements.toml` now pins `auto_update = false` and min = max =
   `grok-build.version`, so only the Nix binary starts ([ADR-025](../agent-grok-harness-adr.md)
   phase 3). Per-user state lives in `~/.grok`, which is what makes one shared binary correct.
+- **`grok-guard-tree.nix`, `grok-guard-run.nix`, `grok-ask-hook.nix`** — Grok's enforced
+  hooks, consumed only by `modules/darwin/grok-managed-config.nix`: the Bash guard as a store
+  tree, the wrapper Grok's PreToolUse hook runs (modes in its header), and the connector/path
+  ask hook (logic in `grok-ask-hook.py`). [ADR-025](../agent-grok-harness-adr.md).
 - **Antigravity (`agy`) is NOT a file here** — it is nixpkgs' `antigravity-cli`, shared
   through `environment.systemPackages`. The hand-pinned `antigravity-cli.nix` was retired
   2026-10-21 once the nixpkgs build was measured to keep Google's Developer ID signature

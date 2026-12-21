@@ -420,6 +420,9 @@ The layer exists for its files' shape rather than their count:
 - **`modules/_lib/gcloud-scope.nix`** — shell text: the two `export`s that scope gcloud AND
   Terraform's ADC to this repo's own config dir. Read by the devShell (`modules/parts/devshell.nix`,
   which keeps the measured why) and handed to `packages/terranix-drift.nix` by `terranix.nix`.
+- **`modules/_lib/grok-translate.nix`** — `{ lib }: { translate }`, Claude permission rules →
+  Grok `[permission]` rules, total (an unknown rule shape throws). Read by
+  `modules/darwin/grok-managed-config.nix`; its class table is the header.
 
 **Why `modules/_lib/`, not `modules/nixos/` or a top-level `lib/`:** a `_lib/` layer is one ANY
 layer may reach into, so neither consumer (`modules/nixos/`, `packages/`) crosses a fence, and the

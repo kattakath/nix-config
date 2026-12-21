@@ -115,9 +115,9 @@ for Nix-side reads only, which DO need a pin bump). **Zero userscripts** (Greasy
 self-updates them). Why: [`docs/agent-resource-externalization.md`](docs/agent-resource-externalization.md).
 
 **Commands** (`.claude/commands/`): `/eval`, `/hygiene`, `/update-input`,
-`/pretooluse-review`, `/remember-nix`, `/routing-review`, `/mcp-scout`, `/fleet-doctor`,
-`/userscript`. **Project skills:** `nix-hygiene`, `raspberry-firmware-provision`, `mcp-scout`,
-`fleet-doctor`, `userscript-author`.
+`/pretooluse-review`, `/remember-nix`, `/routing-review`, `/userscript`. **Project skills**
+(`/fleet-doctor` and `/mcp-scout` invoke the two of those names): `nix-hygiene`,
+`raspberry-firmware-provision`, `mcp-scout`, `fleet-doctor`, `userscript-author`.
 
 **Rules** (`.claude/rules/`): [`git-purity`](.claude/rules/git-purity.md),
 [`pr-title`](.claude/rules/pr-title.md), [`landing-changes`](.claude/rules/landing-changes.md),
