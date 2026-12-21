@@ -68,7 +68,8 @@ in
   # it lives in a single login session and keeps its models in that user's home,
   # so a second account meant either a duplicate 31 GB store or a server that
   # vanished whenever the operator logged out. The local-rag capsule serves no
-  # ollama of its own, only pulls its embed model into this one.
+  # ollama of its own; its embed model is pulled by `pullMissing` below
+  # (modules/home/default.nix asserts `models` carries it).
   local.ollamaDaemon.enable = true;
   # Pull declared models in the background (never in `activate`). A local-model
   # trial (operator-approved 2026-12-09) needs an embedder; for generation it
