@@ -17,11 +17,10 @@
 # Two GnuPG stacks sharing one `~/.gnupg` make which `gpg-agent`/pinentry you get
 # a startup-order lottery — so exactly one stack wins, and here it is Homebrew's
 # (it holds the operator's keyring; the `gpgfrontend` cask that first pulled it
-# in was removed 2026-10-17). Measured:
-# brew's gnupg is 2.5.24 (gnupg.org's current stable) while nixpkgs' at this pin
-# is 2.4.9, past its 2026-06-30 EOL. Full reasoning and the rejected
-# alternatives live with the entries in hosts/macos.nix — do not duplicate it
-# here, and do not "clean up" the brew entry without reading it. Revisit only if
+# in was removed 2026-10-17). The version measurement, the full reasoning and the
+# rejected alternatives live with the `gnupg` entry in hosts/macos.nix's
+# `homebrew.brews` — do not duplicate them here, and do not "clean up" the brew
+# entry without reading it. Revisit only if
 # a Nix-BUILT job needs a pinned gnupg; the fix then is `GNUPGHOME` isolation for
 # that job, not two stacks sharing the operator's home.
 #
