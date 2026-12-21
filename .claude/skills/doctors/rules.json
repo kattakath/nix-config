@@ -432,6 +432,17 @@
       "vacuousWhen": "zero repos were queried"
     },
     {
+      "id": "FD-C-red-scheduled",
+      "doctor": "fleet-doctor",
+      "section": "fleet-doctor § C",
+      "shortDescription": "An active workflow with a schedule trigger whose latest conclusive schedule or default-branch workflow_dispatch run is red (failure, timed_out or startup_failure), even when the repo's newest run is green",
+      "statusOnFinding": "fail",
+      "checkKey": "ci:scheduled-red",
+      "detect": "gh api repos/<owner>/<repo>/actions/workflows (path, state == active); yq-go: the file's `on` map has `schedule`; gh run list --workflow <file> --event schedule, plus --event workflow_dispatch --branch <default>; newest conclusive run first, cancelled/skipped ignored",
+      "evidence": ["<owner>/<repo>#<workflow file> (fingerprint: subject <owner>/<repo>, construct <workflow file>)","N consecutive red runs since <date> (>=N when the window holds no success)", "the latest red run's conclusion and URL"],
+      "vacuousWhen": "no manifest repo has an active workflow with a schedule trigger"
+    },
+    {
       "id": "FD-D-hygiene",
       "doctor": "fleet-doctor",
       "section": "fleet-doctor § D",
