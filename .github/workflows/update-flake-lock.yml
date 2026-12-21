@@ -148,8 +148,8 @@ jobs:
       client-id: ${{ vars.CI_BOT_CLIENT_ID }}
       # Held back, bumped by hand (`/update-input <name>`), each for the reason in its
       # flake.nix input comment:
-      #   nixos-hardware      carries the LIVE Pi's kernel; a weekly bump would move it
-      #                       unannounced and cost a cold kernel build in warm-raspberry-cache.
+      #   nixos-hardware      carries the LIVE Pi's boot chain (config.txt, the FIRMWARE
+      #                       installer); a weekly bump would move it unannounced.
       #   marketplace-*       the `marketplaces` job's human-review PR.
       inputs-exclude: "nixos-hardware ${{ needs.scan.outputs.marketplaces }}"
       # Subject per .claude/rules/pr-title.md: a lock-only bump moves every output built
