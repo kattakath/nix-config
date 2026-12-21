@@ -56,6 +56,53 @@ let
   cfg = config.local.containers;
   # One docker for the shell AND the colima agent — see the header.
   dockerClient = pkgs.docker-client;
+
+  # PAUSE ON BATTERY. The idle VM costs ~18 CPU ms/s (powermetrics, 2026-12-21), and
+  # nothing in this repo needs it on battery: the socket has no consumer (header), and
+  # gitlab-runner uses the tart executor. Same shape as media-cli's media-queue-power: one
+  # launchd StartInterval tick, no loop of its own, marker-gated so it never starts what
+  # the operator stopped.
+  # upstream-first: grepped the pinned home-manager modules/services/colima.nix and
+  # modules/ for battery|pmset|power — no option. no community tool owns this (searched
+  # nixpkgs for battery: battery-toolkit, batsignal and the rest gate charging or notify).
+  # Stop = `launchctl bootout` of the upstream agent, not `colima stop`: that agent has
+  # KeepAlive.SuccessfulExit, so a clean exit would restart it. Bootout SIGTERMs
+  # `colima start -f`, which shuts the VM down (measured 2026-12-21: ~1 s, then
+  # bootstrap brings it back). An `activate` on battery re-bootstraps the agent; the next
+  # tick stops it again.
+  colimaLabel = "org.nix-community.home.colima-default";
+  colimaPowerMonitor = pkgs.writeShellApplication {
+    name = "colima-power-monitor";
+    text = ''
+      domain="gui/$(/usr/bin/id -u)"
+      plist="$HOME/Library/LaunchAgents/${colimaLabel}.plist"
+      marker="${config.xdg.stateHome}/colima/power-paused"
+      log() { echo "[$(/bin/date '+%Y-%m-%d %H:%M:%S')] $*"; }
+
+      # First line of `pmset -g ps`: "Now drawing from 'AC Power'" or 'Battery Power'.
+      # Needs no privilege. Fails OPEN: an unknown or empty source changes nothing.
+      src=$(/usr/bin/pmset -g ps 2>/dev/null | /usr/bin/sed -n "1s/.*'\(.*\)'.*/\1/p")
+      loaded() { /bin/launchctl print "$domain/${colimaLabel}" >/dev/null 2>&1; }
+
+      case "$src" in
+        "Battery Power")
+          if loaded; then
+            /bin/mkdir -p "$(dirname "$marker")"
+            /usr/bin/touch "$marker"
+            /bin/launchctl bootout "$domain/${colimaLabel}"
+            log "colima: stopped on battery"
+          fi
+          ;;
+        "AC Power")
+          if [ -f "$marker" ]; then
+            loaded || /bin/launchctl bootstrap "$domain" "$plist"
+            /bin/rm -f "$marker"
+            log "colima: started on AC"
+          fi
+          ;;
+      esac
+    '';
+  };
 in
 {
   options.local.containers = {
@@ -105,6 +152,19 @@ in
           memory = 12;
           disk = 100;
         };
+      };
+    };
+
+    launchd.agents.colima-power = {
+      enable = true;
+      config = {
+        ProgramArguments = [ (lib.getExe colimaPowerMonitor) ];
+        # 60 s: up to a minute of VM on battery after unplugging, for one wakeup a minute.
+        StartInterval = 60;
+        RunAtLoad = true;
+        ProcessType = "Background";
+        StandardOutPath = "${config.xdg.stateHome}/colima/power.log";
+        StandardErrorPath = "${config.xdg.stateHome}/colima/power.log";
       };
     };
   };
