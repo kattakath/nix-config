@@ -15,9 +15,12 @@
 #   GET  <metadata URL>   200, JSON naming <portal>/mcp and the Access team domain as its
 #                         one authorization server.
 #   POST <team>/…/registration with redirect_uri https://evil.example.com/cb
-#                         400, error `invalid_client_metadata` ("redirect_uri is not
-#                         allowed by the account configuration"). A 201 would mean DCR
-#                         takes any callback, and would have minted a junk client.
+#                         400, error `invalid_redirect_uri` ("redirect_uri is not
+#                         allowed by the account configuration"; re-measured 2026-12-21:
+#                         Cloudflare changed it from `invalid_client_metadata` between
+#                         12-13 and 12-15, both RFC 7591 §3.2.2 codes, so either passes).
+#                         A 201 would mean DCR takes any callback, and would have minted
+#                         a junk client: a body carrying a client_id fails regardless.
 #   <retired app hosts>   curl exit 6 (no address): the Pomerium gateway's hostnames were
 #                         destroyed with it, and nothing may answer for them.
 # TLS is curl's default verification: a bad or expired certificate is curl exit 60,
@@ -97,8 +100,12 @@ jobs:
           probe 400 "https://$TEAM/cdn-cgi/access/oauth/registration" -X POST \
             -H 'content-type: application/json' \
             --data '{"redirect_uris":["https://evil.example.com/cb"],"client_name":"nix-config mcp-portal-probe"}'
-          need body.txt '"error":"invalid_client_metadata"' \
-            "DCR did not refuse https://evil.example.com/cb as invalid_client_metadata"
+          need body.txt '"error":"(invalid_redirect_uri|invalid_client_metadata)"' \
+            "DCR answered 400 for https://evil.example.com/cb but not with a redirect-URI refusal (body changed?)"
+          if grep -q '"client_id"' body.txt; then
+            echo "::error::DCR minted a client for https://evil.example.com/cb (client_id in the body)"
+            fail=1
+          fi
 
           for h in $RETIRED; do
             probe curl-exit-6 "https://$h.$ZONE/"
