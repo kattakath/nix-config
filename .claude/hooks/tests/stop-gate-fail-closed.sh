@@ -193,26 +193,44 @@ stamp_run() { # stamp_run <NIX_OK> -> prints decision; counts flake-check calls 
     | python3 -c 'import json,sys;print(json.load(sys.stdin).get("decision","?"))' 2>/dev/null
 }
 calls() { grep -c '' "$CALLS" 2>/dev/null || true; } # grep -c prints 0 itself on an empty file
-ck_stamp() { # ck_stamp <want-decision> <want-calls> <label> <NIX_OK>
-  : > "$CALLS"
-  got="$(stamp_run "$4")"; n="$(calls)"
-  if [ "$got" = "$1" ] && [ "$n" = "$2" ]; then printf '  ok    %-8s calls=%s %s\n' "$got" "$n" "$3"; pass=$((pass+1))
-  else printf '  FAIL  want=%s/%s got=%s/%s  %s\n' "$1" "$2" "$got" "$n" "$3"; fail=$((fail+1)); fi
+# The flake check runs in a DETACHED worker (2026-12-21): a Stop on a changed tree approves
+# at once, and the worker's red stamp blocks the NEXT Stop on that same tree. settle()
+# waits for the worker to finish (its .worker file goes away).
+settle() {
+  for _ in $(seq 1 100); do
+    [ -z "$(find "$TMP/xdg" -name '*.worker' 2>/dev/null)" ] && return 0
+    sleep 0.1
+  done
+  return 1
 }
-ck_stamp block   1 "failing check on a fresh tree blocks"            0
+# ck_stamp <want-first> <want-second> <want-calls> <label> <NIX_OK>:
+# two Stops on the same tree, the worker settled in between.
+ck_stamp() {
+  : > "$CALLS"
+  a="$(stamp_run "$5")"; settle; b="$(stamp_run "$5")"; settle; n="$(calls)"
+  if [ "$a" = "$1" ] && [ "$b" = "$2" ] && [ "$n" = "$3" ]; then
+    printf '  ok    %-8s then %-8s calls=%s %s\n' "$a" "$b" "$n" "$4"; pass=$((pass+1))
+  else printf '  FAIL  want=%s,%s/%s got=%s,%s/%s  %s\n' "$1" "$2" "$3" "$a" "$b" "$n" "$4"; fail=$((fail+1)); fi
+}
+ck_stamp approve block   1 "failing check: the Stop approves at once, the NEXT Stop blocks" 0
 n=$(find "$TMP/xdg" -name '*.key' 2>/dev/null | grep -c '')
-if [ "$n" = "0" ]; then printf '  ok    no stamp after a failed run\n'; pass=$((pass+1))
-else printf '  FAIL  a failed run wrote %s stamp(s)\n' "$n"; fail=$((fail+1)); fi
-ck_stamp approve 1 "green run checks and stamps"                     1
-ck_stamp approve 0 "unchanged tree skips (a failing check is not run)" 0
+if [ "$n" = "0" ]; then printf '  ok    no green stamp after a failed run\n'; pass=$((pass+1))
+else printf '  FAIL  a failed run wrote %s green stamp(s)\n' "$n"; fail=$((fail+1)); fi
+printf 'w\n' >> "$TMP/stamp/notes.txt"
+ck_stamp approve approve 1 "green run: checked once in the background, then skipped" 1
+ck_stamp approve approve 0 "unchanged tree skips (a failing check is not run)"        0
 printf 'y\n' >> "$TMP/stamp/notes.txt"
-ck_stamp block   1 "edit to a tracked NON-.nix file re-runs"          0
-ck_stamp approve 1 "  ...green again"                                1
+ck_stamp approve block   1 "edit to a tracked NON-.nix file re-runs (and its red blocks)" 0
 printf '{"v":2}\n' > "$TMP/stamp/flake.lock"
-ck_stamp block   1 "edit to flake.lock re-runs"                       0
-ck_stamp approve 1 "  ...green again"                                1
+ck_stamp approve block   1 "edit to flake.lock re-runs"                                 0
 printf 'z\n' > "$TMP/stamp/new.txt"
-ck_stamp block   1 "a new untracked file re-runs"                     0
+ck_stamp approve block   1 "a new untracked file re-runs"                               0
+reason=$(printf '{}' | NIX_OK=0 PATH="$TMP/nixshim:$PATH" XDG_STATE_HOME="$TMP/xdg" CLAUDE_PROJECT_DIR="$TMP/stamp" \
+  GIT_CONFIG_GLOBAL=/dev/null node "$H" 2>/dev/null | python3 -c 'import json,sys;print(json.load(sys.stdin).get("reason",""))' 2>/dev/null)
+case "$reason" in
+  *"shim says no"*) printf '  ok    the red block carries the stored failure\n'; pass=$((pass+1));;
+  *) printf '  FAIL  red block reason: %.80s\n' "$reason"; fail=$((fail+1));;
+esac
 
 echo
 echo "pass=$pass fail=$fail"
