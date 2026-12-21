@@ -12,9 +12,9 @@ two cooperating pieces:
 - **`.github/workflows/update-flake-lock.yml`.** Scheduled every Monday: a thin caller of
   `kattakath/.github`'s reusable `update-flake-lock.yml`, which updates every root input
   except the caller's `inputs-exclude` and opens a PR with the regenerated
-  `flake.lock`. Because it holds some inputs back, so a bare `/update-input` (which bumps
-  everything) is NOT its manual twin — see the "boot chain is HELD" paragraph of
-  [`raspberry-nixos-hardware-migration.md`](raspberry-nixos-hardware-migration.md).
+  `flake.lock`. It holds back the `marketplace-*` pins, so a bare `/update-input` (which bumps
+  everything) is NOT its manual twin. `nixos-hardware` rides it, guarded by the boot-chain pin
+  in [`raspberry-nixos-hardware-migration.md`](raspberry-nixos-hardware-migration.md).
 
 Dependabot (`.github/dependabot.yml`) keeps the **GitHub Actions** pins fresh but
 has no Nix ecosystem, so it never touches flake inputs — that is what these two

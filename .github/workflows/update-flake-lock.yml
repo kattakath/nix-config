@@ -146,12 +146,10 @@ jobs:
     uses: kattakath/.github/.github/workflows/update-flake-lock.yml@c3ee8525c92805251696f4c38c774cc3fc73054e # v1.2.1
     with:
       client-id: ${{ vars.CI_BOT_CLIENT_ID }}
-      # Held back, bumped by hand (`/update-input <name>`), each for the reason in its
-      # flake.nix input comment:
-      #   nixos-hardware      carries the LIVE Pi's boot chain (config.txt, the FIRMWARE
-      #                       installer); a weekly bump would move it unannounced.
-      #   marketplace-*       the `marketplaces` job's human-review PR.
-      inputs-exclude: "nixos-hardware ${{ needs.scan.outputs.marketplaces }}"
+      # Held back: marketplace-* (the `marketplaces` job's human-review PR). nixos-hardware
+      # rides this bump: checks.<system>.raspberry-boot-chain turns the PR red if config.txt,
+      # the FIRMWARE installer, U-Boot or the GPU firmware would move.
+      inputs-exclude: "${{ needs.scan.outputs.marketplaces }}"
       # Subject per .claude/rules/pr-title.md: a lock-only bump moves every output built
       # from an input, so it names each first-level `nix flake show` category with
       # derivations (lib, identity and templates are input-free data).

@@ -45,8 +45,9 @@ kernel:
 SD-resident state: the Audiobookshelf database (its backups are on `/mnt/storage`), the
 persistent journal, and the SSH host key.
 
-**The boot chain is HELD.** `update-flake-lock.yml` lists `nixos-hardware` in its weekly bump's
-`inputs-exclude`, so a bump never moves the LIVE Pi's `config.txt` or FIRMWARE installer
-unannounced; move it deliberately with `/update-input nixos-hardware`. The kernel no longer
+**The boot chain is PINNED by a check, not by holding the input** (since 2026-12-21).
+`nixos-hardware` rides the weekly bump, and `checks.<system>.raspberry-boot-chain` fails any bump
+that would move `config.txt`, the FIRMWARE installer, U-Boot or the GPU firmware, until a human
+updates `modules/_lib/raspberry-boot-chain.nix`. The kernel no longer
 comes from nixos-hardware: since 2026-12-21 it is nixpkgs' mainline `linuxPackages`
 (`hosts/raspberry.nix` § MAINLINE KERNEL).

@@ -78,10 +78,10 @@
     # the image and nixos-hardware's firmware.nix fills FIRMWARE. Story:
     # hosts/raspberry.nix § BOOT CHAIN and docs/map/hosts.md.
     #
-    # PINNED BY HAND: update-flake-lock.yml excludes this input, because a bump moves
-    # the LIVE Pi's boot chain (config.txt, what the FIRMWARE installer writes). Move it
-    # deliberately with `/update-input nixos-hardware`, then let warm-raspberry-cache
-    # prove it before any deploy.
+    # BUMPED WEEKLY. checks.<system>.raspberry-boot-chain pins the LIVE Pi's boot chain
+    # (config.txt, the FIRMWARE installer, U-Boot, the GPU firmware) from this input AND
+    # nixpkgs, so a move fails the bump PR until a human reviews it and updates
+    # modules/_lib/raspberry-boot-chain.nix.
     nixos-hardware.url = "github:NixOS/nixos-hardware";
     nixos-hardware.inputs.nixpkgs.follows = "nixpkgs";
 
