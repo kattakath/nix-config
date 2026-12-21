@@ -143,7 +143,7 @@ in
             };
           };
         };
-        extensions."basicauth/grafana".client_auth = {
+        extensions."basic_auth/grafana".client_auth = {
           username = "\${env:GRAFANA_OTLP_INSTANCE}";
           password = "\${env:GRAFANA_OTLP_TOKEN}";
         };
@@ -182,19 +182,20 @@ in
           # totals on one label set instead.
           # max_stale (default 5m) drops a stream idle that long, so an idle session's
           # counters would restart from 0 every 5 min; a day spans normal gaps.
-          deltatocumulative.max_stale = "24h";
+          delta_to_cumulative.max_stale = "24h";
         };
-        # Canonical component names (`otelcol-contrib components`): 0.155.0 logs the
-        # old `otlphttp`/`hostmetrics` spellings as deprecated aliases at startup.
+        # Canonical component names (`otelcol-contrib components`): the collector logs
+        # the old `otlphttp`/`hostmetrics` (0.155.0) and `basicauth`/`deltatocumulative`
+        # (0.166.0) spellings as deprecated aliases at startup.
         exporters = {
           file = fileExporter;
           "otlp_http/grafana" = {
             endpoint = "\${env:GRAFANA_OTLP_ENDPOINT}";
-            auth.authenticator = "basicauth/grafana";
+            auth.authenticator = "basic_auth/grafana";
           };
         };
         service = {
-          extensions = [ "basicauth/grafana" ];
+          extensions = [ "basic_auth/grafana" ];
           pipelines = {
             logs = logsPipeline;
             metrics = {
@@ -202,7 +203,7 @@ in
               processors = [
                 "attributes/strip"
                 "resource/strip"
-                "deltatocumulative"
+                "delta_to_cumulative"
                 "batch"
               ];
               exporters = [ "otlp_http/grafana" ];
@@ -231,7 +232,7 @@ in
               grafanaSettings.extensions
               // liRuns.extensions
               // {
-                "basicauth/li_runs".client_auth = {
+                "basic_auth/li_runs".client_auth = {
                   username = "\${env:GRAFANA_OTLP_INSTANCE}";
                   password = "\${env:GRAFANA_OTLP_LI_TOKEN}";
                 };
@@ -241,14 +242,14 @@ in
             exporters = grafanaSettings.exporters // {
               "otlp_http/li_runs" = {
                 endpoint = "\${env:GRAFANA_OTLP_ENDPOINT}";
-                auth.authenticator = "basicauth/li_runs";
+                auth.authenticator = "basic_auth/li_runs";
               };
             };
             service = grafanaSettings.service // {
               extensions =
                 grafanaSettings.service.extensions
                 ++ [
-                  "basicauth/li_runs"
+                  "basic_auth/li_runs"
                 ]
                 ++ lib.attrNames liRuns.extensions;
               pipelines = grafanaSettings.service.pipelines // {
