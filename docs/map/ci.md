@@ -136,3 +136,7 @@ More, each self-documenting in its header:
   Dependabot-triggered run gets no Actions secrets, so it cannot mint the App token; its header
   records the three rejected one-line alternatives.
 
+
+**Not a CI workflow, though it is named one:** `.claude/workflows/nix-hygiene-pass.js` is a
+Claude Code workflow (the multi-agent `/hygiene`), run locally by a session, never by Actions.
+What it does: [`claude-code.md`](claude-code.md) § `.claude/workflows/`.
