@@ -6,8 +6,8 @@
 #   modules/nixos/service-heartbeat.nix   asserts, at eval time, that the slug it
 #                                         pings exists here (mkNixos threads this
 #                                         attrset in as the `heartbeats` specialArg)
-#   checks.<system>.heartbeat-workflow-parity   asserts the two workflow pingers
-#                                         below carry the same slug + cron as here,
+#   checks.<system>.heartbeat-workflow-parity   asserts every workflow pinger
+#                                         below carries the same slug + cron as here,
 #                                         and that each Mac-side pinger names its slug
 #
 # EVERY ENTRY IS WIRED: each entry's own `WIRED:` comment names its pinger, and
