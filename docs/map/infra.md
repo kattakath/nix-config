@@ -51,7 +51,8 @@ block does.
 
 `cf-mcp-portals`: run it bare and its ERROR prints the `secret exec` line; the handles' one home is
 `modules/_lib/keychain-items.nix`. Dropping an
-app needs the operator's `CF_MCP_PORTALS_ALLOW_DROPS=1`.
+app needs the operator's `CF_MCP_PORTALS_ALLOW_DROPS=1`. Its bot portal's service token
+lives only in state; `nix run .#cf-mcp-bot-token` (ADC, no Cloudflare token) pipes it into Keychain.
 
 `cf-ai-search-{plan,apply}`: the same — run it bare and its ERROR prints the `secret exec` line.
 
