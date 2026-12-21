@@ -1,8 +1,9 @@
 # `local.opera.bookmarks`: settings and runtime for the opera-bookmarks plugin's CLI.
 #
 # The CLI, its settings and its tests are the kattakath/skills `opera-bookmarks` plugin,
-# enabled as a Claude Code plugin (./claude-plugins.nix operatorIds), which puts its bin/
-# on PATH in sessions. The plugin stays Nix-agnostic; this module is the Nix side: the
+# enabled as a Claude Code plugin (./claude-plugins.nix operatorIds). Its CLI lives in the
+# plugin's scripts/ (bin/ before 2.0.0), which ../../packages/opera-bookmarks.nix puts on
+# PATH in every shell. The plugin stays Nix-agnostic; this module is the Nix side: the
 # schema-generated config.json, and OPERA_BOOKMARKS_NODE, the Node 22 the plugin's
 # launcher runs on (the shell's `node` may be an older fnm version, which the CLI refuses).
 # The schema is read at the pinned rev (`kattakath-skills`), which must match the plugin

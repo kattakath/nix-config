@@ -25,9 +25,13 @@ writeShellApplication {
     export OPERA_BOOKMARKS_NODE="''${OPERA_BOOKMARKS_NODE:-${nodejs_22}/bin/node}"
     installed="$(jq -r '.plugins["opera-bookmarks@kattakath"][0].installPath // empty' \
       "''${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json" 2>/dev/null || true)"
-    if [ -n "$installed" ] && [ -x "$installed/bin/opera-bookmarks" ]; then
-      exec "$installed/bin/opera-bookmarks" "$@"
-    fi
-    exec ${src}/bin/opera-bookmarks "$@"
+    # scripts/ from plugin 2.0.0 (claude.ai's sync skips a plugin with a bin/); bin/ before it.
+    for d in "$installed" ${src}; do
+      for sub in scripts bin; do
+        if [ -n "$d" ] && [ -x "$d/$sub/opera-bookmarks" ]; then exec "$d/$sub/opera-bookmarks" "$@"; fi
+      done
+    done
+    echo "opera-bookmarks: no scripts/ or bin/ launcher in the installed plugin or the pin" >&2
+    exit 127
   '';
 }

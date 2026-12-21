@@ -182,6 +182,9 @@ let
   # `git-tidy` — default branch, fast-forwarded, merged-PR branches deleted via gh-poi;
   # see packages/git-tidy.nix.
   gitTidy = pkgs.callPackage ../../packages/git-tidy.nix { };
+  # ghostty-split, project-session: PATH shims onto the installed project-sessions plugin's
+  # scripts/ (it left bin/ for claude.ai's sync); see packages/plugin-script-shims.nix.
+  pluginScriptShims = pkgs.callPackage ../../packages/plugin-script-shims.nix { };
   # `disk-report` — read-only disk usage by category, reclaimable bound and risk;
   # see packages/disk-report.nix. Operator-only below (it reads this Mac's own volumes).
   diskReport = pkgs.callPackage ../../packages/disk-report.nix { };
@@ -803,6 +806,7 @@ in
       shellcheck # bash-language-server's diagnostics backend (found on PATH); was a Homebrew formula (hosts/macos.nix)
       shfmt # bash-language-server's formatter backend (found on PATH)
       mermaidAscii # render Mermaid graphs as ASCII in the terminal (packages/mermaid-ascii.nix)
+      pluginScriptShims # ghostty-split, project-session -> the installed project-sessions plugin's scripts/ (packages/plugin-script-shims.nix)
       gitTidy # `git-tidy` — switch to the default branch, fast-forward, delete branches whose GitHub PR merged (gh-poi, so squash merges count; then git-trim on every remote, for direct-push and squash merges) (packages/git-tidy.nix)
     ]
     # The markup-lsp plugin's language servers (yaml/toml/json/html/css/xml/md). Its

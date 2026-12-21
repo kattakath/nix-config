@@ -1903,6 +1903,21 @@ in
                 cat "$out"
               '';
 
+          # ---- plugin-script-shims: plugin CLIs stay on PATH after bin/ -> scripts/ ----------
+          #
+          # Against a fake installed_plugins.json (packages/plugin-script-shims-test.sh):
+          # scripts/ wins, bin/ is the fallback, args and exit code pass through, and a missing
+          # plugin exits 127 naming it.
+          plugin-script-shims =
+            pkgs.runCommand "plugin-script-shims-check" { nativeBuildInputs = [ pkgs.shellcheck ]; }
+              ''
+                shellcheck ${../../packages/plugin-script-shims-test.sh}
+                bash ${../../packages/plugin-script-shims-test.sh} \
+                  ${pkgs.callPackage ../../packages/plugin-script-shims.nix { }}/bin > "$out" 2>&1 \
+                  || { cat "$out"; exit 1; }
+                cat "$out"
+              '';
+
           # ---- cf-tunnel-rotate: the old state intact, or the new state complete -------------
           #
           # The BUILT tool against a fake Cloudflare API and a fake Pi
