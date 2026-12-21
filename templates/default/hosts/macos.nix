@@ -21,14 +21,13 @@
     # local.keychainSecrets.backend.type = "gcp";
   };
 
-  # Homebrew apps for THIS Mac. generic-darwin declares no casks of its own, so
-  # these lists are the whole set.
+  # Homebrew apps for THIS Mac. Nix lists merge: the fleet's homebrew module
+  # already brings the `firefox` cask to every darwin host, so list only the extras.
   homebrew = {
     brews = [
       "gh"
     ];
     casks = [
-      "firefox"
       "rectangle"
     ];
   };
