@@ -131,7 +131,10 @@ writeShellApplication {
     }
     user_idle_s() {
       if [ -n "$stub" ]; then "$stub" user-idle; return; fi
-      /usr/sbin/ioreg -c IOHIDSystem | /usr/bin/awk '/HIDIdleTime/ {print int($NF/1000000000); exit}'
+      # awk reads ALL of ioreg's output: an early `exit` kills ioreg with SIGPIPE, which
+      # pipefail + set -e turned into exit 141 on every tick (2,672 runs to 2026-12-21),
+      # so idle-close never reached its close decision.
+      /usr/sbin/ioreg -c IOHIDSystem | /usr/bin/awk '/HIDIdleTime/ && !done {print int($NF/1000000000); done = 1}'
     }
     touch_use() { : > "$stamp"; }
 
