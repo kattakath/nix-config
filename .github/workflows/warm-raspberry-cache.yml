@@ -90,9 +90,11 @@ jobs:
     outputs:
       out: ${{ steps.build.outputs.out }}
       profile: ${{ steps.build.outputs.profile }}
-    # Cold RPi kernel is the worst case; a warmed closure is minutes. 120 was too
-    # short: run 45695482053 (2026-11-25) was still compiling linux-rpi at 86 min
-    # when it timed out. 300 keeps headroom under the 360-min hosted-job cap.
+    # SIZED FOR THE VENDOR KERNEL: 120 was too short while raspberry ran the uncached
+    # linux-rpi; run 45695482053 (2026-11-25) was still compiling it at 86 min when it
+    # timed out. 300 keeps headroom under the 360-min hosted-job cap. Since 2026-12-21
+    # the kernel is nixpkgs' mainline (cache.nixos.org): 7ff90024's warm (run
+    # 50881159309) took ~1 min; a post-nixpkgs-bump warm is not yet measured.
     timeout-minutes: 300
     # actions: read lists this workflow's own runs (the serialize step below).
     permissions:
@@ -100,11 +102,13 @@ jobs:
       actions: read
     steps:
       # SERIALIZE, keeping the per-SHA group above (every pushed sha still gets its own
-      # green warm). After a nixpkgs bump the cold linux-rpi build takes ~60 min, and each
-      # push in that window rebuilt the SAME kernel in parallel: 4 builds on 2026-12-09
-      # (49032bb9's warm finished at 66 min, and three later warms were still compiling it).
+      # green warm). Sized for the vendor linux-rpi, which took ~60 min cold after each
+      # nixpkgs bump until 2026-12-21, and each push in that window rebuilt the SAME kernel
+      # in parallel: 4 builds on 2026-12-09 (49032bb9's warm finished at 66 min, and three
+      # later warms were still compiling it). The mainline kernel now substitutes from
+      # cache.nixos.org; the step still dedupes whatever else in the closure is uncached.
       # Waiting for any OLDER in-flight warm on this branch lets this one substitute the
-      # kernel from Cachix (~1 min). It waits only on older runs, so there is no cycle;
+      # closure from Cachix (~1 min). It waits only on older runs, so there is no cycle;
       # the cap is 120 min, after which it builds anyway (timeout-minutes covers both).
       - name: Wait for older in-flight warms (they push the kernel this run needs)
         if: github.event_name == 'push'

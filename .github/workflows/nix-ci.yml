@@ -3,8 +3,8 @@ name: nix-ci
 # Self-owned, native multi-system Nix CI.
 #
 # LEAN MERGE CI: this workflow does NOT build the host system toplevels.
-# Building them — especially the cold linux-rpi
-# kernel — is a RELEASE-time concern handled later against
+# Building them (raspberry's: warm-raspberry-cache.yml) is a RELEASE-time
+# concern handled later against
 # `nixosConfigurations.*` / `darwinConfigurations.*` directly. Per PR, we:
 #
 #   1. BUILD the flake's checks (`.#checks.<system>` — lint, format, and the

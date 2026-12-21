@@ -63,7 +63,7 @@ are mutually exclusive.
 | Headscale, NetBird, ZeroTier, WireGuard + DDNS | Second vendor or an inbound port (CGNAT) |
 | Full B (private /32 as the deploy path, drop the public path) | Infra SSH does not support ProxyJump, port forwarding or agent forwarding; couples deploys to the client |
 | FIDO2 at Access (`ssh_fido2_key`) | Free-plan availability unverified; MFA moved to the IdP instead |
-| A second, stable nixpkgs for the Pi kernel | Measured ~0.4 vs ~0.5 rebuilds/week (see `docs/map/hosts.md`) |
+| A second, stable nixpkgs for the Pi kernel | Measured 2026-12-09: ~0.4 vs ~0.5 rebuilds/week. Moot since 2026-12-21: the Pi runs nixpkgs' mainline kernel (`docs/map/hosts.md`) |
 
 ## Weakest assumptions
 

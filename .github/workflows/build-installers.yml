@@ -2,8 +2,9 @@ name: build-installers
 
 # Build and publish the LIVE raspberry SD image only when its CONTENT actually
 # changes. The image is stable and rarely needs rebuilding, and the re-publish is
-# genuinely expensive (see the `gate` job): the ~1h cold RPi kernel build PLUS a
-# non-idempotent multi-GB GitHub-Release re-upload. A path filter narrows the
+# genuinely expensive (see the `gate` job): the image build (~1h while raspberry ran
+# the uncached vendor linux-rpi kernel, until 2026-12-21) PLUS a non-idempotent
+# multi-GB GitHub-Release re-upload. A path filter narrows the
 # firing; the drvPath gate then suppresses the no-op runs a broad filter would
 # otherwise trigger.
 #
@@ -15,7 +16,7 @@ name: build-installers
 # (a pure `nix eval` drvPath, seconds), `wait-warm` (an API poll, no Nix), the reusable
 # `installers` BUILD (build-installers-impl.yml — installs Nix + Cachix itself), and
 # `record-baseline` (a `gh release view` + cache save). The build runs on GitHub-hosted runners (see the
-# nix-ci.yml header) — no availability SPOF. The cold RPi kernel fits inside hosted's
+# nix-ci.yml header) — no availability SPOF. A cold closure fits inside hosted's
 # 6h job limit, and Cachix serves the warmed closure.
 #
 # Published to the rolling installer-latest GitHub pre-release so the image is
@@ -114,8 +115,9 @@ jobs:
   #
   # DEVIATION from build-devcontainer (which still builds+smoke-tests an unchanged
   # image and gates only the push): we gate the WHOLE build job. There are no
-  # smoke/regression guards worth running on an unchanged image and the cold RPi
-  # kernel is ~1h, so an unchanged image must skip the BUILD as well as the upload —
+  # smoke/regression guards worth running on an unchanged image and a cold build was
+  # ~1h (the vendor RPi kernel, until 2026-12-21), so an unchanged image must skip the
+  # BUILD as well as the upload —
   # hence `changed` guards the build job's `if:`, not individual steps.
   #
   # Bias is conservative on FORWARD change: drvPath can flip without the output
@@ -205,12 +207,14 @@ jobs:
             echo "::notice::raspberry image drvPath unchanged — SKIPPING build+publish (no-op re-upload avoided)."
           fi
 
-  # WAIT-WARM: never compile the kernel warm-raspberry-cache is already compiling.
+  # WAIT-WARM: never build what warm-raspberry-cache is already building.
   # Both workflows fire on the same raspberry-closure paths, so one push started two
-  # cold linux-rpi builds of the SAME derivation: run 50832518981 (warm) spent 103 of
-  # its 106 min on it while this workflow's image build compiled it in parallel. This
-  # job waits for THIS sha's warm run to finish, so the image build substitutes the
-  # kernel from Cachix instead. It reuses warm-raspberry-cache's "Wait for older
+  # cold linux-rpi builds of the SAME derivation: run 50832518981 (warm, 2026-12-21)
+  # spent 103 of its 106 min on it while this workflow's image build compiled it in
+  # parallel. This job waits for THIS sha's warm run to finish, so the image build
+  # substitutes the closure from Cachix instead. SIZED FOR THAT KERNEL: raspberry runs
+  # nixpkgs' mainline kernel since 2026-12-21 (cache.nixos.org); 7ff90024's warm (run
+  # 50881159309) took ~1 min. A post-nixpkgs-bump warm on mainline is not yet measured. It reuses warm-raspberry-cache's "Wait for older
   # in-flight warms" poll (same runs endpoint, 60 s sleep, deadline, then build anyway),
   # keyed on head_sha instead of on older runs of the branch.
   #

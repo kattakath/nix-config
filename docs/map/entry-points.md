@@ -295,7 +295,7 @@ Only **one** of deploy-rs' two `deployChecks` is wired into `checks.<system>`:
   a copy of `self.deploy` whose `profiles.*.path` is **replaced by a context-free PLACEHOLDER**
   store path (`deploySchemaSubject` in `modules/parts/deploy.nix`, since 2026-10-18). Fed raw,
   `builtins.toJSON` renders the derivation *with string context* and `writeText` turns it into a
-  real `inputDrv` — the check would BUILD `raspberry`'s cold `linux-rpi` kernel. The earlier fix
+  real `inputDrv` — the check would BUILD `raspberry`'s toplevel (then incl. the vendor `linux-rpi`). The earlier fix
   (`unsafeDiscardStringContext` on the real path) dropped that build edge but kept the **eval**
   edge: measured on aarch64-darwin, the check's eval instantiated **13,871** derivations incl.
   `linux-rpi`; with the placeholder, **1,827** and none. What the gate gives up is `path`'s

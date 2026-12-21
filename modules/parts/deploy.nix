@@ -15,7 +15,8 @@ let
   # Handing deploy-schema `self.deploy` raw is a trap: it does
   # `writeText (builtins.toJSON deploy)`, `toJSON` renders a derivation as its
   # outPath *carrying string context*, and writeText turns that context into a
-  # real inputDrv — the check would BUILD the Pi's cold `linux-rpi` kernel.
+  # real inputDrv — the check would BUILD the Pi's whole toplevel (until 2026-12-21
+  # that included the uncached vendor `linux-rpi` kernel).
   #
   # `unsafeDiscardStringContext` alone is NOT enough: it drops the BUILD edge but
   # producing the string still instantiates the whole raspberry closure (measured:
@@ -111,7 +112,7 @@ in
 
     # The Pi must NEVER build. remoteBuild = true copies the *derivation* and
     # runs `nix build --store ssh-ng://` on the target — a Pi 4 building the
-    # closure (worst case the cold linux-rpi kernel) is exactly what
+    # closure (worst case a kernel) is exactly what
     # CLAUDE.md forbids. false = build on the Mac / pull from CI's Cachix push.
     remoteBuild = false;
 
@@ -164,7 +165,7 @@ in
   #                      with magic rollback silently OFF. Renaming a setting is
   #                      still a HUMAN review item; this gate cannot catch it.
   #   deploy-activate ❌ EXCLUDED. It BUILD-DEPENDS on raspberry's full toplevel
-  #                      (worst case the cold linux-rpi kernel), turning every
+  #                      (cold, until 2026-12-21, the vendor linux-rpi), turning every
   #                      `/eval` into a Pi-closure build, to assert only an
   #                      upstream invariant (activate.nixos's two scripts).
   #
