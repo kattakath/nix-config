@@ -1857,7 +1857,14 @@ in
           # closeOnLastLease build closes on the last lease; a concurrent cold start opens
           # once; off and idle-close refuse under a lease; idle-close needs port AND user
           # idle; a dead-PID lease is pruned; exec passes its exit code and OPERA_CDP_URL.
+          # The stub bypasses the real `ioreg | awk` idle read, so its SIGPIPE (an awk that
+          # exits early, killing ioreg under pipefail: exit 141 on every idle-close tick until
+          # 2026-12-21) is guarded by the text instead: no `exit` inside that awk program.
           opera-cdp = pkgs.runCommand "opera-cdp-check" { nativeBuildInputs = [ pkgs.shellcheck ]; } ''
+            if grep -nE "ioreg .*\| */usr/bin/awk '[^']*exit[^']*'" ${../../packages/opera-cdp.nix}; then
+              echo "opera-cdp: the ioreg | awk idle read exits early (SIGPIPE -> 141 under pipefail)" >&2
+              exit 1
+            fi
             shellcheck ${../../packages/opera-cdp-test.sh}
             bash ${../../packages/opera-cdp-test.sh} \
               ${pkgs.callPackage ../../packages/opera-cdp.nix { }}/bin/opera-cdp \
