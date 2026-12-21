@@ -11,10 +11,10 @@ name: build-installers
 # flashable artifact itself (not a bootstrap installer: the token + Wi-Fi are planted
 # post-flash on the FIRMWARE partition). It is secret-free and thus a pure function of
 # the flake, safe to publish.
-# ALL THREE jobs run on GitHub-hosted `ubuntu-24.04-arm` (free & unlimited on public
-# repos): `gate` (a pure `nix eval` drvPath, seconds), the reusable `installers` BUILD
-# (build-installers-impl.yml — installs Nix + Cachix itself), and `record-baseline` (a
-# `gh release view` + cache save). The build runs on GitHub-hosted runners (see the
+# EVERY job runs on a GitHub-hosted runner (free & unlimited on public repos): `gate`
+# (a pure `nix eval` drvPath, seconds), `wait-warm` (an API poll, no Nix), the reusable
+# `installers` BUILD (build-installers-impl.yml — installs Nix + Cachix itself), and
+# `record-baseline` (a `gh release view` + cache save). The build runs on GitHub-hosted runners (see the
 # nix-ci.yml header) — no availability SPOF. The cold RPi kernel fits inside hosted's
 # 6h job limit, and Cachix serves the warmed closure.
 #
@@ -205,13 +205,74 @@ jobs:
             echo "::notice::raspberry image drvPath unchanged — SKIPPING build+publish (no-op re-upload avoided)."
           fi
 
+  # WAIT-WARM: never compile the kernel warm-raspberry-cache is already compiling.
+  # Both workflows fire on the same raspberry-closure paths, so one push started two
+  # cold linux-rpi builds of the SAME derivation: run 50832518981 (warm) spent 103 of
+  # its 106 min on it while this workflow's image build compiled it in parallel. This
+  # job waits for THIS sha's warm run to finish, so the image build substitutes the
+  # kernel from Cachix instead. It reuses warm-raspberry-cache's "Wait for older
+  # in-flight warms" poll (same runs endpoint, 60 s sleep, deadline, then build anyway),
+  # keyed on head_sha instead of on older runs of the branch.
+  #
+  # FALLBACK: this job only ever DELAYS the build, never blocks it. It exits 0 on every
+  # path, because a failure here would skip `installers` and silently stop publishing:
+  #   * no warm run for this sha after a 3-min grace (warm's path filter did not fire,
+  #     e.g. only this file changed; or a dispatch at an unwarmed sha) -> build now;
+  #   * warm finished but not green (failure, cancelled, timed_out) -> build now;
+  #   * warm still running at 300 min (warm's own timeout-minutes) -> build anyway;
+  #   * an API error -> retried until the deadline, never fatal.
+  # The run, not the `warm` job, is the signal: a completed run means `verify` has
+  # proved the closure is in Cachix. Older shas need nothing extra: this sha's warm
+  # stays in flight while its own serialize step waits on them.
+  wait-warm:
+    needs: [gate]
+    if: needs.gate.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    # Above the in-script 300-min deadline, so the script always ends the wait itself.
+    timeout-minutes: 310
+    permissions:
+      actions: read # list warm-raspberry-cache's runs; nothing else
+    steps:
+      - name: Wait for this sha's warm-raspberry-cache run (it pushes the kernel this build needs)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          grace=$((SECONDS + 180))
+          deadline=$((SECONDS + 18000))
+          while :; do
+            if counts=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/warm-raspberry-cache.yml/runs?head_sha=$SHA&per_page=30" \
+              --jq '[(.workflow_runs | length), ([.workflow_runs[] | select(.status != "completed")] | length), ([.workflow_runs[] | select(.conclusion == "success")] | length)] | @tsv'); then
+              read -r total pending green <<< "$counts"
+              if [ "$total" = 0 ] && [ "$SECONDS" -ge "$grace" ]; then
+                echo "::notice::no warm-raspberry-cache run for $SHA; building normally"
+                exit 0
+              elif [ "$total" != 0 ] && [ "$pending" = 0 ]; then
+                if [ "$green" != 0 ]; then
+                  echo "::notice::warm-raspberry-cache is green for $SHA; the kernel substitutes from Cachix"
+                else
+                  echo "::warning::warm-raspberry-cache for $SHA ended without success; building anyway"
+                fi
+                exit 0
+              fi
+              echo "warm runs for $SHA: $total total, $pending in flight"
+            else
+              echo "::warning::listing warm-raspberry-cache runs failed; retrying"
+            fi
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "::warning::warm-raspberry-cache still running after 300 min; building anyway"
+              exit 0
+            fi
+            sleep 60
+          done
+
   # BUILD: delegated to the reusable build-installers-impl.yml so the build job is
   # gated by ONE `if:` (and the build steps stay reusable). A run shows a single
   # `installers / build (raspberry-sd-img)` job. `contents: write` (the installer-latest
   # Release upload) is granted here and caps the called workflow's token; the
   # eval-only `gate` and cache-only `record-baseline` jobs never receive it.
   installers:
-    needs: [gate]
+    needs: [gate, wait-warm]
     # A CALLED workflow cannot request more than its CALLER grants — GitHub refuses the
     # whole run at startup (`startup_failure`, zero jobs, no log) rather than trimming
     # the extra. So these three must stay a SUPERSET of
