@@ -3,8 +3,6 @@
 # ONE Cloudflare MCP server portal at https://mcp.kattakath.com/mcp holding one MCP server
 # per Google-hosted Workspace MCP server (workspace-mcp-apps.nix), added in claude.ai as
 # ONE custom connector, "Kattakath Workspace": one connect flow, every app inside.
-# Plus ONE bot portal (`workspace_bot`, 2026-12-21) for unattended jobs, reached only with
-# an Access service token: see "THE BOT LANE" below.
 #
 # WHY CLOUDFLARE, NOT THE POMERIUM GATEWAY IT REPLACED (2026-11-14)
 # ================================================================
@@ -50,14 +48,8 @@
   ...
 }:
 let
-  inherit (import ./workspace-mcp-apps.nix)
-    apps
-    portalLabel
-    runAppHost
-    bot
-    ;
+  inherit (import ./workspace-mcp-apps.nix) apps portalLabel runAppHost;
   portalHost = "${portalLabel}.${domainName}";
-  botHost = "${bot.portalLabel}.${domainName}";
   upstreamOf = a: a.upstream or (runAppHost projectNumber a.selfHosted);
 
   # Our OAuth client, as Cloudflare's `auth_credentials` JSON. Rendered by Terraform
@@ -72,9 +64,6 @@ let
       precedence = 1;
     }
   ];
-  botPolicyRef = {
-    id = "\${cloudflare_zero_trust_access_policy.bot_service_token.id}";
-  };
 in
 {
   terraform.required_providers.cloudflare = {
@@ -105,48 +94,6 @@ in
     name = "workspace-mcp-allowed-domain";
     decision = "allow";
     include = [ { email_domain.domain = domainName; } ];
-  };
-
-  # ---- THE BOT LANE: a service token, its policy, and a second portal ----------------
-  # Precedent: Cloudflare's MCP portals doc, "Configure via Terraform" (token, a
-  # `non_identity` policy, a portal mapping with `on_behalf = false`, the policy on the
-  # portal app and on each linked server app). A service-token session is authorized
-  # twice, at the portal URL and per server, and reaches ONLY servers mapped with
-  # `on_behalf = false`; those run on each server's ADMIN credential (the one-time
-  # "Authenticate server" grant). That is why the bot gets its own portal: flipping
-  # `on_behalf` on `workspace` would route every domain user through the admin's grant.
-  # Rejected: a separate MCP server per bot app (a second admin grant and new tool ids,
-  # for no isolation the per-portal allowlist does not already give).
-  #
-  # The client id and secret exist only in state (encrypted); `cf-mcp-bot-token`
-  # (modules/parts/terranix.nix) pipes them into the login Keychain, never to a terminal.
-  # Yearly rotation: 8760h, as the retired mcp-public stack's token was.
-  resource.cloudflare_zero_trust_access_service_token.jobseek = {
-    account_id = accountId;
-    name = "mcp-bot-jobseek";
-    duration = "8760h";
-  };
-
-  # Service Auth: admits the one token and nothing else (no identity, no IdP). It sits
-  # on the bot portal's app and on the `server_*` app of each bot server only.
-  resource.cloudflare_zero_trust_access_policy.bot_service_token = {
-    account_id = accountId;
-    name = "workspace-mcp-bot-service-token";
-    decision = "non_identity";
-    include = [
-      { service_token.token_id = "\${cloudflare_zero_trust_access_service_token.jobseek.id}"; }
-    ];
-  };
-
-  output = {
-    jobseek_bot_client_id = {
-      value = "\${cloudflare_zero_trust_access_service_token.jobseek.client_id}";
-      sensitive = true;
-    };
-    jobseek_bot_client_secret = {
-      value = "\${cloudflare_zero_trust_access_service_token.jobseek.client_secret}";
-      sensitive = true;
-    };
   };
 
   resource.cloudflare_zero_trust_access_ai_controls_mcp_server = lib.mapAttrs (
@@ -216,26 +163,6 @@ in
     }) apps;
   };
 
-  # The bot portal: only the apps `bot.tools` names, each on the admin credential
-  # (`on_behalf = false`), every tool off but the bot's subset. No code mode, as above.
-  resource.cloudflare_zero_trust_access_ai_controls_mcp_portal.workspace_bot = {
-    account_id = accountId;
-    id = "workspace-bot";
-    name = "Kattakath Workspace (bot)";
-    hostname = botHost;
-    code_mode = "off";
-    secure_web_gateway = false;
-    servers = lib.mapAttrsToList (app: tools: {
-      server_id = "\${cloudflare_zero_trust_access_ai_controls_mcp_server.${app}.id}";
-      on_behalf = false;
-      default_disabled = true;
-      updated_tools = map (t: {
-        name = t;
-        enabled = true;
-      }) tools;
-    }) bot.tools;
-  };
-
   # Two hops are gated: the CLIENT reaching the portal (`portal`, type mcp_portal: who
   # may sign in, and which MCP clients may register) and each SERVER as seen through
   # the portal (`server_*`, type mcp). A portal whose server has no app shows "No allowed
@@ -296,23 +223,6 @@ in
       };
       policies = policyRef;
     };
-    # The bot portal's front door: the service-token policy ONLY. No IdP and no managed
-    # OAuth/DCR, so no browser client can register or sign in here; the token's
-    # CF-Access-Client-Id/-Secret headers are the one way in.
-    bot_portal = {
-      account_id = accountId;
-      name = botHost;
-      type = "mcp_portal";
-      domain = botHost;
-      depends_on = [ "cloudflare_zero_trust_access_ai_controls_mcp_portal.workspace_bot" ];
-      destinations = [
-        {
-          type = "public";
-          uri = botHost;
-        }
-      ];
-      policies = [ (botPolicyRef // { precedence = 1; }) ];
-    };
   }
   // lib.mapAttrs' (app: _: {
     name = "server_${app}";
@@ -328,10 +238,7 @@ in
           mcp_server_id = "\${cloudflare_zero_trust_access_ai_controls_mcp_server.${app}.id}";
         }
       ];
-      # A bot server also admits the service token (the second of its two checks). The
-      # token cannot use it through `workspace`: that portal's app admits no token, and
-      # its mapping keeps `on_behalf = true`, which excludes token sessions.
-      policies = policyRef ++ lib.optional (bot.tools ? ${app}) (botPolicyRef // { precedence = 2; });
+      policies = policyRef;
     };
   }) apps;
 }

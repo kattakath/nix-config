@@ -46,17 +46,6 @@ let
       proxied = true;
       comment = "Cloudflare MCP portal: mcp-portals";
     }
-    # The service-token-only bot portal, same stack (mcp-portals.nix `workspace_bot`).
-    {
-      # A Terraform resource name allows no `-` (zones.nix asserts [a-z][a-z0-9_]*).
-      key = "cname_${builtins.replaceStrings [ "-" ] [ "_" ] gateway.bot.portalLabel}";
-      type = "CNAME";
-      name = "${gateway.bot.portalLabel}.kattakath.com";
-      content = "gateway.agents.cloudflare.com";
-      ttl = 1;
-      proxied = true;
-      comment = "Cloudflare MCP bot portal: mcp-portals";
-    }
   ];
 in
 [

@@ -18,12 +18,6 @@
     # The cf-ai-search stack, the RAG corpus upload and the ircc-whatsapp-bot: AI Search
     # Edit + Run on the account (no other token reaches /ai-search, measured 2026-11-19).
     aiSearch = "cf:cloudflare.com:ai-search";
-    # The cf-mcp-portals bot lane's Access service token (CF-Access-Client-Id/-Secret for
-    # https://mcp-bot.<zone>/mcp). Written ONLY by `cf-mcp-bot-token` from tofu state.
-    mcpBot = {
-      clientId = "cf:cloudflare.com:mcp-bot-client-id";
-      clientSecret = "cf:cloudflare.com:mcp-bot-client-secret";
-    };
   };
 
   # The ircc-whatsapp-bot launchd agent (modules/parts/hosts.nix). The allowlist is
