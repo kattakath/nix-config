@@ -78,6 +78,11 @@
     # the LIVE Pi's kernel (common/kernel.nix pins one linux-rpi tag) and costs a cold
     # kernel build. Move it deliberately with `/update-input nixos-hardware`, then let
     # warm-raspberry-cache prove it before any deploy.
+    # NOT the only kernel mover: linux-rpi is built against OUR nixpkgs, so a nixpkgs
+    # bump rebuilds it too (measured: nixpkgs e713fda5 -> f13cc226 changed
+    # linux-config and kernel-intermediate-config, so a new kernel hash). So an
+    # automated nixpkgs bump can be a cold kernel build too, under the same warm-first
+    # rule; the rebuild rate is in docs/map/hosts.md.
     #
     # NOT via nixpkgs' `linux_rpi4`: also a Pi vendor kernel, and evaluating it against
     # the pinned nixpkgs prints "linux-rpi series will be removed in a future release.

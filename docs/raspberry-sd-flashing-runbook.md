@@ -557,6 +557,59 @@ is not.)
 
 ---
 
+## 5b. Mainline-kernel trial — boot check (SPARE card only)
+
+The trial image is `packages.aarch64-linux.raspberry-mainline-trial-sd-image`
+(`modules/parts/packages.nix`): the live config plus nixpkgs' `linuxPackages` and
+`boot.loader.generic-extlinux-compatible.useGenerationDeviceTree = true`. It is a package,
+not a host, so no deploy path reaches it.
+
+**Never the live card.** Flash a SPARE card (§3c-test it first) with `--image`; keep the live
+card out of the reader. Plant Wi-Fi (§4b) or the `wpa_state` line below proves nothing about
+the kernel. On a SECOND Pi while the live one runs, plant Wi-Fi only (`raspberry-provision
+--wifi`): with the token it joins the live tunnel as a replica and takes real traffic. Its
+mDNS name then loses the probe to the live Pi, so reach it by its DHCP address.
+
+```bash
+nix build --no-link --print-out-paths .#packages.aarch64-linux.raspberry-mainline-trial-sd-image
+# Same Pi, live card OUT: flash + plant token and Wi-Fi in one step (§4b)
+nix develop -c secret exec CLOUDFLARE_API_TOKEN=cf:cloudflare.com:api -- \
+  nix run .#raspberry-flash -- --disk /dev/diskN --image <out>/sd-image/<name>.img.zst
+# Second Pi, live one running: the §4 dd by hand, then Wi-Fi only
+nix run .#raspberry-provision -- --wifi
+```
+
+Then, on the trial Pi (all read-only):
+
+| Check | Command | Pass |
+|---|---|---|
+| Kernel | `uname -r` | nixpkgs' `linuxPackages` at this pin (`6.18.67` at f13cc226) |
+| Generation dtb configured | `grep -c FDTDIR /boot/extlinux/extlinux.conf` | `1` or more |
+| Generation dtb RECEIVED | `ls /proc/device-tree/__overrides__` | `No such file`: only the vendor dtb has that node |
+| Board | `tr -d '\0' < /proc/device-tree/model` | `Raspberry Pi 4 Model B …` |
+| Wi-Fi | `sudo wpa_cli -i wlan0 status \| grep wpa_state` | `wpa_state=COMPLETED` |
+| brcmfmac params | `modinfo -p brcmfmac \| grep -E 'roamoff\|feature_disable'`; `sudo cat /sys/module/brcmfmac/parameters/roamoff` | both listed; `1` |
+| Ethernet | `ip -br link show end0`; `cat /sys/class/net/end0/carrier` | `UP`; `1` (cable in) |
+| USB | `cat /sys/bus/usb/devices/*/product`, then plug a stick and a keyboard and run it + `lsblk` again (the image has no `lsusb`) | the VL805 hubs, then both new devices; the stick as `sdX` |
+| Units | `systemctl --failed` | `0 loaded units listed` |
+| Kernel log | `sudo dmesg --level=err,warn` | only the benign lines below |
+| config.txt | `grep dtoverlay /boot/firmware/config.txt` | `dtoverlay=vc4-kms-v3d`, the same as live |
+
+**config.txt is expected to keep `dtoverlay=vc4-kms-v3d`.** The overlay shapes only the
+VENDOR dtb the GPU firmware hands to U-Boot. With `FDTDIR`, U-Boot loads the generation's
+mainline dtb for the kernel instead, so the overlay never reaches Linux (nixos-hardware#1946).
+
+**Benign `dmesg` lines (expected, NOT yet measured on this kernel):**
+`raspberrypi-firmware soc:firmware: Request 0x… returned status 0x80000001`. The image ships the board-specific
+`brcmfmac43455-sdio.raspberrypi,4-model-b.{bin,txt,clm_blob}`, so a `Direct firmware load`
+or `no clm_blob` warning for that chip is NOT expected. Record every other line you see here.
+
+**Not benign, so the trial FAILS:** `Undervoltage detected`, any `mmc`/`EXT4-fs error`,
+`pcie … link down` or `xhci` probe errors (USB is behind PCIe), brcmfmac with no
+`Firmware:` line. **Rollback:** put the live card back. Nothing on it changed.
+
+---
+
 ## 6. Symptom → cause table
 
 | Symptom | Most likely cause | First action |
