@@ -3594,6 +3594,41 @@ in
               ];
             };
 
+          # ---- raspberry's FIRMWARE boot chain, pinned ---------------------------
+          #
+          # Eval-only and ungated, for the reason above. nixos-hardware rides the weekly
+          # flake bump, and nixpkgs already did: between them they move config.txt, the
+          # FIRMWARE installer, U-Boot and the GPU firmware. The activation script writes
+          # those to ONE shared partition, and they take effect at the next reboot, which
+          # magic rollback never sees. So any move fails this check (and with it the bump
+          # PR) until a human reviews it and updates modules/_lib/raspberry-boot-chain.nix.
+          raspberry-boot-chain =
+            let
+              pi = config.flake.nixosConfigurations.raspberry.config;
+              fw = pi.hardware.raspberry-pi.firmware;
+              pinned = import ../_lib/raspberry-boot-chain.nix;
+              seen = {
+                configTxt = builtins.hashString "sha256" pi.hardware.raspberry-pi.configtxt.file.text;
+                gpuFirmware = fw.package.name;
+                uboot = fw.uboot.package.name;
+                installer = builtins.hashFile "sha256" "${inputs.nixos-hardware}/raspberry-pi/common/firmware.nix";
+              };
+            in
+            mkHostContract {
+              inherit pkgs;
+              name = "raspberry-boot-chain";
+              subject = "raspberry: the FIRMWARE boot chain matches its reviewed pin";
+              expect = lib.mapAttrsToList (k: v: {
+                name = "${k} is ${pinned.${k} or "unpinned"} (now ${v})";
+                ok = v == (pinned.${k} or null);
+              }) seen;
+              advice = [
+                "A flake bump moved the Pi boot chain. It lands on FIRMWARE at the next deploy"
+                "and takes effect at the next REBOOT, outside magic rollback. Review the change,"
+                "then update modules/_lib/raspberry-boot-chain.nix."
+              ];
+            };
+
           # ---- The four names a reflash depends on, pinned ---------------------
           #
           # The dangerous edit to the connector capsule is a RENAME: three modules
