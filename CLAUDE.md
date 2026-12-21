@@ -118,6 +118,7 @@ self-updates them). Why: [`docs/agent-resource-externalization.md`](docs/agent-r
 `/pretooluse-review`, `/remember-nix`, `/routing-review`, `/userscript`. **Project skills**
 (`/fleet-doctor` and `/mcp-scout` invoke the two of those names): `nix-hygiene`,
 `raspberry-firmware-provision`, `mcp-scout`, `fleet-doctor`, `userscript-author`.
+**Workflows** (`.claude/workflows/`): `nix-hygiene-pass` ([`claude-code.md`](docs/map/claude-code.md) § `.claude/workflows/`).
 
 **Rules** (`.claude/rules/`): [`git-purity`](.claude/rules/git-purity.md),
 [`pr-title`](.claude/rules/pr-title.md), [`landing-changes`](.claude/rules/landing-changes.md),
