@@ -404,6 +404,30 @@
       visibility = "public";
       web_commit_signoff_required = false;
     };
+    apify-structured-data = {
+      allow_auto_merge = true;
+      allow_forking = true;
+      allow_merge_commit = true;
+      allow_rebase_merge = true;
+      allow_squash_merge = true;
+      allow_update_branch = false;
+      default_branch = "main";
+      delete_branch_on_merge = true;
+      description = "Apify Actor: extract schema.org structured data (JSON-LD, microdata, Open Graph, RDFa) from any URL. Built with nix-apify.";
+      has_discussions = false;
+      has_issues = true;
+      has_projects = true;
+      has_wiki = true;
+      homepage_url = "";
+      is_template = false;
+      merge_commit_message = "PR_TITLE";
+      merge_commit_title = "MERGE_MESSAGE";
+      squash_merge_commit_message = "COMMIT_MESSAGES";
+      squash_merge_commit_title = "COMMIT_OR_PR_TITLE";
+      topics = [ ];
+      visibility = "public";
+      web_commit_signoff_required = false;
+    };
     ircc-whatsapp-bot = {
       allow_auto_merge = true;
       allow_forking = true;
