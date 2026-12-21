@@ -64,6 +64,9 @@ The full pre-trim text is `git show 53b31429:claude/CLAUDE.md`.
 
 - **"Apply it silently"** — flagging the attribution conflict in every final report became a
   recurring cost (2026-09-12).
+- **The "one escape" dropped** — Ismail, 2026-12-21: attribution on request is no longer an
+  exception; CI and the settings at 3 scopes are the one source. Use count before removal: 0
+  operator requests in 1,401 main-session transcripts.
 
 ## Landing
 
@@ -81,5 +84,7 @@ The full pre-trim text is `git show 53b31429:claude/CLAUDE.md`.
 ## Scratch work
 
 - **`rm -rf` resets** — measured 2026-11-07: 53 of 80 Bash prompts came from the `rm -rf` ask rule.
+- **Reason reworded** — 2026-12-21: that ask rule is nix-config's project setting, not a user
+  one, so the reason now names the scope; the fresh-dir rule stands everywhere on its own.
 - **Inline scripts** — measured 2026-11-13: a teammate's inline `python3 -I -c` prompted after
   all 3 Bash hooks passed and no ask rule matched.

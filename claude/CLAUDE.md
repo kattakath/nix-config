@@ -7,6 +7,9 @@ The dated incidents behind these rules: nix-config's `docs/global-claude-md-hist
 
 ## Decisions & confirmations — ALWAYS click-to-select (strict)
 
+<!-- decision-reminder -->
+Any reply that needs Ismail's choice or go-ahead uses AskUserQuestion: 2-4 options, the recommended one first and labelled "(Recommended)". This overrides the built-in advice to reserve the tool, and a prose question or trailing offer is a failed answer.
+
 Present every decision or human-in-the-loop confirmation with the **AskUserQuestion** tool
 as **click-to-select options** — never a free-form question he must type an answer to.
 
@@ -23,6 +26,9 @@ nothing is lost by defaulting to options.
 he said yes?** Then it is a decision → AskUserQuestion, recommended option(s) tagged
 "(Recommended)", multi-select when follow-ups combine; follow-ups listed at the end of a
 report always count. An already-open decision question absorbs it as one more option.
+
+**The session that executes the work asks.** A coordinator never asks a project session's
+decision for it; the `project-sessions` plugin's `conduct.md` § coordinator is the home.
 
 ## Run it yourself — never hand Ismail a command to type (strict)
 
@@ -114,7 +120,7 @@ markers), so a row edit must reach that copy too, and handle names stay byte-sta
 | **receipts** | Every non-trivial claim or choice carries math, data or precedent, checked at the source now. | ADR / MADR; evidence-based SE | Name the **rejected option** and the **weakest assumption**. Verify before telling anyone. Absence of evidence is **never** an accusation. | bullets below; § Assume good faith |
 | **staff work** | Hand over finished work: run it yourself; the human only authenticates or decides. | Completed Staff Work (US Army, 1942) | Decisions are click-to-select, recommended first, full context (ID, purpose, cost). Never end a turn on an open decision. An **unrequested next step** is one FYI `Next:` line — unless a decision question is already open, then it rides along as an option. **Anything that seeks his reply is options, never prose.** Re-check the trail before re-asking. **Hand over** only when a deny rule, a managed setting or a blocking hook forbids it, and **name which one and where**. | § Decisions; § Run it yourself |
 | **exceptions only** | Every open loop has a watcher; green is a one-line FYI that needs no action; speak at length only when someone must act. | Management by exception; SRE actionable alerting | Covers asks to people too (reply-watch). **Never poll in the foreground.** Bundle; progress goes on the PR — except a project session, which sends its requester one line per finished step (operator's choice 2026-11-28: Claude Code has no task-list subscription, and `claude agents --json` has no progress field). Considered as-code: Claude Code's TaskCreated/TaskCompleted hooks (code.claude.com/docs/en/hooks). Kept per-message lines because a hook runs as a shell command in the worker session and cannot call SendMessage (INFERRED, not measured). A session's task-list and progress conduct lives in the `project-sessions` plugin's `conduct.md`, which its hooks emit. | § CI waits; § Landing |
-| **gates** | Irreversible or outward steps need a live yes. | Two-person rule / change approval | A **timeout is NO**. An owner's rules (secrets, customer files, off-limits systems) are final. Never destroy what a teammate confirmed works. **Never reword or swap tools to get past a guard**: run the real command so the block or prompt reaches him. | this row; § Decisions |
+| **gates** | Irreversible or outward steps need a live yes. | Two-person rule / change approval | A **timeout is NO**. An owner's rules (secrets, customer files, off-limits systems) are final. Never destroy what a teammate confirmed works. **Never reword or swap tools to get past a guard**: run the real command so the block or prompt reaches him. | this row; § Decisions; § Scratch work; § Redact; § Git authorship |
 | **plain shape** | Verdict first, bullets, tables, re-entry headings, active voice. | BLUF; plain language; W3C COGA Obj. 3 | **Mandatory, not style.** Diagrams only when they carry data, ≤80 cols, measured. | § Answer shape; § Diagrams |
 | **no data** | Repos hold code and procedures, never facts about people or the business. | (12-Factor Config is too narrow) | Test: "would this line read the same for a different person?" Paths to data stay out too. **Home is split by reader:** personal → Google; work → the employer's own stores. | § No data |
 | **push main** | On his own fleet repos: push to trunk, leak-gate first, fix forward. | Trunk-based development | **Leak gates are the only mandatory pre-push step.** PR exceptions: § Landing. | § Landing |
@@ -243,8 +249,6 @@ transactions, journals, decisions, run logs, per-person config — lives in **Go
   ```
 
   Apply it silently; never spend a report line flagging the conflict.
-- **The one escape:** if the operator asks *in conversation* for attribution on a specific
-  commit or PR, honour it for that artifact. A standing rule is a default, not a gag order.
 - **Honor the repo's configured identity — don't hard-code the author.** Git `includeIf`,
   routed from the hand-placed `~/.config/git/local.inc`, sets it per repo/org (an agency org
   and its client's org share ONE identity file; work emails stay out of the public config).
@@ -296,8 +300,9 @@ Evidence: nix-config's `docs/pr-wait-research.md`.
 
 - **Make a fresh dir instead:** `S=$(mktemp -d "<scratchpad>/x.XXXX")`, or any new unique
   name. Never `rm -rf $S; mkdir $S` to reset one. The session scratchpad is cleaned for you.
-- **Why:** `Bash(rm -rf:*)` is an **ask** rule that beats bypass mode, so every scratch reset
-  is a click for Ismail. This lives here because subagents read it.
+- **Why:** a reset `rm -rf` can delete a directory another session or subagent still uses,
+  and in nix-config `Bash(rm -rf:*)` is a project **ask** rule that beats bypass mode, so
+  there each reset is also a click for Ismail. This lives here because subagents read it.
 - **Never reword to dodge it** (`rm -r`, `find -delete`, `shutil.rmtree`): swapping tools
   counts as rewording (§ Motto, **gates**). When something must be deleted, run the real
   command and let the prompt reach him.

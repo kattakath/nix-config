@@ -51,9 +51,10 @@ experimental tests (median d = 0.86), and modern meta-analyses put decorative gr
 - A diagram that carries the actual, verified flow: **helps.**
 - A diagram added because the answer felt too textual: **hurts, and is measurable.**
 
-This is the evidence for the existing rule in
-[`claude/CLAUDE.md`](../claude/CLAUDE.md) § Diagrams — *"the diagram must carry the actual
-flow, not decorate the answer"*. Keep it.
+This is the evidence for the rule whose home is the `brain-signals` output style
+(§ Diagrams: *"The diagram must carry the actual verified flow, not decorate the answer"*);
+[`claude/CLAUDE.md`](../claude/CLAUDE.md) § Diagrams points there (*"A diagram must carry
+verified flow"*). Keep it.
 
 ## Headings are re-entry points, not scan anchors
 
