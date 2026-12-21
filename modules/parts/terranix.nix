@@ -1539,6 +1539,73 @@ let
       autoApproveWhy = "Read the plan: a replaced portal or server drops every user's grant for that app.";
     };
 
+  # cf-mcp-bot-token: the ONE reader of the bot portal's Access service token, modelled on
+  # cf-tunnel-token. The token is a RESOURCE whose client_secret the API returns only at
+  # create, so state is its one source; this pipes both sensitive outputs straight into the
+  # login Keychain (set-secret's piped-stdin path, --no-export: never ambient), never to a
+  # terminal, argv or file. No refresh step: unlike the tunnel token (a data source), a
+  # refresh cannot change it. set-secret by STORE PATH: inheritPath = false, and the
+  # loader's set-secret FUNCTION breaks `command set-secret` (grafana's postApply has why).
+  # Needs ADC (the GCS state) and the state passphrase; no Cloudflare token.
+  mkCfMcpBotToken =
+    { system }:
+    let
+      pkgs = pkgsFor system;
+      setSecret = withSystem system ({ config, ... }: config.packages.set-secret or null);
+      bot = items.cloudflare.mcpBot;
+      store = output: item: ''
+        if ! tofu output -json ${output} 2>/dev/null | jq -e 'type == "string" and length > 0' >/dev/null; then
+          echo "cf-mcp-bot-token: state has no ${output} yet; apply cf-mcp-portals first." >&2
+          exit 1
+        fi
+        tofu output -raw ${output} | ${setSecret}/bin/set-secret --no-export ${item} >/dev/null
+        echo "cf-mcp-bot-token: stored ${output} in Keychain item ${item} (value not shown)" >&2
+      '';
+    in
+    pkgs.writeShellApplication {
+      inheritPath = false;
+      name = "cf-mcp-bot-token";
+      runtimeInputs = [
+        pkgs.opentofu
+        pkgs.coreutils
+        pkgs.jq
+      ];
+      meta.mainProgram = "cf-mcp-bot-token";
+      text = ''
+        case "''${1:-}" in
+          -h | --help)
+            echo "usage: cf-mcp-bot-token   (stores the bot service token's id + secret in ${bot.clientId} and ${bot.clientSecret}; prints neither)"
+            exit 0
+            ;;
+          "") ;;
+          *) echo "usage: cf-mcp-bot-token" >&2; exit 1 ;;
+        esac
+      ''
+      + (
+        if setSecret == null then
+          ''
+            echo "cf-mcp-bot-token: no set-secret on ${system}; the Keychain is macOS-only." >&2
+            exit 1
+          ''
+        else
+          ''
+            # The SAME state dir as the cf-mcp-portals wrappers (mkAdoptedTofu).
+            state_dir="''${XDG_STATE_HOME:-$HOME/.local/state}/${stacks.stateDirName "cf-mcp-portals"}"
+            mkdir -p "$state_dir"
+            chmod 700 "$state_dir"
+            cd "$state_dir"
+            umask 077
+            rm -f config.tf.json
+            cp ${cfMcpPortalsConfig { inherit system; }} config.tf.json
+            chmod 600 config.tf.json
+            ${tofuRemoteStatePrelude}
+            tofu init -input=false >/dev/null
+            ${store "jobseek_bot_client_id" bot.clientId}
+            ${store "jobseek_bot_client_secret" bot.clientSecret}
+          ''
+      );
+    };
+
   # Renders infra/cloudflare/ai-search.nix: the ONE AI Search instance holding the RAG
   # corpus (moved off the Mac's ragdb, 2026-11-19). Its own stack: a token no other stack
   # has (AI Search Edit), and a blast radius, "retrieval goes away", that shares nothing
@@ -3158,6 +3225,7 @@ in
           name = "cf-mcp-portals-apply";
           action = "apply";
         };
+        cf-mcp-bot-token = mkCfMcpBotToken { inherit system; };
         cf-ai-search-plan = mkCfAiSearchTofu {
           inherit system;
           name = "cf-ai-search-plan";
