@@ -5,7 +5,7 @@
 # of a GC-rooted out-link.
 #
 # Pins, and why each:
-#   SDK 0.3.332  its package.json `claudeCodeVersion` is 2.1.332, the `claude-code`
+#   SDK 0.3.336  its package.json `claudeCodeVersion` is 2.1.336, the `claude-code`
 #                macos runs (the weekly nixpkgs'): the types describe
 #                the CLI the fleet actually runs. checks.<system>.hook-types-sdk-version
 #                goes RED when the two differ, so bump it WITH every claude-code move.
@@ -42,8 +42,8 @@ let
       inherit hash;
     };
   agentSdk =
-    npmTarball "@anthropic-ai/claude-agent-sdk" "0.3.332"
-      "sha512-N0ejnrTLMNJYXkvhdmLEy8QSfjym2ljJCkUBCrLKesYNGgqooi8zHDHawNsi+An6zav/ImPnpi27sbRsRjfcOw==";
+    npmTarball "@anthropic-ai/claude-agent-sdk" "0.3.336"
+      "sha512-nkxW7QZdNmMzfqGIHTtgR0j9kpge1FJbz6Uq8aVB7Ndtc62ET343m5OppsYGQrXsdB+BYzCHSmkwPavdYqZIGw==";
   typesNode =
     npmTarball "@types/node" "24.19.2"
       "sha512-93d49wCWJkCyN87MxLpNN6KXPCwFw7bVUg79mGUV1OS40JGWwVCr8n61DXCSqz7CV6/VfPkb7xec7uP2M+QHWQ==";
