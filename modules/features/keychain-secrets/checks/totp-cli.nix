@@ -19,28 +19,33 @@
   contract,
 }:
 let
-  stubSecret = pkgs.writeShellScriptBin "secret" ''
-    set -euo pipefail
-    s="$TOTP_TEST_STORE"
-    case "$1" in
-      ls) ls -1 "$s" ;;
-      set)
-        [ "$2" = --no-export ] || exit 9
-        printf '%s' "$3" | grep -qE '^${servicePattern}$' \
-          || { echo "set-secret: invalid SERVICE '$3' (must match ${servicePattern})" >&2; exit 1; }
-        cat > "$s/$3" ;;
-      exec)
-        spec="$2"; [ "$3" = -- ] || exit 9; shift 3
-        export "''${spec%%=*}=$(cat "$s/''${spec#*=}")"
-        exec "$@" ;;
-      copy) cat "$s/$2" > "$s/.clipboard"; echo "secret: $2 copied" ;;
-      rm) rm "$s/$2" ;;
-      *) exit 9 ;;
-    esac
-  '';
-  stubPbConceal = pkgs.writeShellScriptBin "pb-conceal" ''
-    cat > "$TOTP_TEST_STORE/.clipboard"
-  '';
+  stubSecret = pkgs.writeShellApplication {
+    name = "secret";
+    text = ''
+      s="$TOTP_TEST_STORE"
+      case "$1" in
+        ls) ls -1 "$s" ;;
+        set)
+          [ "$2" = --no-export ] || exit 9
+          printf '%s' "$3" | grep -qE '^${servicePattern}$' \
+            || { echo "set-secret: invalid SERVICE '$3' (must match ${servicePattern})" >&2; exit 1; }
+          cat > "$s/$3" ;;
+        exec)
+          spec="$2"; [ "$3" = -- ] || exit 9; shift 3
+          export "''${spec%%=*}=$(cat "$s/''${spec#*=}")"
+          exec "$@" ;;
+        copy) cat "$s/$2" > "$s/.clipboard"; echo "secret: $2 copied" ;;
+        rm) rm "$s/$2" ;;
+        *) exit 9 ;;
+      esac
+    '';
+  };
+  stubPbConceal = pkgs.writeShellApplication {
+    name = "pb-conceal";
+    text = ''
+      cat > "$TOTP_TEST_STORE/.clipboard"
+    '';
+  };
   stubPbpaste = pkgs.writeShellScript "pbpaste" ''
     cat "$TOTP_TEST_STORE/.paste"
   '';

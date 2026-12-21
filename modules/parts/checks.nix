@@ -1888,7 +1888,10 @@ in
           cf-tunnel-rotate =
             let
               tool = pkgs.callPackage ../../packages/cf-tunnel-rotate.nix {
-                tokenHelper = pkgs.writeShellScriptBin "cf-tunnel-token" ''exec "$FAKE_HELPER" "$@"'';
+                tokenHelper = pkgs.writeShellApplication {
+                  name = "cf-tunnel-token";
+                  text = ''exec "$FAKE_HELPER" "$@"'';
+                };
                 accountId = "0123456789abcdef0123456789abcdef";
                 sshHost = "raspberry.example.invalid";
               };
