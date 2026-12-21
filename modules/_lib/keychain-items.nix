@@ -33,6 +33,12 @@
   # `gh:github.com:pat` on 2026-11-25.
   githubPat = owner: "gh:github.com:pat-${owner}";
 
+  # The CI bot App's private key for USER-owned repos, BASE64 on one line (set-secret refuses
+  # a value with line breaks, and the Keychain would hand one back hex-encoded). Stored with
+  #   base64 < key.pem | tr -d '\n' | secret set --no-export <this item>   (stdin, never argv)
+  # github-apply's ciBotKeyStep decodes it into each repo's CI_BOT_APP_PRIVATE_KEY secret.
+  ciBotAppKey = "gh:github.com:ci-bot-app-key";
+
   # The cf-mcp-portals stack (infra/cloudflare/mcp-portals.nix) reads all three as tofu
   # variables: the Google OAuth client id (per-person data, not a secret), its secret
   # (write-only at Cloudflare) and the family allowlist (a JSON list of emails; family
