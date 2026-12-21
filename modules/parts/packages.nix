@@ -174,20 +174,17 @@ in
           # xAI's grok CLI — nixpkgs' own `grok-build`, re-exported as `.#grok`;
           # hosts/macos.nix shares it machine-wide. Adopted 2026-11-02 over a
           # hand-pinned packages/grok.nix (1.0.45) once nixpkgs' 1.0.50 was measured
-          # to keep xAI's Developer ID signature with NO override. Last re-measured
-          # 2026-12-21 on 1.0.116 (packages/grok-build.nix's overlay, the same one
-          # mkDarwin applies, so this is the binary macos installs): the installed
+          # to keep xAI's Developer ID signature with NO override: the installed
           # bin/grok is byte-identical to the vendor artifact (`cmp`), and
           # `codesign --verify --strict` exits 0 (TeamIdentifier 5Y6N3AJ54S,
-          # chained to Apple Root CA). Re-check that on any grok-build version
-          # change. Narrowed unfree instance, same reasoning as
+          # chained to Apple Root CA). Re-check that on a nixpkgs bump that
+          # touches grok-build. Narrowed unfree instance, same reasoning as
           # antigravity-cli below: a predicate naming ONE package means a second
           # unfree arrival fails instead of being waved through.
           grok =
             (import inputs.nixpkgs {
               inherit system;
               config.allowUnfreePredicate = pkg: builtins.elem (lib.getName pkg) [ "grok-build" ];
-              overlays = [ (import ../../packages/grok-build.nix) ];
             }).grok-build;
 
           # Google's Antigravity CLI (`agy`) — nixpkgs' own `antigravity-cli`,

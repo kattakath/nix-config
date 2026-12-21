@@ -4,9 +4,8 @@ Part of the [repo map](../repo-map.md) — the full fleet architecture.
 
 Core package set:
 
-- **grok is nixpkgs' `grok-build`** (xAI's prebuilt `grok` CLI), shared through
-  `environment.systemPackages`. `grok-build.nix` is only a self-retiring overlay that moves
-  it to xAI stable while nixpkgs lags (one overlay for mkDarwin and `.#grok`). It replaced a per-user `curl … | bash` install
+- **grok is NOT a file here** — it is nixpkgs' `grok-build` (xAI's prebuilt `grok` CLI),
+  shared through `environment.systemPackages`. It replaced a per-user `curl … | bash` install
   that put a self-updating Mach-O in `~/.grok/bin`. The hand-pinned `grok.nix` was retired
   2026-11-02 once nixpkgs' build was measured byte-identical to the vendor artifact, keeping
   xAI's Developer ID signature (`modules/parts/packages.nix` records the measurement). The
