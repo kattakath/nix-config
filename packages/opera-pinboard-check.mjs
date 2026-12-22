@@ -46,7 +46,7 @@ let id = 0; const pend = new Map();
 ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && pend.has(d.id)) { const { r, j } = pend.get(d.id); pend.delete(d.id); d.error ? j(new Error(d.error.message)) : r(d.result); } };
 const send = (method, params = {}, sessionId) => new Promise((r, j) => { const i = ++id; pend.set(i, { r, j }); ws.send(JSON.stringify({ id: i, method, params, sessionId })); });
 
-// In the page: the wall's geometry. header = the app bar's height; buttons = its buttons' WxH; top/inset = the first card's offset from the
+// In the page: the wall's geometry. header = the app bar's height; buttons = its buttons in DOM order as left:WxH (a hidden one reads 0:0x0); top/inset = the first card's offset from the
 // viewport; gutter = the gap between the first two cards in a row. Every value is a pixel, rounded.
 const GEOMETRY = `(() => {
   const cs = [...document.querySelectorAll('main.default-layout .pinboard-item')];
@@ -55,7 +55,7 @@ const GEOMETRY = `(() => {
   const hist = (a) => { const h = {}; for (const v of a) h[v] = (h[v] || 0) + 1; return h; };
   const header = document.querySelector('header');
   return { cards: cs.length, columns: row.length, header: header ? Math.round(R(header).height) : null,
-    buttons: header ? hist([...header.querySelectorAll('button')].map((b) => Math.round(R(b).width) + 'x' + Math.round(R(b).height))) : null,
+    buttons: header ? [...header.querySelectorAll('button')].map((b) => Math.round(R(b).left) + ':' + Math.round(R(b).width) + 'x' + Math.round(R(b).height)) : null,
     top, inset: row.length ? Math.round(row[0].left) : null, gutter: row.length > 1 ? Math.round(row[1].left - row[0].right) : null,
     cardWidth: hist(rs.map((r) => Math.round(r.width))), labelHeight: hist(cs.map((c) => Math.round(R(c.querySelector('.item-link') || c).height))) };
 })()`;
