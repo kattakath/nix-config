@@ -304,6 +304,11 @@ lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
     # deny names it. A deny blocks the CALL only: the skill still shows in the skill list.
     "Skill(anthropic-skills:google-workspace)"
     "Skill(anthropic-skills:docx)"
+    # The synced `docs` skill calls itself "the default for any document" and routes a Doc to
+    # claude.ai Claude Docs. Denied everywhere (operator, 2026-12-22): a settings rule cannot
+    # be scoped by repo, so employer repos lose the skill too. The Claude Docs CONNECTOR stays
+    # allowed there: kattakath-workspace's foreign-guard gates it by the repo's git identity.
+    "Skill(anthropic-skills:docs)"
   ];
 
   # ── ASK, not deny (operator decision 2026-11-02) ──
