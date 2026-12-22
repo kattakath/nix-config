@@ -394,8 +394,10 @@ The layer exists for its files' shape rather than their count:
   TTL), read by `modules/nixos/nix-cache.nix` and the darwin daemon settings in `compose.nix`.
 - **`modules/_lib/nix-daemon-settings.nix`** — the `nix.settings` every daemon shares
   (`auto-optimise-store`, `always-allow-substitutes`), read by `compose.nix` and `modules/nixos/core.nix`.
-- **`modules/_lib/skills-marketplace.nix`** — the operator's plugin marketplace URL, ONE value for
-  Claude Code (`home/default.nix`), Grok (`darwin/grok-managed-config.nix`) and `home/pinned-chrome.nix`.
+- **`modules/_lib/connector-ask-relaxed.nix`** — connector writes with no ask rule (2026-12-22):
+  left out of `claude-guardrails.nix`, exempt in `mcp-portal-posture`.
+- **`modules/_lib/skills-marketplace.nix`** — the plugin marketplace URL, ONE value for Claude
+  Code, Grok and `pinned-chrome.nix`.
 - **`modules/_lib/terranix-stacks.nix`** — the terranix stack names and each one's state-dir name,
   ONE list: every wrapper's `state_dir` in `terranix.nix` (an unlisted stack throws at eval) and
   the tofu state-dir `permissions.ask` rules in `modules/home/claude-guardrails.nix`. Also the

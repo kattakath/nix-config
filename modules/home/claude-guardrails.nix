@@ -422,6 +422,10 @@ lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
       # Kept on purpose: they re-arm if a deny is lifted or a connector re-syncs, and
       # checks.<system>.mcp-portal-posture uses the same list to classify portal tools.
       # Several still match live tools (send_message, delete_*, submit_feedback).
+      #
+      # RELAXED 2026-12-22 (operator): the file-edit verbs and `trash_*` no longer ask, here
+      # or in the two blocks below. Edits keep version history; trash stays restorable for
+      # 30 days. The one list and its reasons: modules/_lib/connector-ask-relaxed.nix.
     ]
     ++ map (verb: "mcp__*__${verb}") [
       "send_message"
@@ -434,14 +438,7 @@ lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
       "update_event"
       "delete_event"
       "respond_to_event"
-      "update_doc"
-      "update_presentation"
-      "update_values"
-      "update_formulas"
-      "append_values"
       "copy_sheet_to_another_spreadsheet"
-      "update_file"
-      "trash_*"
       "delete_*"
       "mark_*_spam"
       # Google Home (portal trial 2026-11-14): its only scope also controls devices.
@@ -464,49 +461,32 @@ lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
     # So a hook `ask` is a floor only where nobody can answer it (`-p`, cloud). In an
     # interactive bypass session, assume it is not, and back an outward tool with an
     # explicit ask RULE. An ask RULE still prompts in bypass, so the operator's pick (D6) puts one on
-    # the high-risk guard rules only: C3 batch contact changes, C5 publishing a form, C7
-    # restoring mail Google filtered, C9 toggling a portal server. The rest (task and
+    # the high-risk guard rules only: C3 batch contact changes, C5 publishing a form,
+    # C9 toggling a portal server. C7 (untrash, unmark spam) was relaxed 2026-12-22: it only
+    # undoes a reversible move (modules/_lib/connector-ask-relaxed.nix). The rest (task and
     # single-contact writes, form edits, labels, Drive saves) keep the hook's prompt in
     # default mode and the skill's confirm text in bypass. NOT in the outward-verb list
     # above, whose bare-verb globs cannot match an app-prefixed name.
     ++ map (tool: "mcp__*__${tool}") [
       "contacts_manage_contacts_batch"
       "forms_set_publish_settings"
-      "gmail_untrash_thread"
-      "gmail_untrash_message"
-      "gmail_unmark_thread_spam"
-      "gmail_unmark_message_spam"
       "portal_toggle_single_server"
     ]
     # ── Every Kattakath Workspace write enabled 2026-11-19 (operator: ALL, GUARDED) ──
     # Each one asks, also in bypass. mcp-portal-posture fails if the portal enables an
     # outward, destructive or edit tool that has no rule here AND none in the plugin's
     # write guard. Full app-prefixed names, for the glob reason above.
+    # Relaxed 2026-12-22 (operator): labels, read marks, notification settings, Docs/Sheets/
+    # Slides edits and trash dropped out (modules/_lib/connector-ask-relaxed.nix says why);
+    # the check exempts exactly that list, and the write guard still covers each one.
     ++ map (tool: "mcp__*__${tool}") [
-      "gmail_trash_thread"
-      "gmail_trash_message"
       "gmail_mark_thread_spam"
       "gmail_mark_message_spam"
-      "gmail_unlabel_thread"
-      "gmail_unlabel_message"
-      "gmail_update_message_labels"
-      "gmail_apply_sensitive_thread_label"
-      "gmail_apply_sensitive_message_label"
       "calendar_create_event"
       "calendar_update_event"
       "calendar_delete_event"
-      "drive_trash_file"
       "calendar_respond_to_event"
       "chat_send_message"
-      "chat_mark_as_read"
-      "chat_mark_as_unread"
-      "chat_update_notification_settings"
-      "sheets_update_values"
-      "sheets_update_formulas"
-      "sheets_update_spreadsheet"
-      "sheets_insert_dimension"
-      "docs_update_doc"
-      "slides_update_presentation"
     ]
     # ── Other outward connector writes by full name (audit 2026-12-04, operator-approved) ──
     # The bare-verb globs above cannot match an app-prefixed name, so the claude.ai Slack
