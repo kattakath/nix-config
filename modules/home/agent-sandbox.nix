@@ -152,7 +152,7 @@ let
 in
 {
   options.local.agentSandbox = {
-    enable = lib.mkEnableOption "`sbx-<name>`: Claude Code in bypass mode inside agent-sandbox.nix, per repo";
+    enable = lib.mkEnableOption "`asb-<name>`: Claude Code in bypass mode inside agent-sandbox.nix, per repo";
     app = {
       id = lib.mkOption {
         type = lib.types.int;
@@ -177,7 +177,7 @@ in
     };
     repos = lib.mkOption {
       default = { };
-      description = "One `sbx-<name>` per entry. The App must be installed on each repo.";
+      description = "One `asb-<name>` per entry. The App must be installed on each repo.";
       type = lib.types.attrsOf (
         lib.types.submodule {
           options = {
