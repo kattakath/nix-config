@@ -174,9 +174,10 @@ html {
   }
 }
 
-/* a board in Default: no app bar. The wall starts at the top, between two --pb-bar side rails, and the page's own
-   Back and Layout buttons float in them. (Operator, 2026-12-22: the bar also showed as a band at the top of every
-   board thumbnail.) Dense and Spacious keep the page's own bar, and with it the title, Share and Add tabs. */
+/* a board in Default: no app bar. The wall is full-bleed, and the page's own Back and Layout buttons float over
+   its top corners. (Operator, 2026-12-22: the bar also showed as a band at the top of every board thumbnail; side
+   rails that kept the buttons off the cards were rejected: the outer inset must equal the gutter.) Dense and
+   Spacious keep the page's own bar, and with it the title, Share and Add tabs. */
 :root:has(main.default-layout) {
   --pb-header-h: 0px;
 
@@ -189,11 +190,11 @@ html {
     margin-top: var(--pb-header-h) !important;
     padding-top: 0 !important;
   }
-  /* the content container: the top inset is one --tw-gap, which with the cells' own --tw-gap equals the gutter.
-     The sides are the rails: padding, not an overlay, so a button never covers a card at any scroll. */
+  /* the content container: one --tw-gap all round, which with the cells' own --tw-gap makes every outer inset
+     equal the gutter between cards */
   div:has(> main.default-layout) {
     margin: 0 !important;
-    padding: var(--tw-gap) var(--pb-bar) !important;
+    padding: var(--tw-gap) !important;
   }
   /* the bar's wrapper: sticky (in flow, so the right group clears a classic scrollbar), 0 tall, see-through.
      Never transform, filter, contain or will-change on it or the header: each would become the buttons' box. */
@@ -209,6 +210,11 @@ html {
     overflow: visible !important;
     background: transparent !important;
 
+    /* the page's toolbar gains a side margin on small screens: without it, both buttons sit the same distance
+       from the top and from their side on every screen (operator, 2026-12-22) */
+    & > div {
+      margin-inline: 0 !important;
+    }
     /* the button groups keep one bar of height, so the buttons sit where the bar's row was */
     & > div > div:has(> button) {
       height: var(--pb-bar) !important;
