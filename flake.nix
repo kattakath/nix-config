@@ -244,6 +244,14 @@
       url = "github:archie-judd/agent-sandbox.nix/v6.2.1";
       flake = false;
     };
+    superpowers = {
+      # obra/superpowers (MIT): the skills plugin (systematic-debugging, verification, TDD).
+      # The host gets it claude.ai-synced; the agent-sandbox sessions cannot, so
+      # modules/home/agent-sandbox.nix loads THIS pin with --plugin-dir. Third-party:
+      # pinned to a release tag, bumped by PR.
+      url = "github:obra/superpowers/v7.1.0";
+      flake = false;
+    };
     # ---- THIS OPERATOR'S OWN agent resources (source-only, flake = false) -----
     # Pinned exactly like the third-party `agent-skills-*` above. OUT OF TREE, unlike
     # the ADR-002 capsules: Claude Code loads them, not Nix, and they are useful to

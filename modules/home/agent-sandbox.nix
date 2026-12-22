@@ -3,6 +3,8 @@
   lib,
   pkgs,
   agent-sandbox,
+  superpowers,
+  kattakath-skills,
   ...
 }:
 # `local.agentSandbox`: Claude Code UNRESTRICTED (bypass mode, zero ask rules) inside
@@ -40,6 +42,8 @@
 let
   cfg = config.local.agentSandbox;
   sbx = import "${agent-sandbox}" { inherit pkgs; };
+  # The same derivation default.nix installs on the host (same file, same inputs).
+  mermaidAscii = pkgs.callPackage ../../packages/mermaid-ascii.nix { };
   stateDir = "${config.xdg.stateHome}/agent-sandbox";
 
   # Host-side minter. Usage: nix-gh-app-token jwt|token <app-id> <keychain-service> [owner/repo]
@@ -81,16 +85,56 @@ let
 
   botEmail = "${toString cfg.app.botUserId}+${cfg.app.slug}[bot]@users.noreply.github.com";
 
+  # Plugins the sandboxed session loads with --plugin-dir, from pinned store paths (no
+  # marketplace fetch, no new egress). Operator's pick 2026-12-22: each needs no host secret,
+  # connector or host-only tool. Referencing them from the wrapper puts them in the closure
+  # agent-sandbox lets the session read.
+  sandboxPlugins = [
+    "${kattakath-skills}/plugins/brain-signals"
+    "${kattakath-skills}/plugins/ci-watch"
+    "${kattakath-skills}/plugins/silent-instruments"
+    superpowers
+  ];
+  claudeWithPlugins = pkgs.writeShellApplication {
+    name = "claude";
+    text = ''
+      exec ${lib.getExe' config.local.claudeProfiles.package "claude"} ${
+        lib.concatMapStringsSep " " (d: "--plugin-dir ${d}") sandboxPlugins
+      } "$@"
+    '';
+  };
+
+  # What cannot work inside, said once so the global rules fail safely instead of retrying.
+  sandboxAddendum = ''
+    # Inside agent-sandbox (asb-<repo>)
+
+    This session runs in a macOS Seatbelt sandbox with an egress allowlist. The global
+    CLAUDE.md applies, except for these, which are unavailable here: do not attempt them.
+
+    - **No Google / Kattakath Workspace, no claude.ai connectors, no Claude in Chrome.**
+    - **No Keychain `secret`, no `ghostty-split`, no project-sessions, no `activate`.**
+    - **Landing:** the token cannot push to the default branch (ruleset). Push a branch and
+      open a PR; `ci-land` is refused. ci-watch still reports the branch's CI.
+    - **Decisions:** no operator is attached. Put open questions in the PR body.
+  '';
+
   mkRepoSandbox =
     name: r:
     let
       work = "${stateDir}/work/${name}";
       claudeDir = "${stateDir}/claude/${name}";
       inner = sbx.mkSandbox {
-        pkg = config.local.claudeProfiles.package;
+        pkg = claudeWithPlugins;
         binName = "claude";
         outName = "asb-${name}-inner";
-        allowedPackages = sbx.commonTools ++ [ pkgs.gh ] ++ r.extraPackages;
+        allowedPackages =
+          sbx.commonTools
+          ++ [
+            pkgs.gh
+            pkgs.nodejs # the plugins' hooks
+            mermaidAscii # brain-signals' diagram rule
+          ]
+          ++ r.extraPackages;
         workspaceDir = work;
         rwDirs = [ claudeDir ];
         env = {
@@ -205,17 +249,31 @@ in
     home.packages = lib.mapAttrsToList mkRepoSandbox cfg.repos;
     # Bypass mode inside the sandbox only: this settings file lives in each sandbox's own
     # CLAUDE_CONFIG_DIR, never the host's. The host keeps its 77 ask rules and every deny.
-    xdg.stateFile = lib.mapAttrs' (
+    xdg.stateFile = lib.concatMapAttrs (
       name: _:
-      lib.nameValuePair "agent-sandbox/claude/${name}/settings.json" {
-        text = builtins.toJSON {
-          permissions.defaultMode = "bypassPermissions";
-          skipDangerousModePermissionPrompt = true;
-          # No AI attribution on commits or PRs (claude/CLAUDE.md § Git authorship). The
-          # host's one setting, read here: this CLAUDE_CONFIG_DIR never sees the host's.
-          # Measured 2026-12-22: without it the sandbox added a Co-Authored-By trailer
-          # and a PR footer.
-          inherit (config.programs.claude-code.settings) attribution;
+      {
+        # The host's own global context, from the same source (programs.claude-code.context
+        # and .rules): one source, no second copy.
+        "agent-sandbox/claude/${name}/CLAUDE.md".source = config.programs.claude-code.context;
+        "agent-sandbox/claude/${name}/rules/agent-sandbox.md".text = sandboxAddendum;
+      }
+      // lib.mapAttrs' (
+        rule: v:
+        lib.nameValuePair "agent-sandbox/claude/${name}/rules/${rule}.md" (
+          if builtins.isString v then { text = v; } else { source = v; }
+        )
+      ) config.programs.claude-code.rules
+      // {
+        "agent-sandbox/claude/${name}/settings.json" = {
+          text = builtins.toJSON {
+            permissions.defaultMode = "bypassPermissions";
+            skipDangerousModePermissionPrompt = true;
+            # No AI attribution on commits or PRs (claude/CLAUDE.md § Git authorship). The
+            # host's one setting, read here: this CLAUDE_CONFIG_DIR never sees the host's.
+            # Measured 2026-12-22: without it the sandbox added a Co-Authored-By trailer
+            # and a PR footer.
+            inherit (config.programs.claude-code.settings) attribution outputStyle;
+          };
         };
       }
     ) cfg.repos;
