@@ -148,7 +148,13 @@ const call = (ev, fn, ...args) => ev(`(${fn.toString()})(...${JSON.stringify(arg
 const BENCH_WIDTHS = [1452, 1000];
 const COLUMN_WIDTHS = [1452, 1000, 800, 560]; // >= 900: at most 3; below 900: 2; below 600: 1
 const BOARD_SCOPE = ["main.default-layout", ":has(.MuiCardMedia-root)"]; // where Share, Add tabs and the card menu may hide
-const HIDDEN_HOOKS = { Share: 'path[d^="M12.1464 3.646"]', "Add tabs": 'path[d^="m8.96447 18.17"]', "card menu": ".pinboard-menu-btn" };
+// One source for every hook (hygiene NH-C-fact-twice, 2026-12-22): the icon paths the sheet hides (Share, Add tabs)
+// are read from the sheet itself, and the floating buttons (Back, then Layout) from OPERA_PINBOARDS_THUMB_HIDE, which
+// the wrapper exports from modules/home/opera.nix.
+const HIDDEN_HOOKS = Object.fromEntries([...new Set([...css.matchAll(/path\[d\^="([^"]+)"\]/g)].map((m) => m[0]))]
+  .map((hook) => [`icon ${hook.slice(9, 17)}`, hook]).concat([["card menu", ".pinboard-menu-btn"]]));
+const FAB_SELECTORS = (process.env.OPERA_PINBOARDS_THUMB_HIDE ?? "").split(/,\s*/).filter(Boolean);
+if (!LIST && FAB_SELECTORS.length !== 2) { console.error("opera-pinboard-check: OPERA_PINBOARDS_THUMB_HIDE must list Back and Layout (the wrapper sets it)"); process.exit(1); }
 
 // Every element whose box must not move: the cards, then the controls a pointer or the Tab key reaches.
 function probeTargets(card) {
@@ -169,7 +175,7 @@ function probeShift(focusIndex) {
   return Math.round(d * 10) / 10;
 }
 // The page in force, at this width: chrome above the wall, columns, controls reachable, and the floating buttons.
-function probePage(card, list) {
+function probePage(card, list, fabSel) {
   scrollTo(0, 0);
   const R = (e) => e.getBoundingClientRect();
   const vis = (e) => !!e && R(e).width > 0 && R(e).height > 0 && getComputedStyle(e).visibility !== "hidden";
@@ -197,7 +203,7 @@ function probePage(card, list) {
     ? { New: vis(header?.querySelector("button")), search: vis(document.querySelector(".MuiGrid-container input")),
         sort: [...document.querySelectorAll(".MuiGrid-container .MuiInputBase-root")].filter(vis).length >= 2,
         "view toggle": [...document.querySelectorAll(".MuiButtonGroup-grouped")].filter(vis).length >= 2 }
-    : { Back: vis(document.querySelector('header button:has(path[d^="m19.5 13c.2761"])')), Layout: vis(document.querySelector('header button:has(path[d^="m15.8567 2.563"])')) };
+    : { Back: vis(document.querySelector(fabSel[0])), Layout: vis(document.querySelector(fabSel[1])) };
   return { top, gap, headerH: header ? Math.round(R(header).height) : 0, headerBg: header ? getComputedStyle(header).backgroundColor : null,
     columns: row.length, reach, fabs: atTop, fabsAtEnd: atEnd, wrapTopAtEnd,
     sb: (() => { // the scrollbar of whatever scrolls the wall (the document or an inner box), so insets are visible ones
@@ -253,7 +259,7 @@ async function bench(ev, sessionId, rows) {
   // real input: :hover needs a pointer, and :focus-visible matches reliably only after a key press
   const mouse = (x, y) => send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }, sessionId);
   const tab = async () => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 }, sessionId); };
-  for (const w of COLUMN_WIDTHS) { await width(w); const p = await call(ev, probePage, CARD, LIST);
+  for (const w of COLUMN_WIDTHS) { await width(w); const p = await call(ev, probePage, CARD, LIST, FAB_SELECTORS);
     if (!LIST) { const fi = p.fabIns; // operator, 2026-12-22: the same top/side space for both buttons, on every screen
       row("button insets equal", w, !!fi && fi.every((v) => v === fi[0]), fi ? `left button top/left ${fi[0]}/${fi[1]}px, right button top/right ${fi[2]}/${fi[3]}px` : "buttons missing"); }
     const want = w >= 900 ? 3 : w >= 600 ? 2 : 1; row("columns", w, w >= 900 ? p.columns >= 1 && p.columns <= 3 : p.columns === want, `${p.columns} (want ${w >= 900 ? "<= 3" : want})`); }
@@ -263,7 +269,7 @@ async function bench(ev, sessionId, rows) {
   for (const w of BENCH_WIDTHS) {
     await width(w); await mark(`width ${w}`);
     if (await left()) { row("the board stayed open", w, "wait", "the tab left the board during the run: re-run"); break; }
-    const p = await call(ev, probePage, CARD, LIST);
+    const p = await call(ev, probePage, CARD, LIST, FAB_SELECTORS);
     if (!LIST) row("chrome above the wall", w, p.headerH === 0 && p.top <= 2 * p.gap && p.headerBg === "rgba(0, 0, 0, 0)", `header ${p.headerH}px, background ${p.headerBg}, first card at ${p.top}px (one gutter = 2 x --tw-gap = ${2 * p.gap}px)`);
     const targets = await call(ev, probeTargets, CARD); let focus = 0;
     for (const [, , i] of targets) focus += await call(ev, probeShift, i);
