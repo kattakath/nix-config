@@ -405,6 +405,31 @@ in
     # one username. Why/cost/migration: modules/home/containers.nix.
     local.containers.enable = true;
 
+    # Claude Code unrestricted inside agent-sandbox.nix, one `asb-<name>` per repo; the host
+    # keeps its own guardrails. App: kattakath-agent-sandbox (contents + PR write, no ruleset
+    # bypass), installed only on the repos below. Why: modules/home/agent-sandbox.nix.
+    local.agentSandbox = {
+      enable = true;
+      app = {
+        id = 6347529;
+        slug = "kattakath-agent-sandbox";
+        botUserId = 372387695;
+        keychainService = "github-app:kattakath-agent-sandbox:key";
+      };
+      claudeTokenService = "claude:personal:oauth";
+      repos.nix-apify = {
+        repo = "kattakath/nix-apify";
+        extraDomains = {
+          "cache.nixos.org" = [
+            "GET"
+            "HEAD"
+          ];
+          "pypi.org" = [ "GET" ];
+          "files.pythonhosted.org" = [ "GET" ];
+        };
+      };
+    };
+
     # Double-entry ledger toolchain for the beancount plugin (kattakath/skills). No agent:
     # Fava starts on demand. The journal path is a symlink the operator points at the data
     # folder: ~/.local/share/ledger -> the Drive "Ledger" folder.

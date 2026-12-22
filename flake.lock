@@ -20,6 +20,23 @@
         "type": "github"
       }
     },
+    "agent-sandbox": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797891914,
+        "narHash": "sha256-fZY1wsBRfr8pvsrr7qSK8oMMvzh+5JjMROxpgiaGWDY=",
+        "owner": "archie-judd",
+        "repo": "agent-sandbox.nix",
+        "rev": "38ed44ce307c1a343c29a8ba2553da3fbb96f6c7",
+        "type": "github"
+      },
+      "original": {
+        "owner": "archie-judd",
+        "ref": "v6.2.1",
+        "repo": "agent-sandbox.nix",
+        "type": "github"
+      }
+    },
     "agent-skills-excalidraw": {
       "flake": false,
       "locked": {
@@ -464,6 +481,7 @@
     "root": {
       "inputs": {
         "agenix": "agenix",
+        "agent-sandbox": "agent-sandbox",
         "agent-skills-excalidraw": "agent-skills-excalidraw",
         "agent-skills-mac-automation": "agent-skills-mac-automation",
         "agent-skills-vercel-agent": "agent-skills-vercel-agent",

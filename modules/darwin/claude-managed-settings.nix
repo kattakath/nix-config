@@ -191,6 +191,8 @@ let
       # group an editor opens, so the duplication is signposted from both ends
       # rather than only from the copy nobody has a reason to open.
       "Bash(secret reveal *)"
+      # The agent-sandbox App-token minter prints a LIVE token (modules/home/agent-sandbox.nix).
+      "Bash(nix-gh-app-token*)"
       "Bash(security find-generic-password -w*)"
       "Bash(security find-generic-password * -w*)"
       "Bash(security find-internet-password -w*)"

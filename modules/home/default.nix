@@ -279,6 +279,7 @@ in
     ./default-browser.nix # local.defaultBrowser — the macOS LaunchServices http/https claim
     ./opera.nix # local.opera — merges declared appearance prefs into Opera's Default/Preferences
     ./opera-bookmarks.nix # local.opera.bookmarks — the opera-bookmarks plugin's config.json (options from its schema) and Node runtime
+    ./agent-sandbox.nix # local.agentSandbox — `asb-<name>`: Claude Code in bypass mode inside agent-sandbox.nix, per fleet repo
     ./kdeconnect.nix # local.kdeConnect — merges declared keys into the kde-connect cask's INI files
     ./containers.nix # local.containers — per-user Colima (services.colima) replacing the Docker Desktop cask
     ./beancount.nix # local.beancount — Beancount CLIs + Fava (on demand) + LSP, one interpreter
