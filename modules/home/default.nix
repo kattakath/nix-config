@@ -492,7 +492,7 @@ in
         };
       };
       # Opera's built-in User CSS: a thumbnail-grid layout for Pinboards (columns by width,
-      # hover title, icon-only toolbar), on a board's Default layout only: Spacious and Dense
+      # hover title, no edit toolbar: a view-only wall), on a board's Default layout only: Spacious and Dense
       # stay native (the CSS header says why). Generic layout code, no boards or titles.
       # `addStyle` stores nothing on Opera 142; this key, written while Opera is closed, is
       # what Opera loads at startup. The shape is the one Opera accepted, matched against
