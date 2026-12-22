@@ -279,7 +279,15 @@ let
             if owner == orgOwner then
               [ (mk "QUEUE_ENABLED" "true" { depends_on = [ "github_repository_ruleset.${slug repo}" ]; }) ]
             else
-              [ (mk "CI_BOT_CLIENT_ID" "\${var.ci_bot_client_id}" { }) ]
+              # An org variable never reaches a user-owned repo, so these two are per repo.
+              # OPERATOR_ID gates the shared auto-merge arm (kattakath/.github) to the
+              # operator's own PRs; unset there it fails closed (operator decision 2026-12-22).
+              [
+                (mk "CI_BOT_CLIENT_ID" "\${var.ci_bot_client_id}" { })
+                # adopt = false: created by this stack (no live object to import yet); the
+                # follow-up commit after the apply drops it, restoring ADOPTED, NOT CREATED.
+                ((mk "OPERATOR_ID" operatorId { }) // { adopt = false; })
+              ]
           )
           ++ lib.optionals (owner == orgOwner && repo == fleetRepo) [
             (mk "GRAFANA_URL" grafanaUrl { })
@@ -437,7 +445,7 @@ in
         ]
     ) repositoryEntries
     ++ map (importOf "github_repository_ruleset") rulesetEntries
-    ++ map (importOf "github_actions_variable") variableEntries
+    ++ map (importOf "github_actions_variable") (builtins.filter (e: e.adopt or true) variableEntries)
     ++ [
       {
         to = "github_actions_organization_variable.ci_bot_client_id";
