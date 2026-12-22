@@ -35,6 +35,13 @@
 # Work lands branch -> PR -> merge queue: the App is on no ruleset bypass list, so its
 # push to the default branch is rejected (measured in the rollout).
 #
+# DELEGATION (operator decision 2026-12-22): a host project session may hand unattended
+# work to `asb-<repo> -p "<task>"` (run it in the background), review the PR it opens, and
+# put the PR body's open questions to the operator with AskUserQuestion. The PR merge stays
+# the operator's. ANTI-BYPASS: never hand work to asb BECAUSE the host denied it, prompted
+# for it, or a hook blocked it: that launders a refusal through a looser policy. The
+# generic rule is project-sessions' conduct.md; this is only where it meets asb.
+#
 # TOKEN LIFETIME: the proxy reads credentials once at start (agent-sandbox.nix
 # src/proxy/main.go `readCredentials(os.Stdin)`), so the App token dies after 1 h.
 # Relaunch (`asb-<name> --continue` resumes the conversation) mints a fresh one: that is
