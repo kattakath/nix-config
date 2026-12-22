@@ -109,6 +109,31 @@ let
   #
   # While a lease holds the port open, the 2026-12-08 trade-off still applies to that
   # window: any local process can drive the signed-in Opera (docs/secrets-and-keychain.md).
+  # ---- User CSS (local.opera.userStyles) -------------------------------------------
+  #
+  # Opera's built-in User CSS lives in Preferences `user_styles`, loaded at startup; its
+  # `addStyle` API stores nothing on Opera 142, so the merge below is how a style lands.
+  # The entry shape is the one Opera accepted (matched against the live file 2026-12-22),
+  # and neither Preferences file's protection.macs names user_styles, so the edit holds.
+  # Each style gets a DERIVED version marker, `html { --user-style-<id>: "<hash>"; }`, from
+  # its file's content hash, so nobody bumps a version by hand and a page can tell which
+  # build it runs (getComputedStyle on <html>).
+  renderStyle = s: ''
+    html { --user-style-${s.id}: "${builtins.substring 0 12 (builtins.hashFile "sha256" s.file)}"; }
+    ${builtins.readFile s.file}'';
+  # `opera-pinboard-check`, the Pinboard style's canary: per rule, how many elements its
+  # selector matches on a live board, plus the grid geometry; non-zero when a rule matches
+  # nothing (Opera renamed a class). Read-only: background target, board URLs never printed.
+  pinboardStyle = lib.findFirst (s: s.domain == "pinboard.opera.com") null cfg.userStyles;
+  pinboardCheck = pkgs.writeShellApplication {
+    name = "opera-pinboard-check";
+    runtimeInputs = [ pkgs.nodejs_22 ];
+    text = ''
+      # opera-bookmarks (on PATH via local.opera.bookmarks) lists the boards inside the check.
+      exec ${lib.getExe opera-cdp} exec -- node ${../../packages/opera-pinboard-check.mjs} ${pkgs.writeText "${pinboardStyle.id}.css" (renderStyle pinboardStyle)}
+    '';
+  };
+
   rd = cfg.remoteDebugging;
   opera-cdp = pkgs.callPackage ../../packages/opera-cdp.nix {
     inherit (rd) port closeOnLastLease;
@@ -127,6 +152,37 @@ in
         arrays are replaced whole). Generic configuration only: no bookmarks, accounts
         or URLs, which belong to Opera sync (an Opera product origin in a User CSS
         `matches` is configuration, not a user URL).
+      '';
+    };
+    userStyles = lib.mkOption {
+      type = lib.types.listOf (
+        lib.types.submodule {
+          options = {
+            id = lib.mkOption {
+              type = lib.types.strMatching "[a-z0-9-]+";
+              description = "Style id; also names its derived marker, `--user-style-<id>`.";
+            };
+            domain = lib.mkOption {
+              type = lib.types.str;
+              description = "The host the style is for, as Opera's User CSS records it.";
+            };
+            matches = lib.mkOption {
+              type = lib.types.listOf lib.types.str;
+              description = "URL match patterns, e.g. `https://example.com/*`.";
+            };
+            file = lib.mkOption {
+              type = lib.types.path;
+              description = "The CSS file. Nix prepends the derived version marker.";
+            };
+          };
+        }
+      );
+      default = [ ];
+      description = ''
+        Opera User CSS, rendered into `preferences.user_styles` (merged only while Opera is
+        closed, like every key here). A second site's CSS is one more entry. The merge
+        replaces arrays whole, so this list OWNS `user_styles.styles`: a style added in
+        Opera's UI is dropped on the next activate. Declare it here instead.
       '';
     };
     remoteDebugging = {
@@ -161,15 +217,29 @@ in
   };
 
   config = lib.mkIf (cfg.enable && pkgs.stdenv.hostPlatform.isDarwin) {
-    home.packages = [ drift ] ++ lib.optional rd.enable opera-cdp;
+    home.packages = [
+      drift
+    ]
+    ++ lib.optional rd.enable opera-cdp
+    ++ lib.optional (rd.enable && cfg.bookmarks.enable && pinboardStyle != null) pinboardCheck;
 
-    # No "Quit Opera?" dialog (operator decision 2026-12-09), owned here because opera-cdp's
-    # quit gate depends on it: with 3+ tabs it stalls every quit opera-cdp sends, and a later
-    # click on Quit exits with no relaunch. Throwaway AppleEvent quit, 3 tabs: unset or true
-    # -> dialog, false -> clean quit.
-    local.opera.preferences = lib.mkIf rd.enable {
-      ui.warn_on_quitting_opera_with_multiple_tabs = false;
-    };
+    local.opera.preferences = lib.mkMerge [
+      # No "Quit Opera?" dialog (operator decision 2026-12-09), owned here because opera-cdp's
+      # quit gate depends on it: with 3+ tabs it stalls every quit opera-cdp sends, and a later
+      # click on Quit exits with no relaunch. Throwaway AppleEvent quit, 3 tabs: unset or true
+      # -> dialog, false -> clean quit.
+      (lib.mkIf rd.enable { ui.warn_on_quitting_opera_with_multiple_tabs = false; })
+      (lib.mkIf (cfg.userStyles != [ ]) {
+        user_styles = {
+          enabled = true;
+          styles = map (s: {
+            type = "UserDefined";
+            inherit (s) id domain matches;
+            style = renderStyle s;
+          }) cfg.userStyles;
+        };
+      })
+    ];
 
     home.sessionVariables = lib.mkIf rd.enable { OPERA_CDP_PORT = toString rd.port; };
 

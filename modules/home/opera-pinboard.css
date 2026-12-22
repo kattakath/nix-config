@@ -1,59 +1,163 @@
-/* Pinboard Thumbwall v13: Opera User CSS for pinboard.opera.com */
-/* v9: Default layout only. Every rule below the column variables is scoped to main.default-layout:
-   Spacious and Dense have different card markup (Spacious has no .item-image, so v8 hid its pictures
-   and collapsed its grid to 68px), so both stay native. The html lines only set variables. */
-/* columns sized to the median 640x360 thumbnail: 4 at a 1452px window, DPR 2, is ~1.08x upscale (3 would be 1.44x) */
-html { --pinboard-thumbwall: 13; --tw-cols: 2; }
-@media (min-width: 900px)  { html { --tw-cols: 3; } }
-@media (min-width: 1300px) { html { --tw-cols: 4; } }
-@media (min-width: 1800px) { html { --tw-cols: 5; } }
+/*
+ * Pinboard thumbwall: Opera User CSS for pinboard.opera.com (local.opera.userStyles).
+ * Turns a board's Default layout into a view-only thumbnail wall with the pin's link text as a hover label.
+ *
+ * Why Default only: Spacious and Dense use different card markup (Spacious has no .item-image), so this
+ * layout code would blank them. They stay native, and that is where a board is edited.
+ *
+ * Why !important everywhere: the page styles itself with MUI's JSS classes and inline styles, and this sheet
+ * is injected as a plain author sheet. Cascade layers cannot help: unlayered page CSS beats layered CSS.
+ *
+ * The version marker (--user-style-<id>) is prepended by Nix from this file's content hash; never write one here.
+ * `opera-pinboard-check` counts what every rule below matches on a live board: a 0 means Opera renamed a class.
+ */
 
-/* grid: one tile per column slot, tight gutters */
-main.default-layout .pinboard-group { justify-content: flex-start !important; }
-main.default-layout .pinboard-group > [class*="MuiGrid-item"] {
-  flex: 0 0 calc(100% / var(--tw-cols)) !important; max-width: calc(100% / var(--tw-cols)) !important;
-  width: auto !important; padding: 2px !important; box-sizing: border-box !important; }
-/* the card wrapper (hashed jss class) matched by structure. margin 0: 30px gaps -> 6px.
-   flex/width: it is a shrink-to-fit flex child, so a 190x152 thumbnail left its card 190px in a 354px cell;
-   now every card fills its cell (widths {190, 354} -> {354}, measured 2026-12-21) */
-main.default-layout .pinboard-group > [class*="MuiGrid-item"] > [class*="MuiGrid-container"] > div {
-  margin: 0 !important; flex: 1 1 100% !important; width: 100% !important; min-width: 0 !important; }
-main.default-layout .pinboard-group > [class*="MuiGrid-item"] [class*="MuiGrid-container"],
-main.default-layout .pinboard-group > [class*="MuiGrid-item"] [class*="MuiGrid-item"] { width: 100% !important; max-width: 100% !important; flex-basis: 100% !important; }
-main.default-layout .pinboard-group > [class*="MuiGrid-item"] div:has(> .pinboard-item),
-main.default-layout .pinboard-group > [class*="MuiGrid-item"] div:has(> div > .pinboard-item) { width: 100% !important; }
+html {
+  --tw-cols: 2;
+  --tw-gap: 2px; /* half the gutter: each cell pads by it */
+  --tw-radius: 6px;
+  --tw-aspect: 16 / 9;
+  --tw-tile-bg: #000;
+  --tw-text: #fff;
+  --tw-font-size: 13px;
+  --tw-font-weight: 600;
+  --tw-line-height: 1.3;
+  --tw-lines: 2;
+  --tw-label-pad: 28px 10px 8px; /* the top 28px is gradient run-in above the text */
+  --tw-shade-strong: 0.88;
+  --tw-shade-mid: 0.55;
+  --tw-shade-mid-at: 55%;
+  --tw-fade: 0.15s;
+  --tw-label-z: 3;
+}
+/* columns sized to the median 640x360 thumbnail: 4 at a 1452px window (DPR 2) is ~1.08x upscale, 3 would be 1.44x */
+@media (min-width: 900px) {
+  html {
+    --tw-cols: 3;
+  }
+}
+@media (min-width: 1300px) {
+  html {
+    --tw-cols: 4;
+  }
+}
+@media (min-width: 1800px) {
+  html {
+    --tw-cols: 5;
+  }
+}
 
-/* card: the thumbnail only; every other card child (headline, reactions) is hidden. v11: the hover text is the
-   pin's LINK text, never a headline, even if one is added later. */
-main.default-layout .pinboard-item { width: 100% !important; flex-direction: column !important; position: relative !important;
-  border-radius: 6px !important; box-shadow: none !important; background: #000 !important; overflow: hidden !important; }
-main.default-layout .pinboard-item > :not(.item-image):not(.item-link) { display: none !important; }
-main.default-layout .pinboard-item .item-image, main.default-layout .pinboard-item .lazyload-wrapper { width: 100% !important; margin: 0 !important; padding: 0 !important; }
-main.default-layout .pinboard-item .item-image img { width: 100% !important; max-width: none !important; height: auto !important;
-  aspect-ratio: 16 / 9 !important; object-fit: cover !important; display: block !important; }
+main.default-layout {
+  /* grid: one tile per column slot */
+  .pinboard-group > [class*="MuiGrid-item"] {
+    flex: 0 0 calc(100% / var(--tw-cols)) !important;
+    max-width: calc(100% / var(--tw-cols)) !important;
+    width: auto !important;
+    padding: var(--tw-gap) !important;
+    box-sizing: border-box !important;
 
-/* v10: Default is a view-only wall, so the Edit / Remove hover toolbar is hidden; edit a board in Dense or
-   Spacious, which stay native. The selector is the toolbar's own Paper card: on a 104-pin board it matched
-   1 element and no .pinboard-item (measured 2026-12-22). */
-main.default-layout [class*="MuiPaper-root"]:has(.edit-item-btn, .remove-item-btn) { display: none !important; }
+    /* the card wrapper (a hashed JSS class, so matched by structure) is a shrink-to-fit flex child:
+       without this a small thumbnail leaves its card narrower than the cell, and the page's margin widens the gutter */
+    & > [class*="MuiGrid-container"] > div {
+      margin: 0 !important;
+      flex: 1 1 100% !important;
+      min-width: 0 !important;
+    }
+  }
 
-/* v11 hover title: the pin's link, as a bottom overlay that fades in, its text clamped to 2 lines; the host line
-   is hidden. A click on the picture still opens the pin through the card wrapper's own handler, so the link no
-   longer has to cover the tile. Measured by injection 2026-12-22 on a 104-pin board: 53px for 1 line, 70px for 2.
-   v12: the title is a pure LABEL. pointer-events none lets every click reach the picture, so the whole tile opens
-   the pin through that handler (window.open). Trade-off: no anchor sits under the pointer, so Cmd-click and
-   middle-click do not open a background tab, and hovering shows no URL preview. */
-main.default-layout .pinboard-item { cursor: pointer !important; }
-main.default-layout .pinboard-item .item-link { position: absolute !important; inset: auto 0 0 0 !important; top: auto !important; height: auto !important;
-  margin: 0 !important; overflow: hidden !important; pointer-events: none !important; opacity: 0 !important; z-index: 3 !important; padding: 28px 10px 8px !important;
-  background: linear-gradient(to top, rgba(0,0,0,.88) 0%, rgba(0,0,0,.55) 55%, rgba(0,0,0,0) 100%) !important; transition: opacity .15s ease !important; }
-main.default-layout .pinboard-item:hover .item-link { opacity: 1 !important; }
-main.default-layout .pinboard-item .item-link > div > div:not(:has(a)) { display: none !important; }
-main.default-layout .pinboard-item .item-link > div, main.default-layout .pinboard-item .item-link > div > div { margin: 0 !important; padding: 0 !important; }
-main.default-layout .pinboard-item .item-link a { position: static !important; inset: auto !important; color: #fff !important; font-size: 13px !important; line-height: 1.3 !important; font-weight: 600 !important;
-  text-decoration: none !important; display: -webkit-box !important; -webkit-box-orient: vertical !important; -webkit-line-clamp: 2 !important; overflow: hidden !important; white-space: normal !important;
-  overflow-wrap: anywhere !important; word-break: normal !important; }
-/* v13: overflow-wrap anywhere breaks a long unbroken run (no spaces), so it wraps into the 2-line clamp and ends
-   in "…" rather than overflowing sideways and being clipped with no ellipsis. */
-/* the link's wrappers carry inline position:relative; flatten them so the overlay anchors to the card */
-main.default-layout .pinboard-item .item-link div { position: static !important; }
+  /* view-only wall: the page's Edit / Remove hover toolbar is hidden (edit in Dense or Spacious).
+     The selector is the toolbar's own Paper card, which holds the buttons; a pin card does not. */
+  [class*="MuiPaper-root"]:has(.edit-item-btn, .remove-item-btn) {
+    display: none !important;
+  }
+
+  .pinboard-item {
+    width: 100% !important;
+    flex-direction: column !important;
+    position: relative !important;
+    border-radius: var(--tw-radius) !important;
+    box-shadow: none !important;
+    background: var(--tw-tile-bg) !important;
+    overflow: hidden !important;
+    cursor: pointer !important;
+
+    /* the tile is the thumbnail plus the link label; a headline or reactions never show */
+    & > :not(.item-image):not(.item-link) {
+      display: none !important;
+    }
+    .item-image {
+      width: 100% !important;
+      margin: 0 !important;
+      padding: 0 !important;
+    }
+    .item-image img {
+      width: 100% !important;
+      max-width: none !important;
+      height: auto !important;
+      aspect-ratio: var(--tw-aspect) !important;
+      object-fit: cover !important;
+      display: block !important;
+    }
+
+    /* the label: the pin's link text over the bottom of the thumbnail.
+       pointer-events none: every click lands on the picture, whose wrapper opens the pin (window.open), so the
+       whole tile is one target. Trade-off: no anchor under the pointer, so Cmd-click and middle-click open no
+       background tab and hovering shows no URL. Focus is unaffected: Tab still reaches the anchor. */
+    .item-link {
+      position: absolute !important;
+      inset: auto 0 0 0 !important;
+      height: auto !important;
+      margin: 0 !important;
+      overflow: hidden !important;
+      pointer-events: none !important;
+      opacity: 0 !important;
+      z-index: var(--tw-label-z) !important;
+      padding: var(--tw-label-pad) !important;
+      background: linear-gradient(
+        to top,
+        rgb(0 0 0 / var(--tw-shade-strong)) 0%,
+        rgb(0 0 0 / var(--tw-shade-mid)) var(--tw-shade-mid-at),
+        rgb(0 0 0 / 0) 100%
+      ) !important;
+      transition: opacity var(--tw-fade) ease !important;
+
+      @media (prefers-reduced-motion: reduce) {
+        transition: none !important;
+      }
+
+      /* the host-name line goes; the anchor's wrappers lose their spacing */
+      & > div > div:not(:has(a)) {
+        display: none !important;
+      }
+      & > div,
+      & > div > div {
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+
+      /* overflow-wrap anywhere: a long unbroken run must wrap into the clamp (and end in an ellipsis)
+         instead of overflowing sideways, where it is clipped with no ellipsis */
+      a {
+        position: static !important;
+        inset: auto !important;
+        color: var(--tw-text) !important;
+        font-size: var(--tw-font-size) !important;
+        line-height: var(--tw-line-height) !important;
+        font-weight: var(--tw-font-weight) !important;
+        text-decoration: none !important;
+        display: -webkit-box !important;
+        -webkit-box-orient: vertical !important;
+        -webkit-line-clamp: var(--tw-lines) !important;
+        overflow: hidden !important;
+        white-space: normal !important;
+        overflow-wrap: anywhere !important;
+        word-break: normal !important;
+      }
+    }
+
+    &:hover .item-link,
+    &:focus-within .item-link {
+      opacity: 1 !important;
+    }
+  }
+}
