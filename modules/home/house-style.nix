@@ -68,7 +68,12 @@ lib.mkMerge [
         settings;
   }
   (lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
-    home.packages = [ pkgs.typst ]; # pdf.py; pandoc is already in default.nix
+    home.packages = [
+      pkgs.typst # pdf.py; pandoc is already in default.nix
+      # doc_md.py --check, which the plugin's drive_create_file gate runs and which fails closed
+      # without it. No home-manager option covers markdownlint (searched 2026-12-22).
+      pkgs.markdownlint-cli2
+    ];
     home.sessionVariables.HOUSE_STYLE_PYTHON = "${python}/bin/python3";
   })
 ]
