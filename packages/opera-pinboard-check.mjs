@@ -193,6 +193,15 @@ function probePage(card, list) {
     : { Back: vis(document.querySelector('header button:has(path[d^="m19.5 13c.2761"])')), Layout: vis(document.querySelector('header button:has(path[d^="m15.8567 2.563"])')) };
   return { top, gap, headerH: header ? Math.round(R(header).height) : 0, headerBg: header ? getComputedStyle(header).backgroundColor : null,
     columns: row.length, reach, fabs: atTop, fabsAtEnd: atEnd, wrapTopAtEnd,
+    sb: (() => { // the scrollbar of whatever scrolls the wall (the document or an inner box), so insets are visible ones
+      let s = cs[0]?.parentElement; while (s && s !== document.documentElement && !(/(auto|scroll)/.test(getComputedStyle(s).overflowY) && s.scrollHeight > s.clientHeight)) s = s.parentElement;
+      s = s || document.documentElement; const r = s === document.documentElement ? { right: innerWidth, left: 0 } : R(s);
+      return Math.round(r.right - (r.left + s.clientLeft + s.clientWidth)); })(), gutter: row.length > 1 ? Math.round(row.sort((a, b) => a.left - b.left)[1].left - row[0].right) : null,
+    // each floating button's distance to its two nearest visible edges: [top, left] and [top, right of the usable area]
+    fabIns: fabs.length === 2 ? (() => { const [a, b] = fabs.map(R).sort((p, q) => p.left - q.left); const sbw = (() => {
+      let s = cs[0]?.parentElement; while (s && s !== document.documentElement && !(/(auto|scroll)/.test(getComputedStyle(s).overflowY) && s.scrollHeight > s.clientHeight)) s = s.parentElement;
+      s = s || document.documentElement; const r = s === document.documentElement ? { right: innerWidth, left: 0 } : R(s); return r.right - (r.left + s.clientLeft + s.clientWidth); })();
+      return [a.top, a.left, b.top, innerWidth - sbw - b.right].map((v) => Math.round(v * 2) / 2); })() : null,
     wall: rs.length ? [Math.round(Math.min(...rs.map((r) => r.left))), Math.round(Math.max(...rs.map((r) => r.right)))] : null, vw: innerWidth,
     fabX: fabs.map((b) => Math.round(R(b).left) + ".." + Math.round(R(b).right)).join(" ") };
 }
@@ -230,6 +239,8 @@ async function bench(ev, sessionId, rows) {
   const mouse = (x, y) => send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }, sessionId);
   const tab = async () => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 }, sessionId); };
   for (const w of COLUMN_WIDTHS) { await width(w); const p = await call(ev, probePage, CARD, LIST);
+    if (!LIST) { const fi = p.fabIns; // operator, 2026-12-22: the same top/side space for both buttons, on every screen
+      row("button insets equal", w, !!fi && fi.every((v) => v === fi[0]), fi ? `left button top/left ${fi[0]}/${fi[1]}px, right button top/right ${fi[2]}/${fi[3]}px` : "buttons missing"); }
     const want = w >= 900 ? 3 : w >= 600 ? 2 : 1; row("columns", w, w >= 900 ? p.columns >= 1 && p.columns <= 3 : p.columns === want, `${p.columns} (want ${w >= 900 ? "<= 3" : want})`); }
   for (const w of BENCH_WIDTHS) {
     await width(w);
@@ -244,7 +255,11 @@ async function bench(ev, sessionId, rows) {
     row("layout shift on hover", w, Number.isNaN(hover) ? "wait" : hover === 0, Number.isNaN(hover) ? "the board changed during the pass: re-run" : `${targets.length} targets, a real pointer on each: ${Math.round(hover)}px`);
     const named = Object.entries(p.reach); row("function reachable", w, named.every(([, v]) => v), named.map(([k, v]) => `${k} ${v ? "ok" : "MISSING"}`).join(", "));
     if (!LIST) {
-      const f = p.fabs; const ok = f.length === 2 && f.every((b) => b.size === "40x40" && b.inside && b.onTop && b.overlap === 0) && p.fabsAtEnd.every((v) => v === 0) && p.wrapTopAtEnd === 0;
+      // the buttons float over the wall's top corners (operator, 2026-12-22: no side rails), so overlap is reported,
+      // not failed; they must stay on top of it, inside the viewport, and the bar at 0 to the end of scroll
+      const f = p.fabs; const ok = f.length === 2 && f.every((b) => b.size === "40x40" && b.inside && b.onTop) && p.wrapTopAtEnd === 0;
+      const gut = 2 * p.gap, ins = p.wall ? [p.top, p.wall[0], p.vw - p.sb - p.wall[1]] : [];
+      row("outer inset = gutter", w, ins.length === 3 && ins.every((v) => v === gut) && p.gutter === gut, `top/left/right ${ins.join("/")}px, gutter ${p.gutter}px (want ${gut})`);
       row("floating buttons", w, ok, `${f.length} buttons ${f.map((b) => b.size).join("/")}, inside ${f.every((b) => b.inside)}, on top ${f.every((b) => b.onTop)}, overlap ${f.map((b) => b.overlap).join("/")}px at scroll 0, ${p.fabsAtEnd.join("/")}px at the end, bar top ${p.wrapTopAtEnd}px at the end; buttons x ${p.fabX}, wall x ${p.wall?.join("..")} in ${p.vw}px`);
       row("buttons focusable", w, f.length === 2 && f.every((b) => b.focusable), `${f.filter((b) => b.focusable).length}/2 in the tab order`);
       // Tab resumes from the last focused element: start it at the top of the page, as a fresh load would
