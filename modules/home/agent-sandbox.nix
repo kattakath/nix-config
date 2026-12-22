@@ -37,8 +37,9 @@
 #
 # TOKEN LIFETIME: the proxy reads credentials once at start (agent-sandbox.nix
 # src/proxy/main.go `readCredentials(os.Stdin)`), so the App token dies after 1 h.
-# Relaunch (`asb-<name> --continue` resumes the conversation) mints a fresh one; an
-# upstream credential-refresh change is the planned fix.
+# Relaunch (`asb-<name> --continue` resumes the conversation) mints a fresh one: that is
+# the supported path. An in-session refresh (upstream PR #273) was withdrawn 2026-12-22 as
+# unnecessary.
 let
   cfg = config.local.agentSandbox;
   sbx = import "${agent-sandbox}" { inherit pkgs; };
