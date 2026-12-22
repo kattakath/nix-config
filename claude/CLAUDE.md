@@ -164,11 +164,12 @@ adversarial.
 
 ## Diagrams — render as ASCII, never print diagram code
 
-- **Show the rendered diagram, never its source:** Mermaid `graph TD` piped through
-  `mermaid-ascii -p 0 -x 1 -y 2` (never `-a`), printing only its output. A raw ```mermaid```
-  block does not render in the terminal.
-- **Hard ≤80 columns, measured:** `… | LC_ALL=C.UTF-8 wc -mL` (last number). A diagram must
-  carry verified flow; full recipe in the output style below.
+- **One spec, one check:** brain-signals' `skills/diagram/diagram-spec.json` holds the flags,
+  glyphs and widths (terminal 80, Google Doc 78, PDF 97). Render and check with that skill's
+  `scripts/diagram.js --surface terminal|doc|pdf`; it fails on width, glyphs or a corrupted label.
+- **Show the rendered diagram, never its source**, and only when it carries verified flow.
+  Without node: `mermaid-ascii -p 0 -x 1 -y 2` (never `-a`), measured with
+  `LC_ALL=C.UTF-8 wc -mL` (last number).
 
 ## Answer shape — ADHD/dyslexia-friendly is MANDATORY, not a style preference
 
