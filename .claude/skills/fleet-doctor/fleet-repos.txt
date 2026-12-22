@@ -48,3 +48,5 @@ github.com/ismailkattakath/agentic-nomad
 github.com/ismailkattakath/agentic-ledger
 # operator's choice 2026-12-21 (CI bot key coverage): run under fleet rules (direct push, leak gates, canon review); NOT orbit, nothing here pins or loads it
 github.com/ismailkattakath/jsonresume-connect
+# operator's choice 2026-12-22 (it was already in the github stack; now also an asb sandbox): run under fleet rules (direct push, leak gates, canon review); NOT orbit, nothing here pins or loads it
+github.com/ismailkattakath/design-system
