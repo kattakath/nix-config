@@ -134,6 +134,7 @@ let
   # nothing (Opera renamed a class). Read-only: background target, board URLs never printed.
   # `--preview CANDIDATE.css` checks a candidate sheet instead and prints the layout before and after
   # applying it to that tab only, so a style change is measured before the restart that installs it.
+  # `--list` checks the boards overview instead of a board (run it for both pages after any sheet change).
   pinboardStyle = lib.findFirst (s: s.domain == "pinboard.opera.com") null cfg.userStyles;
   pinboardCheck = pkgs.writeShellApplication {
     name = "opera-pinboard-check";

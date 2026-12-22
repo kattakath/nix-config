@@ -1,6 +1,9 @@
 /*
  * Pinboard thumbwall: Opera User CSS for pinboard.opera.com (local.opera.userStyles).
- * Turns a board's Default layout into a view-only thumbnail wall with the pin's link text as a hover label.
+ * Turns a board's Default layout into a view-only thumbnail wall with the pin's link text as a hover label, and the
+ * boards overview (the app's root) into a wall of board thumbnails, each with its name always shown.
+ * Each page is detected from the root by its own marker: `main.default-layout` (a board in Default) or
+ * `.pinboard-card` (the overview in grid view). A rule shared by both pages names both markers.
  *
  * Why Default only: Spacious and Dense use different card markup (Spacious has no .item-image), so this
  * layout code would blank them. They stay native, and that is where a board is edited.
@@ -9,7 +12,8 @@
  * is injected as a plain author sheet. Cascade layers cannot help: unlayered page CSS beats layered CSS.
  *
  * The version marker (--user-style-<id>) is prepended by Nix from this file's content hash; never write one here.
- * `opera-pinboard-check` counts what every rule below matches on a live board: a 0 means Opera renamed a class.
+ * `opera-pinboard-check` counts what every rule below matches on a live board (`--list`: on the overview): a 0
+ * means Opera renamed a class. A rule naming only the other page's marker is reported as `skip` there.
  */
 
 html {
@@ -32,8 +36,29 @@ html {
   --tw-shade-mid-at: 55%;
   --tw-fade: 0.15s;
   --tw-label-z: 3;
+
+  /* chrome, shared by both pages */
+  --pb-bg: #000; /* the page itself */
+  --pb-surface: #151515; /* every surface the app painted gray: app bar, inputs, drawer, cards */
+  --pb-hover: color-mix(
+    in srgb,
+    var(--pb-surface),
+    #fff 7%
+  ); /* a hovered or pressed control */
+  --pb-line: color-mix(
+    in srgb,
+    var(--pb-surface),
+    #fff 12%
+  ); /* a border or separator that stays */
+  --pb-header-h: calc(
+    var(--tw-hit) + 2 * var(--tw-chrome-pad)
+  ); /* the app bar, and the content's offset below it */
+  --pb-icon: 24px;
+  --pb-btn-gap: var(--tw-chrome-pad);
+  --pb-thumb-aspect: 582 / 341; /* a board thumbnail as the service stores it (all five measured 582x341, 2026-12-22) */
 }
-/* columns sized to the median 640x360 thumbnail: 4 at a 1452px window (DPR 2) is ~1.08x upscale, 3 would be 1.44x */
+/* columns sized to the median 640x360 pin thumbnail: 4 at a 1452px window (DPR 2) is ~1.08x upscale, 3 would be 1.44x.
+   The overview uses the same count for its 582x341 board thumbnails: 4 at 1452px is ~1.23x, 3 would be ~1.64x (soft). */
 @media (min-width: 900px) {
   html {
     --tw-cols: 3;
@@ -50,48 +75,74 @@ html {
   }
 }
 
-/* chrome: the header and the feedback row sit outside main, so the Default layout is detected from the root.
-   Every hook is structural or semantic: the page's own class names are build hashes. */
-:root:has(main.default-layout) {
-  /* the "Leave Feedback" row: the sibling just before the content container */
-  div:has(+ div > main.default-layout) {
-    display: none !important;
-  }
-  /* the content container: the page inset is one --tw-gap, which with the cells' own --tw-gap equals the gutter */
-  div:has(> main.default-layout) {
-    margin: 0 !important;
-    padding: var(--tw-gap) !important;
-  }
-
-  /* a compact app bar: icon-only buttons, heights from content */
-  header {
+/* chrome shared by both pages: the app bar, its buttons, the colours. The header sits outside main, so each page is
+   detected from the root. Every hook is structural or semantic: the page's own class names are build hashes. */
+:root:is(:has(main.default-layout), :has(.pinboard-card)) {
+  /* the app bar's wrapper (fixed on a board, sticky on the overview) is exactly the bar: no band below it */
+  div:has(> header) {
+    height: var(--pb-header-h) !important;
     min-height: 0 !important;
-    height: auto !important;
+  }
+  /* the app bar: one row of --pb-header-h, its controls inset by --tw-chrome-pad */
+  header {
+    height: var(--pb-header-h) !important;
+    min-height: 0 !important;
+    background: var(--pb-surface) !important;
+    box-shadow: none !important;
 
-    & > div,
-    & > div > div {
-      min-height: 0 !important;
-      height: auto !important;
-      padding-block: 0 !important;
-    }
     & > div {
-      padding: var(--tw-chrome-pad) !important;
+      height: 100% !important;
+      min-height: 0 !important;
+      padding: 0 var(--tw-chrome-pad) !important;
     }
+    /* each button group (placed absolutely by the page) centres its buttons, one gap apart */
+    & > div > div:has(> button) {
+      top: 0 !important;
+      height: 100% !important;
+      display: flex !important;
+      align-items: center !important;
+      gap: var(--pb-btn-gap) !important;
+      padding: 0 var(--tw-chrome-pad) !important;
+    }
+    /* icon-only buttons are true squares: the icon centred, the hover a rounded square */
     button {
-      min-width: var(--tw-hit) !important;
-      min-height: var(--tw-hit) !important;
+      display: inline-grid !important;
+      place-items: center !important;
+      box-sizing: border-box !important;
+      width: var(--tw-hit) !important;
+      height: var(--tw-hit) !important;
+      min-width: 0 !important;
+      min-height: 0 !important;
+      margin: 0 !important;
       padding: 0 !important;
-      justify-content: center !important;
+      border-radius: var(--tw-radius) !important;
+      background: transparent !important;
 
+      &:hover,
+      &:active {
+        background: var(--pb-hover) !important;
+      }
       &:focus-visible {
         outline: var(--tw-focus) !important;
         outline-offset: 2px !important;
       }
-      /* the icon keeps no spacing reserved for the label */
+      /* the label wrapper (MUI's .MuiButton-label on the overview) fills the square and centres the icon */
+      & > span {
+        display: grid !important;
+        place-items: center !important;
+        width: 100% !important;
+        height: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
       & > span > * {
         margin: 0 !important;
       }
-      /* the label is clipped, not removed: it stays the button's accessible name */
+      svg {
+        width: var(--pb-icon) !important;
+        height: var(--pb-icon) !important;
+      }
+      /* the label is clipped, not removed: it stays the button's accessible name, and takes no space */
       & > span > span {
         position: absolute !important;
         width: 1px !important;
@@ -104,6 +155,42 @@ html {
         border: 0 !important;
       }
     }
+  }
+  /* the footer (its row of three links) keeps its top rule, in the line colour; the dots between the links take
+     the links' colour (the page's gray dots read 1.55:1 on black, under WCAG 1.4.3's 4.5:1) */
+  div:has(> div > a + a + a) {
+    border-top-color: var(--pb-line) !important;
+
+    & > div:has(> a + a + a) {
+      color: var(--tw-text) !important;
+    }
+  }
+}
+
+/* a board in Default: the gap under the app bar, the board title, the side drawer */
+:root:has(main.default-layout) {
+  /* the "Leave Feedback" row: the sibling just before the content container */
+  div:has(+ div > main.default-layout) {
+    display: none !important;
+  }
+  /* the content sits under the fixed app bar by exactly --pb-header-h (the page reserves its old 72px, plus 12px) */
+  div:has(> div > main.default-layout) {
+    margin-top: var(--pb-header-h) !important;
+    padding-top: 0 !important;
+  }
+  /* the content container: the page inset is one --tw-gap, which with the cells' own --tw-gap equals the gutter */
+  div:has(> main.default-layout) {
+    margin: 0 !important;
+    padding: var(--tw-gap) !important;
+  }
+  header {
+    /* the separator between the menu button and the title: a short line, centred, in the line colour */
+    hr {
+      align-self: center !important;
+      height: calc(var(--tw-hit) / 2) !important;
+      margin: 0 !important;
+      background: var(--pb-line) !important;
+    }
     /* "Add tabs", hidden like every Add affordance (the Default wall is view-only). Matched by its icon's
        path: the header's buttons share their classes, and three carry the same broken aria-label. */
     button:has(path[d^="m8.96447 18.17"]) {
@@ -112,9 +199,29 @@ html {
     /* the board title truncates instead of wrapping or pushing the buttons */
     & > div > input {
       min-width: 0 !important;
+      height: var(--tw-hit) !important;
+      box-sizing: border-box !important;
+      background: var(--pb-surface) !important;
       overflow: hidden !important;
       text-overflow: ellipsis !important;
       white-space: nowrap !important;
+    }
+  }
+  /* the side drawer (off-canvas until opened): the fixed sibling after the app bar's wrapper */
+  div:has(> header) + div:not(:has(main)) {
+    background: var(--pb-surface) !important;
+
+    & div {
+      background-color: transparent !important;
+      border-color: var(--pb-line) !important;
+    }
+    /* its one highlighted control, an outlined field's edge and a switch's off track: a step above the surface */
+    & > div > div:last-child > div:first-child,
+    & span:has(input[type="checkbox"]:not(:checked)) + span {
+      background-color: var(--pb-line) !important;
+    }
+    & fieldset {
+      border-color: var(--pb-line) !important;
     }
   }
 }
@@ -252,6 +359,185 @@ main.default-layout {
     &:hover .item-link,
     &:focus-within .item-link {
       opacity: 1 !important;
+    }
+  }
+}
+
+/* the boards overview: a wall of board thumbnails under a one-row app bar that also carries search, sort and view */
+:root:has(.pinboard-card) {
+  /* the BETA badge: the last of the bar's three blocks (button group, title, badge) */
+  header > div > div:has(> button) ~ div ~ div {
+    display: none !important;
+  }
+  .MuiContainer-root:has(.pinboard-card) {
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 calc(2 * var(--tw-gap)) calc(2 * var(--tw-gap)) !important;
+
+    & > div {
+      margin: 0 !important;
+    }
+    /* the "Leave Feedback" row (its button ends in the smiley icon) and the "Curious about Pinboards?" examples */
+    & > div:has(> .MuiButton-root .MuiButton-endIcon),
+    & > div:has(.pinboard-example) {
+      display: none !important;
+    }
+  }
+
+  /* search, sort and view ride up into the app bar's row, right of the New button, over the bar's empty space */
+  .MuiGrid-container:has(> .MuiGrid-item .MuiInputBase-root) {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 1101 !important; /* above MUI's app bar (1100) */
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    box-sizing: border-box !important;
+    width: 100% !important;
+    height: var(--pb-header-h) !important;
+    margin: calc(-1 * var(--pb-header-h)) 0 0 !important;
+    padding: 0 var(--tw-chrome-pad) 0
+      calc(var(--tw-hit) + 3 * var(--tw-chrome-pad)) !important;
+    pointer-events: none !important; /* the row's empty middle passes clicks through to the bar */
+
+    & > .MuiGrid-item {
+      padding: 0 !important;
+    }
+    /* the search field's cell centres it in the row, as the sort/view cell already does */
+    & > .MuiGrid-item:has(> .MuiPaper-root) {
+      display: flex !important;
+      align-items: center !important;
+      align-self: stretch !important;
+    }
+    & > .MuiGrid-item > * {
+      pointer-events: auto !important;
+    }
+    /* each control one hit-size tall, on the surface, edged in the line colour */
+    .MuiPaper-root,
+    .MuiOutlinedInput-root,
+    .MuiButtonGroup-root {
+      height: var(--tw-hit) !important;
+      box-sizing: border-box !important;
+    }
+    .MuiPaper-root,
+    .MuiOutlinedInput-root {
+      background: var(--pb-surface) !important;
+      border-color: var(--pb-line) !important;
+    }
+    .MuiPaper-root {
+      display: flex !important;
+      align-items: center !important;
+      margin: 0 !important;
+    }
+    .MuiOutlinedInput-root {
+      top: 0 !important;
+      bottom: 0 !important;
+      margin: auto 0 !important;
+    }
+    .MuiOutlinedInput-notchedOutline,
+    .MuiButtonGroup-grouped {
+      border-color: var(--pb-line) !important;
+    }
+    .MuiButtonGroup-grouped {
+      background: var(--pb-surface) !important;
+    }
+    .MuiButtonGroup-grouped:hover {
+      background: var(--pb-hover) !important;
+    }
+    /* the selected view. No stable class marks it, but this whole block applies only while cards render, i.e.
+       in grid view, and the grid button is the group's first */
+    .MuiButtonGroup-grouped:first-child {
+      background: var(--pb-line) !important;
+    }
+  }
+  /* a narrow window has no room beside the title: the controls drop back under the bar */
+  @media (max-width: 899.98px) {
+    .MuiGrid-container:has(> .MuiGrid-item .MuiInputBase-root) {
+      position: static !important;
+      height: auto !important;
+      margin: 0 !important;
+      padding: calc(2 * var(--tw-gap)) 0 0 !important;
+    }
+  }
+
+  /* the wall: --tw-cols equal columns, one gutter (2 x --tw-gap) apart and below the bar */
+  .MuiGrid-container:has(> .MuiGrid-item > .pinboard-card) {
+    display: grid !important;
+    grid-template-columns: repeat(var(--tw-cols), minmax(0, 1fr)) !important;
+    gap: calc(2 * var(--tw-gap)) !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: calc(2 * var(--tw-gap)) 0 0 !important;
+
+    & > .MuiGrid-item {
+      max-width: none !important;
+      width: auto !important;
+      flex-basis: auto !important;
+      padding: 0 !important;
+    }
+    /* the page pads its last row with empty cells; a grid needs none */
+    & > .MuiGrid-item:not(:has(.pinboard-card)) {
+      display: none !important;
+    }
+  }
+
+  /* a card is its thumbnail, uncropped, with the board's name always on it */
+  .pinboard-card {
+    position: relative !important;
+    width: 100% !important;
+    border: 0 !important;
+    border-radius: var(--tw-radius) !important;
+    background: var(--pb-surface) !important;
+    box-shadow: none !important;
+    overflow: hidden !important;
+
+    &:has(:focus-visible) {
+      outline: var(--tw-focus) !important;
+      outline-offset: 2px !important;
+    }
+    & > * {
+      display: block !important;
+      position: relative !important;
+      width: 100% !important;
+    }
+    [style*="background-image"] {
+      width: 100% !important;
+      height: auto !important;
+      aspect-ratio: var(--pb-thumb-aspect) !important;
+      background-size: cover !important;
+    }
+    /* the name: one line over the bottom of the thumbnail, on the wall label's gradient. Clicks pass to the card. */
+    .MuiCardContent-root {
+      position: absolute !important;
+      inset: auto 0 0 0 !important;
+      display: flex !important;
+      align-items: center !important;
+      gap: var(--tw-chrome-pad) !important;
+      padding: var(--tw-label-pad) !important;
+      pointer-events: none !important;
+      z-index: var(--tw-label-z) !important;
+      background: linear-gradient(
+        to top,
+        rgb(0 0 0 / var(--tw-shade-strong)) 0%,
+        rgb(0 0 0 / var(--tw-shade-mid)) var(--tw-shade-mid-at),
+        rgb(0 0 0 / 0) 100%
+      ) !important;
+
+      & svg {
+        flex: none !important;
+        color: var(--tw-text) !important;
+      }
+    }
+    .pinboard-name {
+      flex: 1 1 auto !important;
+      min-width: 0 !important;
+      margin: 0 !important;
+      color: var(--tw-text) !important;
+      font-size: var(--tw-font-size) !important;
+      line-height: var(--tw-line-height) !important;
+      font-weight: var(--tw-font-weight) !important;
+      overflow: hidden !important;
+      text-overflow: ellipsis !important;
+      white-space: nowrap !important;
     }
   }
 }
