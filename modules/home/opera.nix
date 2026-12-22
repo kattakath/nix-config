@@ -132,6 +132,8 @@ let
   # `opera-pinboard-check`, the Pinboard style's canary: per rule, how many elements its
   # selector matches on a live board, plus the grid geometry; non-zero when a rule matches
   # nothing (Opera renamed a class). Read-only: background target, board URLs never printed.
+  # `--preview CANDIDATE.css` checks a candidate sheet instead and prints the layout before and after
+  # applying it to that tab only, so a style change is measured before the restart that installs it.
   pinboardStyle = lib.findFirst (s: s.domain == "pinboard.opera.com") null cfg.userStyles;
   pinboardCheck = pkgs.writeShellApplication {
     name = "opera-pinboard-check";
@@ -139,7 +141,7 @@ let
     text = ''
       # opera-pinboards picks the board and opera-bookmarks resolves its URL (both on PATH via
       # local.opera.bookmarks); the token never leaves the check's process.
-      exec ${lib.getExe opera-cdp} exec -- node ${../../packages/opera-pinboard-check.mjs} ${pkgs.writeText "${pinboardStyle.id}.css" (renderStyle pinboardStyle)}
+      exec ${lib.getExe opera-cdp} exec -- node ${../../packages/opera-pinboard-check.mjs} ${pkgs.writeText "${pinboardStyle.id}.css" (renderStyle pinboardStyle)} "$@"
     '';
   };
 
