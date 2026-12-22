@@ -162,7 +162,8 @@ in the repo can catch that; see that fixture file's header for the measurement.
   token scoped to that one repo (the minter is off PATH and denied in both tiers), and injects
   it so the sandbox sees a placeholder. The App is on no ruleset bypass list, so its push to
   `main` is **rejected** (measured: GH013). The token cannot refresh in-session: relaunch with
-  `--continue`.
+  `--continue`. Its config dir gets the host's global `CLAUDE.md` and `rules/` (same source),
+  a sandbox addendum rule, and four plugins via `--plugin-dir` from pinned store paths.
 - **`kdeconnect.nix`** — `local.kdeConnect`, macOS-only. It merges the declared keys into
   the `kde-connect` cask's INI files under `~/Library/Preferences/kdeconnect`, one key at a
   time with `crudini`. Pairing files and undeclared keys stay the app's. Per-device settings
