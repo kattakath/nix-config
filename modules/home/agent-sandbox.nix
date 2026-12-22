@@ -18,9 +18,15 @@
 # Hypervisor.framework (docs.nvidia.com/openshell support matrix). The pick still holds: it
 # needs a VM and Docker Desktop for its gateway, and nixpkgs carries neither the CLI past
 # 0.0.116 nor the VM driver, NixOS/nixpkgs#569334 and #573533 still open), Docker sbx
-# (proprietary, sign-in, no Nix package), Anthropic srt (experimental masking), Apple
+# (proprietary: docker/sbx-releases ships binaries under "All rights reserved"; sign-in;
+# no Nix package), Anthropic srt (experimental masking), Apple
 # `container` and microvm.nix (no egress or credential layer). WEAKEST ASSUMPTION: a Seatbelt
-# process sandbox (host kernel, shared localhost) is enough. Keep host-local services off
+# process sandbox (host kernel, shared localhost) is enough, and that it keeps working:
+# `sandbox-exec` is DEPRECATED (its man page points to App Sandbox, which needs a signed,
+# entitled app; upstream README § Limitations: "a future release may break it"). Measured
+# working on macOS 27.2.1, 2026-12-22. RE-CHECK after every macOS major upgrade: run an
+# `asb-<repo> -p` probe (push to main rejected, example.com refused); if it breaks, the
+# rejected list above is the shortlist. Keep host-local services off
 # the sandbox's reach: `allowedHostPorts` stays at its default `[ ]`.
 #
 # What each `asb-<name>` does, on the HOST, before the sandbox starts:
