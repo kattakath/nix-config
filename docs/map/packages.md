@@ -148,7 +148,10 @@ Smaller, single-purpose CLIs:
   snapshots the tabs first (`opera-cdp-tabs.js`) and reopens any that do not come back.
   `exec` exits 75 when no lease was obtained.
 - **`opera-devtools-mcp.nix`** — chrome-devtools-mcp attached to Opera; attach only, never relaunches
-  (`checks.<system>.opera-devtools-mcp`).
+  (`checks.<system>.opera-devtools-mcp`). `chrome-devtools-mcp.nix`: the server itself, from its
+  npm release tarball (no npx at run time).
+- **`plugin-script-shims.nix`** — PATH shims for the CLIs skills plugins ship under `scripts/`,
+  resolved to the installed plugin at run time (`checks.<system>.plugin-script-shims`).
 - **`opera-bookmarks.nix`** — `opera-bookmarks` on the user PATH (LaunchAgents, shells): a
   wrapper that runs the marketplace-installed plugin copy, else the flake pin. `opera-pinboards.nix`:
   the same for its sibling, each copy paired with its own channel's opera-bookmarks.
