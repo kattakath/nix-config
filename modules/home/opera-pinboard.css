@@ -17,14 +17,14 @@
  */
 
 html {
-  --tw-cols: 2;
   --tw-gap: 1px; /* half the gutter: each cell pads by it, and the page adds one more so the outer edge matches */
   --tw-chrome-pad: 4px; /* the header's padding around its controls */
   --tw-hit: 40px; /* the smallest header button: WCAG 2.5.8's target size with margin to spare */
-  --tw-focus: 2px solid currentColor;
+  --tw-ring-w: 2px; /* a focus ring's width */
+  --tw-focus: var(--tw-ring-w) solid currentColor;
   --tw-radius: 6px;
   --tw-aspect: 16 / 9;
-  --tw-tile-bg: #000;
+  --tw-tile-bg: var(--pb-bg);
   --tw-text: #fff;
   --tw-font-size: 13px;
   --tw-font-weight: 600;
@@ -35,6 +35,14 @@ html {
   --tw-shade-mid: 0.55;
   --tw-shade-mid-at: 55%;
   --tw-fade: 0.15s;
+  --tw-focus-offset: 2px; /* the focus ring's gap from its control */
+  /* the label's shade, darkest at the bottom: black at the shade alphas, then clear */
+  --tw-shade: linear-gradient(
+    to top,
+    rgb(from var(--pb-bg) r g b / var(--tw-shade-strong)) 0%,
+    rgb(from var(--pb-bg) r g b / var(--tw-shade-mid)) var(--tw-shade-mid-at),
+    transparent 100%
+  );
   --tw-label-z: 3;
 
   /* chrome, shared by both pages */
@@ -43,35 +51,39 @@ html {
   --pb-hover: color-mix(
     in srgb,
     var(--pb-surface),
-    #fff 7%
+    var(--tw-text) 7%
   ); /* a hovered or pressed control */
   --pb-line: color-mix(
     in srgb,
     var(--pb-surface),
-    #fff 12%
+    var(--tw-text) 12%
   ); /* a border or separator that stays */
-  --pb-header-h: calc(
+  --pb-bar: calc(
     var(--tw-hit) + 2 * var(--tw-chrome-pad)
-  ); /* the app bar, and the content's offset below it */
+  ); /* one bar's height, and a side rail's width */
+  --pb-header-h: var(
+    --pb-bar
+  ); /* the app bar, and the content's offset below it: 0 on a Default board */
+  --pb-z-bar: 1100; /* MUI's app bar: wall (auto) < bar 1100 < drawer 1200 < modal 1300 < tooltip 1500 */
   --pb-icon: 24px;
+  --pb-sr-size: 1px; /* a visually hidden label: the clip box screen readers still read */
   --pb-btn-gap: var(--tw-chrome-pad);
   --pb-thumb-aspect: 582 / 341; /* a board thumbnail as the service stores it (all five measured 582x341, 2026-12-22) */
 }
-/* columns sized to the median 640x360 pin thumbnail: 4 at a 1452px window (DPR 2) is ~1.08x upscale, 3 would be 1.44x.
-   The overview uses the same count for its 582x341 board thumbnails: 4 at 1452px is ~1.23x, 3 would be ~1.64x (soft). */
+/* at most 3 columns on both pages (operator, 2026-12-22: bigger tiles over sharper ones): 3 from 900px, 2 from
+   600px, 1 below. At a 1452px window (DPR 2) that is ~1.4x upscale for a median 640x360 pin thumbnail and ~1.6x
+   for a 582x341 board thumbnail (4 columns were ~1.1x and ~1.2x). */
+html {
+  --tw-cols: 1;
+}
+@media (min-width: 600px) {
+  html {
+    --tw-cols: 2;
+  }
+}
 @media (min-width: 900px) {
   html {
     --tw-cols: 3;
-  }
-}
-@media (min-width: 1300px) {
-  html {
-    --tw-cols: 4;
-  }
-}
-@media (min-width: 1800px) {
-  html {
-    --tw-cols: 5;
   }
 }
 
@@ -124,7 +136,7 @@ html {
       }
       &:focus-visible {
         outline: var(--tw-focus) !important;
-        outline-offset: 2px !important;
+        outline-offset: var(--tw-focus-offset) !important;
       }
       /* the label wrapper (MUI's .MuiButton-label on the overview) fills the square and centres the icon */
       & > span {
@@ -145,9 +157,9 @@ html {
       /* the label is clipped, not removed: it stays the button's accessible name, and takes no space */
       & > span > span {
         position: absolute !important;
-        width: 1px !important;
-        height: 1px !important;
-        margin: -1px !important;
+        width: var(--pb-sr-size) !important;
+        height: var(--pb-sr-size) !important;
+        margin: calc(-1 * var(--pb-sr-size)) !important;
         padding: 0 !important;
         overflow: hidden !important;
         clip-path: inset(50%) !important;
@@ -156,59 +168,81 @@ html {
       }
     }
   }
-  /* the footer (its row of three links) keeps its top rule, in the line colour; the dots between the links take
-     the links' colour (the page's gray dots read 1.55:1 on black, under WCAG 1.4.3's 4.5:1) */
+  /* the footer (its row of three links): pixels below the wall are chrome. Its links stay in Dense and Spacious. */
   div:has(> div > a + a + a) {
-    border-top-color: var(--pb-line) !important;
-
-    & > div:has(> a + a + a) {
-      color: var(--tw-text) !important;
-    }
+    display: none !important;
   }
 }
 
-/* a board in Default: the gap under the app bar, the board title, the side drawer */
+/* a board in Default: no app bar. The wall starts at the top, between two --pb-bar side rails, and the page's own
+   Back and Layout buttons float in them. (Operator, 2026-12-22: the bar also showed as a band at the top of every
+   board thumbnail.) Dense and Spacious keep the page's own bar, and with it the title, Share and Add tabs. */
 :root:has(main.default-layout) {
+  --pb-header-h: 0px;
+
   /* the "Leave Feedback" row: the sibling just before the content container */
   div:has(+ div > main.default-layout) {
     display: none !important;
   }
-  /* the content sits under the fixed app bar by exactly --pb-header-h (the page reserves its old 72px, plus 12px) */
+  /* the content sits under the bar by --pb-header-h: 0 here (the page reserves its old 72px, plus 12px) */
   div:has(> div > main.default-layout) {
     margin-top: var(--pb-header-h) !important;
     padding-top: 0 !important;
   }
-  /* the content container: the page inset is one --tw-gap, which with the cells' own --tw-gap equals the gutter */
+  /* the content container: the top inset is one --tw-gap, which with the cells' own --tw-gap equals the gutter.
+     The sides are the rails: padding, not an overlay, so a button never covers a card at any scroll. */
   div:has(> main.default-layout) {
     margin: 0 !important;
-    padding: var(--tw-gap) !important;
+    padding: var(--tw-gap) var(--pb-bar) !important;
+  }
+  /* the bar's wrapper: sticky (in flow, so the right group clears a classic scrollbar), 0 tall, see-through.
+     Never transform, filter, contain or will-change on it or the header: each would become the buttons' box. */
+  div:has(> header) {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: var(--pb-z-bar) !important;
+    overflow: visible !important;
+    background: transparent !important;
+    pointer-events: none !important;
   }
   header {
-    /* the separator between the menu button and the title: a short line, centred, in the line colour */
-    hr {
-      align-self: center !important;
-      height: calc(var(--tw-hit) / 2) !important;
-      margin: 0 !important;
-      background: var(--pb-line) !important;
+    overflow: visible !important;
+    background: transparent !important;
+
+    /* the button groups keep one bar of height, so the buttons sit where the bar's row was */
+    & > div > div:has(> button) {
+      height: var(--pb-bar) !important;
     }
-    /* "Add tabs", hidden like every Add affordance (the Default wall is view-only). Matched by its icon's
-       path: the header's buttons share their classes, and three carry the same broken aria-label. */
-    button:has(path[d^="m8.96447 18.17"]) {
+    button {
+      background: var(--pb-bg) !important;
+      pointer-events: auto !important;
+
+      /* the page paints these buttons black, so a currentColor ring would be black on black */
+      &:focus-visible {
+        outline-color: var(--tw-text) !important;
+      }
+    }
+    /* gone with the bar, each its own rule so a dead hook shows in the canary: the title, the separator, Share
+       and Add tabs (the Default wall is view-only). Buttons are matched by their icon's path: they share their
+       classes, and three carry the same broken aria-label ("[object Object]": a known gap, no CSS fix). */
+    & > div > input {
       display: none !important;
     }
-    /* the board title truncates instead of wrapping or pushing the buttons */
-    & > div > input {
-      min-width: 0 !important;
-      height: var(--tw-hit) !important;
-      box-sizing: border-box !important;
-      background: var(--pb-surface) !important;
-      overflow: hidden !important;
-      text-overflow: ellipsis !important;
-      white-space: nowrap !important;
+    hr {
+      display: none !important;
+    }
+    button:has(path[d^="M12.1464 3.646"]) {
+      display: none !important;
+    }
+    button:has(path[d^="m8.96447 18.17"]) {
+      display: none !important;
     }
   }
   /* the side drawer (off-canvas until opened): the fixed sibling after the app bar's wrapper */
   div:has(> header) + div:not(:has(main)) {
+    top: var(
+      --pb-bar
+    ) !important; /* below the left button, which would cover its first field */
     background: var(--pb-surface) !important;
 
     & div {
@@ -314,12 +348,7 @@ main.default-layout {
       opacity: 0 !important;
       z-index: var(--tw-label-z) !important;
       padding: var(--tw-label-pad) !important;
-      background: linear-gradient(
-        to top,
-        rgb(0 0 0 / var(--tw-shade-strong)) 0%,
-        rgb(0 0 0 / var(--tw-shade-mid)) var(--tw-shade-mid-at),
-        rgb(0 0 0 / 0) 100%
-      ) !important;
+      background: var(--tw-shade) !important;
       transition: opacity var(--tw-fade) ease !important;
 
       @media (prefers-reduced-motion: reduce) {
@@ -360,11 +389,34 @@ main.default-layout {
     &:focus-within .item-link {
       opacity: 1 !important;
     }
+    /* no hover on a touch screen: the label stays on */
+    @media (hover: none) {
+      .item-link {
+        opacity: 1 !important;
+      }
+    }
+    /* the focus ring, drawn over the tile: an outline would sit under the label (z 3) and spill into the 2px
+       gutter. Two tones, so it reads on a white thumbnail and on a black one (WCAG 2.4.7, 2.4.13). */
+    &:has(:focus-visible)::after {
+      content: "" !important;
+      position: absolute !important;
+      inset: 0 !important;
+      border-radius: inherit !important;
+      pointer-events: none !important;
+      z-index: calc(var(--tw-label-z) + 1) !important;
+      box-shadow:
+        inset 0 0 0 var(--tw-ring-w) var(--tw-text),
+        inset 0 0 0 calc(2 * var(--tw-ring-w)) var(--pb-bg) !important;
+    }
   }
 }
 
 /* the boards overview: a wall of board thumbnails under a one-row app bar that also carries search, sort and view */
 :root:has(.pinboard-card) {
+  scroll-padding-top: var(
+    --pb-header-h
+  ); /* a focused card scrolls clear of the sticky bar (WCAG 2.4.11) */
+
   /* the BETA badge: the last of the bar's three blocks (button group, title, badge) */
   header > div > div:has(> button) ~ div ~ div {
     display: none !important;
@@ -388,7 +440,9 @@ main.default-layout {
   .MuiGrid-container:has(> .MuiGrid-item .MuiInputBase-root) {
     position: sticky !important;
     top: 0 !important;
-    z-index: 1101 !important; /* above MUI's app bar (1100) */
+    z-index: calc(
+      var(--pb-z-bar) + 1
+    ) !important; /* the overview's controls ride over its bar */
     flex-wrap: nowrap !important;
     align-items: center !important;
     box-sizing: border-box !important;
@@ -481,6 +535,12 @@ main.default-layout {
   }
 
   /* a card is its thumbnail, uncropped, with the board's name always on it */
+  /* the "..." menu row a grid card reveals on hover added 32px under it and pushed the rows below (operator,
+     2026-12-22: not needed in grid view). It goes, and reserves nothing; a card without a thumbnail (list view)
+     keeps it. */
+  .pinboard-card:has(.MuiCardMedia-root) .pinboard-menu-btn {
+    display: none !important;
+  }
   .pinboard-card {
     position: relative !important;
     width: 100% !important;
@@ -490,11 +550,18 @@ main.default-layout {
     box-shadow: none !important;
     overflow: hidden !important;
 
-    &:has(:focus-visible) {
-      outline: var(--tw-focus) !important;
-      outline-offset: 2px !important;
+    &:has(:focus-visible)::after {
+      content: "" !important;
+      position: absolute !important;
+      inset: 0 !important;
+      border-radius: inherit !important;
+      pointer-events: none !important;
+      z-index: calc(var(--tw-label-z) + 1) !important;
+      box-shadow:
+        inset 0 0 0 var(--tw-ring-w) var(--tw-text),
+        inset 0 0 0 calc(2 * var(--tw-ring-w)) var(--pb-bg) !important;
     }
-    & > * {
+    & > .MuiCardActionArea-root {
       display: block !important;
       position: relative !important;
       width: 100% !important;
@@ -515,12 +582,7 @@ main.default-layout {
       padding: var(--tw-label-pad) !important;
       pointer-events: none !important;
       z-index: var(--tw-label-z) !important;
-      background: linear-gradient(
-        to top,
-        rgb(0 0 0 / var(--tw-shade-strong)) 0%,
-        rgb(0 0 0 / var(--tw-shade-mid)) var(--tw-shade-mid-at),
-        rgb(0 0 0 / 0) 100%
-      ) !important;
+      background: var(--tw-shade) !important;
 
       & svg {
         flex: none !important;
