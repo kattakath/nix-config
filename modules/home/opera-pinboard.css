@@ -1,9 +1,9 @@
-/* Pinboard Thumbwall v9: Opera User CSS for pinboard.opera.com */
+/* Pinboard Thumbwall v10: Opera User CSS for pinboard.opera.com */
 /* v9: Default layout only. Every rule below the column variables is scoped to main.default-layout:
    Spacious and Dense have different card markup (Spacious has no .item-image, so v8 hid its pictures
    and collapsed its grid to 68px), so both stay native. The html lines only set variables. */
 /* columns sized to the median 640x360 thumbnail: 4 at a 1452px window, DPR 2, is ~1.08x upscale (3 would be 1.44x) */
-html { --pinboard-thumbwall: 9; --tw-cols: 2; }
+html { --pinboard-thumbwall: 10; --tw-cols: 2; }
 @media (min-width: 900px)  { html { --tw-cols: 3; } }
 @media (min-width: 1300px) { html { --tw-cols: 4; } }
 @media (min-width: 1800px) { html { --tw-cols: 5; } }
@@ -49,13 +49,11 @@ main.default-layout .pinboard-item .item-title textarea:not([aria-hidden]) { col
   field-sizing: content !important; height: auto !important; min-height: 0 !important; max-height: 2.6em !important; overflow: hidden !important; padding: 0 !important; resize: none !important; }
 main.default-layout .pinboard-item .item-title [class*="MuiInput"]::before, main.default-layout .pinboard-item .item-title [class*="MuiInput"]::after { display: none !important; }
 
-/* hover toolbar (v8): Opera's Edit / Remove buttons as icons only. The label is a bare text node beside the
-   startIcon span, so font-size 0 on the label span hides the text and keeps the svg. Measured by injection
-   2026-12-21: 30x30 buttons, 18x18 icons, toolbar 76x46, elementFromPoint hits each button. */
-main.default-layout :is(.edit-item-btn, .remove-item-btn)[class*="MuiButton-root"] { min-width: 0 !important; padding: 6px !important; }
-main.default-layout :is(.edit-item-btn, .remove-item-btn) [class*="MuiButton-label"] { font-size: 0 !important; line-height: 0 !important; }
-main.default-layout :is(.edit-item-btn, .remove-item-btn) [class*="MuiButton-startIcon"] { margin: 0 !important; }
-main.default-layout :is(.edit-item-btn, .remove-item-btn) svg { width: 18px !important; height: 18px !important; }
+/* v10: Default is a view-only wall, so the Edit / Remove hover toolbar is hidden; edit a board in Dense or
+   Spacious, which stay native. The page hides the toolbar while the pointer is over a pin's link, and the
+   link below covers the whole tile, so the toolbar could never show here. The selector is the toolbar's
+   own Paper card: on a 104-pin board it matched 1 element and no .pinboard-item (measured 2026-12-22). */
+main.default-layout [class*="MuiPaper-root"]:has(.edit-item-btn, .remove-item-btn) { display: none !important; }
 
 /* whole tile opens the video: the pin's own link, invisible, stretched over the card */
 main.default-layout .pinboard-item .item-link { position: absolute !important; inset: 0 !important; opacity: 0 !important; z-index: 2 !important;
