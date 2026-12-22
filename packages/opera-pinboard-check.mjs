@@ -1,8 +1,8 @@
-// opera-pinboard-check: read-only canary for the Pinboard User CSS (modules/home/opera.nix).
-// usage: opera-pinboard-check [--help] [--list] [--preview CANDIDATE.css [--shot DIR]] [--dump]
+// opera-pinboard-check: the canary for the Pinboard User CSS (modules/home/opera.nix); it changes no pin or board.
+// usage: opera-pinboard-check [--help] [--list [--states]] [--preview CANDIDATE.css [--shot DIR]] [--dump]
 //        (the wrapper runs this under `opera-cdp exec`, with the rendered sheet as argv[2]; --help opens nothing)
-// `--list` checks the boards overview (the app's root) instead of a Default board; one sheet serves both pages.
-// It refuses while `opera-pinboards thumbs pending` is not 0: the overview would upload a queued capture.
+// `--list` checks the boards overview instead: grid, then list view and a no-match search (--states dumps them), and
+// puts grid view and an empty search back (a row fails if not). It refuses while `thumbs pending` is not 0.
 // Opens ONE board in a BACKGROUND target of the running Opera, and prints, per style rule of the sheet (each
 // selector of a list on its own), how many elements it matches, the key geometry, then the v17 benchmark: one
 // `BENCH PASS|FAIL` line per metric and width, real pointer and Tab events included.
@@ -300,6 +300,52 @@ async function bench(ev, sessionId, rows) {
   return out.filter((r) => r.pass === false).length;
 }
 
+// The overview's other two states, list view and a search that matches nothing: each is visited, measured (rule
+// matches, grays, contrast, the view toggle's reach, the empty-search message) and, with --states, dumped. Both are
+// then put back (grid view, empty search): the view choice persists, so the operator's own overview must end as it
+// began. A background tab acts on no real click, so the view switch is the button's own click() and the search field
+// takes focus from the page; the text still goes in as input, and the search runs on Enter (it is a form).
+const STATES = process.argv.includes("--states");
+async function states(ev, sessionId, sheet) {
+  const key = async (k, code, vk) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: vk }, sessionId); };
+  const search = 'input[type="search"], input[placeholder]';
+  const grid = () => call(ev, () => document.querySelectorAll(".pinboard-card:has(.MuiCardMedia-root)").length);
+  const view = async (i, done) => { for (let n = 0; n < 3 && !(await done()); n++) { await call(ev, (k) => { [...document.querySelectorAll(".MuiButtonGroup-grouped")][k]?.click(); }, i); await sleep(1500); } return done(); };
+  const toGrid = () => view(0, grid);
+  const measure = async (name) => { const at = [];
+    for (const w of BENCH_WIDTHS) { await send("Emulation.setDeviceMetricsOverride", { width: w, height: 900, deviceScaleFactor: 2, mobile: false }, sessionId); await sleep(700);
+      at.push({ ...(await measureAt(name)), name: `${name} @${w}` }); }
+    return at; };
+  const measureAt = async (name) => { const res = await ev(PAGE(sheet));
+    const extra = await call(ev, () => { const g = [...document.querySelectorAll(".MuiButtonGroup-grouped")].map((b) => b.getBoundingClientRect());
+      const c = document.querySelector(".MuiContainer-root:has(.MuiButtonGroup-root)"); const m = c ? getComputedStyle(c, "::after").content : "none";
+      return { toggleIn: g.length === 2 && g.every((r) => r.left >= 0 && r.right <= document.documentElement.clientWidth && r.top >= 0 && r.bottom <= innerHeight),
+        toggleX: g.map((r) => Math.round(r.left) + ".." + Math.round(r.right)).join(" "), vw: document.documentElement.clientWidth,
+        message: m && m !== "none" && m !== "normal" ? m : null, items: document.querySelectorAll(".pinboard-list-item").length }; });
+    if (STATES) { console.log(`STATE ${name} @${innerWidth}`); console.log(await ev(DUMP_JS)); }
+    return { name, rows: res.rows, geometry: res.geometry, ...extra }; };
+  const out = {};
+  if (!(await grid())) { console.log("STATE the overview opened in list view: grid view put back first"); await toGrid(); }
+  try {
+    if (await view(1, async () => (await call(ev, () => document.querySelectorAll(".pinboard-list-item").length)) > 0)) out.list = await measure("list view");
+    await toGrid();
+    if (await call(ev, (s) => { const e = document.querySelector(s); e?.focus(); return !!e && document.activeElement === e; }, search)) {
+      await send("Input.insertText", { text: "zzqx no such board 0" }, sessionId); await key("Enter", "Enter", 13); await sleep(1500);
+      const left = () => call(ev, () => document.querySelectorAll(".pinboard-card, .pinboard-list-item").length);
+      if (await left()) { await call(ev, (s) => { document.querySelector(s)?.form?.requestSubmit(); }, search); await sleep(1500); }
+      if (!(await left())) out.empty = await measure("empty search"); }
+  } finally {
+    // React owns the field's value: set it through the native setter and tell React with an input event, then submit
+    for (let i = 0; i < 3 && await call(ev, (s) => !!document.querySelector(s)?.value, search); i++) {
+      await call(ev, (s) => { const e = document.querySelector(s); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(e, "");
+        e.dispatchEvent(new Event("input", { bubbles: true })); e.form?.requestSubmit(); }, search); await sleep(1500); }
+    await toGrid();
+    out.restored = { search: await call(ev, (s) => document.querySelector(s)?.value ?? null, search), grid: await grid() };
+    console.log("STATE restored: search", JSON.stringify(out.restored.search), "grid cards", out.restored.grid);
+  }
+  return out;
+}
+
 let targetId; let code = 1;
 try {
   for (const url of boards) {
@@ -308,7 +354,7 @@ try {
     const ev = async (e) => (await send("Runtime.evaluate", { expression: e, returnByValue: true, awaitPromise: true }, sessionId)).result.value;
     await send("Emulation.setDeviceMetricsOverride", { width: 1452, height: 900, deviceScaleFactor: 2, mobile: false }, sessionId);
     let layout = null;
-    const ready = LIST ? "document.readyState === 'complete' && document.querySelector('.pinboard-card') ? 'list' : null"
+    const ready = LIST ? `document.readyState === 'complete' && document.querySelector('${STATES ? ".MuiButtonGroup-grouped" : ".pinboard-card"}') ? 'list' : null`
       : "document.readyState === 'complete' && document.querySelector('main .pinboard-item') ? document.querySelector('main').className : null";
     for (let i = 0; i < 60 && !layout; i++) { await sleep(500); layout = await ev(ready); }
     await sleep(1500); if (!LIST) layout = await ev("document.querySelector('main')?.className");
@@ -326,8 +372,27 @@ try {
       await ev(`(() => { const s = new CSSStyleSheet(); s.replaceSync(${JSON.stringify(preview)}); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]; })()`);
       for (const [i, w] of PREVIEW_WIDTHS.entries()) console.log(`preview ${w}px\n  before ${JSON.stringify(before[i])}\n  after  ${JSON.stringify(await at(w, "after"))}`);
     }
-    const fails = await bench(ev, sessionId, res.rows);
-    const zero = res.rows.filter((r) => r.matches <= 0);
+    let fails = await bench(ev, sessionId, res.rows);
+    let zero = res.rows.map((r, i) => [r, i]).filter(([r]) => r.matches <= 0);
+    if (LIST) { // the overview is three states: a rule is dead only when none of them matches it
+      const st = await states(ev, sessionId, css); const seen = [...(st.list ?? []), ...(st.empty ?? [])];
+      zero = zero.filter(([, i]) => seen.every((s) => s.rows[i].matches <= 0));
+      for (const r of res.rows.map((r, i) => [r, i]).filter(([r, i]) => r.matches === 0 && !zero.some(([, j]) => j === i)))
+        console.log(`  other state: ${r[0].rule} matches ${seen.map((s) => `${s.rows[r[1]].matches} in ${s.name}`).join(", ")}`);
+      const rows = []; const row = (metric, pass, detail) => rows.push([metric, pass, detail]);
+      for (const [state, all] of [["list view", st.list], ["empty search", st.empty]]) {
+        row(`${state}: reached`, !!all, all ? `${all[0].items} list rows` : "could not switch to it");
+        for (const s of all ?? []) { const name = s.name;
+        row(`${name}: view toggle on screen`, s.toggleIn, `buttons x ${s.toggleX} in ${s.vw}px`);
+        row(`${name}: legacy grays`, Object.keys(s.geometry.grays).length === 0, `${Object.keys(s.geometry.grays).length}${Object.keys(s.geometry.grays).length ? ": " + Object.keys(s.geometry.grays).join(", ") : ""}`);
+        row(`${name}: text contrast (>= 4.5:1)`, (s.geometry.contrast?.ratio ?? 99) >= 4.5, `${s.geometry.contrast?.ratio}:1 at ${s.geometry.contrast?.at}`);
+        if (state === "empty search") row(`${name}: says so`, !!s.message, s.message ?? "no message"); }
+      }
+      row("overview put back", st.restored.search === "" && st.restored.grid > 0, `search ${JSON.stringify(st.restored.search)}, grid cards ${st.restored.grid}`);
+      for (const [m, p, d] of rows) console.log(`BENCH ${p ? "PASS" : "FAIL"}  states ${m}: ${d}`);
+      fails += rows.filter(([, p]) => !p).length;
+    }
+    zero = zero.map(([r]) => r);
     if (zero.length) { console.error(`opera-pinboard-check: ${zero.length} rule(s) matched nothing; Opera may have renamed a class`); code = 2; }
     else if (fails) { console.error(`opera-pinboard-check: ${fails} benchmark row(s) FAIL`); code = 4; } else code = 0;
     break;
