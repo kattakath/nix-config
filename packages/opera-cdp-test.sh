@@ -243,4 +243,48 @@ reset
 "$bin" on >/dev/null 2>&1
 [ "$(count notify)" = 0 ] && ! grep -q 'CDP-loaded' "$ev" && ok "no CDP-loaded extension -> no warning" || no "warned with none"
 
+# 30. apply-prefs: the merge runs while Opera is DOWN, inside the lock. An `exec` that
+#     arrives mid-merge (the 2026-12-22 race) waits, then JOINS the reopened port:
+#     exactly one quit and one relaunch in all, and the merge happened.
+reset
+touch "$S/cdp"
+merge="$root/merge"
+printf '#!%s\n[ -e "$S/running" ] && echo merge-saw-opera >>"$S/log"; echo merged >>"$S/log"; sleep 2\n' "$(command -v bash)" >"$merge"
+chmod +x "$merge"
+"$bin" apply-prefs -- "$merge" >/dev/null 2>&1 &
+a=$!
+sleep 1
+"$bin" exec -- sh -c 'echo exec-ran >>"$S/log"' >/dev/null 2>&1
+wait "$a"; r=$?
+[ "$r" = 0 ] && [ "$(count merged)" = 1 ] && [ "$(count merge-saw-opera)" = 0 ] && ok "apply-prefs: the merge ran once, with Opera down" || no "apply-prefs merge: rc=$r $(tr '\n' ' ' <"$S/log")"
+[ "$(count quit)" = 1 ] && [ "$(count open-cdp)" = 1 ] && [ "$(count open-plain)" = 0 ] && ok "apply-prefs: ONE quit and ONE relaunch, back in CDP mode, despite an exec mid-merge" || no "apply-prefs relaunches: $(tr '\n' ' ' <"$S/log")"
+[ "$(sed -n '/merged/,$p' "$S/log" | grep -c exec-ran)" = 1 ] && ok "apply-prefs: the overlapping exec ran AFTER the merge" || no "exec order: $(tr '\n' ' ' <"$S/log")"
+
+# 31. --closed-only with Opera running: exit 3, nothing quit, the merge not run.
+reset
+"$bin" apply-prefs --closed-only -- "$merge" >/dev/null 2>&1; r=$?
+[ "$r" = 3 ] && [ "$(count quit)" = 0 ] && [ "$(count merged)" = 0 ] && ok "apply-prefs --closed-only: Opera running -> exit 3, untouched" || no "closed-only: rc=$r $(tr '\n' ' ' <"$S/log")"
+
+# 32. Opera closed: the merge runs under the lock and Opera stays closed.
+reset
+rm -f "$S/running"
+"$bin" apply-prefs --closed-only -- "$merge" >/dev/null 2>&1; r=$?
+[ "$r" = 0 ] && [ "$(count merged)" = 1 ] && [ "$(count open-cdp)" = 0 ] && [ "$(count open-plain)" = 0 ] && ok "apply-prefs: Opera closed -> merged, not launched" || no "closed merge: rc=$r $(tr '\n' ' ' <"$S/log")"
+
+# 33. Under another caller's live lease: exit 75, no quit, no merge.
+reset
+touch "$S/cdp"
+"$bin" exec -- sh -c 'sleep 3' >/dev/null 2>&1 &
+a=$!
+sleep 1
+"$bin" apply-prefs -- "$merge" >/dev/null 2>&1; r=$?
+wait "$a"
+[ "$r" = 75 ] && [ "$(count quit)" = 0 ] && [ "$(count merged)" = 0 ] && ok "apply-prefs refuses under a live lease (75), nothing quit" || no "under lease: rc=$r $(tr '\n' ' ' <"$S/log")"
+
+# 34. A failing merge still reopens Opera, and its exit code comes back.
+reset
+printf '#!%s\nexit 7\n' "$(command -v bash)" >"$merge"
+"$bin" apply-prefs -- "$merge" >/dev/null 2>&1; r=$?
+[ "$r" = 7 ] && [ "$(count quit)" = 1 ] && [ "$(count open-plain)" = 1 ] && ok "apply-prefs: a failed merge (7) still reopens Opera, plain as it was" || no "failed merge: rc=$r $(tr '\n' ' ' <"$S/log")"
+
 exit "$fail"

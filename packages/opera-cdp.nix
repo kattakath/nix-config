@@ -25,6 +25,9 @@
 #   exec -- CMD…      take a LEASE, open if closed, run CMD, release. The port then STAYS
 #                     open for idle-close (closeOnLastLease = false, the default); with
 #                     it true, the last lease out closes it. Wrap a whole batch in one exec.
+#   apply-prefs -- CMD  quit Opera, run CMD (the Preferences merge), reopen it in its old
+#                     mode, all in the lock; Opera closed: just CMD. 75 under a live lease;
+#                     --closed-only: 3 if Opera is running (nothing quit, CMD not run)
 #   idle-close        for the launchd tick: close only if no lease, the port has gone
 #                     unused for idleMinutes, AND the user has been idle that long
 # Exit: 0 ok/open, 1 failure, 2 closed (status), 64 usage. `exec`: 75 (EX_TEMPFAIL) when NO
@@ -114,6 +117,7 @@ writeShellApplication {
       /usr/bin/osascript -e "display notification \"$1\" with title \"opera-cdp\"" >/dev/null 2>&1 || true
     }
     snapfile="$state/tabs.json"
+    between=() # apply-prefs: the command relaunch runs while Opera is down
     # A quit Apple Event that meets Opera's "Quit Opera?" dialog stays PENDING inside
     # Opera after we give up: a later click on Quit (or a stray Return on the default
     # button) then exits Opera with no relaunch. A sent event cannot be revoked, so the
@@ -242,6 +246,13 @@ writeShellApplication {
           return 1
         fi
       fi
+      # apply-prefs' merge runs HERE: Opera is down and the caller holds the lock, so no
+      # other `exec` can reopen Opera before the merge lands. Opera is reopened either way.
+      local brc=0
+      if [ "''${#between[@]}" -gt 0 ]; then
+        "''${between[@]}" || brc=$?
+        log_event "relaunch $1: between-step exited $brc"
+      fi
       local orc=0
       if [ "$1" = cdp ]; then open_cdp || orc=$?; else open_plain || orc=$?; fi
       if [ "$orc" != 0 ]; then
@@ -251,13 +262,14 @@ writeShellApplication {
         notify "Opera could not be reopened (open exit $orc). Its tabs are snapshotted."
         return 1
       fi
-      [ "$had" = 1 ] || return 0
+      if [ "$brc" != 0 ]; then echo "opera-cdp: the step run while Opera was down failed (exit $brc)" >&2; fi
+      [ "$had" = 1 ] || return "$brc"
       settle
       local r
       if ! r="$(tabs reconcile "$snapfile" 2>/dev/null)"; then
         echo "opera-cdp: relaunched; could not check the $snapped tab(s), snapshot kept at $snapfile" >&2
         notify "Relaunched Opera; could not verify $snapped tab(s). Snapshot kept."
-        return 0
+        return "$brc"
       fi
       # Counts only, never a URL.
       local restored reopened failed
@@ -270,6 +282,7 @@ writeShellApplication {
         notify "Opera restored $restored of $snapped tabs; reopened $reopened, failed $failed."
       fi
       if [ "''${failed:-1}" = 0 ]; then rm -f "$snapfile"; fi
+      return "$brc"
     }
 
     do_on() {
@@ -356,6 +369,39 @@ writeShellApplication {
         set -e
         exit "$rc"
         ;;
+      apply-prefs)
+        # quit -> CMD -> relaunch, all inside the ONE lock, so an `exec` arriving meanwhile
+        # waits and then joins the reopened port instead of reopening Opera before CMD
+        # (the race that lost two activations on 2026-12-22). CMD is the Preferences merge.
+        # Opera closed: CMD runs under the lock and Opera stays closed. Open: it reopens in
+        # the mode it was in (CDP or plain), tabs snapshotted and reconciled. Refuses under
+        # another caller's live lease (that would kill its CDP targets): exit 75, CMD not run.
+        # --closed-only (activation's mode, operator decision 2026-12-22): never restart Opera;
+        # if it is running, exit 3 with CMD not run.
+        closed_only=0
+        if [ "''${1:-}" = --closed-only ]; then closed_only=1; shift; fi
+        [ "''${1:-}" = -- ] && shift
+        [ "$#" -gt 0 ] || { echo "usage: opera-cdp apply-prefs [--closed-only] -- CMD [ARGS]" >&2; exit 64; }
+        lock || exit 75
+        rc=0
+        if ! running; then
+          "$@" || rc=$?
+        elif [ "$closed_only" = 1 ]; then
+          rc=3
+        elif [ "$(live_leases)" -gt 0 ]; then
+          echo "opera-cdp: $(live_leases) live lease(s) are using Opera; not restarting it under them. Retry when they end" >&2
+          log_event "refused apply-prefs: $(live_leases) live lease(s)"
+          rc=75
+        else
+          between=("$@")
+          mode=plain
+          if cdp_up; then mode=cdp; fi
+          relaunch "$mode" || rc=$?
+          between=()
+        fi
+        unlock
+        exit "$rc"
+        ;;
       idle-close)
         lock || exit 0
         rc=0
@@ -375,10 +421,10 @@ writeShellApplication {
         exit "$rc"
         ;;
       -h | --help | help)
-        echo "usage: opera-cdp status | on | off [--force] | exec -- CMD... | idle-close" >&2
+        echo "usage: opera-cdp status | on | off [--force] | exec -- CMD... | apply-prefs [--closed-only] -- CMD... | idle-close" >&2
         ;;
       *)
-        echo "usage: opera-cdp status | on | off [--force] | exec -- CMD... | idle-close" >&2
+        echo "usage: opera-cdp status | on | off [--force] | exec -- CMD... | apply-prefs [--closed-only] -- CMD... | idle-close" >&2
         exit 64
         ;;
     esac
