@@ -14,7 +14,10 @@
 
 html {
   --tw-cols: 2;
-  --tw-gap: 2px; /* half the gutter: each cell pads by it */
+  --tw-gap: 1px; /* half the gutter: each cell pads by it, and the page adds one more so the outer edge matches */
+  --tw-chrome-pad: 4px; /* the header's padding around its controls */
+  --tw-hit: 40px; /* the smallest header button: WCAG 2.5.8's target size with margin to spare */
+  --tw-focus: 2px solid currentColor;
   --tw-radius: 6px;
   --tw-aspect: 16 / 9;
   --tw-tile-bg: #000;
@@ -47,7 +50,98 @@ html {
   }
 }
 
+/* chrome: the header and the feedback row sit outside main, so the Default layout is detected from the root.
+   Every hook is structural or semantic: the page's own class names are build hashes. */
+:root:has(main.default-layout) {
+  /* the "Leave Feedback" row: the sibling just before the content container */
+  div:has(+ div > main.default-layout) {
+    display: none !important;
+  }
+  /* the content container: the page inset is one --tw-gap, which with the cells' own --tw-gap equals the gutter */
+  div:has(> main.default-layout) {
+    margin: 0 !important;
+    padding: var(--tw-gap) !important;
+  }
+
+  /* a compact app bar: icon-only buttons, heights from content */
+  header {
+    min-height: 0 !important;
+    height: auto !important;
+
+    & > div,
+    & > div > div {
+      min-height: 0 !important;
+      height: auto !important;
+      padding-block: 0 !important;
+    }
+    & > div {
+      padding: var(--tw-chrome-pad) !important;
+    }
+    button {
+      min-width: var(--tw-hit) !important;
+      min-height: var(--tw-hit) !important;
+      padding: 0 !important;
+      justify-content: center !important;
+
+      &:focus-visible {
+        outline: var(--tw-focus) !important;
+        outline-offset: 2px !important;
+      }
+      /* the icon keeps no spacing reserved for the label */
+      & > span > * {
+        margin: 0 !important;
+      }
+      /* the label is clipped, not removed: it stays the button's accessible name */
+      & > span > span {
+        position: absolute !important;
+        width: 1px !important;
+        height: 1px !important;
+        margin: -1px !important;
+        padding: 0 !important;
+        overflow: hidden !important;
+        clip-path: inset(50%) !important;
+        white-space: nowrap !important;
+        border: 0 !important;
+      }
+    }
+    /* "Add tabs": the right group's last button (no stable attribute of its own; the others carry a broken
+       aria-label). Hidden like every Add affordance: the Default wall is view-only. */
+    & > div > div:last-child > button:last-of-type {
+      display: none !important;
+    }
+    /* the board title truncates instead of wrapping or pushing the buttons */
+    & > div > input {
+      min-width: 0 !important;
+      overflow: hidden !important;
+      text-overflow: ellipsis !important;
+      white-space: nowrap !important;
+    }
+  }
+}
+
+/* the page renders an empty trailing section (its own add control) after the board's section */
+main.default-layout ~ main.default-layout:not(:has(.pinboard-item)) {
+  display: none !important;
+}
+
 main.default-layout {
+  margin: 0 !important;
+  padding: 0 !important;
+
+  /* every board is one section, so the separator only adds a line and its margin above the wall */
+  & > [id^="group-separator-"] {
+    display: none !important;
+  }
+  /* view-only, like the hidden Edit / Remove toolbar: the add-pin tile's cell goes, so no slot stays empty */
+  .pinboard-group > [class*="MuiGrid-item"]:has(.add-pin-btn) {
+    display: none !important;
+  }
+  /* the grid container's negative margin offsets the page's padding; the container now sets the inset */
+  .pinboard-group {
+    margin: 0 !important;
+    width: 100% !important;
+  }
+
   /* grid: one tile per column slot */
   .pinboard-group > [class*="MuiGrid-item"] {
     flex: 0 0 calc(100% / var(--tw-cols)) !important;
