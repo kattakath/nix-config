@@ -491,6 +491,28 @@ in
           gojhcdgcpbpfigcaejpfhfegekdgiblk = false;
         };
       };
+      # Opera's built-in User CSS: a thumbnail-grid layout for Pinboards (columns by width,
+      # hover title, icon-only toolbar), on a board's Default layout only: Spacious and Dense
+      # stay native (the CSS header says why). Generic layout code, no boards or titles.
+      # `addStyle` stores nothing on Opera 142; this key, written while Opera is closed, is
+      # what Opera loads at startup. The shape is the one Opera accepted, matched against
+      # the live file 2026-12-22. `matches` is Opera's own product origin, not a site of
+      # the user's. Neither Preferences file's protection.macs names user_styles
+      # (measured 2026-12-22), so the edit is accepted.
+      # The merge's `*` replaces arrays whole, so this OWNS user_styles.styles: a style
+      # added in Opera's UI is dropped on the next activate. Declare it here instead.
+      user_styles = {
+        enabled = true;
+        styles = [
+          {
+            type = "UserDefined";
+            id = "pinboard-thumbwall";
+            domain = "pinboard.opera.com";
+            matches = [ "https://pinboard.opera.com/*" ];
+            style = builtins.readFile ./opera-pinboard.css;
+          }
+        ];
+      };
     };
   };
 
