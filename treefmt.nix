@@ -22,6 +22,18 @@ _:
 
     # Removes unused bindings / dead let-expressions (`deadnix --edit`).
     deadnix.enable = true;
+
+    # CSS: the Opera User CSS files only (an ALLOWLIST, like every rewriter here). The
+    # pinned module's default `includes` also takes *.md, *.yml, *.js and more, and
+    # treefmt globs match at any depth, so it would reformat sites/ trees in the LIVE
+    # closure and hook JavaScript. Setting the option replaces that default.
+    # Rejected: biome. Its treefmt-nix module defaults to `formatCommand = "check"`
+    # (lint plus fix), a checker in a formatter slot (see SCOPE above), and its own
+    # default includes are just as wide.
+    prettier = {
+      enable = true;
+      includes = [ "modules/home/*.css" ];
+    };
   };
 
   # NOT enabled, and both for the same reason: a treefmt formatter REWRITES, and
