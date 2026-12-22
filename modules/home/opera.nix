@@ -152,7 +152,7 @@ let
       # opera-pinboards picks the board and opera-bookmarks resolves its URL (both on PATH via
       # local.opera.bookmarks); the token never leaves the check's process.
       export OPERA_PINBOARDS_THUMB_HIDE=${lib.escapeShellArg thumbHide}
-      exec${lib.getExe opera-cdp} exec -- node ${../../packages/opera-pinboard-check.mjs} ${pkgs.writeText "${pinboardStyle.id}.css" (renderStyle pinboardStyle)} "$@"
+      exec ${lib.getExe opera-cdp} exec -- node ${../../packages/opera-pinboard-check.mjs} ${pkgs.writeText "${pinboardStyle.id}.css" (renderStyle pinboardStyle)} "$@"
     '';
   };
 
