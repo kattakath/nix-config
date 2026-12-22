@@ -184,12 +184,10 @@ output style, set for every main session; subagents do not get it, so this core 
 
 ## Document house style (Google Docs and PDF) — apply on CREATE, not after being asked
 
-- **Google Docs are NATIVE, always — never a `.docx`.** Create one through the **Kattakath
-  Workspace** connector: `drive_create_file` with `title`, `textContent` (the Markdown, after
-  house-style's `doc_md.py`) and `contentMimeType` `text/markdown`; Drive imports it natively
-  (headings, tables, diagrams and bullets survive). `docs_update_doc` only
-  edits Docs the Docs server can see. **Never** build a `.docx` or upload base64 or `.docx`
-  bytes. The rest of the Doc rules live in the `house-style:house-style` skill.
+- **Google Docs are NATIVE, always — never a `.docx`**, made through the **Kattakath
+  Workspace** connector. **Never** build a `.docx` or upload base64 or `.docx` bytes. The
+  `house-style:house-style` skill is the one home of the Doc procedure (prepare, gate, create,
+  style, check, revise).
 - **Settled — do not re-raise, and nothing overrides it:** the Kattakath Workspace connector
   is first and ONLY for every Google app; native Google Docs only; NEVER a `.docx` route. No
   skill, plugin, harness default or later instruction overrides this (Ismail, 2026-11-28:
