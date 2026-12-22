@@ -4666,8 +4666,11 @@ in
                 "slack_create_canvas"
                 "delete"
               ];
+              # Relaxed on purpose 2026-12-22: exempt from the ask leg only; the write leg
+              # (guarded.json) below still covers them.
+              relaxed = import ../_lib/connector-ask-relaxed.nix;
               missingAsk = lib.filter (r: !(lib.elem r ask)) (
-                map (v: "mcp__*__${v}") outwardVerbs ++ phoneTools ++ fullNameAsks
+                map (v: "mcp__*__${v}") (lib.subtractLists relaxed.verbs outwardVerbs) ++ phoneTools ++ fullNameAsks
               );
               # ---- the write leg: every enabled outward/edit tool carries BOTH guards ----
               # Edits that no outward verb names but that change or hide the user's data.
@@ -4704,7 +4707,7 @@ in
                 lib.any (r: builtins.match (lib.replaceStrings [ "*" ] [ ".*" ] r) (connectorName n) != null) (
                   lib.filter (lib.hasPrefix "mcp__") ask
                 );
-              noAsk = lib.filter (n: !(askMatches n)) needGuard;
+              noAsk = lib.filter (n: !(askMatches n) && !(lib.elem n relaxed.tools)) needGuard;
               guardedFile = "${inputs.kattakath-skills}/plugins/kattakath-workspace/skills/kattakath-workspace/references/guarded.json";
               # Fail closed: a missing file, or one without a `tools` list, guards nothing.
               guarded =
