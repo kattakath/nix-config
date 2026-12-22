@@ -407,7 +407,9 @@ in
 
     # Claude Code unrestricted inside agent-sandbox.nix, one `asb-<name>` per repo; the host
     # keeps its own guardrails. App: kattakath-agent-sandbox (contents + PR write, no ruleset
-    # bypass), installed only on the repos below. Why: modules/home/agent-sandbox.nix.
+    # bypass), public ("Any account") so one App serves both owners: installed on exactly the
+    # fleet repos below, one installation per owner (operator decision 2026-12-22). Why:
+    # modules/home/agent-sandbox.nix.
     local.agentSandbox = {
       enable = true;
       app = {
@@ -417,17 +419,61 @@ in
         keychainService = "github-app:kattakath-agent-sandbox:key";
       };
       claudeTokenService = "claude:personal:oauth";
-      repos.nix-apify = {
-        repo = "kattakath/nix-apify";
-        extraDomains = {
-          "cache.nixos.org" = [
-            "GET"
-            "HEAD"
-          ];
-          "pypi.org" = [ "GET" ];
-          "files.pythonhosted.org" = [ "GET" ];
-        };
-      };
+      # One asb-<name> per fleet repo, DERIVED from the fleet manifest (its one source).
+      # Egress beyond GitHub + Anthropic comes from each repo's lockfiles (survey
+      # 2026-12-22): npm for package-lock.json repos, PyPI for pyproject/requirements repos.
+      # No cache.nixos.org: Nix is off inside the sandbox (allowNix needs this Mac's user
+      # out of trusted-users; operator decision 2026-12-22), so PR CI runs the flake checks.
+      repos =
+        let
+          npm = {
+            domains."registry.npmjs.org" = [ "GET" ];
+            packages = [ ];
+          };
+          pypi = {
+            domains = {
+              "pypi.org" = [ "GET" ];
+              "files.pythonhosted.org" = [ "GET" ];
+            };
+            packages = [
+              pkgs.python3
+              pkgs.uv
+            ];
+          };
+          toolchain = {
+            skills = npm;
+            userscripts = npm;
+            jsonresume-connect = npm;
+            scrape-harness = pypi;
+            nix-apify = pypi;
+            apify-structured-data = pypi;
+          };
+          manifest = lib.concatMap (
+            l:
+            let
+              m = builtins.match "github\\.com/([^/ ]+/[^ #]+).*" l;
+            in
+            lib.optional (m != null) (builtins.head m)
+          ) (lib.splitString "\n" (builtins.readFile ../.claude/skills/fleet-doctor/fleet-repos.txt));
+        in
+        lib.listToAttrs (
+          map (
+            repo:
+            let
+              name = lib.removePrefix "." (baseNameOf repo);
+              t =
+                toolchain.${name} or {
+                  domains = { };
+                  packages = [ ];
+                };
+            in
+            lib.nameValuePair name {
+              inherit repo;
+              extraDomains = t.domains;
+              extraPackages = t.packages;
+            }
+          ) manifest
+        );
     };
 
     # Double-entry ledger toolchain for the beancount plugin (kattakath/skills). No agent:
