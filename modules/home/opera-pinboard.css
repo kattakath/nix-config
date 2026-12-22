@@ -104,9 +104,9 @@ html {
         border: 0 !important;
       }
     }
-    /* "Add tabs": the right group's last button (no stable attribute of its own; the others carry a broken
-       aria-label). Hidden like every Add affordance: the Default wall is view-only. */
-    & > div > div:last-child > button:last-of-type {
+    /* "Add tabs", hidden like every Add affordance (the Default wall is view-only). Matched by its icon's
+       path: the header's buttons share their classes, and three carry the same broken aria-label. */
+    button:has(path[d^="m8.96447 18.17"]) {
       display: none !important;
     }
     /* the board title truncates instead of wrapping or pushing the buttons */
