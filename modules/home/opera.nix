@@ -286,7 +286,20 @@ in
       })
     ];
 
-    home.sessionVariables = lib.mkIf rd.enable { OPERA_CDP_PORT = toString rd.port; };
+    home.sessionVariables = lib.mkMerge [
+      (lib.mkIf rd.enable { OPERA_CDP_PORT = toString rd.port; })
+      {
+        # opera-pinboards >= 1.7.0 hides these in its own capture tab, so a board thumbnail
+        # shows only the wall: the Default board's floating Back and Layout buttons, matched by
+        # icon path like the style's own button rules (one source: the style lives here too)
+        OPERA_PINBOARDS_THUMB_HIDE = lib.concatStringsSep ", " (
+          map (d: ''header button:has(path[d^="${d}"])'') [
+            "m19.5 13c.2761"
+            "m15.8567 2.563"
+          ]
+        );
+      }
+    ];
 
     # No login agent: Opera starts WITHOUT CDP. The only agent is the optional idle
     # closer. arg0 is nix-opera-cdp-idle (./launchd-launcher.nix). It never restarts
