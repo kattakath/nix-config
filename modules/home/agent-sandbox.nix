@@ -1,0 +1,223 @@
+{
+  config,
+  lib,
+  pkgs,
+  agent-sandbox,
+  ...
+}:
+# `local.agentSandbox`: Claude Code UNRESTRICTED (bypass mode, zero ask rules) inside
+# agent-sandbox.nix (github:archie-judd/agent-sandbox.nix, MIT), one wrapper per fleet repo.
+#
+# WHY THIS BASE (operator pick 2026-12-22, after a desk survey + a trial on this Mac): it was
+# the only candidate that passed boot / egress-deny / credential-injection / git-scope with
+# no daemon, VM, sudo or vendor sign-in, and it is a Nix library. Rejected: NVIDIA OpenShell
+# (its current macOS release ships no VM driver; nixpkgs has a pre-0.1 CLI), Docker sbx
+# (proprietary, sign-in, no Nix package), Anthropic srt (experimental masking), Apple
+# `container` and microvm.nix (no egress or credential layer). WEAKEST ASSUMPTION: a Seatbelt
+# process sandbox (host kernel, shared localhost) is enough. Keep host-local services off
+# the sandbox's reach: `allowedHostPorts` stays at its default `[ ]`.
+#
+# What each `asb-<name>` does, on the HOST, before the sandbox starts:
+#   - clones the repo over HTTPS into its own work dir (never the operator's checkout);
+#   - mints a 1 h GitHub App installation token scoped to that ONE repo
+#     (`nix-gh-app-token`, key read from the Keychain through a pipe, never a file);
+#   - hands it and the Claude setup-token to the proxy as `injectedCredentials`: the
+#     sandbox sees placeholders only, and the values never enter /nix/store.
+# WHO MAY LAUNCH (operator decision 2026-12-22): Claude sessions may run `asb-<name>`; the
+# token goes from the minter straight into the proxy's stdin and is never printed. The
+# minter prints a LIVE token, so it is OFF PATH (referenced by store path only) and
+# `Bash(nix-gh-app-token*)` is denied in both tiers (claude-guardrails.nix, managed).
+# This is the "use, don't display" wrapper the secret-reveal deny's comment allows.
+# Inside: its own CLAUDE_CONFIG_DIR (never the host ~/.claude), bypass mode, claude.ai
+# connectors OFF, egress limited to Anthropic's API and this repo's paths on GitHub.
+# Work lands branch -> PR -> merge queue: the App is on no ruleset bypass list, so its
+# push to the default branch is rejected (measured in the rollout).
+#
+# TOKEN LIFETIME: the proxy reads credentials once at start (agent-sandbox.nix
+# src/proxy/main.go `readCredentials(os.Stdin)`), so the App token dies after 1 h.
+# Relaunch (`asb-<name> --continue` resumes the conversation) mints a fresh one; an
+# upstream credential-refresh change is the planned fix.
+let
+  cfg = config.local.agentSandbox;
+  sbx = import "${agent-sandbox}" { inherit pkgs; };
+  stateDir = "${config.xdg.stateHome}/agent-sandbox";
+
+  # Host-side minter. Usage: nix-gh-app-token jwt|token <app-id> <keychain-service> [owner/repo]
+  ghAppToken = pkgs.writeShellApplication {
+    name = "nix-gh-app-token";
+    runtimeInputs = [
+      pkgs.openssl
+      pkgs.curl
+      pkgs.jq
+      pkgs.coreutils
+    ];
+    # `secret` is the fleet's Keychain CLI, from the user PATH (modules/home/default.nix).
+    text = ''
+      mode=$1 app=$2 svc=$3
+      b64url() { base64 -w0 | tr '+/' '-_' | tr -d '='; }
+      now=$(date +%s)
+      hdr=$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)
+      pay=$(printf '{"iat":%d,"exp":%d,"iss":"%s"}' $((now - 60)) $((now + 540)) "$app" | b64url)
+      sig=$(printf '%s.%s' "$hdr" "$pay" |
+        openssl dgst -sha256 -sign <(secret reveal "$svc" | base64 -d) | b64url)
+      jwt="$hdr.$pay.$sig"
+      api() { curl -fsS -H "Authorization: Bearer $jwt" -H 'Accept: application/vnd.github+json' "$@"; }
+      case "$mode" in
+      jwt) printf '%s\n' "$jwt" ;;
+      token)
+        repo=$4
+        inst=$(api "https://api.github.com/repos/$repo/installation" | jq -r .id)
+        api -X POST -d "$(jq -n --arg r "''${repo#*/}" \
+          '{repositories: [$r], permissions: {contents: "write", pull_requests: "write"}}')" \
+          "https://api.github.com/app/installations/$inst/access_tokens" | jq -r .token
+        ;;
+      *)
+        echo "usage: nix-gh-app-token jwt|token <app-id> <keychain-service> [owner/repo]" >&2
+        exit 64
+        ;;
+      esac
+    '';
+  };
+
+  botEmail = "${toString cfg.app.botUserId}+${cfg.app.slug}[bot]@users.noreply.github.com";
+
+  mkRepoSandbox =
+    name: r:
+    let
+      work = "${stateDir}/work/${name}";
+      claudeDir = "${stateDir}/claude/${name}";
+      inner = sbx.mkSandbox {
+        pkg = config.local.claudeProfiles.package;
+        binName = "claude";
+        outName = "asb-${name}-inner";
+        allowedPackages = sbx.commonTools ++ [ pkgs.gh ] ++ r.extraPackages;
+        workspaceDir = work;
+        rwDirs = [ claudeDir ];
+        env = {
+          CLAUDE_CONFIG_DIR = claudeDir;
+          ENABLE_CLAUDEAI_MCP_SERVERS = "false";
+          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = "1";
+          GIT_AUTHOR_NAME = "${cfg.app.slug}[bot]";
+          GIT_AUTHOR_EMAIL = botEmail;
+          GIT_COMMITTER_NAME = "${cfg.app.slug}[bot]";
+          GIT_COMMITTER_EMAIL = botEmail;
+        };
+        injectedCredentials = {
+          CLAUDE_CODE_OAUTH_TOKEN = {
+            secret = "$(secret reveal ${cfg.claudeTokenService})";
+            placeholder = "sk-ant-oat01-dummy";
+            hosts."api.anthropic.com".scheme = "bearer";
+          };
+          GH_TOKEN = {
+            secret = "$(${lib.getExe ghAppToken} token ${toString cfg.app.id} ${cfg.app.keychainService} ${r.repo})";
+            placeholder = "ghs_placeholder";
+            hosts = {
+              "api.github.com".scheme = "bearer";
+              "github.com" = {
+                scheme = "basic";
+                username = "x-access-token";
+              };
+            };
+          };
+        };
+        # P4 is opt-in upstream, so it is set explicitly. Path rules pin GitHub to this repo.
+        allowedDomains = {
+          "api.anthropic.com" = "*";
+          "api.github.com" = [
+            "GET"
+            "HEAD"
+          ];
+          "api.github.com/graphql" = [ "POST" ];
+          "api.github.com/repos/${r.repo}" = "*";
+          "github.com/${r.repo}.git" = [
+            "GET"
+            "POST"
+          ];
+        }
+        // r.extraDomains;
+      };
+    in
+    pkgs.writeShellApplication {
+      name = "asb-${name}";
+      runtimeInputs = [ pkgs.git ];
+      text = ''
+        mkdir -p ${lib.escapeShellArg claudeDir}
+        if [ ! -d ${lib.escapeShellArg work}/.git ]; then
+          git clone https://github.com/${r.repo}.git ${lib.escapeShellArg work}
+        fi
+        cd ${lib.escapeShellArg work}
+        exec ${lib.getExe' inner "asb-${name}-inner"} "$@"
+      '';
+    };
+in
+{
+  options.local.agentSandbox = {
+    enable = lib.mkEnableOption "`sbx-<name>`: Claude Code in bypass mode inside agent-sandbox.nix, per repo";
+    app = {
+      id = lib.mkOption {
+        type = lib.types.int;
+        description = "The sandbox GitHub App's id (on no ruleset bypass list; contents + pull_requests write).";
+      };
+      slug = lib.mkOption {
+        type = lib.types.str;
+        description = "The App's slug; its bot commits as `<slug>[bot]`.";
+      };
+      botUserId = lib.mkOption {
+        type = lib.types.int;
+        description = "The `<slug>[bot]` user's id, for the noreply commit email.";
+      };
+      keychainService = lib.mkOption {
+        type = lib.types.str;
+        description = "Keychain item (via `secret`) holding the App's private key, base64 on one line.";
+      };
+    };
+    claudeTokenService = lib.mkOption {
+      type = lib.types.str;
+      description = "Keychain item holding a `claude setup-token` token for sandboxed sessions.";
+    };
+    repos = lib.mkOption {
+      default = { };
+      description = "One `sbx-<name>` per entry. The App must be installed on each repo.";
+      type = lib.types.attrsOf (
+        lib.types.submodule {
+          options = {
+            repo = lib.mkOption {
+              type = lib.types.strMatching "[A-Za-z0-9._-]+/[A-Za-z0-9._-]+";
+              description = "`owner/name` on github.com.";
+            };
+            extraPackages = lib.mkOption {
+              type = lib.types.listOf lib.types.package;
+              default = [ ];
+              description = "Tools beyond agent-sandbox's `commonTools` and `gh`.";
+            };
+            extraDomains = lib.mkOption {
+              type = lib.types.attrsOf lib.types.anything;
+              default = { };
+              description = "More `allowedDomains` entries (domain or domain/path -> `\"*\"` or methods).";
+            };
+          };
+        }
+      );
+    };
+  };
+
+  config = lib.mkIf cfg.enable {
+    home.packages = lib.mapAttrsToList mkRepoSandbox cfg.repos;
+    # Bypass mode inside the sandbox only: this settings file lives in each sandbox's own
+    # CLAUDE_CONFIG_DIR, never the host's. The host keeps its 77 ask rules and every deny.
+    xdg.stateFile = lib.mapAttrs' (
+      name: _:
+      lib.nameValuePair "agent-sandbox/claude/${name}/settings.json" {
+        text = builtins.toJSON {
+          permissions.defaultMode = "bypassPermissions";
+          skipDangerousModePermissionPrompt = true;
+          # No AI attribution on commits or PRs (claude/CLAUDE.md § Git authorship). The
+          # host's one setting, read here: this CLAUDE_CONFIG_DIR never sees the host's.
+          # Measured 2026-12-22: without it the sandbox added a Co-Authored-By trailer
+          # and a PR footer.
+          inherit (config.programs.claude-code.settings) attribution;
+        };
+      }
+    ) cfg.repos;
+  };
+}

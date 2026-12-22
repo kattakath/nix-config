@@ -236,6 +236,14 @@
       url = "github:vercel-labs/agent-skills";
       flake = false;
     };
+    agent-sandbox = {
+      # agent-sandbox.nix (MIT): Seatbelt/bubblewrap sandbox + credential-injecting egress
+      # proxy for coding agents; modules/home/agent-sandbox.nix imports its default.nix with
+      # OUR pkgs, so `flake = false` keeps its own nixpkgs out of the lock. Third-party:
+      # pinned to a release tag, bumped by PR.
+      url = "github:archie-judd/agent-sandbox.nix/v6.2.1";
+      flake = false;
+    };
     # ---- THIS OPERATOR'S OWN agent resources (source-only, flake = false) -----
     # Pinned exactly like the third-party `agent-skills-*` above. OUT OF TREE, unlike
     # the ADR-002 capsules: Claude Code loads them, not Nix, and they are useful to
