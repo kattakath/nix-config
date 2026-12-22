@@ -115,7 +115,7 @@ in
       export PATH="${pkgs.git}/bin:$PATH"
       if [ ! -d "${config.home.homeDirectory}/.qwen/extensions/page-tools" ]; then
         ${lib.getExe pkgs.qwen-code} extensions install \
-          https://github.com/kattakath/skills:page-tools --auto-update --consent 2>&1 || true
+          ${(import ../_lib/skills-marketplace.nix).url}:page-tools --auto-update --consent 2>&1 || true
       fi
     '';
   };

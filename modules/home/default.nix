@@ -593,7 +593,7 @@ in
     #
     # Adding or changing a plugin = a merge IN THAT REPO; nothing to list here.
     kattakath = {
-      source = lib.mkDefault "https://github.com/kattakath/skills.git";
+      source = lib.mkDefault "${(import ../_lib/skills-marketplace.nix).url}.git";
       # The `stable` release channel: kattakath/skills' validate.yml `promote-stable`
       # fast-forwards it to every main push whose `gate` is green, so a red push never
       # reaches this Mac. Operator 2026-11-25: own marketplaces auto-update on `stable`.

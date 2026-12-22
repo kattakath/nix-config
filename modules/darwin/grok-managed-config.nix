@@ -101,7 +101,7 @@ let
     marketplace.sources = [
       {
         name = "kattakath";
-        git = "https://github.com/kattakath/skills.git";
+        git = "${(import ../_lib/skills-marketplace.nix).url}.git";
       }
     ];
 
