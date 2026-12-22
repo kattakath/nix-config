@@ -147,6 +147,8 @@ Smaller, single-purpose CLIs:
   `checks.<system>.opera-cdp` counts relaunches against a stub Opera. Every relaunch
   snapshots the tabs first (`opera-cdp-tabs.js`) and reopens any that do not come back.
   `exec` exits 75 when no lease was obtained.
+- **`opera-devtools-mcp.nix`** — chrome-devtools-mcp attached to Opera; attach only, never relaunches
+  (`checks.<system>.opera-devtools-mcp`).
 - **`opera-bookmarks.nix`** — `opera-bookmarks` on the user PATH (LaunchAgents, shells): a
   wrapper that runs the marketplace-installed plugin copy, else the flake pin.
 - **The media packages are NOT here — they are in the `media-cli` capsule.** Every media
