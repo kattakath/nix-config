@@ -1558,32 +1558,45 @@ in
                   ${pkgs.callPackage ../../packages/raspberry-wifi-conf.nix { }}/bin/raspberry-wifi-conf
               '';
 
-          # ---- opera-prefs-drift-user-styles: drift sees the Pinboard User CSS ----------
+          # ---- opera-prefs-drift-user-styles: every declared User CSS, rendered and watched --
           #
-          # modules/home/default.nix declares Opera's user_styles (an array, owned whole by
-          # the merge). This runs the macos drift tool itself, the one on PATH, against
-          # two scratch files: the declared prefs must read in sync, and a file whose style
-          # lost its last byte must exit 2 naming user_styles.styles.0.style. It also pins
-          # the generated JSON's style to the repo CSS byte for byte.
+          # local.opera.userStyles renders each entry into Opera's user_styles (array, owned
+          # whole by the merge). For EVERY entry this re-derives the marker from the file's
+          # own sha256 (outside Nix's hashFile) and pins the body after it to the file byte
+          # for byte, then runs the macos drift tool on PATH: the declared prefs read in
+          # sync, and a style missing its last byte exits 2 naming that entry's path.
           opera-prefs-drift-user-styles =
             let
               hm = config.flake.darwinConfigurations.macos.config.home-manager.users.${loginName};
               drifts = builtins.filter (p: (p.name or "") == "opera-prefs-drift") hm.home.packages;
               declared = (pkgs.formats.json { }).generate "opera-preferences.json" hm.local.opera.preferences;
+              entries = lib.imap0 (i: s: {
+                inherit i;
+                inherit (s) id;
+                inherit (s) file;
+              }) hm.local.opera.userStyles;
             in
             assert lib.assertMsg (
               drifts != [ ]
             ) "opera-prefs-drift is not in macos's home.packages (modules/home/opera.nix).";
+            assert lib.assertMsg (
+              entries != [ ]
+            ) "macos declares no local.opera.userStyles; this check has nothing to watch.";
             pkgs.runCommand "opera-prefs-drift-user-styles" { nativeBuildInputs = [ pkgs.jq ]; } ''
               drift=${lib.getExe (builtins.head drifts)}
-              jq -j '.user_styles.styles[0].style' ${declared} | cmp - ${../home/opera-pinboard.css}
               "$drift" ${declared}
-              jq '.user_styles.styles[0].style |= .[:-1]' ${declared} > changed.json
-              rc=0; "$drift" changed.json > report.txt || rc=$?
-              cat report.txt
-              [ "$rc" = 2 ] || { echo "expected exit 2, got $rc"; exit 1; }
-              grep -qx '  user_styles.styles.0.style' report.txt
-              echo "ok opera-prefs-drift covers user_styles" > "$out"
+              ${lib.concatMapStrings (e: ''
+                style=$(jq -j '.user_styles.styles[${toString e.i}].style' ${declared}; printf x); style=''${style%x}
+                want="html { --user-style-${e.id}: \"$(sha256sum ${e.file} | cut -c1-12)\"; }"
+                [ "$(printf %s "$style" | head -n1)" = "$want" ] || { echo "${e.id}: marker is not the file's hash"; exit 1; }
+                printf %s "$style" | tail -n +2 | cmp - ${e.file}
+                jq '.user_styles.styles[${toString e.i}].style |= .[:-1]' ${declared} > changed.json
+                rc=0; "$drift" changed.json > report.txt || rc=$?
+                [ "$rc" = 2 ] || { cat report.txt; echo "${e.id}: expected exit 2, got $rc"; exit 1; }
+                grep -qx '  user_styles.styles.${toString e.i}.style' report.txt
+                echo "ok ${e.id}: marker = file hash, body = file, drift sees a change" >> "$out"
+              '') entries}
+              cat "$out"
             '';
         }
         // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
