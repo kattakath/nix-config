@@ -13,12 +13,24 @@ const css = readFileSync(process.argv[2], "utf8");
 const port = process.env.OPERA_CDP_PORT || "9222";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// The pinboard bookmark root lists the boards; its edit URLs carry tokens, so the list is read here and never
-// echoed. Switch to the token-redacting `opera-pinboards boards --json` once that plugin ships.
-const boards = JSON.parse(execFileSync("opera-bookmarks", ["ls", "pinboard", "--json"], { encoding: "utf8" }))
-  .map((b) => b.url)
-  .filter((u) => typeof u === "string" && /^https:\/\/pinboard\.opera\.com\/(edit|view)\//.test(u));
-if (!boards.length) { console.error("opera-pinboard-check: no board in Opera's pinboard bookmark root"); process.exit(3); }
+// The board is PICKED from `opera-pinboards boards --json` (no tokens): Default layout, most pins first.
+// Only the edit page renders `main.default-layout` (a token-free /view/<id> page has no layout class, so
+// the sheet's rules match nothing there; measured 2026-12-22), so the picked board's edit URL, which
+// carries its token, is resolved by bookmarkId inside this process and never printed. opera-bookmarks
+// 2.1+ masks tokens unless --unmasked; an older one has no such flag and does not mask.
+const picked = JSON.parse(execFileSync("opera-pinboards", ["boards", "--json"], { encoding: "utf8" }))
+  .filter((b) => b.layout === "default" && b.pins > 0)
+  .sort((a, b) => b.pins - a.pins);
+if (!picked.length) { console.error("opera-pinboard-check: no Default-layout board with pins"); process.exit(3); }
+const marks = (() => {
+  const ls = (extra) => JSON.parse(execFileSync("opera-bookmarks", ["ls", "pinboard", "--json", ...extra], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
+  const plain = ls([]);
+  return plain.some((m) => String(m.url).includes("<token>")) ? ls(["--unmasked"]) : plain;
+})();
+const boards = picked
+  .map((b) => marks.find((m) => m.id === b.bookmarkId)?.url)
+  .filter((u) => typeof u === "string" && /^https:\/\/pinboard\.opera\.com\/edit\//.test(u));
+if (!boards.length) { console.error("opera-pinboard-check: no edit URL for the picked boards"); process.exit(3); }
 
 const ver = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
 const ws = new WebSocket(ver.webSocketDebuggerUrl);

@@ -41,6 +41,7 @@ let
   cfg = config.local.opera.bookmarks;
   rd = config.local.opera.remoteDebugging;
   pluginDir = "${kattakath-skills}/plugins/opera-bookmarks";
+  operaBookmarks = pkgs.callPackage ../../packages/opera-bookmarks.nix { src = pluginDir; };
   schemaFile = "${pluginDir}/config.schema.json";
   schema = builtins.fromJSON (builtins.readFile schemaFile);
 
@@ -138,7 +139,17 @@ in
         home.sessionVariables.OPERA_BOOKMARKS_NODE = "${pkgs.nodejs_22}/bin/node";
         # On the user PATH for callers outside Claude sessions (LaunchAgents, shells):
         # a wrapper around the pinned plugin's launcher (../../packages/opera-bookmarks.nix).
-        home.packages = [ (pkgs.callPackage ../../packages/opera-bookmarks.nix { src = pluginDir; }) ];
+        home.packages = [
+          operaBookmarks
+          # Its sibling plugin's CLI (Pinboards: boards, layout, thumbnails), which lists
+          # boards through opera-bookmarks; same wrapper shape (../../packages/opera-pinboards.nix).
+          (pkgs.callPackage ../../packages/opera-pinboards.nix {
+            opera-bookmarks = operaBookmarks;
+            src = "${kattakath-skills}/plugins/opera-pinboards";
+            bookmarksSrc = pluginDir;
+          })
+        ];
+        home.sessionVariables.OPERA_PINBOARDS_NODE = "${pkgs.nodejs_22}/bin/node";
       }
 
       # Follow the launcher's port (one source), unless set by hand.
