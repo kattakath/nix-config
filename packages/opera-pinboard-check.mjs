@@ -7,12 +7,13 @@
 // selector of a list on its own), how many elements it matches, the key geometry, then the v17 benchmark: one
 // `BENCH PASS|FAIL` line per metric and width, real pointer and Tab events included.
 // Exit 0 all pass; 2 a rule matched 0 elements (Opera likely renamed a class); 3 no Default board, or a capture is
-// queued; 4 a benchmark row fails; 1 any other failure. Board URLs carry tokens: they never leave this process.
+// queued; 4 a benchmark row fails; 5 a row says WAIT (the page moved mid-run: re-run); 1 any other failure. Board
+// URLs carry tokens: they never leave this process. PB_TRACE=1 logs navigation and a page snapshot per bench step.
 import { readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 
 if (process.argv.includes("--help") || process.argv.includes("-h")) {
-  console.log(readFileSync(new URL(import.meta.url), "utf8").split("\n").filter((l) => l.startsWith("//")).slice(0, 10).map((l) => l.slice(3)).join("\n"));
+  console.log(readFileSync(new URL(import.meta.url), "utf8").split("\n").filter((l) => l.startsWith("//")).slice(0, 11).map((l) => l.slice(3)).join("\n"));
   process.exit(0);
 }
 
@@ -72,7 +73,13 @@ const ver = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
 const ws = new WebSocket(ver.webSocketDebuggerUrl);
 await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
 let id = 0; const pend = new Map();
-ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && pend.has(d.id)) { const { r, j } = pend.get(d.id); pend.delete(d.id); d.error ? j(new Error(d.error.message)) : r(d.result); } };
+// PB_TRACE=1: navigation events and a page snapshot per bench step. A URL is compared, never printed (tokens).
+const TRACE = !!process.env.PB_TRACE; let startPath = null; const t0 = Date.now();
+const same = (u) => { try { return new URL(u).pathname === startPath; } catch { return null; } };
+ws.onmessage = (m) => { const d = JSON.parse(m.data);
+  if (TRACE && d.method?.startsWith("Page.") && /avigat/.test(d.method)) { const u = d.params.url ?? d.params.frame?.url;
+    console.log(`TRACE +${Date.now() - t0}ms ${d.method}${d.params.frame?.parentId ? " (subframe)" : ""} same-path ${same(u)}${d.params.navigationType ? " " + d.params.navigationType : ""}`); }
+  if (d.id && pend.has(d.id)) { const { r, j } = pend.get(d.id); pend.delete(d.id); d.error ? j(new Error(d.error.message)) : r(d.result); } };
 const send = (method, params = {}, sessionId) => new Promise((r, j) => { const i = ++id; pend.set(i, { r, j }); ws.send(JSON.stringify({ id: i, method, params, sessionId })); });
 
 // In the page: the wall's geometry. header = the app bar's height; buttons = its buttons in DOM order as left:WxH (a hidden one reads 0:0x0); top/inset = the first card's offset from the
@@ -234,6 +241,14 @@ function probeBands(urls) {
 
 async function bench(ev, sessionId, rows) {
   const out = []; const row = (metric, at, pass, detail) => out.push({ metric, at, pass, detail });
+  const mark = async (step) => { if (!TRACE) return; const s = await call(ev, (c) => ({ path: location.pathname, main: document.querySelector("main")?.className ?? null,
+    cards: document.querySelectorAll(c).length, overview: !!document.querySelector(".pinboard-card, .pinboard-list-item"), focus: document.activeElement?.tagName.toLowerCase() ?? null,
+    nav: (window.__pbNav ?? []).splice(0) }), CARD);
+    console.log(`TRACE +${Date.now() - t0}ms ${step}: same-path ${s.path === startPath}, main ${s.main}, cards ${s.cards}, overview ${s.overview}, focus ${s.focus}${s.nav.length ? ", history " + JSON.stringify(s.nav) : ""}`); };
+  if (TRACE) await call(ev, () => { window.__pbNav = []; for (const k of ["pushState", "replaceState"]) { const f = history[k].bind(history);
+    history[k] = (st, t, u) => { window.__pbNav.push(k + " " + (new Error().stack.split("\n").slice(2, 4).map((l) => l.trim().slice(0, 60)).join(" < "))); return f(st, t, u); }; }
+    addEventListener("popstate", () => window.__pbNav.push("popstate")); });
+  await mark("bench start");
   const width = async (w) => { await send("Emulation.setDeviceMetricsOverride", { width: w, height: 900, deviceScaleFactor: 2, mobile: false }, sessionId); await sleep(700); };
   // real input: :hover needs a pointer, and :focus-visible matches reliably only after a key press
   const mouse = (x, y) => send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }, sessionId);
@@ -242,16 +257,23 @@ async function bench(ev, sessionId, rows) {
     if (!LIST) { const fi = p.fabIns; // operator, 2026-12-22: the same top/side space for both buttons, on every screen
       row("button insets equal", w, !!fi && fi.every((v) => v === fi[0]), fi ? `left button top/left ${fi[0]}/${fi[1]}px, right button top/right ${fi[2]}/${fi[3]}px` : "buttons missing"); }
     const want = w >= 900 ? 3 : w >= 600 ? 2 : 1; row("columns", w, w >= 900 ? p.columns >= 1 && p.columns <= 3 : p.columns === want, `${p.columns} (want ${w >= 900 ? "<= 3" : want})`); }
+  // the tab can leave the board mid-run (seen 2 of 14 runs, both within minutes of an Opera relaunch; cause not
+  // found): every later row would measure another page, so they report WAIT instead of FAIL
+  const left = () => LIST ? false : call(ev, (p, c) => location.pathname !== p || !document.querySelector(c), startPath, CARD);
   for (const w of BENCH_WIDTHS) {
-    await width(w);
+    await width(w); await mark(`width ${w}`);
+    if (await left()) { row("the board stayed open", w, "wait", "the tab left the board during the run: re-run"); break; }
     const p = await call(ev, probePage, CARD, LIST);
     if (!LIST) row("chrome above the wall", w, p.headerH === 0 && p.top <= 2 * p.gap && p.headerBg === "rgba(0, 0, 0, 0)", `header ${p.headerH}px, background ${p.headerBg}, first card at ${p.top}px (one gutter = 2 x --tw-gap = ${2 * p.gap}px)`);
     const targets = await call(ev, probeTargets, CARD); let focus = 0;
     for (const [, , i] of targets) focus += await call(ev, probeShift, i);
+    await mark(`${w} after the focus pass`);
     row("layout shift on focus", w, Number.isNaN(focus) ? "wait" : focus === 0, Number.isNaN(focus) ? "the board changed during the pass: re-run" : `${targets.length} targets: ${Math.round(focus)}px`);
     let hover = 0; await call(ev, probeTargets, CARD);
-    for (const [x, y] of targets) { await mouse(x, y); await sleep(250); hover += await call(ev, probeShift, -1); }
-    await mouse(1, 1); await sleep(250);
+    for (const [n, [x, y, i]] of targets.entries()) { await mouse(x, y); await sleep(250); const d = await call(ev, probeShift, -1); hover += d;
+      if (TRACE && (Number.isNaN(d) || d)) await mark(`${w} hover target ${n} (${i >= 0 ? "card/control #" + i : "?"}) at ${Math.round(x)},${Math.round(y)}: shift ${d}`); }
+    await mouse(1, 1); await sleep(250); await mark(`${w} after the hover pass`);
+    if (await left()) { row("the board stayed open", w, "wait", "the tab left the board during the hover pass: re-run"); break; }
     row("layout shift on hover", w, Number.isNaN(hover) ? "wait" : hover === 0, Number.isNaN(hover) ? "the board changed during the pass: re-run" : `${targets.length} targets, a real pointer on each: ${Math.round(hover)}px`);
     const named = Object.entries(p.reach); row("function reachable", w, named.every(([, v]) => v), named.map(([k, v]) => `${k} ${v ? "ok" : "MISSING"}`).join(", "));
     if (!LIST) {
@@ -268,7 +290,7 @@ async function bench(ev, sessionId, rows) {
       const fr = rings.filter((r) => r?.fab);
       row("buttons by Tab, with a ring", w, fr.length === 2 && fr.every((r) => r.visible && r.ring >= 3),
         `${fr.length}/2 reached in ${rings.length} Tab presses, focus-visible ${fr.every((r) => r.visible)}, ring contrast ${fr.map((r) => r.ring + ":1").join(", ")}`);
-      await call(ev, () => { document.activeElement?.blur(); });
+      await call(ev, () => { document.activeElement?.blur(); }); await mark(`${w} after the Tab pass`);
       row("icon contrast (>= 3:1)", w, f.length > 0 && f.every((b) => b.contrast >= 3), f.map((b) => b.contrast + ":1").join(", "));
     }
     const g = await ev(GEOMETRY);
@@ -297,6 +319,7 @@ async function bench(ev, sessionId, rows) {
     const b = await call(ev, probeBands, data); const bad = b.filter((v) => v !== 0);
     row("thumbnail header band", "served", b.length > 0 && bad.length === 0, `${b.length} thumbnails, band rows ${b.join("/")} (-1 = unreadable)`); }
   for (const r of out) console.log(`BENCH ${r.pass === "wait" ? "WAIT" : r.pass ? "PASS" : "FAIL"}  ${String(r.at).padEnd(6)} ${r.metric}: ${r.detail}`);
+  waits = out.filter((r) => r.pass === "wait").length;
   return out.filter((r) => r.pass === false).length;
 }
 
@@ -346,7 +369,7 @@ async function states(ev, sessionId, sheet) {
   return out;
 }
 
-let targetId; let code = 1;
+let targetId; let code = 1; let waits = 0;
 try {
   for (const url of boards) {
     ({ targetId } = await send("Target.createTarget", { url, background: true }));
@@ -360,6 +383,7 @@ try {
     await sleep(1500); if (!LIST) layout = await ev("document.querySelector('main')?.className");
     if (LIST && !layout) { console.error("opera-pinboard-check: the overview never rendered a .pinboard-card (redirected to a board?)"); code = 3; break; }
     if (!LIST && layout !== "default-layout") { await send("Target.closeTarget", { targetId }); targetId = null; continue; }
+    startPath = await ev("location.pathname"); if (TRACE) await send("Page.enable", {}, sessionId);
     const pt = await ev("(() => { const c = [...document.querySelectorAll('" + CARD + "')].find((c) => { const q = c.getBoundingClientRect(); return q.top > 40 && q.bottom < innerHeight - 10; }); if (!c) return null; const q = c.getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; })()");
     if (pt) { await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: pt[0], y: pt[1] }, sessionId); await sleep(800); }
     if (DUMP) { console.log(await ev(DUMP_JS)); code = 0; break; }    const res = await ev(PAGE(css));
@@ -394,7 +418,8 @@ try {
     }
     zero = zero.map(([r]) => r);
     if (zero.length) { console.error(`opera-pinboard-check: ${zero.length} rule(s) matched nothing; Opera may have renamed a class`); code = 2; }
-    else if (fails) { console.error(`opera-pinboard-check: ${fails} benchmark row(s) FAIL`); code = 4; } else code = 0;
+    else if (fails) { console.error(`opera-pinboard-check: ${fails} benchmark row(s) FAIL`); code = 4; }
+    else if (waits) { console.error(`opera-pinboard-check: ${waits} benchmark row(s) WAIT: the page moved during the run; re-run`); code = 5; } else code = 0;
     break;
   }
   if (code === 1) { console.error("opera-pinboard-check: no bookmarked board renders the Default layout"); code = 3; }
