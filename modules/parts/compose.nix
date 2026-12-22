@@ -29,6 +29,7 @@ let
     agent-skills-mac-automation
     agent-skills-vercel-agent
     agent-sandbox
+    superpowers
     kattakath-skills
     ;
 
@@ -110,8 +111,10 @@ let
             agent-skills-excalidraw
             agent-skills-mac-automation
             agent-skills-vercel-agent
-            # agent-sandbox: modules/home/agent-sandbox.nix imports its library.
+            # agent-sandbox: modules/home/agent-sandbox.nix imports its library and loads
+            # superpowers (and kattakath-skills plugins) into the sandbox with --plugin-dir.
             agent-sandbox
+            superpowers
             # kattakath-skills: modules/home/default.nix imports
             # plugins/markup-lsp/servers.nix from it (checks.nix also reads the input).
             kattakath-skills
