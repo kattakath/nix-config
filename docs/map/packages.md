@@ -150,7 +150,8 @@ Smaller, single-purpose CLIs:
 - **`opera-devtools-mcp.nix`** — chrome-devtools-mcp attached to Opera; attach only, never relaunches
   (`checks.<system>.opera-devtools-mcp`).
 - **`opera-bookmarks.nix`** — `opera-bookmarks` on the user PATH (LaunchAgents, shells): a
-  wrapper that runs the marketplace-installed plugin copy, else the flake pin.
+  wrapper that runs the marketplace-installed plugin copy, else the flake pin. `opera-pinboards.nix`:
+  the same for its sibling, each copy paired with its own channel's opera-bookmarks.
 - **The media packages are NOT here — they are in the `media-cli` capsule.** Every media
   package, plus the media-*adjacent* tool `obs-fb-setup.nix`,
   lives in `modules/features/media-cli/packages/` — read that directory, not a list here. The

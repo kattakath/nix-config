@@ -1839,6 +1839,36 @@ in
               cat "$out"
             '';
 
+          # ---- opera-pinboards-on-path: the sibling CLI is on the USER PATH too -------------
+          #
+          # Same contract as opera-bookmarks-on-path, for packages/opera-pinboards.nix: in
+          # macos's home.packages (eval), and the wrapper runs the pinned plugin (`version`).
+          opera-pinboards-on-path =
+            let
+              hm = config.flake.darwinConfigurations.macos.config.home-manager.users.${loginName};
+              wrappers = builtins.filter (p: (p.name or "") == "opera-pinboards") hm.home.packages;
+              wrapper = builtins.head wrappers;
+              plugins = "${inputs.kattakath-skills}/plugins";
+            in
+            assert lib.assertMsg (
+              wrappers != [ ]
+            ) "opera-pinboards is not in macos's home.packages (see packages/opera-pinboards.nix).";
+            pkgs.runCommand "opera-pinboards-on-path" { } ''
+              export HOME="$TMPDIR"
+              v="$(${
+                pkgs.callPackage ../../packages/opera-pinboards.nix {
+                  opera-bookmarks = pkgs.callPackage ../../packages/opera-bookmarks.nix {
+                    src = "${plugins}/opera-bookmarks";
+                  };
+                  src = "${plugins}/opera-pinboards";
+                  bookmarksSrc = "${plugins}/opera-bookmarks";
+                }
+              }/bin/opera-pinboards version)"
+              echo "$v" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+' || { echo "opera-pinboards version printed: $v"; exit 1; }
+              echo "ok opera-pinboards $v on macos's PATH (${wrapper.name})" > "$out"
+              cat "$out"
+            '';
+
           skills-cli-contracts =
             pkgs.runCommand "skills-cli-contracts" { nativeBuildInputs = [ pkgs.python3 ]; }
               ''
