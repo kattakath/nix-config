@@ -400,6 +400,10 @@ The layer exists for its files' shape rather than their count:
 - **`modules/_lib/raspberry-units.nix`** — `raspberry`'s systemd units worth a panel or an alert, ONE list
   for two consumers: `hosts/raspberry.nix` ships all of them to Grafana, and the `grafana` stack's
   "service not active" rule alerts on `longRunning` only (a timer oneshot is idle between runs).
+- **`modules/_lib/raspberry-boot-chain.nix`** — the Pi's firmware boot chain as last reviewed
+  (config.txt hash, GPU firmware, U-Boot); `checks.<system>.raspberry-boot-chain` fails on any change.
+- **`modules/_lib/chrome-devtools-mcp.nix`** — the ONE chrome-devtools-mcp pin
+  (`packages/chrome-devtools-mcp.nix`), read by `pinned-chrome.nix` and `opera.nix`.
 - **`modules/_lib/derived-names.nix`** — the names derived from the identity once
   (`googleAccount`, `raspberrySshHostname`), read by `identity.nix`, `deploy.nix`, the `raspberry` tunnel
   and home-manager instead of each re-deriving them.
