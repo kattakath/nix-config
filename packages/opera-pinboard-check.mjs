@@ -1,15 +1,20 @@
 // opera-pinboard-check: read-only canary for the Pinboard User CSS (modules/home/opera.nix).
-// usage: opera-pinboard-check [--list] [--preview CANDIDATE.css [--shot DIR]] [--dump]
-//        (the wrapper runs this under `opera-cdp exec`, with the rendered sheet as argv[2])
+// usage: opera-pinboard-check [--help] [--list] [--preview CANDIDATE.css [--shot DIR]] [--dump]
+//        (the wrapper runs this under `opera-cdp exec`, with the rendered sheet as argv[2]; --help opens nothing)
 // `--list` checks the boards overview (the app's root) instead of a Default board; one sheet serves both pages.
-//
-// Opens ONE pinboard board in a BACKGROUND target of the running Opera, hovers a card with a real Input event
-// (the page renders its toolbar only on hover), and prints, per style rule of the sheet, how many elements its
-// selector matches, plus the key geometry. The rule list is read from the sheet itself, so it cannot drift.
-// Exit 0 every rule matched; 2 a rule matched 0 elements (Opera likely renamed a class); 3 no board renders the
-// Default layout; 1 any other failure. Board URLs carry tokens: they stay inside this process, never printed.
+// It refuses while `opera-pinboards thumbs pending` is not 0: the overview would upload a queued capture.
+// Opens ONE board in a BACKGROUND target of the running Opera, and prints, per style rule of the sheet (each
+// selector of a list on its own), how many elements it matches, the key geometry, then the v17 benchmark: one
+// `BENCH PASS|FAIL` line per metric and width, real pointer and Tab events included.
+// Exit 0 all pass; 2 a rule matched 0 elements (Opera likely renamed a class); 3 no Default board, or a capture is
+// queued; 4 a benchmark row fails; 1 any other failure. Board URLs carry tokens: they never leave this process.
 import { readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+
+if (process.argv.includes("--help") || process.argv.includes("-h")) {
+  console.log(readFileSync(new URL(import.meta.url), "utf8").split("\n").filter((l) => l.startsWith("//")).slice(0, 10).map((l) => l.slice(3)).join("\n"));
+  process.exit(0);
+}
 
 // `--preview CANDIDATE.css`: count the CANDIDATE's rules instead, and print the layout before and after adopting it
 // page-locally (document.adoptedStyleSheets: this tab only, nothing saved) at each PREVIEW_WIDTHS, so a style
@@ -18,13 +23,12 @@ const previewAt = process.argv.indexOf("--preview");
 const preview = previewAt > 0 ? readFileSync(process.argv[previewAt + 1], "utf8") : null;
 // `--shot DIR` (with --preview): also save `<before|after>-<width>.png` of the viewport, for a human to look at.
 // `--dump`: print the page's element tree (tag, stable Mui*/pinboard-* classes, role, box), never its text.
-const DUMP = process.argv.includes("--dump");
-const DUMP_JS = `(() => { const out = []; const stable = (e) => [...e.classList].filter((c) => /^(Mui[A-Za-z]+-[a-zA-Z]+|pinboard-[a-z-]+)$/.test(c)).join(".");
-  const walk = (e, d, path) => { if (d > 9 || e.closest(".pinboard-card > *")) return; const r = e.getBoundingClientRect(); if (r.width < 1 && r.height < 1 && d > 2) return;
+const DUMP = process.argv.includes("--dump");const DUMP_JS = `(() => { const out = []; const stable = (e) => [...e.classList].filter((c) => /^(Mui[A-Za-z]+-[a-zA-Z]+|pinboard-[a-z-]+)$/.test(c)).join(".");
+  const walk = (e, d, path) => { if (d > 14 || e.closest("main .pinboard-item > *")) return; const r = e.getBoundingClientRect(); if (r.width < 1 && r.height < 1 && d > 2) return;
     out.push("  ".repeat(d) + e.tagName.toLowerCase() + (stable(e) ? "." + stable(e) : "") + (e.getAttribute("role") ? "[role=" + e.getAttribute("role") + "]" : "") + (e.type ? "[type=" + e.type + "]" : "") + " " + path + " " + [r.x, r.y, r.width, r.height].map(Math.round).join(",") + (() => { const c = getComputedStyle(e); const f = [];
       if (c.position !== "static") f.push(c.position); for (const k of ["marginTop", "paddingTop", "paddingLeft", "gap"]) if (c[k] && c[k] !== "0px" && c[k] !== "normal") f.push(k + "=" + c[k]);
       if (c.backgroundColor !== "rgba(0, 0, 0, 0)") f.push("bg=" + c.backgroundColor); if (c.borderTopWidth !== "0px" || c.borderBottomWidth !== "0px") f.push("border=" + c.borderTopWidth + "/" + c.borderBottomWidth + " " + c.borderBottomColor);
-      if (e.childElementCount === 0 || e.tagName === "BUTTON") f.push("color=" + c.color); return f.length ? " {" + f.join(" ") + "}" : ""; })());
+      if (e.childElementCount === 0 || e.tagName === "BUTTON") f.push("color=" + c.color); if (e.tagName === "path" && e.getAttribute("d")) f.push("d=" + e.getAttribute("d").slice(0, 16)); return f.length ? " {" + f.join(" ") + "}" : ""; })());
     [...e.children].forEach((c, i) => walk(c, d + 1, path + ">" + (i + 1))); };
   walk(document.querySelector("#root"), 0, "#root"); return out.join("\\n"); })()`;
 const shotAt = process.argv.indexOf("--shot");
@@ -56,6 +60,12 @@ const pickBoards = () => {
   if (!urls.length) { console.error("opera-pinboard-check: no edit URL for the picked boards"); process.exit(3); }
   return urls;
 };
+if (LIST) {
+  let pending = "";
+  try { pending = execFileSync("opera-pinboards", ["thumbs", "pending"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }); }
+  catch (e) { console.error(`opera-pinboard-check: thumbs pending failed (${String(e.stderr || e.message).trim().split("\n")[0]}); not opening the overview`); process.exit(3); }
+  if (!/^0 pending\b/m.test(pending)) { console.error("opera-pinboard-check: an app thumbnail capture is queued; the overview would upload it. Run `opera-pinboards thumbs clear-pending` first"); process.exit(3); }
+}
 const boards = LIST ? [LIST_URL] : pickBoards();
 
 const ver = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
@@ -110,13 +120,13 @@ const PAGE = (sheetText) => `(() => {
     for (const ch of s) { if (ch === '(' || ch === '[') d++; if (ch === ')' || ch === ']') d--; if (ch === ',' && d === 0) { out.push(cur.trim()); cur = ''; } else cur += ch; }
     if (cur.trim()) out.push(cur.trim()); return out; };
   const resolve = (sel, parents) => parents.length === 0 ? split(sel) : split(sel).flatMap((s) => parents.map((p) => s.includes('&') ? s.replaceAll('&', ':is(' + p + ')') : ':is(' + p + ') ' + s));
-  const live = (s) => s.replace(/:has\\(:(hover|focus-within|focus-visible|focus)\\)/g, '').replace(/::?(before|after)\\b/g, '').replace(/:(hover|focus-within|focus-visible|focus)\\b/g, '');
+  const live = (s) => s.replace(/:has\\(:(hover|active|focus-within|focus-visible|focus)\\)/g, '').replace(/::?(before|after)\\b/g, '').replace(/:(hover|active|focus-within|focus-visible|focus)\\b/g, '');
   const rows = [];
   const walk = (rules, parents, inMedia) => { for (const r of rules) {
     if (r.selectorText !== undefined) { const sels = resolve(r.selectorText, parents);
       if (!parents.length && r.selectorText.includes(${JSON.stringify(OTHER)}) && !r.selectorText.includes(${JSON.stringify(OWN)})) {
         rows.push({ rule: r.selectorText.replace(/\\s+/g, ' ').slice(0, 90), depth: 0, matches: 'skip' }); continue; }
-      let n = 0; try { n = document.querySelectorAll(sels.map(live).join(', ')).length; } catch (e) { n = -1; }
+      let n = 0; try { n = Math.min(...split(r.selectorText).map((part) => document.querySelectorAll(resolve(part, parents).map(live).join(', ')).length)); } catch (e) { n = -1; } // each selector of a list on its own: one dead hook is a 0
       rows.push({ rule: r.selectorText.replace(/\\s+/g, ' ').slice(0, 90), depth: parents.length ? 1 : 0, matches: n });
       if (r.cssRules) walk(r.cssRules, sels, inMedia);
     } else if (r.cssRules) walk(r.cssRules, parents, true);
@@ -124,6 +134,156 @@ const PAGE = (sheetText) => `(() => {
   walk(sheet.cssRules, [], false);
   return { rows, geometry: ${GEOMETRY} };
 })()`;
+
+// The v17 benchmark: the plan's definition of done, one PASS/FAIL line per metric and width, measured on the sheet
+// in force (the candidate's, under --preview). In-page probes are plain functions, serialised with their arguments.
+const call = (ev, fn, ...args) => ev(`(${fn.toString()})(...${JSON.stringify(args)})`);
+const BENCH_WIDTHS = [1452, 1000];
+const COLUMN_WIDTHS = [1452, 1000, 800, 560]; // >= 900: at most 3; below 900: 2; below 600: 1
+const BOARD_SCOPE = ["main.default-layout", ":has(.MuiCardMedia-root)"]; // where Share, Add tabs and the card menu may hide
+const HIDDEN_HOOKS = { Share: 'path[d^="M12.1464 3.646"]', "Add tabs": 'path[d^="m8.96447 18.17"]', "card menu": ".pinboard-menu-btn" };
+
+// Every element whose box must not move: the cards, then the controls a pointer or the Tab key reaches.
+function probeTargets(card) {
+  scrollTo(0, 0);
+  const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && getComputedStyle(e).visibility !== "hidden"; };
+  const cards = [...document.querySelectorAll(card)];
+  const controls = [...document.querySelectorAll("header button, header input, .MuiGrid-container:has(> .MuiGrid-item .MuiInputBase-root) :is(button, input, [role=button])")].filter(vis);
+  window.__pbAll = [...cards, ...controls]; window.__pbCard = card; window.__pbCount = cards.length;
+  window.__pbBase = window.__pbAll.map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y + scrollY, r.width, r.height]; });
+  return [...cards.filter(vis), ...controls].map((e) => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, window.__pbAll.indexOf(e)]; });
+}
+function probeShift(focusIndex) {
+  if (focusIndex >= 0) { const e = window.__pbAll[focusIndex]; const f = e.matches("button, input, a, [tabindex]") ? e : e.querySelector("button, input, a, [tabindex]"); f?.focus({ preventScroll: true }); }
+  // a board edited elsewhere mid-run (a pin added or removed) moves every later card: that is no hover shift
+  if (document.querySelectorAll(window.__pbCard).length !== window.__pbCount || window.__pbAll.some((e) => !e.isConnected)) return NaN;
+  const d = window.__pbAll.reduce((s, e, i) => { const r = e.getBoundingClientRect(); const b = window.__pbBase[i]; return s + Math.abs(r.x - b[0]) + Math.abs(r.y + scrollY - b[1]) + Math.abs(r.width - b[2]) + Math.abs(r.height - b[3]); }, 0);
+  if (focusIndex >= 0) document.activeElement?.blur();
+  return Math.round(d * 10) / 10;
+}
+// The page in force, at this width: chrome above the wall, columns, controls reachable, and the floating buttons.
+function probePage(card, list) {
+  scrollTo(0, 0);
+  const R = (e) => e.getBoundingClientRect();
+  const vis = (e) => !!e && R(e).width > 0 && R(e).height > 0 && getComputedStyle(e).visibility !== "hidden";
+  const cs = [...document.querySelectorAll(card)]; const rs = cs.map(R);
+  const top = Math.min(...rs.map((r) => Math.round(r.top)));
+  const gap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--tw-gap")) || 0;
+  const header = document.querySelector("header");
+  const fabs = list ? [] : [...document.querySelectorAll("header button")].filter(vis);
+  const wrap = header?.parentElement;
+  const hit = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+  const rgb = (c) => (c.match(/[\d.]+/g) || []).map(Number);
+  const lum = (c) => { const [r, g, b] = rgb(c).map((v) => v / 255).map((v) => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return Math.round((x + 0.05) / (y + 0.05) * 100) / 100; };
+  const atTop = fabs.map((b) => { const r = R(b); const at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    const icon = b.querySelector("path") || b.querySelector("svg");
+    return { size: Math.round(r.width) + "x" + Math.round(r.height), inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+      onTop: !!at && b.contains(at), overlap: Math.round(rs.reduce((s, q) => s + hit(r, q), 0)), focusable: b.tabIndex >= 0 && !b.disabled,
+      contrast: icon ? ratio(getComputedStyle(icon).color, getComputedStyle(b).backgroundColor) : 0 }; });
+  scrollTo(0, document.scrollingElement.scrollHeight);
+  const atEnd = fabs.map((b) => Math.round(cs.reduce((s, c) => s + hit(R(b), R(c)), 0)));
+  const wrapTopAtEnd = wrap ? Math.round(R(wrap).top) : null;
+  scrollTo(0, 0);
+  const row = rs.filter((r) => Math.round(r.top) === top);
+  const reach = list
+    ? { New: vis(header?.querySelector("button")), search: vis(document.querySelector(".MuiGrid-container input")),
+        sort: [...document.querySelectorAll(".MuiGrid-container .MuiInputBase-root")].filter(vis).length >= 2,
+        "view toggle": [...document.querySelectorAll(".MuiButtonGroup-grouped")].filter(vis).length >= 2 }
+    : { Back: vis(document.querySelector('header button:has(path[d^="m19.5 13c.2761"])')), Layout: vis(document.querySelector('header button:has(path[d^="m15.8567 2.563"])')) };
+  return { top, gap, headerH: header ? Math.round(R(header).height) : 0, headerBg: header ? getComputedStyle(header).backgroundColor : null,
+    columns: row.length, reach, fabs: atTop, fabsAtEnd: atEnd, wrapTopAtEnd,
+    wall: rs.length ? [Math.round(Math.min(...rs.map((r) => r.left))), Math.round(Math.max(...rs.map((r) => r.right)))] : null, vw: innerWidth,
+    fabX: fabs.map((b) => Math.round(R(b).left) + ".." + Math.round(R(b).right)).join(" ") };
+}
+// After a Tab press: is the focused element a header button, does it match :focus-visible, and how well does its
+// outline read against the page (0 when it draws none)?
+function probeFocusRing() {
+  const a = document.activeElement; if (!a || a === document.body) return null;
+  const c = getComputedStyle(a);
+  const rgb = (v) => (v.match(/[\d.]+/g) || []).map(Number);
+  const lum = (v) => { const [r, g, b] = rgb(v).map((x) => x / 255).map((x) => x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const drawn = c.outlineStyle !== "none" && parseFloat(c.outlineWidth) > 0;
+  const [x, y] = [lum(c.outlineColor), lum(getComputedStyle(document.body).backgroundColor)].sort((p, q) => q - p);
+  return { fab: !!a.closest("header") && a.tagName === "BUTTON", visible: a.matches(":focus-visible"), ring: drawn ? Math.round((x + 0.05) / (y + 0.05) * 100) / 100 : 0 };
+}
+// A board thumbnail's header band: rows at the top of the image that are one flat gray (the app bar, captured).
+// The CDN sends no CORS header, so a page canvas would be tainted: Node fetches the bytes, the page decodes data URLs.
+function probeThumbUrls() {
+  return [...document.querySelectorAll('.pinboard-card [style*="background-image"]')].map((e) => (getComputedStyle(e).backgroundImage.match(/url\("?(.*?)"?\)/) || [])[1]).filter(Boolean);
+}
+function probeBands(urls) {
+  return Promise.all(urls.map((u) => new Promise((ok) => { if (!u) return ok(-1); const img = new Image();
+    img.onerror = () => ok(-1);
+    img.onload = () => { try { const c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight; const x = c.getContext("2d"); x.drawImage(img, 0, 0);
+      const h = Math.ceil(c.height / 4); const d = x.getImageData(0, 0, c.width, h).data; let band = 0;
+      for (let y = 0; y < h; y++) { let s = 0, s2 = 0; const x0 = Math.floor(c.width / 10), x1 = c.width - x0; for (let i = x0; i < x1; i++) { const o = (y * c.width + i) * 4; const l = 0.2126 * d[o] + 0.7152 * d[o + 1] + 0.0722 * d[o + 2]; s += l; s2 += l * l; }
+        const n = x1 - x0, m = s / n, sd = Math.sqrt(Math.max(0, s2 / n - m * m)); if (sd < 3 && m > 10 && m < 80) band++; else break; }
+      ok(band); } catch { ok(-1); } };
+    img.src = u; })));
+}
+
+async function bench(ev, sessionId, rows) {
+  const out = []; const row = (metric, at, pass, detail) => out.push({ metric, at, pass, detail });
+  const width = async (w) => { await send("Emulation.setDeviceMetricsOverride", { width: w, height: 900, deviceScaleFactor: 2, mobile: false }, sessionId); await sleep(700); };
+  // real input: :hover needs a pointer, and :focus-visible matches reliably only after a key press
+  const mouse = (x, y) => send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }, sessionId);
+  const tab = async () => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 }, sessionId); };
+  for (const w of COLUMN_WIDTHS) { await width(w); const p = await call(ev, probePage, CARD, LIST);
+    const want = w >= 900 ? 3 : w >= 600 ? 2 : 1; row("columns", w, w >= 900 ? p.columns >= 1 && p.columns <= 3 : p.columns === want, `${p.columns} (want ${w >= 900 ? "<= 3" : want})`); }
+  for (const w of BENCH_WIDTHS) {
+    await width(w);
+    const p = await call(ev, probePage, CARD, LIST);
+    if (!LIST) row("chrome above the wall", w, p.headerH === 0 && p.top <= 2 * p.gap && p.headerBg === "rgba(0, 0, 0, 0)", `header ${p.headerH}px, background ${p.headerBg}, first card at ${p.top}px (one gutter = 2 x --tw-gap = ${2 * p.gap}px)`);
+    const targets = await call(ev, probeTargets, CARD); let focus = 0;
+    for (const [, , i] of targets) focus += await call(ev, probeShift, i);
+    row("layout shift on focus", w, Number.isNaN(focus) ? "wait" : focus === 0, Number.isNaN(focus) ? "the board changed during the pass: re-run" : `${targets.length} targets: ${Math.round(focus)}px`);
+    let hover = 0; await call(ev, probeTargets, CARD);
+    for (const [x, y] of targets) { await mouse(x, y); await sleep(250); hover += await call(ev, probeShift, -1); }
+    await mouse(1, 1); await sleep(250);
+    row("layout shift on hover", w, Number.isNaN(hover) ? "wait" : hover === 0, Number.isNaN(hover) ? "the board changed during the pass: re-run" : `${targets.length} targets, a real pointer on each: ${Math.round(hover)}px`);
+    const named = Object.entries(p.reach); row("function reachable", w, named.every(([, v]) => v), named.map(([k, v]) => `${k} ${v ? "ok" : "MISSING"}`).join(", "));
+    if (!LIST) {
+      const f = p.fabs; const ok = f.length === 2 && f.every((b) => b.size === "40x40" && b.inside && b.onTop && b.overlap === 0) && p.fabsAtEnd.every((v) => v === 0) && p.wrapTopAtEnd === 0;
+      row("floating buttons", w, ok, `${f.length} buttons ${f.map((b) => b.size).join("/")}, inside ${f.every((b) => b.inside)}, on top ${f.every((b) => b.onTop)}, overlap ${f.map((b) => b.overlap).join("/")}px at scroll 0, ${p.fabsAtEnd.join("/")}px at the end, bar top ${p.wrapTopAtEnd}px at the end; buttons x ${p.fabX}, wall x ${p.wall?.join("..")} in ${p.vw}px`);
+      row("buttons focusable", w, f.length === 2 && f.every((b) => b.focusable), `${f.filter((b) => b.focusable).length}/2 in the tab order`);
+      // Tab resumes from the last focused element: start it at the top of the page, as a fresh load would
+      await call(ev, () => { const s = document.createElement("span"); s.tabIndex = -1; document.body.prepend(s); s.focus(); s.remove(); }); const rings = [];
+      for (let i = 0; i < 12 && rings.filter((r) => r?.fab).length < 2; i++) { await tab(); rings.push(await call(ev, probeFocusRing)); }
+      const fr = rings.filter((r) => r?.fab);
+      row("buttons by Tab, with a ring", w, fr.length === 2 && fr.every((r) => r.visible && r.ring >= 3),
+        `${fr.length}/2 reached in ${rings.length} Tab presses, focus-visible ${fr.every((r) => r.visible)}, ring contrast ${fr.map((r) => r.ring + ":1").join(", ")}`);
+      await call(ev, () => { document.activeElement?.blur(); });
+      row("icon contrast (>= 3:1)", w, f.length > 0 && f.every((b) => b.contrast >= 3), f.map((b) => b.contrast + ":1").join(", "));
+    }
+    const g = await ev(GEOMETRY);
+    row("text contrast (>= 4.5:1)", w, (g.contrast?.ratio ?? 99) >= 4.5, `${g.contrast?.ratio}:1`);
+    row("legacy grays", w, Object.keys(g.grays).length === 0, `${Object.keys(g.grays).length}`);
+  }
+  await width(1452);
+  // one source: every colour or size literal lives in the token block; an @media prelude cannot read a token
+  const body = css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*--[\w-]+:[^;]*;/gm, "").replace(/^html \{[\s\S]*?^\}/gm, "").replace(/@media[^{]*\{/g, "");
+  const lits = [...body.matchAll(/#[0-9a-fA-F]{3,8}\b|rgba?\(\s*\d[^)]*\)|(?<![\w.-])\d*\.?\d+(px|em|rem|s|ms)(?![\w-])/g)].map((m) => m[0]);
+  row("tokens (literals outside the token block)", "sheet", lits.length === 0, lits.length ? lits.join(" ") : "0");
+  // a control may hide only inside the Default board or a grid card: Dense, Spacious and list view keep it
+  const blocks = css.split(/\n(?=\S)/);
+  const scoped = Object.entries(HIDDEN_HOOKS).map(([k, hook]) => { const bs = blocks.filter((b) => b.includes(hook));
+    return [k, bs.length > 0 && bs.every((b) => BOARD_SCOPE.some((s) => b.split("\n")[0].includes(s) || b.includes(`${s} ${hook}`)))]; });
+  row("hidden only where it is safe", "sheet", scoped.every(([, v]) => v), scoped.map(([k, v]) => `${k} ${v ? "scoped" : "LEAKS"}`).join(", "));
+  const native = rows.filter((r) => !r.depth && r.rule !== "html" && !/main\.default-layout|\.pinboard-card/.test(r.rule));
+  row("Dense/Spacious native", "sheet", native.length === 0, native.length ? native.map((r) => r.rule).join(" | ") : "every rule scoped to Default or the overview");
+  // as-code: rename every page hook the sheet keys on; the rules that named one must drop to 0 (exit 2)
+  const renamed = css.replaceAll("pinboard-menu-btn", "pinboard-menu-btn-renamed").replaceAll('d^="m', 'd^="zz').replaceAll('d^="M', 'd^="ZZ');
+  const zeroAfter = (await ev(PAGE(renamed))).rows.filter((r) => r.matches === 0).length;
+  row("a renamed hook fails the canary", "sheet", zeroAfter > 0, `${zeroAfter} rule(s) drop to 0`);
+  if (LIST) {
+    const data = await Promise.all((await call(ev, probeThumbUrls)).map(async (u) => { try { const r = await fetch(u); if (!r.ok) return null;
+      return `data:${r.headers.get("content-type") || "image/png"};base64,${Buffer.from(await r.arrayBuffer()).toString("base64")}`; } catch { return null; } }));
+    const b = await call(ev, probeBands, data); const bad = b.filter((v) => v !== 0);
+    row("thumbnail header band", "served", b.length > 0 && bad.length === 0, `${b.length} thumbnails, band rows ${b.join("/")} (-1 = unreadable)`); }
+  for (const r of out) console.log(`BENCH ${r.pass === "wait" ? "WAIT" : r.pass ? "PASS" : "FAIL"}  ${String(r.at).padEnd(6)} ${r.metric}: ${r.detail}`);
+  return out.filter((r) => r.pass === false).length;
+}
 
 let targetId; let code = 1;
 try {
@@ -139,10 +299,9 @@ try {
     await sleep(1500); if (!LIST) layout = await ev("document.querySelector('main')?.className");
     if (LIST && !layout) { console.error("opera-pinboard-check: the overview never rendered a .pinboard-card (redirected to a board?)"); code = 3; break; }
     if (!LIST && layout !== "default-layout") { await send("Target.closeTarget", { targetId }); targetId = null; continue; }
-    const pt = await ev("(() => { const c = [...document.querySelectorAll('main .pinboard-item')].find((c) => { const q = c.getBoundingClientRect(); return q.top > 150 && q.bottom < innerHeight - 10; }); if (!c) return null; const q = c.getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; })()");
+    const pt = await ev("(() => { const c = [...document.querySelectorAll('" + CARD + "')].find((c) => { const q = c.getBoundingClientRect(); return q.top > 40 && q.bottom < innerHeight - 10; }); if (!c) return null; const q = c.getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; })()");
     if (pt) { await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: pt[0], y: pt[1] }, sessionId); await sleep(800); }
-    if (DUMP) { console.log(await ev(DUMP_JS)); code = 0; break; }
-    const res = await ev(PAGE(css));
+    if (DUMP) { console.log(await ev(DUMP_JS)); code = 0; break; }    const res = await ev(PAGE(css));
     for (const r of res.rows) console.log(`${String(r.matches).padStart(5)}  ${r.depth ? "  " : ""}${r.rule}`);
     console.log(JSON.stringify(res.geometry));
     if (preview) {
@@ -152,8 +311,10 @@ try {
       await ev(`(() => { const s = new CSSStyleSheet(); s.replaceSync(${JSON.stringify(preview)}); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]; })()`);
       for (const [i, w] of PREVIEW_WIDTHS.entries()) console.log(`preview ${w}px\n  before ${JSON.stringify(before[i])}\n  after  ${JSON.stringify(await at(w, "after"))}`);
     }
+    const fails = await bench(ev, sessionId, res.rows);
     const zero = res.rows.filter((r) => r.matches <= 0);
-    if (zero.length) { console.error(`opera-pinboard-check: ${zero.length} rule(s) matched nothing; Opera may have renamed a class`); code = 2; } else code = 0;
+    if (zero.length) { console.error(`opera-pinboard-check: ${zero.length} rule(s) matched nothing; Opera may have renamed a class`); code = 2; }
+    else if (fails) { console.error(`opera-pinboard-check: ${fails} benchmark row(s) FAIL`); code = 4; } else code = 0;
     break;
   }
   if (code === 1) { console.error("opera-pinboard-check: no bookmarked board renders the Default layout"); code = 3; }
