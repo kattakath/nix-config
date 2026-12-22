@@ -88,8 +88,13 @@ html {
 }
 
 /* chrome shared by both pages: the app bar, its buttons, the colours. The header sits outside main, so each page is
-   detected from the root. Every hook is structural or semantic: the page's own class names are build hashes. */
-:root:is(:has(main.default-layout), :has(.pinboard-card)) {
+   detected from the root. Every hook is structural or semantic: the page's own class names are build hashes.
+   The overview is any of its three states: grid (.pinboard-card), list (.pinboard-list-item) and a search that
+   matches nothing, which keeps only the page's examples block (.pinboard-example). */
+:root:is(
+  :has(main.default-layout),
+  :has(.pinboard-card, .pinboard-list-item, .pinboard-example)
+) {
   /* the app bar's wrapper (fixed on a board, sticky on the overview) is exactly the bar: no band below it */
   div:has(> header) {
     height: var(--pb-header-h) !important;
@@ -417,8 +422,9 @@ main.default-layout {
   }
 }
 
-/* the boards overview: a wall of board thumbnails under a one-row app bar that also carries search, sort and view */
-:root:has(.pinboard-card) {
+/* the boards overview: a wall of board thumbnails (or the list, or no match) under a one-row app bar that also
+   carries search, sort and view */
+:root:has(.pinboard-card, .pinboard-list-item, .pinboard-example) {
   scroll-padding-top: var(
     --pb-header-h
   ); /* a focused card scrolls clear of the sticky bar (WCAG 2.4.11) */
@@ -427,7 +433,8 @@ main.default-layout {
   header > div > div:has(> button) ~ div ~ div {
     display: none !important;
   }
-  .MuiContainer-root:has(.pinboard-card) {
+  /* the content container: the one that holds the view toggle, in every state */
+  .MuiContainer-root:has(.MuiButtonGroup-root) {
     max-width: none !important;
     margin: 0 !important;
     padding: 0 calc(2 * var(--tw-gap)) calc(2 * var(--tw-gap)) !important;
@@ -503,9 +510,9 @@ main.default-layout {
     .MuiButtonGroup-grouped:hover {
       background: var(--pb-hover) !important;
     }
-    /* the selected view. No stable class marks it, but this whole block applies only while cards render, i.e.
-       in grid view, and the grid button is the group's first */
-    .MuiButtonGroup-grouped:first-child {
+    /* the selected view. No class marks it (the page only tints it), so it is known only while grid cards
+       render: the grid button is the group's first. List view and an empty search keep the page's own tint. */
+    :root:has(.pinboard-card) & .MuiButtonGroup-grouped:first-child {
       background: var(--pb-line) !important;
     }
   }
@@ -538,6 +545,69 @@ main.default-layout {
     & > .MuiGrid-item:not(:has(.pinboard-card)) {
       display: none !important;
     }
+  }
+
+  /* list view: one row per board on the surface, one gutter apart, the same edge and ring as a card */
+  .MuiGrid-container:has(> .MuiList-root) {
+    margin: 0 !important;
+    padding: calc(2 * var(--tw-gap)) 0 0 !important;
+  }
+  .MuiList-root:has(> .pinboard-list-item) {
+    display: grid !important;
+    gap: calc(2 * var(--tw-gap)) !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+  }
+  .pinboard-list-item {
+    position: relative !important;
+    min-height: var(--tw-hit) !important;
+    border-radius: var(--tw-radius) !important;
+    background: var(--pb-surface) !important;
+    overflow: hidden !important;
+
+    &:hover {
+      background: var(--pb-hover) !important;
+    }
+    &:has(:focus-visible)::after {
+      content: "" !important;
+      position: absolute !important;
+      inset: 0 !important;
+      border-radius: inherit !important;
+      pointer-events: none !important;
+      box-shadow:
+        inset 0 0 0 var(--tw-ring-w) var(--tw-text),
+        inset 0 0 0 calc(2 * var(--tw-ring-w)) var(--pb-bg) !important;
+    }
+    .MuiAvatar-root {
+      height: 100% !important;
+      aspect-ratio: var(--pb-thumb-aspect) !important;
+      width: auto !important;
+      border-radius: 0 !important;
+    }
+    .pinboard-name,
+    .pinboard-date {
+      color: var(--tw-text) !important;
+      font-size: var(--tw-font-size) !important;
+      line-height: var(--tw-line-height) !important;
+    }
+    .pinboard-name {
+      font-weight: var(--tw-font-weight) !important;
+    }
+  }
+
+  /* a search that matches nothing: the page shows only its examples (hidden, above) and says nothing, so the
+     container says it, in the label's type */
+  .MuiContainer-root:has(.MuiButtonGroup-root):not(
+      :has(.pinboard-card, .pinboard-list-item)
+    )::after {
+    content: "No boards match the search" !important;
+    display: block !important;
+    padding: var(--tw-label-pad) !important;
+    color: var(--tw-text) !important;
+    font-size: var(--tw-font-size) !important;
+    font-weight: var(--tw-font-weight) !important;
   }
 
   /* a card is its thumbnail, uncropped, with the board's name always on it */
