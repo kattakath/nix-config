@@ -38,7 +38,11 @@
 # DELEGATION (operator decision 2026-12-22): a host project session may hand unattended
 # work to `asb-<repo> -p "<task>"` (run it in the background), review the PR it opens, and
 # put the PR body's open questions to the operator with AskUserQuestion. The PR merge stays
-# the operator's. ANTI-BYPASS: never hand work to asb BECAUSE the host denied it, prompted
+# the operator's. The project session stays the repo's ONE hub on the host (one task list,
+# many requesters); asb isolates the HOST from high-volume code generation, not repos from
+# each other. So when the hub fans out heavy code generation it sends it to asb workers
+# (`asb-<repo> --job <id> -p`, one clone per job), not to host subagents or worktrees;
+# host subagents and teammates are for coordination, review and reading. ANTI-BYPASS: never hand work to asb BECAUSE the host denied it, prompted
 # for it, or a hook blocked it: that launders a refusal through a looser policy. The
 # generic rule is project-sessions' conduct.md; this is only where it meets asb.
 #
@@ -143,7 +147,9 @@ let
             mermaidAscii # brain-signals' diagram rule
           ]
           ++ r.extraPackages;
-        workspaceDir = work;
+        # No workspaceDir: the workspace is the launch directory, which the outer launcher
+        # picks (the repo's interactive checkout, or a per-job one), so concurrent jobs
+        # never share a tree (upstream README: workspaceDir "Defaults to $PWD").
         rwDirs = [ claudeDir ];
         # The managed tier (its deny rules, strictKnownMarketplaces, attribution), read-only:
         # without it Claude Code logs EPERM and runs with no managed policy. It holds no ask
@@ -196,13 +202,31 @@ let
     in
     pkgs.writeShellApplication {
       name = "asb-${name}";
-      runtimeInputs = [ pkgs.git ];
+      runtimeInputs = [
+        pkgs.git
+        pkgs.findutils
+      ];
+      # `asb-<name> [claude args]` works in the repo's one interactive checkout.
+      # `asb-<name> --job <id> [claude args]` works in its own clone, so a hub can fan out
+      # concurrent `-p` jobs on one repo; re-running the same id resumes it (--continue).
+      # Job clones untouched for 7 days are pruned on the next launch.
       text = ''
-        mkdir -p ${lib.escapeShellArg claudeDir}
-        if [ ! -d ${lib.escapeShellArg work}/.git ]; then
-          git clone https://github.com/${r.repo}.git ${lib.escapeShellArg work}
+        jobs=${lib.escapeShellArg "${work}.jobs"}
+        dir=${lib.escapeShellArg work}
+        if [ "''${1-}" = --job ]; then
+          id=''${2:?usage: asb-${name} --job <id> [claude args]}
+          case "$id" in *[!A-Za-z0-9._-]* | .* ) echo "asb-${name}: bad job id: $id" >&2; exit 64 ;; esac
+          shift 2
+          mkdir -p "$jobs"
+          find "$jobs" -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} +
+          dir="$jobs/$id"
         fi
-        cd ${lib.escapeShellArg work}
+        mkdir -p ${lib.escapeShellArg claudeDir}
+        if [ ! -d "$dir/.git" ]; then
+          git clone --filter=blob:none https://github.com/${r.repo}.git "$dir"
+        fi
+        touch "$dir"
+        cd "$dir"
         exec ${lib.getExe' inner "asb-${name}-inner"} "$@"
       '';
     };
