@@ -307,17 +307,14 @@ let
         (
           _:
           let
-            daemonSettings = {
+            # auto-optimise-store + always-allow-substitutes, shared with NixOS:
+            # ../_lib/nix-daemon-settings.nix.
+            daemonSettings = import ../_lib/nix-daemon-settings.nix // {
               extra-substituters = [ cachixUrl ];
               extra-trusted-public-keys = [ cachixKey ];
               # Shared with modules/nixos/nix-cache.nix; the value and its why:
               # ../_lib/binary-cache.nix.
               narinfo-cache-positive-ttl = (import ../_lib/binary-cache.nix).narinfoCachePositiveTtl;
-
-              # DEDUPLICATE AS PATHS LAND: with it off, a first `nix store optimise`
-              # returned ~4 GiB more (2026-09-15). Cost: a hash+link step per store
-              # write, the right trade on a machine that substitutes whole closures.
-              auto-optimise-store = true;
 
               # Build-time GC floor — same values as NixOS, one source
               # (modules/_lib/store-retention.nix).
@@ -358,11 +355,6 @@ let
                   "nix-command"
                   "flakes"
                 ];
-                # Upstream defaults to false and then BUILDS every
-                # allowSubstitutes = false wrapper (boot.json, a system toplevel,
-                # deploy-rs's activatable) instead of fetching it — seen on the
-                # 2026-11-27 raspberry deploy. Determinate's nix.conf set it.
-                always-allow-substitutes = true;
               };
             };
           }
