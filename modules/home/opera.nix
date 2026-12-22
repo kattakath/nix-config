@@ -122,11 +122,12 @@ let
   # `addStyle` API stores nothing on Opera 142, so the merge below is how a style lands.
   # The entry shape is the one Opera accepted (matched against the live file 2026-12-22),
   # and neither Preferences file's protection.macs names user_styles, so the edit holds.
-  # Each style gets a DERIVED version marker, `html { --user-style-<id>: "<hash>"; }`, from
+  # Each style gets a DERIVED version marker, `html { <marker>: "<hash>"; }` (the entry's
+  # read-only `marker`, `--user-style-<id>`), from
   # its file's content hash, so nobody bumps a version by hand and a page can tell which
   # build it runs (getComputedStyle on <html>).
   renderStyle = s: ''
-    html { --user-style-${s.id}: "${builtins.substring 0 12 (builtins.hashFile "sha256" s.file)}"; }
+    html { ${s.marker}: "${builtins.substring 0 12 (builtins.hashFile "sha256" s.file)}"; }
     ${builtins.readFile s.file}'';
   # `opera-pinboard-check`, the Pinboard style's canary: per rule, how many elements its
   # selector matches on a live board, plus the grid geometry; non-zero when a rule matches
@@ -180,26 +181,39 @@ in
     };
     userStyles = lib.mkOption {
       type = lib.types.listOf (
-        lib.types.submodule {
-          options = {
-            id = lib.mkOption {
-              type = lib.types.strMatching "[a-z0-9-]+";
-              description = "Style id; also names its derived marker, `--user-style-<id>`.";
+        lib.types.submodule (
+          { config, ... }:
+          {
+            options = {
+              id = lib.mkOption {
+                type = lib.types.strMatching "[a-z0-9-]+";
+                description = "Style id; also names its derived marker, `--user-style-<id>`.";
+              };
+              marker = lib.mkOption {
+                type = lib.types.str;
+                readOnly = true;
+                default = "--user-style-${config.id}";
+                description = ''
+                  The CSS custom property this style sets on `<html>` (value: the file's content
+                  hash). Read it to wait until the style is applied, e.g. opera-pinboards'
+                  `thumbs.marker`.
+                '';
+              };
+              domain = lib.mkOption {
+                type = lib.types.str;
+                description = "The host the style is for, as Opera's User CSS records it.";
+              };
+              matches = lib.mkOption {
+                type = lib.types.listOf lib.types.str;
+                description = "URL match patterns, e.g. `https://example.com/*`.";
+              };
+              file = lib.mkOption {
+                type = lib.types.path;
+                description = "The CSS file. Nix prepends the derived version marker.";
+              };
             };
-            domain = lib.mkOption {
-              type = lib.types.str;
-              description = "The host the style is for, as Opera's User CSS records it.";
-            };
-            matches = lib.mkOption {
-              type = lib.types.listOf lib.types.str;
-              description = "URL match patterns, e.g. `https://example.com/*`.";
-            };
-            file = lib.mkOption {
-              type = lib.types.path;
-              description = "The CSS file. Nix prepends the derived version marker.";
-            };
-          };
-        }
+          }
+        )
       );
       default = [ ];
       description = ''

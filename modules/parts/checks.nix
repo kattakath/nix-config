@@ -1573,7 +1573,7 @@ in
               entries = lib.imap0 (i: s: {
                 inherit i;
                 inherit (s) id;
-                inherit (s) file;
+                inherit (s) file marker;
               }) hm.local.opera.userStyles;
             in
             assert lib.assertMsg (
@@ -1587,7 +1587,7 @@ in
               "$drift" ${declared}
               ${lib.concatMapStrings (e: ''
                 style=$(jq -j '.user_styles.styles[${toString e.i}].style' ${declared}; printf x); style=''${style%x}
-                want="html { --user-style-${e.id}: \"$(sha256sum ${e.file} | cut -c1-12)\"; }"
+                want="html { ${e.marker}: \"$(sha256sum ${e.file} | cut -c1-12)\"; }"
                 [ "$(printf %s "$style" | head -n1)" = "$want" ] || { echo "${e.id}: marker is not the file's hash"; exit 1; }
                 printf %s "$style" | tail -n +2 | cmp - ${e.file}
                 jq '.user_styles.styles[${toString e.i}].style |= .[:-1]' ${declared} > changed.json

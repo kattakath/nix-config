@@ -147,6 +147,9 @@ in
             opera-bookmarks = operaBookmarks;
             src = "${kattakath-skills}/plugins/opera-pinboards";
             bookmarksSrc = pluginDir;
+            thumbMarker =
+              (lib.findFirst (s: s.domain == "pinboard.opera.com") { marker = ""; } config.local.opera.userStyles)
+              .marker;
           })
         ];
         home.sessionVariables.OPERA_PINBOARDS_NODE = "${pkgs.nodejs_22}/bin/node";
