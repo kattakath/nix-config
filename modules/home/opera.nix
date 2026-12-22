@@ -135,14 +135,24 @@ let
   # `--preview CANDIDATE.css` checks a candidate sheet instead and prints the layout before and after
   # applying it to that tab only, so a style change is measured before the restart that installs it.
   # `--list` checks the boards overview instead of a board (run it for both pages after any sheet change).
-  pinboardStyle = lib.findFirst (s: s.domain == "pinboard.opera.com") null cfg.userStyles;
+  inherit (cfg) pinboardStyle;
+  # The Default board's floating buttons by icon-path prefix, Back then Layout: ONE list for
+  # opera-pinboards' thumbnail hide selector and the canary's reachability rows.
+  # Single quotes: Home Manager writes sessionVariables unescaped inside "…", so a " would end it.
+  thumbHide = lib.concatStringsSep ", " (
+    map (d: "header button:has(path[d^='${d}'])") [
+      "m19.5 13c.2761"
+      "m15.8567 2.563"
+    ]
+  );
   pinboardCheck = pkgs.writeShellApplication {
     name = "opera-pinboard-check";
     runtimeInputs = [ pkgs.nodejs_22 ];
     text = ''
       # opera-pinboards picks the board and opera-bookmarks resolves its URL (both on PATH via
       # local.opera.bookmarks); the token never leaves the check's process.
-      exec ${lib.getExe opera-cdp} exec -- node ${../../packages/opera-pinboard-check.mjs} ${pkgs.writeText "${pinboardStyle.id}.css" (renderStyle pinboardStyle)} "$@"
+      export OPERA_PINBOARDS_THUMB_HIDE=${lib.escapeShellArg thumbHide}
+      exec${lib.getExe opera-cdp} exec -- node ${../../packages/opera-pinboard-check.mjs} ${pkgs.writeText "${pinboardStyle.id}.css" (renderStyle pinboardStyle)} "$@"
     '';
   };
 
@@ -226,6 +236,16 @@ in
         Opera's UI is dropped on the next activate. Declare it here instead.
       '';
     };
+    pinboardStyle = lib.mkOption {
+      type = lib.types.nullOr lib.types.raw;
+      readOnly = true;
+      default = lib.findFirst (s: s.domain == "pinboard.opera.com") null cfg.userStyles;
+      defaultText = lib.literalMD "the `userStyles` entry for `pinboard.opera.com`, or null";
+      description = ''
+        The Pinboard style, looked up ONCE: its canary (`opera-pinboard-check`) and
+        opera-pinboards' thumbnail marker both read it here.
+      '';
+    };
     remoteDebugging = {
       enable = lib.mkEnableOption "`opera-cdp`: Opera's CDP port on 127.0.0.1, open only while leased; see the header";
       port = lib.mkOption {
@@ -288,18 +308,9 @@ in
 
     home.sessionVariables = lib.mkMerge [
       (lib.mkIf rd.enable { OPERA_CDP_PORT = toString rd.port; })
-      {
-        # opera-pinboards >= 1.7.0 hides these in its own capture tab, so a board thumbnail
-        # shows only the wall: the Default board's floating Back and Layout buttons, matched by
-        # icon path like the style's own button rules (one source: the style lives here too).
-        # Single quotes: Home Manager writes the value unescaped inside "…", so a " would end it.
-        OPERA_PINBOARDS_THUMB_HIDE = lib.concatStringsSep ", " (
-          map (d: "header button:has(path[d^='${d}'])") [
-            "m19.5 13c.2761"
-            "m15.8567 2.563"
-          ]
-        );
-      }
+      # opera-pinboards >= 1.7.0 hides these in its own capture tab, so a board thumbnail
+      # shows only the wall
+      { OPERA_PINBOARDS_THUMB_HIDE = thumbHide; }
     ];
 
     # No login agent: Opera starts WITHOUT CDP. The only agent is the optional idle
