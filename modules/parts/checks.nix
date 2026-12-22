@@ -1825,7 +1825,8 @@ in
               # The plugin's OWN launcher, as Claude Code runs it, on the Node that
               # modules/home/opera-bookmarks.nix exports as OPERA_BOOKMARKS_NODE. Since
               # 1.2.2 it uses shell builtins only, so it also runs in a linux sandbox.
-              bin = "${src}/bin/opera-bookmarks";
+              # scripts/ since plugin 2.0.0 (claude.ai's marketplace sync skips a plugin with bin/).
+              bin = "${src}/scripts/opera-bookmarks";
             in
             # node: doctor-audit.sh and pipe-drain.sh run it directly, beside the launcher.
             pkgs.runCommand "opera-bookmarks-check"
