@@ -147,8 +147,8 @@ Smaller, single-purpose CLIs:
   `checks.<system>.opera-cdp` counts relaunches against a stub Opera. Every relaunch
   snapshots the tabs first (`opera-cdp-tabs.js`) and reopens any that do not come back.
   `exec` exits 75 when no lease was obtained.
-- **`opera-devtools-mcp.nix`** — chrome-devtools-mcp attached to Opera; attach only, never relaunches
-  (`checks.<system>.opera-devtools-mcp`). `chrome-devtools-mcp.nix`: the server itself, from its
+- **`opera-devtools-mcp.nix`** — chrome-devtools-mcp attached to Opera; attach only, never relaunches;
+  `opera-devtools-mcp-proxy.mjs` holds a lease only per tool call (`checks.<system>.opera-devtools-mcp`). `chrome-devtools-mcp.nix`: the server itself, from its
   npm release tarball (no npx at run time).
 - **`plugin-script-shims.nix`** — PATH shims for the CLIs skills plugins ship under `scripts/`,
   resolved to the installed plugin at run time (`checks.<system>.plugin-script-shims`).

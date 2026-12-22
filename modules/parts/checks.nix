@@ -1955,18 +1955,26 @@ in
           # is joined under one lease that ends with the process.
           opera-devtools-mcp =
             let
+              # answers each tools/call with the live lease count; "slow" answers after $FAKE_SLOW s
               fake = pkgs.writeShellScriptBin "chrome-devtools-mcp" ''
-                n=$(find "$XDG_STATE_HOME/opera-cdp/leases" -type f 2>/dev/null | wc -l | tr -d ' ')
-                echo "argv=$* url=''${OPERA_CDP_URL:-} leases=$n" >> "$FAKE_LOG"
+                echo "argv=$*" >> "$FAKE_LOG"
+                while IFS= read -r line; do
+                  id=$(${lib.getExe pkgs.jq} -r 'select(.method == "tools/call") | .id' <<<"$line")
+                  [ -n "$id" ] || continue
+                  [ "$(${lib.getExe pkgs.jq} -r .params.name <<<"$line")" = slow ] && sleep "$FAKE_SLOW"
+                  n=$(find "$XDG_STATE_HOME/opera-cdp/leases" -type f 2>/dev/null | wc -l | tr -d ' ')
+                  printf '{"jsonrpc":"2.0","id":%s,"result":{"leases":%s}}\n' "$id" "$n"
+                done
               '';
+              opera-cdp = pkgs.callPackage ../../packages/opera-cdp.nix { };
               launcher = pkgs.callPackage ../../packages/opera-devtools-mcp.nix {
-                opera-cdp = pkgs.callPackage ../../packages/opera-cdp.nix { };
+                inherit opera-cdp;
                 chrome-devtools-mcp = fake;
               };
             in
             pkgs.runCommand "opera-devtools-mcp-check" { nativeBuildInputs = [ pkgs.shellcheck ]; } ''
               shellcheck ${../../packages/opera-devtools-mcp-test.sh}
-              bash ${../../packages/opera-devtools-mcp-test.sh} ${lib.getExe launcher} > "$out" 2>&1 \
+              bash ${../../packages/opera-devtools-mcp-test.sh} ${lib.getExe launcher} ${lib.getExe opera-cdp} > "$out" 2>&1 \
                 || { cat "$out"; exit 1; }
               cat "$out"
             '';
