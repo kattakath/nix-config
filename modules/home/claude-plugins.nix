@@ -73,6 +73,9 @@ let
     # for the mail CLIs already on PATH; disk-cleanup carries its own guard hook;
     # opera-bookmarks' CLI runs on OPERA_BOOKMARKS_NODE (./opera-bookmarks.nix).
     "opera-bookmarks@kattakath"
+    # Operator decision 2026-12-22: its guard routes Pinboards API/CDP work through the CLI
+    # (packages/opera-pinboards.nix puts the same CLI on the user PATH).
+    "opera-pinboards@kattakath"
     "mail-cloak@kattakath"
     "disk-cleanup@kattakath"
   ];
