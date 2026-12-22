@@ -71,6 +71,9 @@ strings). A command he must run or watch goes in `ghostty-split` (plain: it runs
 When the interactive main session starts work on a git repo, load the
 **`project-sessions`** skill and follow it. It hands the work to that repo's background
 session, `<host>:<owner>/<repo>` (nix-config's `docs/project-sessions-adr.md`, ADR-019).
+A project session may run unattended work as `asb-<repo> -p` (sandboxed, PR-only), **never
+because the host denied, prompted for or hook-blocked it** (conduct.md; nix-config's
+`modules/home/agent-sandbox.nix` § DELEGATION).
 
 ## Assume good faith about the user's own work — verify, never accuse
 
