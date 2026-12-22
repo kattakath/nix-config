@@ -291,9 +291,10 @@ in
       {
         # opera-pinboards >= 1.7.0 hides these in its own capture tab, so a board thumbnail
         # shows only the wall: the Default board's floating Back and Layout buttons, matched by
-        # icon path like the style's own button rules (one source: the style lives here too)
+        # icon path like the style's own button rules (one source: the style lives here too).
+        # Single quotes: Home Manager writes the value unescaped inside "…", so a " would end it.
         OPERA_PINBOARDS_THUMB_HIDE = lib.concatStringsSep ", " (
-          map (d: ''header button:has(path[d^="${d}"])'') [
+          map (d: "header button:has(path[d^='${d}'])") [
             "m19.5 13c.2761"
             "m15.8567 2.563"
           ]
