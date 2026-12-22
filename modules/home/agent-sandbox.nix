@@ -140,6 +140,38 @@ let
     - **Decisions:** no operator is attached. Put open questions in the PR body.
   '';
 
+  # The watcher for the WEAKEST ASSUMPTION (operator's choice 2026-12-22): sandbox-exec is
+  # deprecated, and the silent failure is "runs but no longer denies". So on the first launch
+  # under a new macOS major version, every asb-<name> first runs this probe sandbox, built the
+  # same way, and refuses to start unless both denials hold. Checked where it is used, and it
+  # fails closed; a pass records the version, so it costs nothing until the next upgrade.
+  selfTestRecord = "${stateDir}/selftest-macos-major";
+  selfTest = sbx.mkSandbox {
+    pkg = pkgs.writeShellApplication {
+      name = "asb-selftest";
+      runtimeInputs = [
+        pkgs.coreutils
+        pkgs.curl
+      ];
+      text = ''
+        fail=0
+        if ls ${lib.escapeShellArg "${config.home.homeDirectory}/.ssh"} >/dev/null 2>&1; then
+          echo "FAIL: ~/.ssh is readable inside the sandbox" >&2
+          fail=1
+        fi
+        if curl -fsS -m 10 -o /dev/null https://example.com 2>/dev/null; then
+          echo "FAIL: example.com is reachable inside the sandbox" >&2
+          fail=1
+        fi
+        exit "$fail"
+      '';
+    };
+    binName = "asb-selftest";
+    outName = "asb-selftest-inner";
+    allowedPackages = sbx.commonTools ++ [ pkgs.curl ];
+    allowedDomains."api.anthropic.com" = [ "HEAD" ];
+  };
+
   mkRepoSandbox =
     name: r:
     let
@@ -230,6 +262,18 @@ let
           mkdir -p "$jobs"
           find "$jobs" -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} +
           dir="$jobs/$id"
+        fi
+        major=$(/usr/bin/sw_vers -productVersion | cut -d. -f1)
+        rec=${lib.escapeShellArg selfTestRecord}
+        if [ "$(cat "$rec" 2>/dev/null)" != "$major" ]; then
+          probe=$(mktemp -d)
+          if ! (cd "$probe" && ${lib.getExe' selfTest "asb-selftest-inner"}); then
+            echo "asb-${name}: REFUSED: the sandbox self-test failed on macOS $major (sandbox-exec may no longer enforce; see agent-sandbox.nix § WEAKEST ASSUMPTION)" >&2
+            exit 70
+          fi
+          rmdir "$probe" 2>/dev/null || true
+          mkdir -p "$(dirname "$rec")"
+          printf '%s\n' "$major" >"$rec"
         fi
         mkdir -p ${lib.escapeShellArg claudeDir}
         if [ ! -d "$dir/.git" ]; then
