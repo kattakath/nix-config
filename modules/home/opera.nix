@@ -140,6 +140,14 @@ let
     inherit (rd.autoClose) idleMinutes;
     prefsFile = "${profile}/Preferences";
   };
+
+  # `opera-devtools-mcp`: the page-tools rail onto this Opera (../../packages/opera-devtools-mcp.nix says why
+  # it never relaunches Opera).
+  operaDevtoolsMcp = pkgs.callPackage ../../packages/opera-devtools-mcp.nix {
+    inherit opera-cdp;
+    inherit (rd) port;
+    chrome-devtools-mcp = import ../_lib/chrome-devtools-mcp.nix pkgs;
+  };
 in
 {
   options.local.opera = {
@@ -220,7 +228,10 @@ in
     home.packages = [
       drift
     ]
-    ++ lib.optional rd.enable opera-cdp
+    ++ lib.optionals rd.enable [
+      opera-cdp
+      operaDevtoolsMcp
+    ]
     ++ lib.optional (rd.enable && cfg.bookmarks.enable && pinboardStyle != null) pinboardCheck;
 
     local.opera.preferences = lib.mkMerge [

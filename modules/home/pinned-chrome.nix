@@ -56,8 +56,7 @@ let
   #   maintainer, an Origin-less loopback port) and CDP autoConnect (whole browser).
   # chrome-devtools-cft-mcp: Google's chrome-devtools-mcp LAUNCHING the pinned CfT
   #   above, headless, throwaway profile, over a pipe. Measured the same day: trusted
-  #   clicks. Not in nixpkgs, so it rides a pinned npx spec (the kapture-mcp precedent,
-  #   docs/declarative-gaps-adr.md). It refuses chrome:// URLs by itself.
+  #   clicks. Its one pin lives in ../_lib/chrome-devtools-mcp.nix. It refuses chrome:// URLs by itself.
   playwrightChromeMcp = pkgs.writeShellApplication {
     name = "playwright-chrome-mcp";
     runtimeInputs = [ pkgs.playwright-mcp ];
@@ -66,11 +65,11 @@ let
   };
   chromeDevtoolsCftMcp = pkgs.writeShellApplication {
     name = "chrome-devtools-cft-mcp";
-    runtimeInputs = [ pkgs.nodejs ];
+    runtimeInputs = [ (import ../_lib/chrome-devtools-mcp.nix pkgs) ];
     text = ''
-      exec npx -y chrome-devtools-mcp@1.13.0 \
+      exec chrome-devtools-mcp \
         --executablePath ${lib.escapeShellArg chromeExecutable} \
-        --isolated --headless --no-usage-statistics "$@"
+        --isolated --headless "$@"
     '';
   };
 in

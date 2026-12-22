@@ -1918,6 +1918,29 @@ in
             cat "$out"
           '';
 
+          # ---- opera-devtools-mcp: attach only, never relaunch Opera ----------------------
+          #
+          # The launcher built with the stub-driven opera-cdp and a fake chrome-devtools-mcp
+          # (packages/opera-devtools-mcp-test.sh): a closed port is never opened, an open one
+          # is joined under one lease that ends with the process.
+          opera-devtools-mcp =
+            let
+              fake = pkgs.writeShellScriptBin "chrome-devtools-mcp" ''
+                n=$(find "$XDG_STATE_HOME/opera-cdp/leases" -type f 2>/dev/null | wc -l | tr -d ' ')
+                echo "argv=$* url=''${OPERA_CDP_URL:-} leases=$n" >> "$FAKE_LOG"
+              '';
+              launcher = pkgs.callPackage ../../packages/opera-devtools-mcp.nix {
+                opera-cdp = pkgs.callPackage ../../packages/opera-cdp.nix { };
+                chrome-devtools-mcp = fake;
+              };
+            in
+            pkgs.runCommand "opera-devtools-mcp-check" { nativeBuildInputs = [ pkgs.shellcheck ]; } ''
+              shellcheck ${../../packages/opera-devtools-mcp-test.sh}
+              bash ${../../packages/opera-devtools-mcp-test.sh} ${lib.getExe launcher} > "$out" 2>&1 \
+                || { cat "$out"; exit 1; }
+              cat "$out"
+            '';
+
           # ---- git-tidy: works off GitHub, never switches onto a held default branch --------
           #
           # Against a local bare repo standing in for a non-GitHub remote
