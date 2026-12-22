@@ -60,6 +60,13 @@ let
       staticSettings = static;
     };
 
+  # The same merge as a standalone script (the snippet's one activation helper defined), so
+  # `opera-cdp apply-prefs` can run it inside its lock while Opera is down.
+  prefsMerge = pkgs.writeShellScript "opera-prefs-merge" ''
+    errorEcho() { echo "$*" >&2; }
+    ${mergerFor "${profile}/Preferences"}
+  '';
+
   drift = pkgs.writeShellApplication {
     name = "opera-prefs-drift";
     runtimeInputs = [ pkgs.jq ];
@@ -140,6 +147,14 @@ let
     inherit (rd) port closeOnLastLease;
     inherit (rd.autoClose) idleMinutes;
     prefsFile = "${profile}/Preferences";
+  };
+
+  # `opera-prefs-apply`: the declared prefs into a RUNNING Opera, i.e. quit, merge, reopen
+  # inside opera-cdp's lock (tabs snapshotted and reconciled). Activation never restarts
+  # Opera itself (operator decision 2026-12-22); it names this command instead.
+  prefsApply = pkgs.writeShellApplication {
+    name = "opera-prefs-apply";
+    text = "exec ${lib.getExe opera-cdp} apply-prefs -- ${prefsMerge}";
   };
 
   # `opera-devtools-mcp`: the page-tools rail onto this Opera (../../packages/opera-devtools-mcp.nix says why
@@ -232,6 +247,7 @@ in
     ++ lib.optionals rd.enable [
       opera-cdp
       operaDevtoolsMcp
+      prefsApply
     ]
     ++ lib.optional (rd.enable && cfg.bookmarks.enable && pinboardStyle != null) pinboardCheck;
 
@@ -275,11 +291,31 @@ in
       opera_prefs=${lib.escapeShellArg "${profile}/Preferences"}
       if [ ! -f "$opera_prefs" ]; then
         noteEcho "opera: no Default profile yet; Opera creates it on first launch, then run activate again."
-      elif /usr/bin/pgrep -xq Opera; then
-        warnEcho "opera: Opera is running, so its theme/sidebar prefs were NOT merged. Quit Opera and run activate again."
-      else
-        ${mergerFor "${profile}/Preferences"}
-      fi
+      ${
+        if rd.enable then
+          ''
+            elif [[ -v DRY_RUN ]]; then
+              echo "Would merge Opera's declared prefs under opera-cdp's lock"
+            else
+              # Under opera-cdp's lock: an `opera-cdp exec` cannot reopen Opera between the
+              # "is it closed?" check and the merge (it lost two activations, 2026-12-22).
+              rc=0; ${lib.getExe opera-cdp} apply-prefs --closed-only -- ${prefsMerge} || rc=$?
+              if [ "$rc" = 3 ]; then
+                if ! ${lib.getExe drift} >/dev/null 2>&1; then
+                  warnEcho "opera: Opera is running and its declared prefs differ; run 'opera-prefs-apply' (restarts Opera, tabs kept), or quit Opera and activate again."
+                fi
+              elif [ "$rc" != 0 ]; then
+                warnEcho "opera: the prefs merge did not run (opera-cdp exit $rc)."
+              fi
+            fi''
+        else
+          ''
+            elif /usr/bin/pgrep -xq Opera; then
+              warnEcho "opera: Opera is running, so its theme/sidebar prefs were NOT merged. Quit Opera and run activate again."
+            else
+              ${mergerFor "${profile}/Preferences"}
+            fi''
+      }
     '';
   };
 }
