@@ -125,7 +125,8 @@ in
       description = ''
         Keys merged into Opera's `Default/Preferences` (declared keys win, recursively;
         arrays are replaced whole). Generic configuration only: no bookmarks, accounts
-        or URLs, which belong to Opera sync.
+        or URLs, which belong to Opera sync (an Opera product origin in a User CSS
+        `matches` is configuration, not a user URL).
       '';
     };
     remoteDebugging = {
