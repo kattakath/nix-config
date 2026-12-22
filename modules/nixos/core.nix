@@ -18,7 +18,10 @@ in
     # e.g. `claude-code` in the shared Home Manager profile (useGlobalPkgs).
     nixpkgs.config.allowUnfree = true;
 
+    # auto-optimise-store + always-allow-substitutes, shared with darwin; the values and
+    # their why: ../_lib/nix-daemon-settings.nix.
     nix.settings = {
+      inherit (import ../_lib/nix-daemon-settings.nix) auto-optimise-store always-allow-substitutes;
       experimental-features = [
         "nix-command"
         "flakes"
@@ -173,16 +176,6 @@ in
     # up to max-free — prevents ENOSPC during large builds.
     nix.settings.min-free = retention.minFree;
     nix.settings.max-free = retention.maxFree;
-    # Deduplicate as paths land — "optimise on every activation" without a
-    # full-store `nix store optimise` scan inside deploy-rs's confirm window.
-    # On for fleet parity with macos (modules/parts/compose.nix), not for space (a
-    # manual optimise on raspberry freed only 88.9 MiB), at a hash+link per write.
-    nix.settings.auto-optimise-store = true;
-    # Upstream Nix defaults this to false and then BUILDS every
-    # allowSubstitutes = false wrapper (boot.json, a system toplevel, deploy-rs's
-    # activatable) instead of fetching it. Determinate's nix.conf set it; the
-    # darwin side sets the same in modules/parts/compose.nix.
-    nix.settings.always-allow-substitutes = true;
     # Flakes only, the same as darwin (modules/darwin/nix.nix): no `nix-channel`
     # and no channel entries in NIX_PATH (nixpkgs nixos/modules/config/
     # nix-channel.nix); `nixpkgs` resolves through the flake registry.
