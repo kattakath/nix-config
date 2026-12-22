@@ -1557,6 +1557,34 @@ in
                   ${lib.getExe self'.packages.raspberry-wifi-push} "$out" \
                   ${pkgs.callPackage ../../packages/raspberry-wifi-conf.nix { }}/bin/raspberry-wifi-conf
               '';
+
+          # ---- opera-prefs-drift-user-styles: drift sees the Pinboard User CSS ----------
+          #
+          # modules/home/default.nix declares Opera's user_styles (an array, owned whole by
+          # the merge). This runs the macos drift tool itself, the one on PATH, against
+          # two scratch files: the declared prefs must read in sync, and a file whose style
+          # lost its last byte must exit 2 naming user_styles.styles.0.style. It also pins
+          # the generated JSON's style to the repo CSS byte for byte.
+          opera-prefs-drift-user-styles =
+            let
+              hm = config.flake.darwinConfigurations.macos.config.home-manager.users.${loginName};
+              drifts = builtins.filter (p: (p.name or "") == "opera-prefs-drift") hm.home.packages;
+              declared = (pkgs.formats.json { }).generate "opera-preferences.json" hm.local.opera.preferences;
+            in
+            assert lib.assertMsg (
+              drifts != [ ]
+            ) "opera-prefs-drift is not in macos's home.packages (modules/home/opera.nix).";
+            pkgs.runCommand "opera-prefs-drift-user-styles" { nativeBuildInputs = [ pkgs.jq ]; } ''
+              drift=${lib.getExe (builtins.head drifts)}
+              jq -j '.user_styles.styles[0].style' ${declared} | cmp - ${../home/opera-pinboard.css}
+              "$drift" ${declared}
+              jq '.user_styles.styles[0].style |= .[:-1]' ${declared} > changed.json
+              rc=0; "$drift" changed.json > report.txt || rc=$?
+              cat report.txt
+              [ "$rc" = 2 ] || { echo "expected exit 2, got $rc"; exit 1; }
+              grep -qx '  user_styles.styles.0.style' report.txt
+              echo "ok opera-prefs-drift covers user_styles" > "$out"
+            '';
         }
         // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
           # ---- raspberry's wpa_supplicant.conf, judged by wpa_supplicant itself -------
@@ -1772,34 +1800,6 @@ in
           # (packages/skills-cli-contracts.py). gif-meme's contract with media-gif lives in
           # the media-cli capsule (media-cli-gif-meme-contract), whose script is also the one
           # skill-flag extractor this check loads.
-          # ---- opera-prefs-drift-user-styles: drift sees the Pinboard User CSS ----------
-          #
-          # modules/home/default.nix declares Opera's user_styles (an array, owned whole by
-          # the merge). This runs the macos drift tool itself, the one on PATH, against
-          # two scratch files: the declared prefs must read in sync, and a file whose style
-          # lost its last byte must exit 2 naming user_styles.styles.0.style. It also pins
-          # the generated JSON's style to the repo CSS byte for byte.
-          opera-prefs-drift-user-styles =
-            let
-              hm = config.flake.darwinConfigurations.macos.config.home-manager.users.${loginName};
-              drifts = builtins.filter (p: (p.name or "") == "opera-prefs-drift") hm.home.packages;
-              declared = (pkgs.formats.json { }).generate "opera-preferences.json" hm.local.opera.preferences;
-            in
-            assert lib.assertMsg (
-              drifts != [ ]
-            ) "opera-prefs-drift is not in macos's home.packages (modules/home/opera.nix).";
-            pkgs.runCommand "opera-prefs-drift-user-styles" { nativeBuildInputs = [ pkgs.jq ]; } ''
-              drift=${lib.getExe (builtins.head drifts)}
-              jq -j '.user_styles.styles[0].style' ${declared} | cmp - ${../home/opera-pinboard.css}
-              "$drift" ${declared}
-              jq '.user_styles.styles[0].style |= .[:-1]' ${declared} > changed.json
-              rc=0; "$drift" changed.json > report.txt || rc=$?
-              cat report.txt
-              [ "$rc" = 2 ] || { echo "expected exit 2, got $rc"; exit 1; }
-              grep -qx '  user_styles.styles.0.style' report.txt
-              echo "ok opera-prefs-drift covers user_styles" > "$out"
-            '';
-
           # ---- opera-bookmarks-on-path: the CLI is on the USER PATH, not only in sessions ----
           #
           # c7dde179 left it only on the plugin's bin/ (PATH inside Claude sessions), which
