@@ -155,6 +155,8 @@ lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
     # floor but NO floor, and nothing reports it. `checks.<system>.claude-managed-settings` fails the build when this group
     # gains a rule the managed copy lacks.
     "Bash(secret reveal *)"
+    # The agent-sandbox App-token minter prints a LIVE token (modules/home/agent-sandbox.nix).
+    "Bash(nix-gh-app-token*)"
     "Bash(security find-generic-password -w*)"
     "Bash(security find-generic-password * -w*)"
     "Bash(security find-internet-password -w*)"

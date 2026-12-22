@@ -2,7 +2,7 @@ Part of the [repo map](../repo-map.md) — the full fleet architecture.
 
 ## `modules/home/`
 
-`modules/home/{default.nix,plugin-mcp.nix,pinned-chrome.nix,default-browser.nix,kdeconnect.nix,opera.nix,opera-bookmarks.nix,terminal-theme.nix,house-style.nix,terminal-app.nix,launchd-launcher.nix,containers.nix,beancount.nix,metube.nix,yt-dlp-web-ui.nix,macos-user-agents.nix,claude-otel.nix,fleet-gauges.nix,terranix-drift.nix,jobseek-weekly.nix,claude-bedrock-gate.nix,claude-brain.nix,claude-code-settings.nix,grok-sandbox.nix,claude-plugins.nix,claude-guardrails.nix,claude-profiles.nix,tor-browser-backup-exclusion.nix}`
+`modules/home/{default.nix,agent-sandbox.nix,plugin-mcp.nix,pinned-chrome.nix,default-browser.nix,kdeconnect.nix,opera.nix,opera-bookmarks.nix,terminal-theme.nix,house-style.nix,terminal-app.nix,launchd-launcher.nix,containers.nix,beancount.nix,metube.nix,yt-dlp-web-ui.nix,macos-user-agents.nix,claude-otel.nix,fleet-gauges.nix,terranix-drift.nix,jobseek-weekly.nix,claude-bedrock-gate.nix,claude-brain.nix,claude-code-settings.nix,grok-sandbox.nix,claude-plugins.nix,claude-guardrails.nix,claude-profiles.nix,tor-browser-backup-exclusion.nix}`
 — the Home Manager profile loaded on every host, and **nothing else**: it is the `.nix` files,
 all home-manager, since `nix-cache.nix` and `nix-ld-libraries.nix` left on 2026-10-02
 (ADR-009 §9b) and `macos-user-agents.nix` arrived from `modules/darwin/core.nix` the
@@ -155,6 +155,14 @@ in the repo can catch that; see that fixture file's header for the measurement.
   `RCLIP_USE_ONNX_ON_MACOS`): it is a third-party search tool this repo merely installs, and
   the VECTOR half of retrieval, deliberately independent of the XMP half. It reaches the stack
   through that module's `extraSearchPackages` seam, alongside `exiftool` and `auge`.
+- **`agent-sandbox.nix`** — `local.agentSandbox`: one `asb-<name>` per repo runs Claude Code
+  in **bypass mode with zero ask rules** inside agent-sandbox.nix (the `agent-sandbox` input,
+  Seatbelt + a credential-injecting egress proxy). The host's guardrails are untouched. The
+  launcher clones into `$XDG_STATE_HOME/agent-sandbox/work/<name>`, mints a 1 h GitHub App
+  token scoped to that one repo (the minter is off PATH and denied in both tiers), and injects
+  it so the sandbox sees a placeholder. The App is on no ruleset bypass list, so its push to
+  `main` is **rejected** (measured: GH013). The token cannot refresh in-session: relaunch with
+  `--continue`.
 - **`kdeconnect.nix`** — `local.kdeConnect`, macOS-only. It merges the declared keys into
   the `kde-connect` cask's INI files under `~/Library/Preferences/kdeconnect`, one key at a
   time with `crudini`. Pairing files and undeclared keys stay the app's. Per-device settings
