@@ -138,6 +138,11 @@ let
           ++ r.extraPackages;
         workspaceDir = work;
         rwDirs = [ claudeDir ];
+        # The managed tier (its deny rules, strictKnownMarketplaces, attribution), read-only:
+        # without it Claude Code logs EPERM and runs with no managed policy. It holds no ask
+        # rules or hooks, so bypass mode is unchanged (operator decision 2026-12-22). The
+        # path is Claude Code's fixed macOS location, written by modules/darwin.
+        roDirs = [ "/Library/Application Support/ClaudeCode" ];
         env = {
           CLAUDE_CONFIG_DIR = claudeDir;
           ENABLE_CLAUDEAI_MCP_SERVERS = "false";
