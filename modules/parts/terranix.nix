@@ -1609,6 +1609,7 @@ let
             accountId = cloudflareAccountId;
             operatorAccount = googleAccount;
             accessIdpId = accessOrg.googleIdp.id;
+            zoneId = cloudflareZoneId;
           };
         }
       ];
