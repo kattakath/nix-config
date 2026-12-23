@@ -192,7 +192,28 @@ let
   # work only this disk holds; see packages/unpushed-report.nix. Operator-only below: ~/Developer lives on the Mac,
   # and gating it keeps the raspberry closure (and its cache warm-up) unchanged.
   unpushedReport = pkgs.callPackage ../../packages/unpushed-report.nix { };
-  androidPhone = pkgs.callPackage ../../packages/android-phone.nix { inherit androidPlatformTools; };
+  # The ONE source of per-device video settings: `android-phone app <device>` uses each
+  # whole profile, and Escrcpy's scopes derive from it (escrcpyToolDirs: global ← samsung,
+  # emulator-5554 ← pixel). Measured 2026-12-23 on scrcpy 5.0.1; h264, not h265 (see
+  # escrcpyToolDirs). `display` is the --new-display size for app windows only.
+  androidMirrorProfiles = {
+    samsung = {
+      display = "1080x2340/420";
+      videoCodec = "h264";
+      videoBitRate = "16M";
+      maxFps = 60;
+    };
+    pixel = {
+      display = "1080x1920/420";
+      videoCodec = "h264";
+      videoBitRate = "8M";
+      maxFps = 30;
+    };
+  };
+  androidPhone = pkgs.callPackage ../../packages/android-phone.nix {
+    inherit androidPlatformTools;
+    mirrorProfiles = androidMirrorProfiles;
+  };
   # `activate` — self-elevating `darwin-rebuild switch`. nix-darwin dropped sudo
   # self-elevation in its 2025-01-30 root migration and ships no option to
   # restore it (grepped the pinned modules/ for sudo|elevate|rebuild|activate);
@@ -1845,9 +1866,9 @@ in
                   "--show-touches" = true;
                   "--disable-screensaver" = true;
                   "--display-ime-policy" = "local";
-                  "--video-codec" = "h264";
-                  "--video-bit-rate" = "16M";
-                  "--max-fps" = 60;
+                  "--video-codec" = androidMirrorProfiles.samsung.videoCodec;
+                  "--video-bit-rate" = androidMirrorProfiles.samsung.videoBitRate;
+                  "--max-fps" = androidMirrorProfiles.samsung.maxFps;
                   "--window-height" = 860;
                   "--window-x" = 1040;
                   "--window-y" = 40;
@@ -1855,8 +1876,8 @@ in
                 };
                 "emulator-5554" = {
                   "--display-ime-policy" = "local";
-                  "--video-bit-rate" = "8M";
-                  "--max-fps" = 30;
+                  "--video-bit-rate" = androidMirrorProfiles.pixel.videoBitRate;
+                  "--max-fps" = androidMirrorProfiles.pixel.maxFps;
                   "--no-audio" = true;
                   "--window-height" = 760;
                   "--window-x" = 590;

@@ -50,9 +50,28 @@
   # standalone `packages.android-phone`, which carries no licence-gated SDK) falls back
   # to $ADB, then PATH.
   androidPlatformTools ? null,
+  lib,
+  # Per-device-name video settings for `app` windows, from modules/home/default.nix's
+  # androidMirrorProfiles (the source Escrcpy's scopes derive from too). { } (the
+  # standalone flake package) gives every device the bare fallback below.
+  mirrorProfiles ? { },
 }:
 let
   defaultAdb = if androidPlatformTools == null then "" else "${androidPlatformTools}/adb";
+  # One `name) printf …` case arm per profile; any other name or raw id gets a
+  # --new-display of the device's own main-display size.
+  profileArms = lib.concatStrings (
+    lib.mapAttrsToList (name: p: ''
+      ${name}) printf '%s\n' ${
+        lib.escapeShellArgs [
+          "--new-display=${p.display}"
+          "--video-codec=${p.videoCodec}"
+          "--video-bit-rate=${p.videoBitRate}"
+          "--max-fps=${toString p.maxFps}"
+        ]
+      } ;;
+    '') mirrorProfiles
+  );
 in
 writeShellApplication {
   name = "android-phone";
@@ -211,6 +230,14 @@ writeShellApplication {
       done
       [ -n "$match" ] || die "'$arg' is not connected (no live device matches its $kind) — connect it first: android-phone connect, or android-emu"
       printf '%s\n' "$match"
+    }
+
+    # $1 = device name -> its video profile's scrcpy args, one per line.
+    profile_args() {
+      case "$1" in
+        ${profileArms}
+        *) printf '%s\n' --new-display ;;
+      esac
     }
 
     require_adb() { [ -n "$ADB" ] && [ -x "$ADB" ] || die "adb not found at $ADB — activate the macos host (it builds the SDK), or point ADB at one"; }
