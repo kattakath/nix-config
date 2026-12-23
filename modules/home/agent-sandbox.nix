@@ -236,13 +236,16 @@ let
         # P4 is opt-in upstream, so it is set explicitly. Path rules pin GitHub to this repo.
         allowedDomains = {
           "api.anthropic.com" = "*";
-          # Interactive first launch only: onboarding's connectivity check. Measured
-          # 2026-12-22 (proxy.log): without it, `asb-skills` (no -p) died with
-          # "ERR_PROXY_TUNNEL" on CONNECT platform.claude.com. With only this path allowed,
-          # an interactive session got past onboarding and trust and answered a prompt.
-          # `-p` never calls it. Still blocked, harmlessly: downloads.claude.ai (updater) and
-          # github.com/anthropics/claude-plugins-official.git (official marketplace).
-          "platform.claude.com/v1/oauth/hello" = [ "GET" ];
+          # Whole host (operator's pick 2026-12-22): Anthropic's "Network access requirements"
+          # (code.claude.com/docs/en/network-config) list platform.claude.com as one host, for
+          # Console and claude.ai OAuth (token exchange, refresh, revocation). Measured
+          # 2026-12-22 (proxy.log): without it, interactive `asb-skills` died at onboarding
+          # with "ERR_PROXY_TUNNEL"; its only call was GET /v1/oauth/hello. Rejected: pinning
+          # that one path, which breaks when a Claude Code upgrade adds an onboarding call.
+          # Kept BLOCKED on purpose (operator's pick 2026-12-22): downloads.claude.ai (the
+          # updater; Nix updates Claude Code) and github.com/anthropics/claude-plugins-official.git
+          # (the official marketplace; plugins come from the wrapper's pinned --plugin-dir).
+          "platform.claude.com" = "*";
           "api.github.com" = [
             "GET"
             "HEAD"
