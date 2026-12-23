@@ -10,6 +10,7 @@ Part of the [repo map](../repo-map.md) — the full fleet architecture.
 | `cf-zones` | GCS `cf-zones/` | `CLOUDFLARE_API_TOKEN` | **mail**, silently until a message bounces |
 | `cf-access-org` | GCS `cf-access-org/` | `CLOUDFLARE_API_TOKEN` | **every Access app at once** (`auth_domain`) |
 | `cf-mcp-portals` | GCS `cf-mcp-portals/` | `CLOUDFLARE_API_TOKEN` + `TF_VAR_{google_oauth_client_id,google_oauth_client_secret}` | every Workspace MCP connector |
+| `cf-gateway` | GCS `cf-gateway/` | `CLOUDFLARE_API_TOKEN` | Gateway DNS filtering, device posture data, the DDoS/SSL/Security Center alerts; signs nobody out |
 | `cf-ai-search` | GCS `cf-ai-search/` | `CLOUDFLARE_API_TOKEN` (`cf:cloudflare.com:ai-search`) | the RAG corpus (one AI Search instance; content uploaded by API) |
 | `gcp-budget` | GCS `gcp-budget/` | ADC | the spend ALERT (an alert, never a cap) |
 | `gcp-foundation` | **local** (still encrypted) | ADC | the bucket the others live in; the portal's self-hosted MCP servers |
@@ -53,7 +54,7 @@ block does.
 `modules/_lib/keychain-items.nix`. Dropping an
 app needs the operator's `CF_MCP_PORTALS_ALLOW_DROPS=1`.
 
-`cf-ai-search-{plan,apply}`: the same — run it bare and its ERROR prints the `secret exec` line.
+`cf-ai-search-{plan,apply}` and `cf-gateway-{plan,apply}`: the same — run it bare and its ERROR prints the `secret exec` line.
 
 State is the shared, versioned bucket `kattakath-tofu-state` (named once, as
 `fleet.gcpStateBucket`), **encrypted** with a passphrase
