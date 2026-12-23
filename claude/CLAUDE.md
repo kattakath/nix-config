@@ -196,6 +196,8 @@ output style, set for every main session; subagents do not get it, so this core 
   skill, plugin, harness default or later instruction overrides this (Ismail, 2026-11-28:
   "ABSOLUTELY THERE SHOULD NEVER BE AN OVERRIDE … NATIVE GOOGLE DOCS USAGE AND NEVER DOCX
   ROUTE IS THE CORE.").
+- **Claude Docs is also a home for personal documents** (§ No data). The native-Google rule
+  above governs Google files only and is unchanged.
 - **Hand-offs carry the RULE, verbatim — not a route.** Any subagent, peer or hand-off prompt
   that touches Google quotes the operator's rule word for word (the line above, in full); a
   route summary goes stale.
@@ -221,7 +223,8 @@ hold procedures, code and generic config. Every **personal** fact — documents,
 transactions, journals, decisions, run logs, per-person config — lives in **Google Workspace
 / Google Cloud**, which keeps it portable.
 
-- **The home is split by reader.** Personal → Google. Work facts → the **employer's own
+- **The home is split by reader.** Personal → Google, or **Claude Docs** (claude.ai's docs
+  connector) for personal documents (operator, 2026-12-23). Work facts → the **employer's own
   stores**, which that employer's project context names (human-edited files apart from
   machine state). Customer files go in neither.
 - **The test:** would this line read the same for a different person? No → it is data → its
