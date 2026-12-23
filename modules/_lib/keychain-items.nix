@@ -18,6 +18,10 @@
     # The cf-ai-search stack, the RAG corpus upload and the ircc-whatsapp-bot: AI Search
     # Edit + Run on the account (no other token reaches /ai-search, measured 2026-11-19).
     aiSearch = "cf:cloudflare.com:ai-search";
+    # The dnssec-ds-probe Worker's secret CF_DNS_READ_TOKEN: Zone > Zone > Read and
+    # Zone > DNS > Read on the account's zones, nothing else. Kept here only so the
+    # operator can re-put the Worker secret; no stack reads it.
+    dnssecRead = "cf:cloudflare.com:dnssec-read";
   };
 
   # The ircc-whatsapp-bot launchd agent (modules/parts/hosts.nix). The allowlist is

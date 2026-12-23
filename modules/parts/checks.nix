@@ -2845,6 +2845,26 @@ in
           # this gates the rows both ways instead of generating a second copy of the table.
           # CLAUDE.md's infra/ row points here rather than listing stacks (the copy that
           # missed `cf-ai-search`, hygiene NH-A-map-drift 2026-11-25).
+          # The DS drift Worker's decision logic (infra/cloudflare/dnssec-ds-probe.js): a
+          # mismatch, a missing or leftover DS must skip the ping, and only an all-OK run
+          # may ping. Synthetic names only (the repo carries no zone name).
+          dnssec-ds-probe-test =
+            pkgs.runCommand "dnssec-ds-probe-test"
+              {
+                src = lib.fileset.toSource {
+                  root = ../../infra/cloudflare;
+                  fileset = lib.fileset.unions [
+                    ../../infra/cloudflare/dnssec-ds-probe.js
+                    ../../infra/cloudflare/dnssec-ds-probe.test.mjs
+                  ];
+                };
+              }
+              ''
+                cp $src/* .
+                ${pkgs.nodejs_22}/bin/node --test dnssec-ds-probe.test.mjs
+                touch $out
+              '';
+
           infra-stacks-documented =
             let
               names = lib.naturalSort (import ../_lib/terranix-stacks.nix).names;
