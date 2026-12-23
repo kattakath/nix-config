@@ -21,6 +21,7 @@
   operatorAccount,
   domainName,
   accessIdpId,
+  zoneId,
   ...
 }:
 let
@@ -177,10 +178,23 @@ in
     ];
   };
 
+  # Posture-only mode identifies the device by a client certificate the WARP client
+  # generates and installs, and the org issues one only where a zone has provisioning on
+  # (developers.cloudflare.com/cloudflare-one/…/modes/device-information-only/ step 1).
+  # Off, the client stops at CF_FAILED_TO_SET_MTLS (measured 2026-12-22). The primary
+  # zone, where the Access apps live.
+  resource.cloudflare_zero_trust_device_default_profile_certificates.primary = {
+    zone_id = zoneId;
+    enabled = true;
+  };
+
   import = [
     {
       to = "cloudflare_zero_trust_gateway_settings.this";
       id = accountId;
     }
+    # No import for the certificates setting: the pinned provider refuses one
+    # ("Resource Import Not Implemented"). Its create is a PATCH of a per-zone singleton,
+    # so it adopts the live object, which read `enabled: false` on 2026-12-22.
   ];
 }
