@@ -247,6 +247,7 @@ const TERRANIX_APPLY_WORST_CASE = {
   github: "a dropped ruleset DELETES a fleet repo's branch protection, and a stale template pin rolls every ruleset back",
   "gws-chrome": "every row is force-installed on every enrolled browser, and a dropped row stays forced while state says it is gone",
   "cf-ai-search": "a replaced or dropped instance DELETES every indexed item, the whole RAG corpus, which lives nowhere else",
+  "cf-gateway": "a dropped warp enrollment app or policy stops every new WARP registration, and a gateway_settings PUT nulls any field the render omits",
 };
 
 // The DESTROY half of that family, split out 2026-09-22 so `apply` can relax

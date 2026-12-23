@@ -19,6 +19,8 @@
 {
   accountId,
   operatorAccount,
+  domainName,
+  accessIdpId,
   ...
 }:
 let
@@ -146,6 +148,33 @@ in
       description = "A new Security Center finding on the account.";
       mechanisms.email = email;
     };
+  };
+
+  # Device enrollment: WHO may register a WARP client to this org. Without an app of
+  # type `warp` the org refuses every registration (read 2026-12-22: none existed, and
+  # `warp-cli status` said "Registration Missing"). Same rule as the SSH gate: the
+  # Workspace domain, through the pinned Google IdP, so offboarding stays one lever.
+  # Its own policy, not a reference to another stack's (ADR-004 §9.10).
+  resource.cloudflare_zero_trust_access_policy.warp_enroll = {
+    account_id = accountId;
+    name = "warp-enroll-workspace-domain";
+    decision = "allow";
+    include = [ { email_domain.domain = domainName; } ];
+  };
+
+  resource.cloudflare_zero_trust_access_application.warp_enroll = {
+    account_id = accountId;
+    name = "Warp Login App";
+    type = "warp";
+    allowed_idps = [ accessIdpId ];
+    auto_redirect_to_identity = true;
+    session_duration = "24h";
+    policies = [
+      {
+        id = "\${cloudflare_zero_trust_access_policy.warp_enroll.id}";
+        precedence = 1;
+      }
+    ];
   };
 
   import = [

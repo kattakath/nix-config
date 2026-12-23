@@ -1605,8 +1605,10 @@ let
         (tofuGcsBackend "cf-gateway")
         {
           _module.args = {
+            inherit domainName;
             accountId = cloudflareAccountId;
             operatorAccount = googleAccount;
+            accessIdpId = accessOrg.googleIdp.id;
           };
         }
       ];
