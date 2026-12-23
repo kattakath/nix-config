@@ -183,14 +183,29 @@ let
     - **Landing:** the token cannot push to the default branch (ruleset). Push a branch and
       open a PR; `ci-land` is refused. ci-watch still reports the branch's CI.
     - **Decisions:** no operator is attached. Put open questions in the PR body.
+    - **Base:** the checkout may be reused from an earlier run. Branch new work from
+      `origin/<default branch>` (fetched at launch), not from the local branch.
   '';
 
   # The watcher for the WEAKEST ASSUMPTION (operator's choice 2026-12-22): sandbox-exec is
   # deprecated, and the silent failure is "runs but no longer denies". So on the first launch
-  # under a new macOS major version, every asb-<name> first runs this probe sandbox, built the
-  # same way, and refuses to start unless both denials hold. Checked where it is used, and it
-  # fails closed; a pass records the version, so it costs nothing until the next upgrade.
-  selfTestRecord = "${stateDir}/selftest-macos-major";
+  # under a new macOS version (minor and patch included: a point update can change Seatbelt
+  # too), every asb-<name> first runs this probe sandbox, built the same way, and refuses to
+  # start unless every check holds. Checked where it is used, and it fails closed; a pass
+  # records the version, so it costs nothing until the next update.
+  #
+  # The launcher hands it a CANARY: a host directory under $HOME holding a file it made, so
+  # "unreadable" cannot pass merely because the path is absent (the old `ls ~/.ssh` check
+  # would have). $HOME is the right place: upstream's Seatbelt profile is `(deny default)`
+  # and grants the real home only `file-read-metadata` on the literal path (agent-sandbox
+  # src/launcher/lib/launch_config/darwin/seatbelt.py). The canary must stay OUT of the
+  # workspace (the launch directory, read-write inside): one placed there is readable, and
+  # that is exactly the broken case the self-test refuses (measured 2026-12-22).
+  # The POSITIVE CONTROL proves the egress checks run through a working proxy: HEAD on the
+  # allowlisted Anthropic API must get a real answer. Not `curl -f`: that host answers 404
+  # to HEAD / (measured 2026-12-22), so -f would refuse every launch. The proxy answers 403
+  # to a request it blocks (agent-sandbox src/proxy/main.go), and 000 means no connection.
+  selfTestRecord = "${stateDir}/selftest-macos-version";
   selfTest = sbx.mkSandbox {
     pkg = pkgs.writeShellApplication {
       name = "asb-selftest";
@@ -199,11 +214,23 @@ let
         pkgs.curl
       ];
       text = ''
+        canary=''${1:?usage: asb-selftest <canary dir>}
         fail=0
-        if ls ${lib.escapeShellArg "${config.home.homeDirectory}/.ssh"} >/dev/null 2>&1; then
-          echo "FAIL: ~/.ssh is readable inside the sandbox" >&2
+        if cat "$canary/secret" >/dev/null 2>&1; then
+          echo "FAIL: a host file outside the sandbox is readable" >&2
           fail=1
         fi
+        if touch "$canary/written" 2>/dev/null; then
+          echo "FAIL: a host directory outside the sandbox is writable" >&2
+          fail=1
+        fi
+        code=$(curl -sS -m 10 -I -o /dev/null -w '%{http_code}' https://api.anthropic.com 2>/dev/null || true)
+        case "$code" in
+          "" | 000 | 403)
+            echo "FAIL: positive control: the allowlisted API is unreachable (HTTP ''${code:-none}), so the denials prove nothing" >&2
+            fail=1
+            ;;
+        esac
         if curl -fsS -m 10 -o /dev/null https://example.com 2>/dev/null; then
           echo "FAIL: example.com is reachable inside the sandbox" >&2
           fail=1
@@ -348,21 +375,30 @@ let
           find "$jobs" -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} +
           dir="$jobs/$id"
         fi
-        major=$(/usr/bin/sw_vers -productVersion | cut -d. -f1)
+        ver=$(/usr/bin/sw_vers -productVersion)
         rec=${lib.escapeShellArg selfTestRecord}
-        if [ "$(cat "$rec" 2>/dev/null)" != "$major" ]; then
+        if [ "$(cat "$rec" 2>/dev/null)" != "$ver" ]; then
           probe=$(mktemp -d)
-          if ! (cd "$probe" && ${lib.getExe' selfTest "asb-selftest-inner"}); then
-            echo "asb-${name}: REFUSED: the sandbox self-test failed on macOS $major (sandbox-exec may no longer enforce; see agent-sandbox.nix § WEAKEST ASSUMPTION)" >&2
+          canary=$(mktemp -d "$HOME/.asb-canary.XXXXXX")
+          echo x >"$canary/secret"
+          if ! (cd "$probe" && ${lib.getExe' selfTest "asb-selftest-inner"} "$canary"); then
+            rm -rf "$canary"
+            echo "asb-${name}: REFUSED: the sandbox self-test failed on macOS $ver (sandbox-exec may no longer enforce; see agent-sandbox.nix § WEAKEST ASSUMPTION)" >&2
             exit 70
           fi
+          rm -rf "$canary"
           rmdir "$probe" 2>/dev/null || true
           mkdir -p "$(dirname "$rec")"
-          printf '%s\n' "$major" >"$rec"
+          printf '%s\n' "$ver" >"$rec"
         fi
         mkdir -p ${lib.escapeShellArg claudeDir}
+        # A reused checkout is FETCHED, never reset: the previous run's branch and work
+        # survive, and the session starts from a current origin/<default> (sandboxAddendum).
         if [ ! -d "$dir/.git" ]; then
           git clone --filter=blob:none https://github.com/${r.repo}.git "$dir"
+        else
+          git -C "$dir" fetch --quiet origin 2>/dev/null ||
+            echo "asb-${name}: FYI fetch failed, working from a stale base" >&2
         fi
         touch "$dir"
         cd "$dir"
