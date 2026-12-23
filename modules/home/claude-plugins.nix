@@ -78,9 +78,10 @@ let
     "opera-pinboards@kattakath"
     "mail-cloak@kattakath"
     "disk-cleanup@kattakath"
-    # Operator decision 2026-12-23: the Workspace connector's guards (foreign-guard, the
-    # write guard checks.nix reads) must load from the local copy, never a shadowed @synced.
-    "kattakath-workspace@kattakath"
+    # NOT kattakath-workspace: operator decision 2026-12-23 (reversing the same day's
+    # local-copy choice) runs it from claude.ai's @synced copy, accepting that a guard fix
+    # reaches this Mac on claude.ai's sync schedule rather than when kattakath/skills
+    # `stable` moves. Re-add "kattakath-workspace@kattakath" here if that lag ever bites.
   ];
 
   # ONE predicate for "this marketplace is a store path", shared by the three
