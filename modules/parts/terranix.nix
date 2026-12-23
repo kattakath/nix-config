@@ -1593,6 +1593,64 @@ let
       autoApproveWhy = "Read the plan: a replaced instance loses every indexed item.";
     };
 
+  # Renders infra/cloudflare/gateway.nix: Gateway DNS policies, device posture and the
+  # account's security notifications (2026-12-22 hardening). Its own stack so a Gateway
+  # or posture change never rides with cf-access-org, which every Access sign-in needs.
+  cfGatewayConfig =
+    { system }:
+    terranix.lib.terranixConfiguration {
+      inherit system;
+      modules = [
+        ../../infra/cloudflare/gateway.nix
+        (tofuGcsBackend "cf-gateway")
+        {
+          _module.args = {
+            accountId = cloudflareAccountId;
+            operatorAccount = googleAccount;
+          };
+        }
+      ];
+    };
+
+  mkCfGatewayTofu =
+    {
+      system,
+      name,
+      action,
+    }:
+    mkAdoptedTofu {
+      inherit system name action;
+      stack = "cf-gateway";
+      typePrefix = "cloudflare_";
+      envPrefix = "CF_GATEWAY";
+      label = "Gateway";
+      plugins = null;
+      emptyStateOnPlan = false;
+      renderer = cfGatewayConfig;
+      driftEnv.CLOUDFLARE_API_TOKEN = cfTokenItem;
+      vars = "";
+      credentialCheck = ''
+        adc="''${CLOUDSDK_CONFIG:-$HOME/.config/gcloud}/application_default_credentials.json"
+        if [ ! -f "$adc" ]; then
+          echo "ERROR: no Application Default Credentials at $adc (the GCS state backend needs them)" >&2
+          echo "  Inside 'nix develop': gcloud auth application-default login" >&2
+          exit 1
+        fi
+        if [ -z "''${CLOUDFLARE_API_TOKEN:-}" ]; then
+          echo "ERROR: CLOUDFLARE_API_TOKEN must be set (Account > Zero Trust: Edit, Notifications: Edit):" >&2
+          echo "  nix develop -c secret exec CLOUDFLARE_API_TOKEN=${cfTokenItem} -- nix run .#${name}" >&2
+          exit 1
+        fi
+      '';
+      createLine = "The others would be CREATED. Expected ONLY on this stack's first apply; read the plan first.";
+      dropLines = [
+        "Applying it would DELETE each one: a Gateway policy stops filtering, a posture"
+        "rule stops reporting, a notification stops alerting."
+        "tofu apply has NO rollback."
+      ];
+      autoApproveWhy = "Read the plan: a dropped policy silently stops filtering or alerting.";
+    };
+
   # ---- healthchecks.io checks (terranix -> OpenTofu) -----------------------
   # Renders infra/healthchecks/checks.nix: one `healthchecksio_check` per
   # `config.fleet.heartbeats` entry (modules/parts/heartbeats.nix). The SIXTH
@@ -2757,6 +2815,7 @@ in
           gcp-budget = gcpBudgetConfig { inherit system; };
           cf-mcp-portals = cfMcpPortalsConfig { inherit system; };
           cf-ai-search = cfAiSearchConfig { inherit system; };
+          cf-gateway = cfGatewayConfig { inherit system; };
           hc-checks = hcChecksConfig { inherit system; };
           grafana = grafanaConfig { inherit system; };
           github = githubConfig { inherit system; };
@@ -3425,6 +3484,16 @@ in
           name = "cf-mcp-portals-apply";
           action = "apply";
         };
+        cf-gateway-plan = mkCfGatewayTofu {
+          inherit system;
+          name = "cf-gateway-plan";
+          action = "plan";
+        };
+        cf-gateway-apply = mkCfGatewayTofu {
+          inherit system;
+          name = "cf-gateway-apply";
+          action = "apply";
+        };
         cf-ai-search-plan = mkCfAiSearchTofu {
           inherit system;
           name = "cf-ai-search-plan";
@@ -3563,6 +3632,16 @@ in
           type = "app";
           program = "${config.packages.cf-mcp-portals-apply}/bin/cf-mcp-portals-apply";
           meta.description = "tofu apply the Workspace MCP portals stack — refuses a render that drops an object state holds, an apply against empty state, and -auto-approve";
+        };
+        cf-gateway-plan = {
+          type = "app";
+          program = "${config.packages.cf-gateway-plan}/bin/cf-gateway-plan";
+          meta.description = "Plan the cf-gateway stack (Gateway policies, posture, notifications)";
+        };
+        cf-gateway-apply = {
+          type = "app";
+          program = "${config.packages.cf-gateway-apply}/bin/cf-gateway-apply";
+          meta.description = "Apply the cf-gateway stack (Gateway policies, posture, notifications)";
         };
         cf-ai-search-plan = {
           type = "app";

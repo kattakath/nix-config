@@ -36,6 +36,25 @@ let
   # doc, "Manage portals via API"). Replaced the per-app Cloud Run mapping records of
   # the retired Pomerium gateway on 2026-11-14.
   gateway = import ./workspace-mcp-apps.nix;
+  # CAA (2026-12-22 hardening): only these CAs may issue for any kattakath.com name. They
+  # cover every issuer the zone's names use. Proxied names get Cloudflare's Universal SSL,
+  # and Cloudflare adds its own CAs automatically once any CAA record exists
+  # (developers.cloudflare.com/ssl/edge-certificates/caa-records). The unproxied GitHub
+  # Pages names (apex, ismail, jsonresume-connect) get Let's Encrypt. The Google-hosted
+  # name gets pki.goog. iodef goes to the report mailbox DMARC already publishes, so no
+  # new address enters the public record. Shared with snoringirl.com (raspberry-tunnel.nix).
+  caaRecords = map (c: {
+    key = "caa_apex_${c.key}";
+    type = "CAA";
+    name = "kattakath.com";
+    data = {
+      flags = 0;
+      inherit (c) tag value;
+    };
+    ttl = 1;
+    proxied = false;
+    comment = "CAA: 2026-12-22 hardening";
+  }) (import ./caa.nix);
   gatewayRecords = [
     {
       key = "cname_${gateway.portalLabel}";
@@ -250,3 +269,4 @@ in
   }
 ]
 ++ gatewayRecords
+++ caaRecords

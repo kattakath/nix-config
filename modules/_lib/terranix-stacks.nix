@@ -19,6 +19,7 @@ let
     "cf-zones"
     "cf-mcp-portals"
     "cf-ai-search"
+    "cf-gateway"
     "gcp-foundation"
     "gcp-budget"
     "hc-checks"
