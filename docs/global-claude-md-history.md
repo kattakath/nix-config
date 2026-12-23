@@ -63,6 +63,8 @@ The full pre-trim text is `git show 53b31429:claude/CLAUDE.md`.
 
 - Ismail, 2026-11-01: repos are built to go public once mature, so no repository carries data.
 - 2026-11-25: the home is split by reader (personal → Google, work → the employer's stores).
+- Ismail, 2026-12-23: Claude Docs may hold personal documents too ("Allow all personal docs",
+  chosen over a study-notes-only exception and over Google-only).
 
 ## Git authorship
 
