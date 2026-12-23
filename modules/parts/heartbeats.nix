@@ -142,6 +142,23 @@ in
         desc = "Rogue-connector detector for the raspberry tunnel. /fail = 2+ connectors for over 10 min (cloned card?). Silence = the Worker cron stopped or the probe cannot read the API.";
       };
 
+      # WIRED: the Cloudflare Worker dnssec-ds-probe (infra/cloudflare/dnssec-ds-probe.{nix,js},
+      # stack cf-gateway), whose cron is DERIVED from this period. It pings only when every
+      # zone's parent DS matches Cloudflare's key (or a zone is unsigned with no DS). A
+      # mismatch, a missing DS or an error sends nothing, so the check goes overdue. grace =
+      # one period, so one failed run alone does not page. A DS changes only at a key
+      # rollover or a registrar edit, so 6 h is ample.
+      dnssec-ds = {
+        period = 21600;
+        grace = 21600;
+        tags = [
+          "cloudflare"
+          "fleet"
+          "security"
+        ];
+        desc = "Every zone's DS at the registrar matches Cloudflare's DNSSEC key. Silence = a mismatch, a missing or leftover DS, a probe error, or the Worker cron stopped (read its Workers logs).";
+      };
+
       # WIRED: modules/nixos/service-heartbeat.nix on raspberry (under runitor).
       #
       # period 300 = `local.serviceHeartbeat.interval` (5min; the module asserts they match). grace 900 = 3x that,

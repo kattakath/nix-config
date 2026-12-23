@@ -1602,10 +1602,12 @@ let
       inherit system;
       modules = [
         ../../infra/cloudflare/gateway.nix
+        # The DS drift check: the cron is derived from the `dnssec-ds` heartbeat.
+        ../../infra/cloudflare/dnssec-ds-probe.nix
         (tofuGcsBackend "cf-gateway")
         {
           _module.args = {
-            inherit domainName;
+            inherit domainName heartbeats;
             accountId = cloudflareAccountId;
             operatorAccount = googleAccount;
             accessIdpId = accessOrg.googleIdp.id;
