@@ -689,6 +689,13 @@ in
       "capcut"
       # Claude Desktop — the chat GUI (distinct from the claude-code CLI, nixpkgs).
       "claude"
+      # Cloudflare WARP (Cloudflare One client), 2026-12-22 hardening: reports device
+      # posture (OS version, FileVault) to the Personal Zero Trust org. Its MODE lives in
+      # cf-access-org's device_default_profile (posture only: no traffic or DNS change, so
+      # the VPN, wg-egress and the Linux builder are untouched). Enrollment is a one-time
+      # browser sign-in (`warp-cli registration new <team>`), which no file can replace
+      # without a service token (developers.cloudflare.com/cloudflare-one/…/manual-deployment/).
+      "cloudflare-warp"
       # NO `docker-desktop`: its privileged helper bound the socket to one username.
       # The runtime is per-user Colima (modules/home/containers.nix).
       "dropbox"

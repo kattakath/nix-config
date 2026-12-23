@@ -53,12 +53,13 @@ let
       inherit (r)
         type
         name
-        content
         ttl
         ;
       zone_id = zoneId;
       proxied = r.proxied or false;
     }
+    # CAA (and other structured types) carry `data`, never `content` (provider v5 schema).
+    // (if r ? data then { inherit (r) data; } else { inherit (r) content; })
     // lib.optionalAttrs (r ? priority) { inherit (r) priority; }
     // lib.optionalAttrs (r ? comment) { inherit (r) comment; };
 

@@ -242,7 +242,10 @@
     disable_auto_fallback = false;
     switch_locked = false;
     tunnel_protocol = "masque";
-    service_mode_v2.mode = "warp_tunnel_only";
+    # Posture only (operator's pick, 2026-12-22): WARP on the Mac reports OS version and
+    # FileVault for cf-gateway's posture rules and changes no traffic or DNS. Was
+    # warp_tunnel_only with 0 enrolled devices, so the switch moved no live client.
+    service_mode_v2.mode = "posture_only";
     # 5.25.0 plans the computed `policy_id` as unknown (measured: 1 to change without
     # this, 0 with it, though tofu warns the element is "redundant"). The id is fixed.
     lifecycle.ignore_changes = [ "policy_id" ];

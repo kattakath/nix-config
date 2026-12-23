@@ -133,6 +133,52 @@ let
     ) hostedSites
   );
 
+  # Per site zone, beside the records above (2026-12-22 hardening). The site zones send
+  # no mail and have no MX, so they publish NULL MAIL: SPF `-all`, DMARC reject and an
+  # empty DKIM key, which tells receivers to refuse anything forged From the domain (M3AAWG
+  # "Protecting Parked Domains"). CAA is the shared set in ./caa.nix. These are records,
+  # owned where the zone's other records are, so the one-owner rule holds.
+  # The primary zone is excluded: cf-zones owns its records and DNSSEC, so a site inside
+  # it must never get a second owner here.
+  siteZones = builtins.filter (s: (s.zoneId or null) != null && s.zoneId != zoneId) hostedSites;
+  siteHardeningRecords = builtins.listToAttrs (
+    builtins.concatMap (
+      s:
+      let
+        k = siteKey s.domain;
+        txt = n: name: content: {
+          name = "${k}_${n}";
+          value = {
+            zone_id = s.zoneId;
+            inherit name content;
+            type = "TXT";
+            proxied = false;
+            ttl = 1;
+          };
+        };
+      in
+      [
+        (txt "null_spf" s.domain "\"v=spf1 -all\"")
+        (txt "null_dmarc" "_dmarc.${s.domain}" "\"v=DMARC1; p=reject; sp=reject;\"")
+        (txt "null_dkim" "*._domainkey.${s.domain}" "\"v=DKIM1; p=\"")
+      ]
+      ++ map (c: {
+        name = "${k}_caa_${c.key}";
+        value = {
+          zone_id = s.zoneId;
+          name = s.domain;
+          type = "CAA";
+          data = {
+            flags = 0;
+            inherit (c) tag value;
+          };
+          proxied = false;
+          ttl = 1;
+        };
+      }) (import ./caa.nix)
+    ) siteZones
+  );
+
   # Single Redirect (http_request_dynamic_redirect phase) per site: any request whose
   # Host is www.<domain> gets a permanent 301 to the apex, query string preserved.
   # Executes at Cloudflare's edge BEFORE any origin/tunnel fetch — www is never served
@@ -313,10 +359,92 @@ in
       ttl = 1;
     };
   }
-  // siteDnsRecords;
+  // siteDnsRecords
+  // siteHardeningRecords;
+
+  # DNSSEC per site zone (2026-12-22 hardening), owned beside the records it signs: the
+  # same shape and reason as zones.nix's kattakath.com block. prevent_destroy because a
+  # destroy turns signing off while the registrar may still publish the DS record, and
+  # every validating resolver would then refuse the zone. The registrar is NOT Cloudflare,
+  # so signing is only half of it: the DS record (key tag, algorithm, digest from
+  # `GET /zones/<id>/dnssec`) is added at the registrar by hand after the first apply.
+  resource.cloudflare_zone_dnssec = builtins.listToAttrs (
+    map (s: {
+      name = siteKey s.domain;
+      value = {
+        zone_id = s.zoneId;
+        status = "active";
+        lifecycle.prevent_destroy = true;
+      };
+    }) siteZones
+  );
 
   # ---- (c2) Single Redirects: www.<domain> -> <domain> (301) per site --------
-  resource.cloudflare_ruleset = siteRulesets;
+  # Plus ONE rate-limit rule on the primary zone (2026-12-22 hardening, operator's pick).
+  # The Free plan allows exactly one rule: keyed on colo + IP, a 10 s period and a 10 s
+  # block, matched on the path only (developers.cloudflare.com/waf/rate-limiting-rules/,
+  # plan table). It guards /mcp, the Workspace MCP portal and the zone's only API. 100
+  # requests in 10 s is far above one connector session's burst. Rejected: the Access
+  # callback (/cdn-cgi/...), which WAF phases may never see.
+  resource.cloudflare_ruleset = siteRulesets // {
+    "${siteKey domainName}_ratelimit" = {
+      zone_id = zoneId;
+      name = "rate limit";
+      kind = "zone";
+      phase = "http_ratelimit";
+      rules = [
+        {
+          ref = "mcp_portal_burst";
+          description = "Block an IP sending over 100 requests in 10 s to /mcp";
+          expression = ''(http.request.uri.path eq "/mcp")'';
+          action = "block";
+          enabled = true;
+          ratelimit = {
+            characteristics = [
+              "cf.colo.id"
+              "ip.src"
+            ];
+            period = 10;
+            requests_per_period = 100;
+            mitigation_timeout = 10;
+          };
+        }
+      ];
+    };
+  };
+
+  # ---- (c3) Bot settings per zone (2026-12-22 hardening, operator's picks) ----------
+  # Bot Fight Mode runs outside the Ruleset Engine, so NO rule can exempt a hostname
+  # (developers.cloudflare.com/bots/get-started/bot-fight-mode/). So it is ON for the
+  # static site zones only. It stays OFF on the primary zone, which serves the MCP portal
+  # (server-to-server calls from claude.ai) and `cloudflared access` SSH. The API
+  # refuses fight_mode without enable_js (code 10400, measured on another zone).
+  # AI policy: training crawlers are BLOCKED everywhere. The search and agent policies
+  # keep their live values, because "agent" covers Claude-User-style fetchers. The
+  # deprecated `ai_bots_protection` is not declared: ai_training, aisearch and ai_user
+  # replace it.
+  resource.cloudflare_bot_management = builtins.listToAttrs (
+    map (
+      zp:
+      let
+        site = zp.id != zoneId;
+      in
+      {
+        name = zp.key;
+        value = {
+          zone_id = zp.id;
+          fight_mode = site;
+          enable_js = site;
+          ai_training = "block";
+          aisearch = "disabled";
+          ai_user = "only_on_ad_pages";
+          # Live true on both zones (read 2026-12-22); the provider default would turn
+          # Cloudflare's managed robots.txt OFF, which publishes the AI policy above.
+          is_robots_txt_managed = true;
+        };
+      }
+    ) dedupedZones
+  );
 
   # ---- (e) Zone settings + the Access application, as resources --------------
   resource.cloudflare_zone_setting = builtins.listToAttrs (
@@ -499,6 +627,19 @@ in
     # `mcp_allow_operator` was referenced by one stack and declared by none.
     filters.tunnel_id = [ tunnelId ];
   };
+
+  # Adopt the per-zone singletons instead of creating them: both already exist live (bot
+  # settings at their defaults, DNSSEC disabled). An import makes the plan show the real
+  # per-field delta, not a "known after apply" create. Both types import by bare zone id.
+  import =
+    map (zp: {
+      to = "cloudflare_bot_management.${zp.key}";
+      inherit (zp) id;
+    }) dedupedZones
+    ++ map (s: {
+      to = "cloudflare_zone_dnssec.${siteKey s.domain}";
+      id = s.zoneId;
+    }) siteZones;
 
   # ---- Outputs ---------------------------------------------------------------
   output.raspberry_tunnel_id = {

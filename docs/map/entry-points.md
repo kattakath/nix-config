@@ -76,6 +76,8 @@ CLAUDE.md § Overview and [`hosts.md`](hosts.md).
 | `cf-access-org-plan` | yes | yes |
 | `cf-ai-search-apply` | yes | yes |
 | `cf-ai-search-plan` | yes | yes |
+| `cf-gateway-apply` | yes | yes |
+| `cf-gateway-plan` | yes | yes |
 | `cf-mcp-portals-apply` | yes | yes |
 | `cf-mcp-portals-plan` | yes | yes |
 | `cf-tunnel-apply` | yes | yes |

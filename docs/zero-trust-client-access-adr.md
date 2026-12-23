@@ -43,6 +43,12 @@ never verified.
 
 Additive. The public `raspberry_ssh` path, its policy and `deploy.nix`'s hostname never change.
 
+**2026-12-22 hardening took part of stages 1-2, differently:** `cf-gateway` exists, built on
+the shared `cf:cloudflare.com:api` token rather than a new scoped one. It holds Gateway DNS
+policies, posture rules and alerts, and no SSH target yet. The Mac's client runs
+**posture only** (operator's pick), not Traffic-only. Stage 2's Include-/32 mode is still
+the route B-lite needs, and it is a one-line `service_mode_v2` change in cf-access-org.
+
 | # | Stage | Notes (verified unless marked) |
 |---|---|---|
 | 1 | New scoped token + `cf-gateway` stack | Follow the `cf-ai-search` stack precedent. The Access SSH CA **already exists** in the account (read-only GET); only its public key enters Nix |
