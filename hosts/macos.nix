@@ -689,6 +689,9 @@ in
       "capcut"
       # Claude Desktop — the chat GUI (distinct from the claude-code CLI, nixpkgs).
       "claude"
+      # Claude Duet — Anthropic's agent desktop app (homebrew/cask; arm64, macOS >= 26;
+      # auto_updates, so it updates itself between activations). Not in nixpkgs.
+      "claude-duet"
       # Cloudflare WARP (Cloudflare One client), 2026-12-22 hardening: reports device
       # posture (OS version, FileVault) to the Personal Zero Trust org. Its MODE lives in
       # cf-access-org's device_default_profile (posture only: no traffic or DNS change, so
