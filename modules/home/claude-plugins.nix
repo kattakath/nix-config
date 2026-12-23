@@ -78,6 +78,9 @@ let
     "opera-pinboards@kattakath"
     "mail-cloak@kattakath"
     "disk-cleanup@kattakath"
+    # Operator decision 2026-12-23: the Workspace connector's guards (foreign-guard, the
+    # write guard checks.nix reads) must load from the local copy, never a shadowed @synced.
+    "kattakath-workspace@kattakath"
   ];
 
   # ONE predicate for "this marketplace is a store path", shared by the three
