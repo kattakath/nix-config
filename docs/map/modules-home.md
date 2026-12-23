@@ -165,6 +165,9 @@ in the repo can catch that; see that fixture file's header for the measurement.
   `main` is **rejected** (measured: GH013). The token cannot refresh in-session: relaunch with
   `--continue`. Its config dir gets the host's global `CLAUDE.md` and `rules/` (same source),
   a sandbox addendum rule, and four plugins via `--plugin-dir` from pinned store paths.
+  Egress beyond GitHub + Anthropic is the per-repo `registries` groups of Claude Code's cloud
+  preset (generated `modules/_lib/claude-cloud-preset.json`). Each run ends with one stderr FYI
+  line listing what the proxy blocked, and prints nothing when clean.
 - **`kdeconnect.nix`** — `local.kdeConnect`, macOS-only. It merges the declared keys into
   the `kde-connect` cask's INI files under `~/Library/Preferences/kdeconnect`, one key at a
   time with `crudini`. Pairing files and undeclared keys stay the app's. Per-device settings

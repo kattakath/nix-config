@@ -141,6 +141,50 @@ jobs:
             nixpkgs' own grok-build has reached stable. Then re-measure the macOS binary the way
             modules/parts/packages.nix's grok comment records, and activate.
 
+  # The asb sandbox's registry allowlist, REPORT ONLY. modules/_lib/claude-cloud-preset.json
+  # snapshots Claude Code's cloud "Default allowed domains" (code.claude.com/docs/en/
+  # cloud-environments), which has no machine-readable copy. This re-runs the same
+  # generator in --check mode and keeps one issue open while the page differs. It never
+  # rewrites the snapshot: an update is a reviewed commit. Here for the same reasons as
+  # grok-stable: this weekly run is already watched, and a new cron needs its own heartbeat.
+  claude-cloud-preset:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Exit 2 (page unreadable or unparseable) fails the run with no issue write. The body
+      # is the sorted +/- host list, a pure function of the two lists, so the keeper's
+      # dedupe holds.
+      - name: Compare the snapshot with the docs page
+        id: decide
+        run: |
+          set -uo pipefail
+          out=$(python3 -I scripts/claude-cloud-preset.py --check)
+          rc=$?
+          echo "$out"
+          case "$rc" in
+            0) state=ok body="The asb registry snapshot matches Claude Code's cloud default allowed domains." ;;
+            1) state=problem body="Claude Code's cloud default allowed domains differ from modules/_lib/claude-cloud-preset.json: $(echo "$out" | paste -sd ';' - | sed 's/;/; /g')" ;;
+            *) echo "::error::claude-cloud-preset: could not read the docs page (exit $rc)"; exit 1 ;;
+          esac
+          { echo "state=$state"; echo "body=$body"; } >>"$GITHUB_OUTPUT"
+      - name: Keep one issue in step with the cloud preset
+        uses: kattakath/.github/actions/issue-keeper@c3ee8525c92805251696f4c38c774cc3fc73054e # v1.2.1
+        with:
+          title: "asb: Claude Code's cloud allowed-domains list moved"
+          state: ${{ steps.decide.outputs.state }}
+          body: ${{ steps.decide.outputs.body }}
+          assignee-id: ${{ vars.OPERATOR_ID }}
+          details: |
+            Report only: nothing was changed. To take the new list, run
+            `python3 -I scripts/claude-cloud-preset.py` on main, review the diff (a registry group a
+            fleet repo uses changes that repo's sandbox egress), commit it, and activate.
+
   lockfile:
     needs: scan
     uses: kattakath/.github/.github/workflows/update-flake-lock.yml@c3ee8525c92805251696f4c38c774cc3fc73054e # v1.2.1
