@@ -1787,6 +1787,23 @@ in
     #   · Escrcpy writing it mid-activation → the merger refuses ("changed during
     #     activation") → warned, retried next activation; it never fails the switch.
     # Grepped pinned home-manager modules for escrcpy: no module → custom.
+    #
+    # The same merge also asserts the operator's mirror settings (2026-12-23; they survived
+    # two app relaunches before landing here). Two traps in Escrcpy 3.3.1's launch-time
+    # seedStoreDefaults (desktop/src/store/preference/helpers/index.js):
+    #   · if ANY key with an effective default is absent from common or the scope it seeds,
+    #     setStoreData REWRITES every top-level field. Only `common` is merged; scrcpy.<scope>,
+    #     control and device become just the missing defaults (measured: global became {}).
+    #     So every scrcpy scope written here carries "--display-ime-policy" (default "local"),
+    #     and `common` gets the app's own defaults ONLY WHERE ABSENT (escrcpyCommonDefaults),
+    #     so a choice made later in the app (e.g. appCloseCode) is never reset. `language`
+    #     is left out: its default is navigator.language, which Nix cannot know.
+    #   · a new app version that adds a defaulted field still fires one wipe on first launch;
+    #     the next activation re-asserts these keys (in-app device/control edits are lost).
+    # "--video-codec" is h264, not h265: scrcpy 5.0.1 crashed (exit 139) on the physical
+    # phone with h265 + audio, 2 of 2 runs (cause not diagnosed). autoConnect is off because
+    # it is expected to re-add the phone's ip:port beside its mDNS row (inferred, untested).
+    # Device-specific scopes (serial, mDNS name) stay in the app's file, never here.
     escrcpyToolDirs =
       let
         cfg = "${config.home.homeDirectory}/Library/Application Support/escrcpy/config.json";
@@ -1800,20 +1817,58 @@ in
             path = "${pkgs.scrcpy}/share/scrcpy/scrcpy-server";
           }
         ];
+        # Escrcpy 3.3.1's own defaults for the defaulted `common` keys, filled only when
+        # absent (see the seedStoreDefaults note above). `has`, not `//`: `//` would
+        # replace a user's `false`.
+        escrcpyCommonDefaults = builtins.toJSON {
+          appCloseCode = -1;
+          theme = "system";
+          concurrencyLimit = 5;
+          autoCheckUpdate = true;
+        };
         merger = lib.hm.generators.mkImpureConfigMerger {
           inherit pkgs;
           format = "json";
           empty = "{}";
           path = cfg;
-          staticSettings = pkgs.writeText "escrcpy-tool-dirs.json" (
+          staticSettings = pkgs.writeText "escrcpy-settings.json" (
             builtins.toJSON {
               common = {
                 adbDir = androidPlatformTools;
                 inherit scrcpyDir;
+                autoConnect = false;
+              };
+              scrcpy = {
+                global = {
+                  "--stay-awake" = true;
+                  "--keep-active" = true;
+                  "--show-touches" = true;
+                  "--disable-screensaver" = true;
+                  "--display-ime-policy" = "local";
+                  "--video-codec" = "h264";
+                  "--video-bit-rate" = "16M";
+                  "--max-fps" = 60;
+                  "--window-height" = 860;
+                  "--window-x" = 1040;
+                  "--window-y" = 40;
+                  "--record-format" = "mp4";
+                };
+                "emulator-5554" = {
+                  "--display-ime-policy" = "local";
+                  "--video-bit-rate" = "8M";
+                  "--max-fps" = 30;
+                  "--no-audio" = true;
+                  "--window-height" = 760;
+                  "--window-x" = 590;
+                };
               };
             }
           );
-          jqOperation = "$dynamic * $static";
+          jqOperation = ''
+            ($dynamic * $static)
+            | .common |= (reduce (${escrcpyCommonDefaults} | to_entries[]) as $d (.;
+                if has($d.key) then . else .[$d.key] = $d.value end))
+          '';
         };
       in
       lib.mkIf isMacosHost (
@@ -1822,7 +1877,7 @@ in
           if [ ! -f "$escrcpy_cfg" ]; then
             :
           elif ! ${lib.getExe pkgs.jaq} -se 'length == 1 and (.[0] | type == "object")' "$escrcpy_cfg" > /dev/null 2>&1; then
-            warnEcho "escrcpy: $escrcpy_cfg is not one JSON object — tool dirs left unset."
+            warnEcho "escrcpy: $escrcpy_cfg is not one JSON object — settings left unset."
           else
             # NOT `if ! ( … )`: bash ignores errexit inside an `if` condition, so a failed
             # step in the merger would carry on to its `mv`. Run it with errexit live,
@@ -1835,7 +1890,7 @@ in
             escrcpy_rc=$?
             set -e
             if [ "$escrcpy_rc" -ne 0 ]; then
-              warnEcho "escrcpy: could not merge tool dirs into $escrcpy_cfg (the app may have written it during activation) — the next activation retries."
+              warnEcho "escrcpy: could not merge settings into $escrcpy_cfg (the app may have written it during activation) — the next activation retries."
             fi
           fi
         ''
