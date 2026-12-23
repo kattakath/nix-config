@@ -68,6 +68,43 @@ let
   mermaidAscii = pkgs.callPackage ../../packages/mermaid-ascii.nix { };
   stateDir = "${config.xdg.stateHome}/agent-sandbox";
 
+  # Egress beyond GitHub + Anthropic: Claude Code's cloud "Limited" preset (operator's pick
+  # 2026-12-22), REGISTRY groups only, chosen per repo. The snapshot is generated
+  # (scripts/claude-cloud-preset.py; drift: update-flake-lock.yml's claude-cloud-preset
+  # job). Rejected: the whole preset (204 hosts, far more room to send data out), and a
+  # hand-kept list that is fixed after each block. Never selectable: "Version control" (its
+  # bare github.com would undo the one-repo pinning, and code.claude.com/docs/en/sandbox-setup
+  # says to avoid broad hosts such as github.com) and "Anthropic services" (the base below
+  # names the two hosts used). GET only, since the preset names no methods. NOTE the matcher
+  # (upstream README, "Domain and internet access"): a key matches its subdomains too, so
+  # `npmjs.org` also admits `*.npmjs.org`, a little wider than the page means. `*.x` keys
+  # become `x` for the same reason.
+  registryGroups = {
+    npm = "JavaScript and Node package managers";
+    pypi = "Python package managers";
+    rubygems = "Ruby package managers";
+    crates = "Rust package managers";
+    go = "Go package managers";
+    jvm = "JVM package managers";
+  };
+  preset = (lib.importJSON ../_lib/claude-cloud-preset.json).groups;
+  presetDomains =
+    names:
+    lib.genAttrs (lib.unique (
+      map (lib.removePrefix "*.") (lib.concatMap (n: preset.${registryGroups.${n}}) names)
+    )) (_: [ "GET" ]);
+  # A selectable key must never cover a base host: "*", the host itself, or a parent of it.
+  guarded = [
+    "github.com"
+    "api.github.com"
+    "api.anthropic.com"
+    "platform.claude.com"
+  ];
+  covers = k: h: k == "*" || h == k || lib.hasSuffix ".${k}" h;
+  presetClash = lib.filter (k: lib.any (covers k) guarded) (
+    builtins.attrNames (presetDomains (builtins.attrNames registryGroups))
+  );
+
   # Host-side minter. Usage: nix-gh-app-token jwt|token <app-id> <keychain-service> [owner/repo]
   ghAppToken = pkgs.writeShellApplication {
     name = "nix-gh-app-token";
@@ -239,30 +276,34 @@ let
           };
         };
         # P4 is opt-in upstream, so it is set explicitly. Path rules pin GitHub to this repo.
-        allowedDomains = {
-          "api.anthropic.com" = "*";
-          # Whole host (operator's pick 2026-12-22): Anthropic's "Network access requirements"
-          # (code.claude.com/docs/en/network-config) list platform.claude.com as one host, for
-          # Console and claude.ai OAuth (token exchange, refresh, revocation). Measured
-          # 2026-12-22 (proxy.log): without it, interactive `asb-skills` died at onboarding
-          # with "ERR_PROXY_TUNNEL"; its only call was GET /v1/oauth/hello. Rejected: pinning
-          # that one path, which breaks when a Claude Code upgrade adds an onboarding call.
-          # Kept BLOCKED on purpose (operator's pick 2026-12-22): downloads.claude.ai (the
-          # updater; Nix updates Claude Code) and github.com/anthropics/claude-plugins-official.git
-          # (the official marketplace; plugins come from the wrapper's pinned --plugin-dir).
-          "platform.claude.com" = "*";
-          "api.github.com" = [
-            "GET"
-            "HEAD"
-          ];
-          "api.github.com/graphql" = [ "POST" ];
-          "api.github.com/repos/${r.repo}" = "*";
-          "github.com/${r.repo}.git" = [
-            "GET"
-            "POST"
-          ];
-        }
-        // r.extraDomains;
+        # The repo's registry groups and extraDomains go UNDER this base: on a clash the
+        # base wins, so no group can widen GitHub or Anthropic.
+        allowedDomains =
+          presetDomains r.registries
+          // r.extraDomains
+          // {
+            "api.anthropic.com" = "*";
+            # Whole host (operator's pick 2026-12-22): Anthropic's "Network access requirements"
+            # (code.claude.com/docs/en/network-config) list platform.claude.com as one host, for
+            # Console and claude.ai OAuth (token exchange, refresh, revocation). Measured
+            # 2026-12-22 (proxy.log): without it, interactive `asb-skills` died at onboarding
+            # with "ERR_PROXY_TUNNEL"; its only call was GET /v1/oauth/hello. Rejected: pinning
+            # that one path, which breaks when a Claude Code upgrade adds an onboarding call.
+            # Kept BLOCKED on purpose (operator's pick 2026-12-22): downloads.claude.ai (the
+            # updater; Nix updates Claude Code) and github.com/anthropics/claude-plugins-official.git
+            # (the official marketplace; plugins come from the wrapper's pinned --plugin-dir).
+            "platform.claude.com" = "*";
+            "api.github.com" = [
+              "GET"
+              "HEAD"
+            ];
+            "api.github.com/graphql" = [ "POST" ];
+            "api.github.com/repos/${r.repo}" = "*";
+            "github.com/${r.repo}.git" = [
+              "GET"
+              "POST"
+            ];
+          };
       };
     in
     pkgs.writeShellApplication {
@@ -380,6 +421,11 @@ in
               default = [ ];
               description = "Tools beyond agent-sandbox's `commonTools` and `gh`.";
             };
+            registries = lib.mkOption {
+              type = lib.types.listOf (lib.types.enum (builtins.attrNames registryGroups));
+              default = [ ];
+              description = "Package-registry groups of Claude Code's cloud preset this repo's lockfiles use.";
+            };
             extraDomains = lib.mkOption {
               type = lib.types.attrsOf lib.types.anything;
               default = { };
@@ -392,6 +438,12 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    assertions = [
+      {
+        assertion = presetClash == [ ];
+        message = "agent-sandbox: registry-group keys cover a base host (GitHub/Anthropic pinning): ${toString presetClash}";
+      }
+    ];
     home.packages = lib.mapAttrsToList mkRepoSandbox cfg.repos;
     # Bypass mode inside the sandbox only: this settings file lives in each sandbox's own
     # CLAUDE_CONFIG_DIR, never the host's. The host keeps its 77 ask rules and every deny.

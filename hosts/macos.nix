@@ -420,21 +420,20 @@ in
       };
       claudeTokenService = "claude:personal:oauth";
       # One asb-<name> per fleet repo, DERIVED from the fleet manifest (its one source).
-      # Egress beyond GitHub + Anthropic comes from each repo's lockfiles (survey
-      # 2026-12-22): npm for package-lock.json repos, PyPI for pyproject/requirements repos.
+      # Egress beyond GitHub + Anthropic is the cloud preset's registry groups that each
+      # repo's lockfiles use (survey 2026-12-22): npm for package-lock.json repos, PyPI for
+      # pyproject/requirements repos. The hosts live in the generated snapshot
+      # (modules/home/agent-sandbox.nix § registryGroups), never here.
       # No cache.nixos.org: Nix is off inside the sandbox (allowNix needs this Mac's user
       # out of trusted-users; operator decision 2026-12-22), so PR CI runs the flake checks.
       repos =
         let
           npm = {
-            domains."registry.npmjs.org" = [ "GET" ];
+            registries = [ "npm" ];
             packages = [ ];
           };
           pypi = {
-            domains = {
-              "pypi.org" = [ "GET" ];
-              "files.pythonhosted.org" = [ "GET" ];
-            };
+            registries = [ "pypi" ];
             packages = [
               pkgs.python3
               pkgs.uv
@@ -463,13 +462,13 @@ in
               name = lib.removePrefix "." (baseNameOf repo);
               t =
                 toolchain.${name} or {
-                  domains = { };
+                  registries = [ ];
                   packages = [ ];
                 };
             in
             lib.nameValuePair name {
               inherit repo;
-              extraDomains = t.domains;
+              inherit (t) registries;
               extraPackages = t.packages;
             }
           ) manifest
