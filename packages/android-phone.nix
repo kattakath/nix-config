@@ -120,9 +120,13 @@ writeShellApplication {
                               debugging > "Pair device with pairing code"
                               (omit code to be prompted; that screen's ip:port
                               is DIFFERENT from the main wireless-debugging one)
-      connect [ip:port]       connect to an already-paired device; with no arg,
+      connect [ip:port|name]  connect to an already-paired device; with no arg,
                               auto-resolves the sole mDNS-advertised connectable
-                              device (errors with a pick-list if there's >1)
+                              device (errors with a pick-list if there's >1).
+                              A phone NAME connects that phone (by its serial in
+                              its mDNS name); an emulator NAME boots it through
+                              android-emu if it is not running (never creates an
+                              AVD). Pairing and unlocking stay manual
       disconnect [ip:port]    disconnect one connection, or all if omitted
       unpair [serial]         best-effort: disconnect + open the device's
                               Wireless debugging settings screen so you can tap
@@ -390,8 +394,76 @@ writeShellApplication {
       fi
     }
 
+    # ---- connect by name -----------------------------------------------------
+    # `connect <name>`: a `serial` name connects THAT phone (its mDNS instance is
+    # `adb-<ro.serialno>-<6 chars>`, measured 2026-12-23); an `avd` name makes sure that
+    # emulator runs, through android-emu only: a bare `emulator -avd` quick-boots, and a
+    # quick-boot snapshot rewinds the disk. Pairing and unlocking stay manual.
+    connected_id() { # $1 name -> live id on stdout, or nothing (never dies)
+      ( resolve_device "$1" 2>/dev/null ) || true
+    }
+
+    connect_named() {
+      local name="$1" entry kind want id addr got
+      entry=$(device_entry "$name")
+      kind=''${entry%% *}
+      want=''${entry#* }
+      id=$(connected_id "$name")
+      if [ -n "$id" ]; then
+        ok "$name is connected ($id)"
+        return 0
+      fi
+      case "$kind" in
+        serial)
+          addr=$(mdns_raw | awk -v p="adb-$want-" '$2 ~ /_adb-tls-connect\._tcp/ && index($1, p) == 1 { print $NF; exit }')
+          [ -n "$addr" ] || die "$name is not advertising Wireless debugging on this network — turn Wireless debugging on (and pair once: android-phone pair …)"
+          "$ADB" connect "$addr" >/dev/null
+          got=$("$ADB" -s "$addr" shell getprop ro.serialno 2>/dev/null | tr -d '\r') || true
+          if [ "$got" != "$want" ]; then
+            "$ADB" disconnect "$addr" >/dev/null 2>&1 || true
+            die "the device at $addr is not $name (serial mismatch) — disconnected it"
+          fi
+          drop_ip_duplicate "$addr"
+          ;;
+        avd) start_avd "$name" "$want" ;;
+        *) die "bad kind '$kind' for '$name' in $DEVICES_FILE (use serial or avd)" ;;
+      esac
+      id=$(connected_id "$name")
+      [ -n "$id" ] || die "$name did not come up as a connected adb device"
+      ok "$name is connected ($id)"
+    }
+
+    # $1 name, $2 avd. Boots it detached via android-emu and waits for boot_completed.
+    start_avd() {
+      local name="$1" avd="$2" emu log id t=0
+      emu=$(command -v android-emu 2>/dev/null) || die "android-emu not found on PATH — activate the macos host"
+      [ -d "$HOME/.android/avd/$avd.avd" ] || die "no AVD named '$avd' — create it on purpose with: android-emu $avd (android-phone never creates one)"
+      # An emulator that is still booting has no adb transport yet: never start a second.
+      if pgrep -f -- "-avd $avd( |$)" >/dev/null 2>&1; then
+        info "$name's emulator is already starting — waiting for it"
+      else
+        log="''${XDG_STATE_HOME:-$HOME/.local/state}/android-phone/emu-$avd.log"
+        mkdir -p "$(dirname "$log")"
+        nohup "$emu" "$avd" </dev/null >"$log" 2>&1 &
+        info "starting $name via android-emu (log: $log)"
+      fi
+      while [ "$t" -lt 300 ]; do
+        id=$(connected_id "$name")
+        if [ -n "$id" ] && [ "$("$ADB" -s "$id" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then
+          return 0
+        fi
+        sleep 3
+        t=$((t + 3))
+      done
+      die "$name did not finish booting within 300 s (log: ''${log:-see android-emu})"
+    }
+
     cmd_connect() {
       require_adb
+      if [ -n "''${1:-}" ] && [ -n "$(device_entry "$1")" ]; then
+        connect_named "$1"
+        return 0
+      fi
       local target="''${1:-}" candidates n
       if [ -z "$target" ]; then
         candidates=$(mdns_raw | grep '_adb-tls-connect\._tcp' | awk '{print $NF}' || true)
@@ -405,8 +477,18 @@ writeShellApplication {
         fi
         target="$candidates"
       fi
+      # A bare word is neither an ip:port nor an mDNS service name: an unknown NAME.
+      case "$target" in
+        *:* | *.*) ;;
+        *) die "'$target' is not an ip:port or a device name in $DEVICES_FILE (names: $(device_names))" ;;
+      esac
       "$ADB" connect "$target"
+      drop_ip_duplicate "$target"
+    }
 
+    # $1 = the ip:port just connected.
+    drop_ip_duplicate() {
+      local target="$1"
       # Drop the duplicate. adb auto-connects mDNS-advertised devices under their
       # service name, so after an ip:port connect the SAME phone can appear twice —
       # `10.0.0.250:44089` and `adb-XXXX._adb-tls-connect._tcp`. Every bare `adb shell`
@@ -419,15 +501,17 @@ writeShellApplication {
       # names and per-device settings by that id, so an ip:port id goes stale. Only a
       # transport with the SAME serial counts as the duplicate.
       local dupe tserial dserial
-      dupe=$("$ADB" devices 2>/dev/null | awk '/^adb-.*_adb-tls-connect\._tcp[[:space:]]/ { print $1 }' | head -1) || true
-      if [ -n "''${dupe:-}" ] && [ "$dupe" != "$target" ]; then
-        tserial=$("$ADB" -s "$target" get-serialno 2>/dev/null | tr -d '\r') || true
+      case "$target" in *_adb-tls-connect._tcp) return 0 ;; esac
+      tserial=$("$ADB" -s "$target" get-serialno 2>/dev/null | tr -d '\r') || true
+      [ -n "$tserial" ] || return 0
+      for dupe in $("$ADB" devices 2>/dev/null | awk '/^adb-.*_adb-tls-connect\._tcp[[:space:]]/ { print $1 }'); do
         dserial=$("$ADB" -s "$dupe" get-serialno 2>/dev/null | tr -d '\r') || true
-        if [ -n "$tserial" ] && [ "$tserial" = "$dserial" ]; then
+        if [ "$tserial" = "$dserial" ]; then
           "$ADB" disconnect "$target" >/dev/null 2>&1 || true
           info "kept the stable mDNS transport ($dupe) and dropped the duplicate $target, so bare 'adb shell' keeps working"
+          return 0
         fi
-      fi
+      done
     }
 
     cmd_disconnect() {
