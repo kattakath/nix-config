@@ -1145,9 +1145,11 @@ in
             let
               mac = config.flake.darwinConfigurations.macos.config;
               hm = mac.home-manager.users.${mac.system.primaryUser};
-              # deny 41 - 2 Skill() + 6 Read(//) that also gain an Edit(); ask 105, none dropped.
+              # deny 41 - 2 Skill() + 6 Read(//) that also gain an Edit(); ask 77, none dropped
+              # (105 until 2026-12-22, when 737b49f7 removed 28 reversible connector asks,
+              # the list in modules/_lib/connector-ask-relaxed.nix).
               minDeny = 45;
-              minAsk = 105;
+              minAsk = 77;
               # The calibration flag FORCED each way, so the check holds whatever the host sets.
               calArm =
                 on:
@@ -1263,8 +1265,10 @@ in
                         if h.get("failClosed") is not (ask_mode == "enforce"):
                             fail.append(f"ask hook {h.get('args')} failClosed is {h.get('failClosed')} but askMode is {ask_mode}")
                     verbs = json.load(open(ask_verbs))
-                    if len(verbs) < 58:
-                        fail.append(f"{len(verbs)} connector verbs parsed, floor 58")
+                    # 58 until 2026-12-22, when 737b49f7 removed 28 reversible connector
+                    # asks (modules/_lib/connector-ask-relaxed.nix): 58 - 28 = 30.
+                    if len(verbs) < 30:
+                        fail.append(f"{len(verbs)} connector verbs parsed, floor 30")
                     if ("connector",) in groups:
                         rx = re.compile(groups[("connector",)][0])
                         for v in verbs:
