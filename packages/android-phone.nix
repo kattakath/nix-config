@@ -117,15 +117,19 @@ writeShellApplication {
       mirror [serial] [--] [scrcpy-args...]
                               start scrcpy; auto-picks the sole authorized
                               device if serial is omitted and only one exists
-                              (scrcpy-args need a serial or `--` before them)
+                              (scrcpy-args need a serial or `--` before them).
+                              Adds --keep-active (scrcpy has no flag to undo it):
+                              ANDROID_PHONE_KEEP_ACTIVE=0 leaves it out
       doctor                  tool paths, which mDNS backend is live, adb's view
                               vs the SYSTEM's view (they disagree when adb goes
                               blind), and connected devices
       kdeconnect-grants [serial]
                               let KDE Connect sync the clipboard phone -> Mac:
                               grant READ_LOGS + the overlay app-op for Android
-                              user 0, restart the app, then verify both (exit 1
-                              if either is missing). Re-run after a reinstall
+                              user 0, exempt it from battery optimisation (so
+                              Doze cannot kill it), restart the app, then verify
+                              all three (exit 1 if any is missing). Safe to
+                              re-run; re-run after a reinstall or a phone reset
 
     Examples:
       android-phone list
@@ -373,6 +377,17 @@ writeShellApplication {
       fi
     }
 
+    # --keep-active by default: without it a dozing phone opened no mirror window, and a
+    # lock screen that timed out within seconds blanked a running one (2026-12-23, scrcpy
+    # 5.0.1). Not added twice when the caller already passes it.
+    keep_active=()
+    want_keep_active() {
+      [ "''${ANDROID_PHONE_KEEP_ACTIVE:-1}" != 0 ] || return 1
+      local a
+      for a in "$@"; do [ "$a" != --keep-active ] || return 1; done
+      return 0
+    }
+
     cmd_mirror() {
       require_adb
       require_scrcpy
@@ -386,9 +401,11 @@ writeShellApplication {
         shift
         # ...and a `--` after the serial, the form `mirror SERIAL -- args` documents.
         if [ "''${1:-}" = "--" ]; then shift; fi
-        "$SCRCPY" -s "$serial" "$@"
+        if want_keep_active "$@"; then keep_active=(--keep-active); fi
+        "$SCRCPY" -s "$serial" "''${keep_active[@]}" "$@"
         return 0
       fi
+      if want_keep_active "$@"; then keep_active=(--keep-active); fi
       authorized=$(dedup_authorized_devices)
       n=$(echo "$authorized" | grep -c . || true)
       if [ "''${n:-0}" -gt 1 ]; then
@@ -396,7 +413,7 @@ writeShellApplication {
         printf '  %s\n' "$authorized" >&2
         die "re-run: android-phone mirror <serial>"
       fi
-      "$SCRCPY" "$@"
+      "$SCRCPY" "''${keep_active[@]}" "$@"
     }
 
     # User 0 only, on purpose: a work profile or Samsung Secure Folder is a separate
@@ -414,17 +431,25 @@ writeShellApplication {
       "''${a[@]}" shell pm path --user 0 "$pkg" >/dev/null 2>&1 || die "$pkg is not installed for Android user 0 on $serial"
       "''${a[@]}" shell pm grant --user 0 "$pkg" android.permission.READ_LOGS
       "''${a[@]}" shell appops set --user 0 "$pkg" SYSTEM_ALERT_WINDOW allow
+      # Battery-optimisation exemption (Settings > Apps > Battery > Unrestricted), so Doze
+      # cannot stop the sync. `+pkg` on a package already listed is a no-op, so this is
+      # safe to re-run. It was added by hand on 2026-12-23; a phone reset drops it.
+      "''${a[@]}" shell dumpsys deviceidle whitelist "+$pkg" >/dev/null
       # Grants only reach a fresh process: stop it, then start it again.
       "''${a[@]}" shell am force-stop --user 0 "$pkg"
       "''${a[@]}" shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
       # Verify against the device, not the commands' exit codes. dumpsys lists one
       # READ_LOGS line per Android user; user 0's line carries no `userId=` suffix.
-      local logs overlay
+      local logs overlay idle
       logs=$("''${a[@]}" shell dumpsys package "$pkg" | grep -E 'android.permission.READ_LOGS: granted=true$' || true)
       overlay=$("''${a[@]}" shell appops get --user 0 "$pkg" SYSTEM_ALERT_WINDOW | grep -E '^SYSTEM_ALERT_WINDOW: allow' || true)
+      # The whitelist prints `user,<pkg>,<uid>` for a user-added exemption (measured
+      # 2026-12-23); adb shell adds CRs, hence tr.
+      idle=$("''${a[@]}" shell dumpsys deviceidle whitelist | tr -d '\r' | grep -E "^user,$pkg(,|$)" || true)
       [ -n "$logs" ] || die "READ_LOGS is NOT granted for user 0 — check: adb -s $serial shell dumpsys package $pkg | grep READ_LOGS"
       [ -n "$overlay" ] || die "SYSTEM_ALERT_WINDOW is NOT allowed for user 0"
-      ok "KDE Connect on $serial: READ_LOGS granted, overlay allowed, app restarted — phone -> Mac clipboard sync is on"
+      [ -n "$idle" ] || die "$pkg is NOT exempt from battery optimisation — check: adb -s $serial shell dumpsys deviceidle whitelist"
+      ok "KDE Connect on $serial: READ_LOGS granted, overlay allowed, battery-optimisation exempt, app restarted — phone -> Mac clipboard sync is on"
     }
 
     cmd_doctor() {
