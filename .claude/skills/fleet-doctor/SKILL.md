@@ -632,8 +632,18 @@ nix run "$snap#claude-state-gc" -- --plugins   # one id per line = one finding e
 ```
 
 Exit 3 (settings.json missing or unreadable) is VACUOUS, not clean. The remedy is the
-operator's, in claude.ai only: install the plugin there so it arrives as `@synced` (a local
-copy of the same name shadows the synced one, so the local install is what goes). Never
+operator's, in claude.ai only: install the plugin there so it arrives as `@synced`. A local
+copy of the same name shadows the synced one (`claude plugin list` warns "not loaded"), and
+which copy goes depends on the local one:
+
+- **Local copy is in `alwaysOnIds`** (`modules/home/claude-plugins.nix`), **or another
+  installed plugin depends on it:** keep it and run `claude plugin disable <name>@synced`.
+  The shims (`ghostty-split`, the project-session scripts) resolve the `@<marketplace>` id,
+  and a disable of a depended-on plugin is refused (2026-12-23: `project-sessions` and
+  `opera-bookmarks`, which `opera-pinboards` depends on).
+- **Any other local copy:** remove the local install, so the `@synced` one loads.
+
+Never
 remedy it in Nix: plugins, skills, connectors and their permissions are managed in
 claude.ai, one source of truth, changed live with no `activate` (operator, 2026-11-29;
 "NO SECOND LANE" above). A new `local.claudePlugins.marketplaces` entry is never the fix.
