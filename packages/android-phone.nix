@@ -307,18 +307,26 @@ writeShellApplication {
       fi
       "$ADB" connect "$target"
 
-      # Drop adb's OWN duplicate. adb auto-connects mDNS-advertised devices under
-      # their service name, so after an explicit ip:port connect the SAME phone can
-      # appear twice — `10.0.0.250:44089` and `adb-XXXX._adb-tls-connect._tcp`. Every
-      # bare `adb shell` then dies with "adb: more than one device/emulator", which
-      # reads like a second phone is attached. Measured twice on 2026-10-06, once
-      # while reading package lists, where it silently turned real answers into
-      # "absent" for every package queried.
-      local dupe
+      # Drop the duplicate. adb auto-connects mDNS-advertised devices under their
+      # service name, so after an ip:port connect the SAME phone can appear twice —
+      # `10.0.0.250:44089` and `adb-XXXX._adb-tls-connect._tcp`. Every bare `adb shell`
+      # then dies with "adb: more than one device/emulator", which reads like a second
+      # phone is attached (measured twice on 2026-10-06; it turned real package answers
+      # into "absent").
+      # KEEP the mDNS transport, drop the ip:port one. The port changes on every reboot
+      # or Wi-Fi rejoin, while the mDNS name held across a reboot (measured 2026-12-23:
+      # same name before and after, reconnected in ~31 s). Escrcpy keys its device
+      # names and per-device settings by that id, so an ip:port id goes stale. Only a
+      # transport with the SAME serial counts as the duplicate.
+      local dupe tserial dserial
       dupe=$("$ADB" devices 2>/dev/null | awk '/^adb-.*_adb-tls-connect\._tcp[[:space:]]/ { print $1 }' | head -1) || true
-      if [ -n "''${dupe:-}" ]; then
-        "$ADB" disconnect "$dupe" >/dev/null 2>&1 || true
-        info "dropped adb's duplicate mDNS transport for the same device ($dupe) so bare 'adb shell' keeps working"
+      if [ -n "''${dupe:-}" ] && [ "$dupe" != "$target" ]; then
+        tserial=$("$ADB" -s "$target" get-serialno 2>/dev/null | tr -d '\r') || true
+        dserial=$("$ADB" -s "$dupe" get-serialno 2>/dev/null | tr -d '\r') || true
+        if [ -n "$tserial" ] && [ "$tserial" = "$dserial" ]; then
+          "$ADB" disconnect "$target" >/dev/null 2>&1 || true
+          info "kept the stable mDNS transport ($dupe) and dropped the duplicate $target, so bare 'adb shell' keeps working"
+        fi
       fi
     }
 
