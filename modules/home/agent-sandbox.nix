@@ -118,12 +118,13 @@ let
     superpowers
   ];
   # `--permission-mode bypassPermissions` on EVERY launch, not only settings.json's
-  # defaultMode (kept): measured 2026-12-22, a `--job` clone is a new UNTRUSTED workspace
-  # ("Ignoring 40 permissions.allow entries ... not been trusted"), and an `asb -p` probe's
-  # transcript recorded "permissionMode":"default", so every Bash call was refused with
-  # "requires approval". The same probe with the flag passed all three checks (example.com
-  # 403, push to main GH013, gh api answered). That untrust drops defaultMode is INFERRED;
-  # the flag works either way.
+  # defaultMode (kept): a repo's own .claude/settings.json outranks this user-level file, and
+  # nix-config's sets `permissions.defaultMode = "default"`. Measured 2026-12-22: an
+  # `asb-nix-config -p` probe recorded "permissionMode":"default" and every Bash call was
+  # refused with "requires approval", while every other repo's sandbox transcripts (job
+  # clones included) recorded bypassPermissions, so workspace trust was not the cause. A
+  # CLI flag beats every settings file: with it the probe passed all three checks
+  # (example.com 403, push to main GH013, gh api answered), interactive or `-p`.
   claudeWithPlugins = pkgs.writeShellApplication {
     name = "claude";
     text = ''
