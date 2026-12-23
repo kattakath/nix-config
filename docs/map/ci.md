@@ -119,7 +119,8 @@ More, each self-documenting in its header:
   issue-keeper action) open while
   that PR is ejected, red or stale (> 2 h), and closes it when a bump merges (`scripts/bump-watch/`).
   Its `grok-stable` job is a report-only drift check: one issue while xAI's stable channel is
-  newer than `pkgs.grok-build.version`, which no flake bump can fix.
+  newer than `pkgs.grok-build.version`, which no flake bump can fix. Its `claude-cloud-preset`
+  job does the same for the asb allowlist snapshot (`scripts/claude-cloud-preset.py --check`).
 - **Heartbeats** — every scheduled workflow ends with a `Heartbeat ping` step, or passes
   `heartbeat-slug` to a reusable workflow that pings (`update-flake-lock.yml`) (healthchecks.io
   dead man's switch, registry `fleet.heartbeats`) unless it is in the `unwatched` allowlist;
