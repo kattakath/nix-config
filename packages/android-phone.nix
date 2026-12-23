@@ -154,6 +154,15 @@ writeShellApplication {
                               all three (exit 1 if any is missing). Safe to
                               re-run; re-run after a reinstall or a phone reset
       resolve <name|adb-id>   print the live adb id for a device name
+      app <device> <app> [-- scrcpy-args...]
+                              open ONE app in its own window on a new virtual
+                              display (connects a named device first). <app> is a
+                              package or a name: exact package, then exact name,
+                              then name prefix; several or no matches list the
+                              candidates and exit 1. An open window for that app
+                              is brought forward, not doubled. Exits 0 only once
+                              the device shows the app on the new display
+      apps <device>           list the device's launchable apps (name, package)
 
     Device names: every [serial] above also takes a NAME (and disconnect does too),
     resolved at call time to the live adb id; an unknown or disconnected name exits 1.
@@ -170,6 +179,8 @@ writeShellApplication {
       android-phone wireless
       android-phone mirror <serial> --stay-awake --turn-screen-off
       android-phone mirror samsung
+      android-phone app pixel Clock
+      android-phone app samsung com.sec.android.app.popupcalculator
       adb -s "$(android-phone resolve pixel)" shell getprop ro.build.version.release
     EOF
     }
@@ -653,6 +664,186 @@ writeShellApplication {
       ok "KDE Connect on $serial: READ_LOGS granted, overlay allowed, battery-optimisation exempt, app restarted — phone -> Mac clipboard sync is on"
     }
 
+    # ---- app windows ------------------------------------------------------------
+    # `app <device> <app>`: one app in its own window on a NEW virtual display, a thin
+    # wrapper over scrcpy's --new-display + --start-app. Measured 2026-12-23 (scrcpy
+    # 5.0.1), and why each step exists:
+    #   · scrcpy exits 0 when it launches NOTHING ("No app found", "No unique app"), so
+    #     the app is resolved here to an exact package first, and success is read from
+    #     the device (`cmd activity stack list`: a visible task of that package on a
+    #     display that did not exist before), never from scrcpy's exit code.
+    #   · three scrcpy starts at once collided on local port 27183 and crossed their
+    #     connections, so every start (and --list-apps, which starts a server too) runs
+    #     under one lock, held until the new window is confirmed.
+    #   · an app on a virtual display can run while the phone is LOCKED, so the lock
+    #     screen is only named in a failure, never treated as one by itself.
+    STATE_DIR="''${XDG_STATE_HOME:-$HOME/.local/state}/android-phone"
+    LOCK_DIR="$STATE_DIR/scrcpy-start.lock"
+    lock_held=0
+
+    lock_acquire() {
+      local t=0 holder
+      mkdir -p "$STATE_DIR"
+      until mkdir "$LOCK_DIR" 2>/dev/null; do
+        holder=$(cat "$LOCK_DIR/pid" 2>/dev/null || true)
+        # A holder that died leaves its lock behind: take it over.
+        if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then
+          rm -f "$LOCK_DIR/pid"
+          rmdir "$LOCK_DIR" 2>/dev/null || true
+          continue
+        fi
+        [ "$t" -lt 120 ] || die "another scrcpy start has held $LOCK_DIR for 60 s (pid ''${holder:-?})"
+        sleep 0.5
+        t=$((t + 1))
+      done
+      echo "$$" > "$LOCK_DIR/pid"
+      lock_held=1
+    }
+    lock_release() {
+      if [ "$lock_held" = 1 ]; then
+        rm -f "$LOCK_DIR/pid"
+        rmdir "$LOCK_DIR" 2>/dev/null || true
+        lock_held=0
+      fi
+    }
+    trap lock_release EXIT
+
+    # $1 id -> "label<TAB>package" lines (call with the lock held).
+    app_list() {
+      "$SCRCPY" -s "$1" --list-apps 2>&1 |
+        sed -nE 's/^ [*-] (.*[^ ]) +([A-Za-z0-9_.]+)$/\1\t\2/p'
+    }
+
+    # $1 id, $2 package -> ids of displays showing a visible task of that package.
+    displays_with() {
+      "$ADB" -s "$1" shell cmd activity stack list 2>/dev/null | tr -d '\r' |
+        awk -v p="$2/" '
+          /^RootTask / { d = ""; for (i = 1; i <= NF; i++) if ($i ~ /^displayId=/) d = substr($i, 11) }
+          /^ +taskId=/ && /visible=true/ && index($2, p) == 1 { print d }
+        ' | sort -u
+    }
+
+    # $1 id, $2 package -> pid of a running scrcpy window for that app on that device
+    # (ours, Escrcpy's, or one started by hand: both -s ID and --serial=ID forms).
+    # No early `exit` in the awk: ps would die of SIGPIPE, and pipefail + set -e then
+    # killed the whole command silently (exit 141, measured 2026-12-23).
+    app_window_pid() {
+      ps -axo pid=,args= | awk -v id="$1" -v pkg="$2" '
+        !found && $0 ~ /scrcpy/ && (index($0, " -s " id " ") || index($0, "--serial=" id " ")) {
+          n = split($0, a, " ")
+          for (i = 1; i <= n; i++) if (a[i] == "--start-app=" pkg || a[i] == "--start-app=+" pkg) { print $1; found = 1; break }
+        }'
+    }
+
+    # $1 query, stdin "label<TAB>package" -> "pkg<TAB>label" on a unique match (exit 0);
+    # else the candidates on stdout and exit 1 (none: no output). Tiers, first hit
+    # wins: exact package, exact name (any case), name prefix (any case).
+    match_app() {
+      awk -F'\t' -v q="$1" '
+        { lab[NR] = $1; pk[NR] = $2 }
+        END {
+          lq = tolower(q)
+          for (tier = 1; tier <= 3; tier++) {
+            delete seen; n = 0
+            for (i = 1; i <= NR; i++) {
+              hit = (tier == 1) ? (pk[i] == q) : (tier == 2) ? (tolower(lab[i]) == lq) : (index(tolower(lab[i]), lq) == 1)
+              if (hit && !(pk[i] in seen)) { seen[pk[i]] = lab[i]; order[++n] = pk[i] }
+            }
+            if (n == 1) { print order[1] "\t" seen[order[1]]; exit 0 }
+            if (n > 1) { for (j = 1; j <= n; j++) printf "  %-30s %s\n", seen[order[j]], order[j]; exit 1 }
+          }
+          exit 1
+        }'
+    }
+
+    # $1 device (name or id) -> the live id, connecting a named device first.
+    app_device_id() {
+      if [ -n "$(device_entry "$1")" ]; then connect_named "$1"; fi
+      resolve_device "$1"
+    }
+
+    cmd_apps() {
+      require_adb
+      require_scrcpy
+      [ $# -eq 1 ] || die "usage: android-phone apps <device>"
+      local id
+      id=$(app_device_id "$1")
+      lock_acquire
+      app_list "$id" | awk -F'\t' '{ printf "%-30s %s\n", $1, $2 }'
+      lock_release
+    }
+
+    cmd_app() {
+      require_adb
+      require_scrcpy
+      [ $# -ge 2 ] || die "usage: android-phone app <device> <app> [-- scrcpy-args...]"
+      local dev="$1" query="$2" id pkg label hit pid before now new log t=0 ks
+      shift 2
+      if [ "''${1:-}" = "--" ]; then shift; fi
+      id=$(app_device_id "$dev")
+      lock_acquire
+      if "$ADB" -s "$id" shell pm path "$query" >/dev/null 2>&1; then
+        pkg=$query
+        label=$query
+      else
+        if ! hit=$(app_list "$id" | match_app "$query"); then
+          if [ -n "$hit" ]; then
+            info "'$query' matches several apps on $dev — name one exactly (name or package):"
+            printf '%s\n' "$hit" >&2
+          else
+            info "no app on $dev matches '$query' — list them: android-phone apps $dev"
+          fi
+          exit 1
+        fi
+        pkg=''${hit%%$'\t'*}
+        label=''${hit#*$'\t'}
+      fi
+
+      pid=$(app_window_pid "$id" "$pkg")
+      if [ -n "$pid" ]; then
+        lock_release
+        # Best effort: needs the one-time Automation grant for System Events.
+        /usr/bin/osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" >/dev/null 2>&1 || true
+        ok "$label is already open on $dev (scrcpy pid $pid) — brought it forward"
+        return 0
+      fi
+
+      local -a args
+      mapfile -t args < <(profile_args "$dev")
+      if want_keep_active "$@"; then args+=(--keep-active); fi
+      args+=(--display-ime-policy=local --no-audio "--window-title=$label · $dev" "--start-app=$pkg")
+      before=$(displays_with "$id" "$pkg")
+      log="$STATE_DIR/app-$dev-$pkg.log"
+      # Detached, with no inherited stdin/stdout, so the window outlives this command
+      # and a caller's $(…) does not wait on it.
+      nohup "$SCRCPY" -s "$id" "''${args[@]}" "$@" </dev/null >"$log" 2>&1 &
+      pid=$!
+      while [ "$t" -lt 25 ]; do
+        sleep 1
+        t=$((t + 1))
+        if ! kill -0 "$pid" 2>/dev/null; then
+          lock_release
+          tail -5 "$log" >&2 || true
+          die "scrcpy exited before $label appeared on $dev (log: $log)"
+        fi
+        now=$(displays_with "$id" "$pkg")
+        new=$(comm -13 <(printf '%s\n' "$before") <(printf '%s\n' "$now") | grep -v '^$' | head -1 || true)
+        if [ -n "$new" ]; then
+          lock_release
+          ok "opened $label on $dev: virtual display $new, scrcpy pid $pid (log: $log)"
+          return 0
+        fi
+      done
+      kill "$pid" 2>/dev/null || true
+      lock_release
+      ks=$("$ADB" -s "$id" shell dumpsys window 2>/dev/null | tr -d '\r' | grep -c 'isKeyguardShowing=true' || true)
+      tail -5 "$log" >&2 || true
+      if [ "''${ks:-0}" -gt 0 ]; then
+        die "$label did not appear on a new display of $dev within 25 s, and $dev's LOCK SCREEN is showing — unlock it and retry (log: $log)"
+      fi
+      die "$label did not appear on a new display of $dev within 25 s — closed the window (log: $log)"
+    }
+
     cmd_doctor() {
       echo "adb:            ''${ADB:-MISSING}"
       echo "scrcpy:         ''${SCRCPY:-MISSING}"
@@ -691,6 +882,8 @@ writeShellApplication {
       mirror) cmd_mirror "$@" ;;
       doctor) cmd_doctor ;;
       kdeconnect-grants) cmd_kdeconnect_grants "$@" ;;
+      app) cmd_app "$@" ;;
+      apps) cmd_apps "$@" ;;
       resolve)
         require_adb
         [ $# -eq 1 ] || die "usage: android-phone resolve <name|adb-id>"
