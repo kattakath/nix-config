@@ -130,6 +130,15 @@ writeShellApplication {
                               Doze cannot kill it), restart the app, then verify
                               all three (exit 1 if any is missing). Safe to
                               re-run; re-run after a reinstall or a phone reset
+      resolve <name|adb-id>   print the live adb id for a device name
+
+    Device names: every [serial] above also takes a NAME (and disconnect does too),
+    resolved at call time to the live adb id; an unknown or disconnected name exits 1.
+    `pixel` is built in (the running emulator whose AVD is pixel). Others come
+    from the hand-placed file $ANDROID_PHONE_DEVICES, default
+    ~/.config/nix-config/android-devices, one line each:
+      <name> serial <ro.serialno>     e.g. from: adb -s <id> shell getprop ro.serialno
+      <name> avd <avd-name>
 
     Examples:
       android-phone list
@@ -137,7 +146,71 @@ writeShellApplication {
       android-phone connect
       android-phone wireless
       android-phone mirror <serial> --stay-awake --turn-screen-off
+      android-phone mirror samsung
+      adb -s "$(android-phone resolve pixel)" shell getprop ro.build.version.release
     EOF
+    }
+
+    # ---- device names ---------------------------------------------------------
+    # Every command that takes a serial also takes a NAME, resolved to the live adb id
+    # at call time, because adb ids are not stable: a wireless phone's ip:port changes
+    # on reboot and an emulator's port depends on start order. adb has no alias
+    # feature, so this does not wrap adb itself. `android-phone resolve <name>` prints
+    # the id: adb -s "$(android-phone resolve samsung)" shell …
+    # The map is the operator's hand-placed file (docs/new-mac-runbook.md § Hand-placed
+    # files), never the public repo: one `<name> <kind> <value>` line each, where kind
+    # is `serial` (matched against the device's ro.serialno) or `avd` (matched against
+    # `adb emu avd name`). `pixel avd pixel` is built in, since that AVD name is not
+    # private (android-emu's default).
+    DEVICES_FILE="''${ANDROID_PHONE_DEVICES:-''${XDG_CONFIG_HOME:-$HOME/.config}/nix-config/android-devices}"
+
+    device_entry() { # $1 name -> "kind value", or nothing
+      local e=""
+      if [ -r "$DEVICES_FILE" ]; then
+        e=$(awk -v n="$1" '$1 == n && NF >= 3 { print $2, $3; exit }' "$DEVICES_FILE")
+      fi
+      if [ -z "$e" ] && [ "$1" = pixel ]; then e="avd pixel"; fi
+      printf '%s' "$e"
+    }
+
+    device_names() {
+      { [ -r "$DEVICES_FILE" ] && awk 'NF >= 3 && $1 !~ /^#/ { print $1 }' "$DEVICES_FILE"; echo pixel; } | sort -u | paste -sd, -
+    }
+
+    # $1 = a connected adb id or a name -> the live adb id on stdout. Never falls through
+    # to another device: an unknown or disconnected name exits 1.
+    resolve_device() {
+      local arg="$1" ids entry kind want id got match=""
+      ids=$("$ADB" devices 2>/dev/null | awk 'NR > 1 && $2 == "device" { print $1 }')
+      if printf '%s\n' "$ids" | grep -qxF -- "$arg"; then printf '%s\n' "$arg"; return 0; fi
+      entry=$(device_entry "$arg")
+      if [ -z "$entry" ]; then
+        if [ ! -r "$DEVICES_FILE" ]; then
+          die "'$arg' is not a connected adb id or a known name (known: pixel). To name a phone, create $DEVICES_FILE with a line: <name> serial <ro.serialno>, the value from: adb -s <id> shell getprop ro.serialno"
+        fi
+        die "'$arg' is not a connected adb id or a name in $DEVICES_FILE (names: $(device_names))"
+      fi
+      kind=''${entry%% *}
+      want=''${entry#* }
+      for id in $ids; do
+        case "$kind" in
+          serial)
+            case "$id" in emulator-*) continue ;; esac
+            got=$("$ADB" -s "$id" shell getprop ro.serialno 2>/dev/null | tr -d '\r') || true
+            ;;
+          avd)
+            case "$id" in emulator-*) ;; *) continue ;; esac
+            got=$("$ADB" -s "$id" emu avd name 2>/dev/null | head -1 | tr -d '\r') || true
+            ;;
+          *) die "bad kind '$kind' for '$arg' in $DEVICES_FILE (use serial or avd)" ;;
+        esac
+        [ "$got" = "$want" ] || continue
+        # Prefer the mDNS transport, as `connect` does: its id survives a reboot.
+        case "$id" in *_adb-tls-connect._tcp) match=$id; break ;; esac
+        [ -n "$match" ] || match=$id
+      done
+      [ -n "$match" ] || die "'$arg' is not connected (no live device matches its $kind) — connect it first: android-phone connect, or android-emu"
+      printf '%s\n' "$match"
     }
 
     require_adb() { [ -n "$ADB" ] && [ -x "$ADB" ] || die "adb not found at $ADB — activate the macos host (it builds the SDK), or point ADB at one"; }
@@ -337,6 +410,8 @@ writeShellApplication {
         "$ADB" disconnect
         ok "disconnected all wireless connections"
       else
+        # A NAME resolves; anything else (an offline ip:port too) goes to adb as given.
+        if [ -n "$(device_entry "$target")" ]; then target=$(resolve_device "$target"); fi
         "$ADB" disconnect "$target"
       fi
     }
@@ -349,6 +424,8 @@ writeShellApplication {
         wireless=$(wireless_connected_devices | awk '{print $1}')
         serial=$(printf '%s\n%s\n' "$usb" "$wireless" | grep -v '^$' | head -1 || true)
         [ -n "$serial" ] || die "no connected device — connect (USB or wireless) first, or pass a serial: android-phone unpair <serial>"
+      else
+        serial=$(resolve_device "$serial")
       fi
       info "adb has no scriptable unpair — Android only lets you revoke pairing trust ON the device."
       "$ADB" -s "$serial" shell am start -a android.settings.WIRELESS_DEBUGGING_SETTINGS >/dev/null 2>&1 \
@@ -364,6 +441,8 @@ writeShellApplication {
       if [ -z "$serial" ]; then
         serial=$(usb_devices | awk '{print $1}' | head -1)
         [ -n "$serial" ] || die "no USB device found — connect one first (tcpip bootstrap requires USB)"
+      else
+        serial=$(resolve_device "$serial")
       fi
       "$ADB" -s "$serial" tcpip "$port"
       sleep 1
@@ -407,6 +486,7 @@ writeShellApplication {
       fi
       if [ -n "$serial" ]; then
         shift
+        serial=$(resolve_device "$serial")
         # ...and a `--` after the serial, the form `mirror SERIAL -- args` documents.
         if [ "''${1:-}" = "--" ]; then shift; fi
         if want_keep_active "$@"; then keep_active=(--keep-active); fi
@@ -434,6 +514,8 @@ writeShellApplication {
         n=$(echo "$authorized" | grep -c . || true)
         [ "''${n:-0}" -eq 1 ] || die "need exactly one authorized device (found ''${n:-0}) — pass a serial: android-phone kdeconnect-grants <serial>"
         serial=$(echo "$authorized" | awk 'NF {print $1; exit}')
+      else
+        serial=$(resolve_device "$serial")
       fi
       local a=("$ADB" -s "$serial")
       "''${a[@]}" shell pm path --user 0 "$pkg" >/dev/null 2>&1 || die "$pkg is not installed for Android user 0 on $serial"
@@ -498,6 +580,11 @@ writeShellApplication {
       mirror) cmd_mirror "$@" ;;
       doctor) cmd_doctor ;;
       kdeconnect-grants) cmd_kdeconnect_grants "$@" ;;
+      resolve)
+        require_adb
+        [ $# -eq 1 ] || die "usage: android-phone resolve <name|adb-id>"
+        resolve_device "$1"
+        ;;
       *) die "unknown command: $cmd (try: android-phone --help)" ;;
     esac
   '';

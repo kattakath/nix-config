@@ -137,7 +137,7 @@ Smaller, single-purpose CLIs:
   `callPackage`d by `modules/home/default.nix` with `androidSdkRoot`, the androidenv SDK
   (no sdkmanager since 2026-11-28).
 - **`android-phone.nix`** — macOS-only: deterministic wired/wireless ADB operator
-  (`list|pair|connect|disconnect|unpair|tcpip|wireless|mirror|doctor|kdeconnect-grants`) plus scrcpy mirroring
+  (`list|pair|connect|disconnect|unpair|tcpip|wireless|mirror|doctor|kdeconnect-grants|resolve`; serials also take device names) plus scrcpy mirroring
   for a PHYSICAL Android device; hardens around two live-reproduced adb bugs, an mDNS-cache
   staleness and duplicate-transport device listings. Its operator knowledge is also the
   `android-phone` plugin in

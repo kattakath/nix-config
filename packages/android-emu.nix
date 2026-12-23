@@ -4,11 +4,13 @@
 # modules/home/default.nix — nothing is installed at run time, so there is no sdkmanager
 # step. Native arm64 images (fast on Apple Silicon). macOS-only.
 #
-# The AVD name selects the system image: a name containing "play" — the DEFAULT
-# `pixel_play`, launched by a bare `android-emu` — gets the Google Play image (has
-# the Play Store, not rootable); any other name (e.g. `android-emu pixel`) gets
-# Google APIs (no Play Store, dev-friendly). Each AVD is created with a 64G data
-# partition (the `pixel` device default of 6G fills up fast).
+# The AVD name selects the system image, at creation only: a name containing "apis"
+# (e.g. `android-emu pixel_apis`) gets Google APIs (no Play Store, dev-friendly); any
+# other name — the DEFAULT `pixel`, launched by a bare `android-emu` and the Spotlight
+# "Android Emulator" app — gets Google Play (has the Play Store, not rootable). Play is
+# the default since 2026-12-23, when the operator renamed `pixel_play` to `pixel`.
+# Each AVD is created with a 64G data partition (the `pixel` device default of 6G
+# fills up fast).
 #
 # Launch defaults that make the emulator actually usable on Apple Silicon:
 #   -gpu swiftshader_indirect  software rendering; host-GPU emulation renders a
@@ -49,27 +51,29 @@ writeShellApplication {
     Usage: android-emu [avd-name] [emulator-args...]
 
     Boot an Android emulator, creating the AVD on first use. The default name is
-    pixel_play. A name containing "play" gets the Google Play image; any other
-    name gets Google APIs. Emulator args come AFTER the name and override the
-    defaults (-no-snapshot -gpu swiftshader_indirect), e.g.:
+    pixel. A new AVD gets the Google Play image, unless its name contains "apis"
+    (Google APIs: no Play Store). Emulator args come AFTER the name and override
+    the defaults (-no-snapshot -gpu swiftshader_indirect), e.g.:
       android-emu pixel -gpu host
+      android-emu pixel_apis
     EOF
         exit 0
         ;;
       -*)
-        echo "android-emu: '$1' is not an AVD name; emulator args go after the name (android-emu pixel_play $*)" >&2
+        echo "android-emu: '$1' is not an AVD name; emulator args go after the name (android-emu pixel $*)" >&2
         exit 2
         ;;
     esac
-    avd="''${1:-pixel_play}"
+    avd="''${1:-pixel}"
     avdmanager=$(echo "$ANDROID_HOME"/cmdline-tools/*/bin/avdmanager)
     emulator="$ANDROID_HOME/emulator/emulator"
 
-    # Google Play image for *play* AVDs, Google APIs otherwise. Both ship in the SDK
+    # Google APIs image for *apis* AVDs, Google Play otherwise. Both ship in the SDK
     # (modules/home/default.nix's androidenv composition).
+    play=1
     case "$avd" in
-      *play*) image="${androidSystemImages.play}" ;;
-      *)      image="${androidSystemImages.apis}" ;;
+      *apis*) image="${androidSystemImages.apis}"; play=0 ;;
+      *)      image="${androidSystemImages.play}" ;;
     esac
 
     # Create the AVD on first use (decline the custom-hardware prompt), then
@@ -95,7 +99,7 @@ writeShellApplication {
       # cramped 6G data partition (fills up fast once the Play Store + a few apps
       # land). 64G is sparse (qcow2), so it costs real disk only as it fills.
       set_key disk.dataPartition.size 64G
-      case "$avd" in *play*) set_key PlayStore.enabled yes ;; esac
+      if [ "$play" = 1 ]; then set_key PlayStore.enabled yes; fi
     fi
 
     # Every launch, not just creation: an AVD made before this line still says
