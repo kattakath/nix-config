@@ -236,6 +236,8 @@ transactions, journals, decisions, run logs, per-person config — lives in **Go
 - **Tool state in `~/.local/state`** (run logs, caches) is pointed at Drive when it carries figures.
 - **Prefer derived artifacts.** Human decisions go in Google-native files (Sheets keep version
   history); generated files are rebuilt from them, so they hold no fact of their own.
+- **Cross-tool context:** for decisions, preferences or open threads that cut across tools,
+  read the Google Docs in the Drive folder **"Claude shared notes"**.
 
 ## Git authorship — no AI attribution, honor per-repo identity
 
