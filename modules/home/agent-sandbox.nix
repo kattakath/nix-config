@@ -210,6 +210,11 @@ let
           CLAUDE_CONFIG_DIR = claudeDir;
           ENABLE_CLAUDEAI_MCP_SERVERS = "false";
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = "1";
+          # Stop at the source the two calls the allowlist blocks on purpose (documented
+          # in code.claude.com/docs/en/env-vars), so a clean run's denial digest stays
+          # empty: Nix updates Claude Code, and plugins come from the pinned --plugin-dir.
+          DISABLE_UPDATES = "1";
+          CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL = "1";
           GIT_AUTHOR_NAME = "${cfg.app.slug}[bot]";
           GIT_AUTHOR_EMAIL = botEmail;
           GIT_COMMITTER_NAME = "${cfg.app.slug}[bot]";
@@ -265,12 +270,33 @@ let
       runtimeInputs = [
         pkgs.git
         pkgs.findutils
+        pkgs.gawk
+        pkgs.coreutils
       ];
       # `asb-<name> [claude args]` works in the repo's one interactive checkout.
       # `asb-<name> --job <id> [claude args]` works in its own clone, so a hub can fan out
       # concurrent `-p` jobs on one repo; re-running the same id resumes it (--continue).
       # Job clones untouched for 7 days are pruned on the next launch.
       text = ''
+        # Denial digest (operator's pick 2026-12-22: one FYI line per run, nothing when
+        # clean, never a prompt). This run's session is the agent-sandbox session dir made
+        # after $1 whose launch.pid is $2: upstream launch.sh writes its own $$ there, and
+        # the exec below keeps this pid, so concurrent `--job` runs of one repo never read
+        # each other's log. Its proxy.log lines read
+        # "<time> blocked: <METHOD> <host[/path]> (<reason>)" (upstream src/proxy/main.go).
+        # Grepped the pinned agent-sandbox src/nix and default.nix for an exit or deny-
+        # report hook: none, so the digest lives here. On stderr: `-p` callers parse stdout.
+        digest() {
+          local s blocked=""
+          while IFS= read -r s; do
+            if [ "$(cat "$s/launch.pid" 2>/dev/null)" = "$2" ]; then
+              blocked=$(awk '$2 == "blocked:" { sub(/\?.*/, "", $4); print $4 }' "$s/proxy.log" 2>/dev/null |
+                sort | uniq -c | awk '{ printf "%s%s%s", (NR > 1 ? ", " : ""), $2, ($1 > 1 ? " x" $1 : "") }')
+              [ -n "$blocked" ] && echo "asb-${name}: FYI the sandbox blocked: $blocked ($s/proxy.log)" >&2
+            fi
+          done < <(find ${lib.escapeShellArg stateDir} -mindepth 1 -maxdepth 1 -type d \
+            -name '*-asb-${name}-inner' -newer "$1")
+        }
         jobs=${lib.escapeShellArg "${work}.jobs"}
         dir=${lib.escapeShellArg work}
         if [ "''${1-}" = --job ]; then
@@ -299,6 +325,17 @@ let
         fi
         touch "$dir"
         cd "$dir"
+        # Still exec: a TERM to this pid must reach upstream launch.sh, whose EXIT trap stops
+        # the proxy. Measured 2026-12-22: run-and-wait instead orphaned launch.sh and the
+        # proxy, so a killed session kept its egress. A detached watcher prints the digest
+        # once this pid has exited; the exit status is the inner's own.
+        marker=$(mktemp)
+        (
+          trap "" INT
+          while kill -0 $$ 2>/dev/null; do sleep 1; done
+          digest "$marker" $$ || true
+          rm -f "$marker"
+        ) </dev/null >/dev/null &
         exec ${lib.getExe' inner "asb-${name}-inner"} "$@"
       '';
     };
