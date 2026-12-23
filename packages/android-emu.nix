@@ -41,6 +41,26 @@ writeShellApplication {
   text = ''
     ANDROID_HOME="''${ANDROID_HOME:-${androidSdkRoot}}"
     export ANDROID_HOME
+    # The first argument is the AVD NAME. Without this guard `android-emu --help` took
+    # "--help" as the name, and `grep -qx` then printed grep's own help (2026-12-23).
+    case "''${1:-}" in
+      -h | --help)
+        cat <<'EOF'
+    Usage: android-emu [avd-name] [emulator-args...]
+
+    Boot an Android emulator, creating the AVD on first use. The default name is
+    pixel_play. A name containing "play" gets the Google Play image; any other
+    name gets Google APIs. Emulator args come AFTER the name and override the
+    defaults (-no-snapshot -gpu swiftshader_indirect), e.g.:
+      android-emu pixel -gpu host
+    EOF
+        exit 0
+        ;;
+      -*)
+        echo "android-emu: '$1' is not an AVD name; emulator args go after the name (android-emu pixel_play $*)" >&2
+        exit 2
+        ;;
+    esac
     avd="''${1:-pixel_play}"
     avdmanager=$(echo "$ANDROID_HOME"/cmdline-tools/*/bin/avdmanager)
     emulator="$ANDROID_HOME/emulator/emulator"
