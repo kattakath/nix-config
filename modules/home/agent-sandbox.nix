@@ -236,6 +236,13 @@ let
         # P4 is opt-in upstream, so it is set explicitly. Path rules pin GitHub to this repo.
         allowedDomains = {
           "api.anthropic.com" = "*";
+          # Interactive first launch only: onboarding's connectivity check. Measured
+          # 2026-12-22 (proxy.log): without it, `asb-skills` (no -p) died with
+          # "ERR_PROXY_TUNNEL" on CONNECT platform.claude.com. With only this path allowed,
+          # an interactive session got past onboarding and trust and answered a prompt.
+          # `-p` never calls it. Still blocked, harmlessly: downloads.claude.ai (updater) and
+          # github.com/anthropics/claude-plugins-official.git (official marketplace).
+          "platform.claude.com/v1/oauth/hello" = [ "GET" ];
           "api.github.com" = [
             "GET"
             "HEAD"
