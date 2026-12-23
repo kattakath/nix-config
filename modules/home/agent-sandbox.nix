@@ -117,10 +117,17 @@ let
     "${kattakath-skills}/plugins/silent-instruments"
     superpowers
   ];
+  # `--permission-mode bypassPermissions` on EVERY launch, not only settings.json's
+  # defaultMode (kept): measured 2026-12-22, a `--job` clone is a new UNTRUSTED workspace
+  # ("Ignoring 40 permissions.allow entries ... not been trusted"), and an `asb -p` probe's
+  # transcript recorded "permissionMode":"default", so every Bash call was refused with
+  # "requires approval". The same probe with the flag passed all three checks (example.com
+  # 403, push to main GH013, gh api answered). That untrust drops defaultMode is INFERRED;
+  # the flag works either way.
   claudeWithPlugins = pkgs.writeShellApplication {
     name = "claude";
     text = ''
-      exec ${lib.getExe' config.local.claudeProfiles.package "claude"} ${
+      exec ${lib.getExe' config.local.claudeProfiles.package "claude"} --permission-mode bypassPermissions ${
         lib.concatMapStringsSep " " (d: "--plugin-dir ${d}") sandboxPlugins
       } "$@"
     '';
