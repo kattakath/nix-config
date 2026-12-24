@@ -40,6 +40,11 @@ let
         (import ../_lib/terranix-stacks.nix).claudeArchiveStateDirName
       else
         null;
+    driveOrganizeStateDirName =
+      if config.local.driveOrganizeAudit.enable then
+        (import ../_lib/terranix-stacks.nix).driveOrganizeStateDirName
+      else
+        null;
     launchdDoctor = pkgs.callPackage ../../packages/launchd-doctor.nix {
       # Label -> slug for the agents a heartbeat already watches; the doctor skips their
       # non-zero exits (the check's /fail alerts on them). The Label is read from the

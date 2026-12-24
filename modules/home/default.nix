@@ -291,6 +291,7 @@ in
     ./terranix-drift.nix # daily drift check over every terranix stack (macos only)
     ./claude-state-archive.nix # daily age-encrypted Claude state archive to Drive (macos only, hosts/macos.nix)
     ./jobseek-weekly.nix # agentic-jobseek's weekly job-strategy run (macos only)
+    ./drive-organize-audit.nix # weekly report-only Drive filing audit, organize sim (macos only)
     ./pinned-chrome.nix # pinned Chrome for Testing + the page-tools browser-rail launchers (macos only)
     ./claude-otel.nix # local OTel Collector for Claude Code's routing-decision telemetry (macos only)
     # LAYERED ~/.claude/settings.json: a writable file with Nix's keys merged back in on every
@@ -451,6 +452,7 @@ in
   # ADR-012 § 5 step 1. `package` comes from modules/parts/hosts.nix (engine-built).
   local.terranixDrift.enable = isMacosHost;
   local.jobseekWeekly.enable = isMacosHost;
+  local.driveOrganizeAudit.enable = isMacosHost;
 
   # puppeteer's browser: Chrome for Testing pinned by nixpkgs, never the daily Chrome.
   # Operator Mac only: the closure is ~370 MiB. See pinned-chrome.nix.
