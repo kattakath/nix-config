@@ -192,6 +192,23 @@ in
         desc = "Weekly job-strategy run from the operator Mac. Silence = the agent did not run; /fail = the run exited non-zero.";
       };
 
+      # WIRED: the operator Mac's weekly `nix-drive-organize-audit` agent
+      # (modules/home/drive-organize-audit.nix, under runitor). Success = the Drive matches
+      # its filing map; /fail = any finding, or a reading it cannot trust (CONTROL, a
+      # missing rules file or Drive link). A `period` for the same reason as jobseek-weekly:
+      # Monday 08:00 LOCAL, and a missed calendar run fires on wake. grace 1 day.
+      nix-config-drive-organize-audit = {
+        period = 604800;
+        grace = 86400;
+        launchdAgent = "drive-organize-audit";
+        tags = [
+          "nix-config"
+          "macos"
+          "weekly"
+        ];
+        desc = "Weekly report-only Drive filing audit from the operator Mac. Silence = the agent did not run; /fail = a finding, or the Drive could not be read.";
+      };
+
       # WIRED in ANOTHER repo: agentic-jobseek's evidence-discover cloud routine pings
       # it. Monday 14:00 UTC.
       # grace 1 day: a weekly job that is a few hours late is not an incident.

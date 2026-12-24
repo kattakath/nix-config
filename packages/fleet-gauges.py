@@ -87,6 +87,10 @@ source that errors is skipped and counted in fleet_gauges_source_errors, never f
       0/1/2 = clean/drift/error per terranix stack, read from the daily drift check's
       summary.json (packages/terranix-drift.nix). Read here rather than pushed by the
       drift check itself: one OTLP push path and one credential set, not two.
+  drive_organize_findings{rule}, drive_organize_status, drive_organize_last_run_timestamp_seconds
+      The weekly Drive filing audit's counts per rule label (R1..Rn, never a name) and its
+      0/1/2 = clean/findings/error class, from its summary.json
+      (packages/drive-organize-audit.nix). Same re-send reason as terranix-drift.
   egress_proxy_up{instance}, egress_proxy_probe_seconds{instance}
       1/0 = an HTTPS request THROUGH the instance's local proxy to EGRESS_PROBE_URL
       (a fixed 204 endpoint) returned exactly 204, and its total time when it did. One
@@ -164,7 +168,7 @@ SD_RELEASE_REPO = os.environ.get("SD_RELEASE_REPO", "")
 ALERT_KINDS = ["dependabot", "code-scanning", "secret-scanning"]
 # Every source family fail() can name; each gets a fleet_gauges_source_errors point.
 SOURCES = ["grafana", "grafana-exposure", "cloudflare", "github", "time-machine", "terranix-drift", "healthchecks", "launchd-doctor", "doctors",
-           "orphans", "egress", "unpushed", "claude-archive", "wg-egress", "agenix"]
+           "orphans", "egress", "unpushed", "claude-archive", "wg-egress", "agenix", "drive-organize"]
 # A PR is "unarmed" only past the arming schedule: the shared arm-dependabot workflow
 # runs every 6 h, so 8 h leaves one missed tick of slack.
 UNARMED_AFTER_H = 8
@@ -960,6 +964,23 @@ def terranix_drift():
         fail("terranix-drift", e)
 
 
+def drive_organize():
+    # The weekly Drive audit's summary (packages/drive-organize-audit.nix): counts per rule
+    # label only. Absent until the first run, and absent where the audit is off.
+    path = os.environ.get("DRIVE_ORGANIZE_SUMMARY", "")
+    if not path or not os.path.exists(path):
+        return
+    try:
+        with open(path) as f:
+            summary = json.load(f)
+        for rule, n in summary["rules"].items():
+            gauge("drive_organize_findings", n, rule=rule)
+        gauge("drive_organize_status", summary["code"])
+        gauge("drive_organize_last_run_timestamp_seconds", summary["finished"])
+    except Exception as e:  # noqa: BLE001
+        fail("drive-organize", e)
+
+
 def push():
     now = str(time.time_ns())
     metrics = {}
@@ -999,6 +1020,7 @@ def main():
     github()
     time_machine()
     terranix_drift()
+    drive_organize()
     healthchecks()
     launchd_doctor()
     orphans()

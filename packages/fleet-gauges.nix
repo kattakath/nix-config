@@ -40,6 +40,9 @@
   # The Claude state archive's state dir name (same file), where its status.json is; null =
   # the archive is not enabled on this host, so it is not read (the flake-check build).
   claudeArchiveStateDirName ? null,
+  # The weekly Drive audit's state dir name (same file), where its counts-only summary.json
+  # is; null = the audit is not enabled on this host (the flake-check build).
+  driveOrganizeStateDirName ? null,
   # The Grafana stack URL (config.fleet); null = public dashboards are not probed.
   grafanaUrl ? null,
   # Egress probes: wireproxy instance name -> { mode; config = a hand-placed conf PATH
@@ -118,6 +121,9 @@ writeShellApplication {
     export DOCTOR_REPORT_DIR="''${DOCTOR_REPORT_DIR:-''${XDG_STATE_HOME:-$HOME/.local/state}/${doctorStateDirName}}"
     ${lib.optionalString (claudeArchiveStateDirName != null) ''
       export CLAUDE_ARCHIVE_STATUS="''${XDG_STATE_HOME:-$HOME/.local/state}/${claudeArchiveStateDirName}/status.json"
+    ''}
+    ${lib.optionalString (driveOrganizeStateDirName != null) ''
+      export DRIVE_ORGANIZE_SUMMARY="''${XDG_STATE_HOME:-$HOME/.local/state}/${driveOrganizeStateDirName}/summary.json"
     ''}
     export CURL=${curl}/bin/curl
     export EGRESS_WIREPROXY=${lib.escapeShellArg (builtins.toJSON egressWireproxy)}
