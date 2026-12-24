@@ -235,6 +235,10 @@ Smaller, single-purpose CLIs:
 - **`terranix-drift.nix`** — the daily drift check over every `*-plan` app (ADR-012 § 5 step 1),
   built in `modules/parts/terranix.nix` and run by `local.terranixDrift`. Runbook:
   [`infra.md`](infra.md) § Drift detection.
+- **`drive-organize-audit.nix`** (+ `.py`, `-test.py`) and **`organize-tool.nix`** — the weekly
+  report-only `organize sim` over the synced Drive: counts per rule label only, CONTROL must be 1,
+  echo-only rules enforced. Reads two hand-placed links in `~/.config/nix-config/`
+  (`drive-filing-map.yaml`, `drive-organize-root`). Gated by `checks.<system>.drive-organize-audit-fixture`.
 - **`claude-state-gc.nix`** — reports, and with `--prune` removes, the Claude Code runtime state
   no rebuild touches (orphaned plugin cache versions, interrupted-update clones), and reports
   enabled plugins whose marketplace Nix does not register (a fresh Mac could not re-enable them;

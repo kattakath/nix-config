@@ -101,6 +101,16 @@ in
         # push lane). The configured one is installed and scheduled by
         # modules/home/claude-state-archive.nix.
         claude-state-archive = pkgs.callPackage ../../packages/claude-state-archive.nix { };
+        # organize (tfeldmann/organize), pinned wheel; nixpkgs has none. Its one consumer is
+        # the weekly report-only Drive audit below.
+        organize-tool = pkgs.python3Packages.callPackage ../../packages/organize-tool.nix { };
+        # The weekly Drive filing audit. Every system, so checks.<system>.drive-organize-audit-
+        # fixture runs on the push lane; the scheduled copy is modules/home/drive-organize-audit.nix.
+        drive-organize-audit = pkgs.callPackage ../../packages/drive-organize-audit.nix {
+          organize-tool = config.packages.organize-tool;
+          pingKeyItem = (import ../_lib/keychain-items.nix).healthchecksPingKey;
+          stateDirName = (import ../_lib/terranix-stacks.nix).driveOrganizeStateDirName;
+        };
       }
       // lib.optionalAttrs (system == "aarch64-linux") {
         # The LIVE raspberry SD image (not a separate installer): prebuilt in CI

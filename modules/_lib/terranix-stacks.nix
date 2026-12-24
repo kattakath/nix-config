@@ -51,4 +51,9 @@ in
   # destination's size), written by packages/claude-state-archive.py and re-sent hourly by
   # packages/fleet-gauges.nix. Same family, same reason.
   claudeArchiveStateDirName = "nix-config-claude-state-archive";
+
+  # The weekly Drive filing audit's state dir (summary.json, counts only; organize's JSONL
+  # 0600), written by packages/drive-organize-audit.py and re-sent hourly by
+  # packages/fleet-gauges.nix. Same family, same reason.
+  driveOrganizeStateDirName = "nix-config-drive-organize-audit";
 }

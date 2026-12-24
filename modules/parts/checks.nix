@@ -2127,6 +2127,21 @@ in
                 cat "$out"
               '';
 
+          # ---- drive-organize-audit, on synthetic Drive trees ------------------------------
+          #
+          # Runs the BUILT audit (real organize, `--no-ping`) against made-up trees and a
+          # synthetic rules file: clean, findings counted per rule with no name in stdout or
+          # summary.json, CONTROL missing or doubled as an error, rules file or Drive link
+          # missing, and a non-echo action, content filter or non-label echo refused. Every
+          # state file 0600. All systems, for the push lane.
+          drive-organize-audit-fixture =
+            pkgs.runCommand "drive-organize-audit-fixture" { nativeBuildInputs = [ pkgs.python3 ]; }
+              ''
+                python3 -I ${../../packages/drive-organize-audit-test.py} \
+                  ${lib.getExe self'.packages.drive-organize-audit} > "$out" || { cat "$out"; exit 1; }
+                cat "$out"
+              '';
+
           # ---- fleet-gauges' pure parsers, on synthetic fixtures -------------------------
           #
           # The script is otherwise only exercised live, hourly, on the Mac. This imports it
@@ -2624,6 +2639,8 @@ in
                 nix-config-terranix-drift = ../../packages/terranix-drift.nix;
                 # the launchd agent nix-jobseek-weekly; its module binds the slug
                 jobseek-weekly = ../../modules/home/jobseek-weekly.nix;
+                # the launchd agent nix-drive-organize-audit; its package holds the slug default
+                nix-config-drive-organize-audit = ../../packages/drive-organize-audit.nix;
               };
               hb = config.fleet.heartbeats;
               # The registry's `launchdAgent` field names the SAME pingers by agent; it is
