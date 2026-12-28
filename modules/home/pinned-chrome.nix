@@ -2,7 +2,7 @@
 # plus the two agent browser-rail MCP launchers (below).
 # puppeteer renders the JSON Resume PDFs (packages/jsonresume.nix), and a render must
 # not change because the daily browser auto-updated overnight. So puppeteer gets a
-# browser that moves only with a nixpkgs bump. [redacted] pins the same nixpkgs
+# browser that moves only with a nixpkgs bump. A private repo pins the same nixpkgs
 # derivation in its own flake, independently of this module.
 #
 # ---- upstream-first --------------------------------------------------------

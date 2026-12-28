@@ -82,11 +82,11 @@ consumes the folder" half** is where the design work is, and it has one blocking
 Measured 2026-09-15, not recalled:
 
 ```
-$ nix eval --expr 'builtins.readDir /Users/ismail/.claude'
+$ nix eval --expr "builtins.readDir $HOME/.claude"
 error:
        … while calling the 'readDir' builtin
 
-$ nix eval --impure --expr 'builtins.pathExists /Users/ismail/.claude'
+$ nix eval --impure --expr "builtins.pathExists $HOME/.claude"
 true
 ```
 

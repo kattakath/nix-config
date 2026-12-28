@@ -4,9 +4,9 @@
 #
 # TWO HAND-PLACED SYMLINKS, never repo paths (no data in the repo; the Drive path embeds the
 # account's email):
-#   ~/.config/nix-config/drive-filing-map.yaml  -> My Drive/07 Reference/Machine Config/
-#                                                  drive-organize/drive-filing-map.yaml
-#   ~/.config/nix-config/drive-organize-root    -> My Drive
+#   ~/.config/nix-config/drive-filing-map.yaml  -> the filing map's file in the synced Drive
+#                                                  (its folder is the operator's, not named here)
+#   ~/.config/nix-config/drive-organize-root    -> the synced Drive's root
 # Either missing is class `error` (/fail), never clean. The rules file names personal
 # folders, so it is data and lives in Drive (operator's choice, 2026-12-23).
 #

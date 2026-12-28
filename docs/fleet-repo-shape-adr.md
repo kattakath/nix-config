@@ -24,9 +24,9 @@ and which community standards measure it?
   (`forAll`, treefmt-nix, one devPackages list, `formatting` + `toolchain-complete` checks),
   now locked to 4+ different nixpkgs revisions. 6 public repos have no LICENSE. 10 of 17 have no
   topics; none has a social preview. Shared-workflow pins lag by 4 to 6 commits.
-- **Community profile API:** nix-config 75, [redacted] 100, website 42, kattakath.github.io 37.
+- **Community profile API:** nix-config 75, a private repo 100, website 42, kattakath.github.io 37.
   The API cannot see issue forms, so it is not gated on that field.
-- **OpenSSF Scorecard v5.7.0** (run locally): nix-config 5.8, [redacted] 6.2. Fixable:
+- **OpenSSF Scorecard v5.7.0** (run locally): nix-config 5.8, a private repo 6.2. Fixable:
   Token-Permissions, SAST, one unpinned action. Structural, accepted: Code-Review and
   Branch-Protection, because the operator pushes to `main` by policy.
 - **GitHub docs:** default community files come from a PUBLIC `.github` repo per owner,

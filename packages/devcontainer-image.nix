@@ -390,7 +390,7 @@ dockerTools.streamLayeredImage {
       # used to mirror this one (the loader was glibc itself), and it was benign only
       # for binaries from the image's OWN nixpkgs. A devShell on an older pin
       # (glibc 2.42 against the image's 2.44) died with a bus error (2026-11-26,
-      # [redacted] and scrape-harness); the shim scopes the libs to foreign
+      # a private repo and scrape-harness); the shim scopes the libs to foreign
       # binaries instead. CI's "older nixpkgs runs" guard keeps it that way.
       "NIX_LD=${pkgs.stdenv.cc.bintools.dynamicLinker}"
       "NIX_LD_LIBRARY_PATH=${nixLdLibraryPath}"

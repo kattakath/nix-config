@@ -77,7 +77,7 @@
 
 - [ ] **Step 1:** Rewrite: method skill is `userscript-lab:userscript-author`; lint path per Global Constraints; browser rail = Claude in Chrome; on a permission wall ask, never CDP. Live-doc mentions of page-lab/Chromium → current truth or deleted (history: one sentence where it prevents a wrong action).
 - [ ] **Step 2:** Memory: rewrite `drive-chromium-not-chrome` as `drive-claude-in-chrome` (rule: Claude in Chrome only; each profile's extension login routes the account; ask on a wall; never CDP), update `MEMORY.md`; mark each CDP-dependent memory superseded or rewrite it.
-- [ ] **Step 3: Test** — `grep -rnIi 'page-lab\|chromium' --exclude-dir=.git . | grep -v 'superpowers/' ` → Expected: only pinned Chrome for Testing / [redacted] context or one-line history notes; review each hit. `wc -c CLAUDE.md` < 40000. `nix build --no-link .#checks.aarch64-darwin.{docs-indexed,line-refs-cite-constructs,claude-md-budget}` → success.
+- [ ] **Step 3: Test** — `grep -rnIi 'page-lab\|chromium' --exclude-dir=.git . | grep -v 'superpowers/' ` → Expected: only pinned Chrome for Testing / a private repo context or one-line history notes; review each hit. `wc -c CLAUDE.md` < 40000. `nix build --no-link .#checks.aarch64-darwin.{docs-indexed,line-refs-cite-constructs,claude-md-budget}` → success.
 - [ ] **Step 4:** Commit: `claude, docs: Claude in Chrome is the browser rail; userscript-lab replaces page-lab`.
 
 ### Task 6: Zap undeclared apps
