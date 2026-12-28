@@ -42,6 +42,12 @@ and which community standards measure it?
 | Repo settings | description, homepage, topics, `has_*`, merge methods, visibility, default branch | terranix `github_repository` |
 | Conformance | the graders in § 6 | CI, plus a fleet-doctor census rule |
 
+**Accepted exception: one nixpkgs per role, not per fleet (2026-12-28).** The consumer repos
+share one nixpkgs through `repo-kit`. nix-config is the host flake, not a kit consumer: it
+reads only `repo-kit`'s `lib.dependabot`, keeps its own channel (`inputs.nixpkgs` in
+`flake.nix`), and makes `repo-kit` follow it, so it locks one nixpkgs, not two. Reopen if a
+consumer ever needs the host's channel.
+
 ## 4. `repo-kit`
 
 - **Owner: `ismailkattakath`** (the operator's call). A public flake input works for either
