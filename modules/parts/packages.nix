@@ -21,6 +21,7 @@
 }:
 let
 
+  inherit (config.fleet.identityArgs) loginName;
   inherit (config.fleet)
     darwinSystems
     orgName
@@ -95,6 +96,12 @@ in
         hook-types-node-modules = pkgs.callPackage ../../packages/hook-types-node-modules.nix { };
         link-hook-types = pkgs.callPackage ../../packages/link-hook-types.nix {
           hookTypesNodeModules = config.packages.hook-types-node-modules;
+        };
+        # Rewrites that tree's SDK pin file to the release built for macos's claude-code;
+        # update-flake-lock.yml runs it on every bump PR (#1157).
+        hook-types-sdk-sync = pkgs.callPackage ../../packages/hook-types-sdk-sync.nix {
+          claudeCodeVersion =
+            self.darwinConfigurations.macos.config.home-manager.users.${loginName}.local.claudeProfiles.package.version;
         };
         # The Claude state archive, config-less: it refuses to run without --config, so this
         # output exists for checks.<system>.claude-state-archive-fixture (every system, the
@@ -291,6 +298,11 @@ in
       );
 
       apps = {
+        hook-types-sdk-sync = {
+          type = "app";
+          program = "${config.packages.hook-types-sdk-sync}/bin/hook-types-sdk-sync";
+          inherit (config.packages.hook-types-sdk-sync) meta;
+        };
         # `nix run .#link-hook-types` — for a session that never enters `nix develop`
         # (whose shellHook runs the same binary). Every system: the devShell is.
         link-hook-types = {

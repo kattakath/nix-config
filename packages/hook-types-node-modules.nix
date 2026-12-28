@@ -5,21 +5,22 @@
 # of a GC-rooted out-link.
 #
 # Pins, and why each:
-#   SDK 0.3.336  its package.json `claudeCodeVersion` is 2.1.336, the `claude-code`
-#                macos runs (the weekly nixpkgs'): the types describe
-#                the CLI the fleet actually runs. checks.<system>.hook-types-sdk-version
-#                goes RED when the two differ, so bump it WITH every claude-code move.
+#   SDK          packages/hook-types-sdk.json (version + the registry's sha512): the
+#                release whose package.json `claudeCodeVersion` is the claude-code macos
+#                runs, so the types describe the CLI the fleet actually runs.
+#                checks.<system>.hook-types-sdk-version goes RED when the two differ.
 #   @types/node  24.19.2 — the node 24 line nixpkgs' `nodejs` is on.
 # Both tarballs are fixed-output fetches whose hash IS the registry's own
 # `dist.integrity` (sha512 SRI), so the pin is checkable with `npm view`.
 #
-# Why the SDK version is PINNED here, not derived from the claude-code macos picks: a
-# fixed-output fetch needs its hash before it runs, and the hash differs per version.
-# Deriving would need either a version → hash table (a second pin list, kept by hand) or
-# IFD (import-from-derivation: fetch the npm metadata at eval time, which the flake's
-# pure eval and CI's --no-build legs refuse). So the pin stays, and
-# checks.<system>.hook-types-sdk-version turns RED the moment it disagrees with the
-# picked claude-code.
+# Why the SDK pin is a FILE, rewritten by `nix run .#hook-types-sdk-sync`, not derived
+# from the claude-code macos picks: a fixed-output fetch needs its hash before it runs,
+# and the hash differs per version. The claude-code store path ships no .d.ts to read
+# instead (a compiled binary; measured on 2.1.336). Deriving would need either a
+# version → hash table (a second pin list) or IFD (import-from-derivation, which the
+# flake's pure eval and CI's --no-build legs refuse). So the sync app rewrites this one
+# file, and update-flake-lock.yml's `hook-types-sdk` job runs it on every bump PR (#1157
+# needed a hand edit before it existed).
 #
 # No peer dependencies: sdk.d.ts imports zod, @anthropic-ai/sdk and
 # @modelcontextprotocol/sdk, none of which the hooks touch; the tsconfig's
@@ -41,9 +42,8 @@ let
       url = "https://registry.npmjs.org/${name}/-/${baseNameOf name}-${version}.tgz";
       inherit hash;
     };
-  agentSdk =
-    npmTarball "@anthropic-ai/claude-agent-sdk" "0.3.336"
-      "sha512-nkxW7QZdNmMzfqGIHTtgR0j9kpge1FJbz6Uq8aVB7Ndtc62ET343m5OppsYGQrXsdB+BYzCHSmkwPavdYqZIGw==";
+  sdkPin = lib.importJSON ./hook-types-sdk.json;
+  agentSdk = npmTarball "@anthropic-ai/claude-agent-sdk" sdkPin.version sdkPin.integrity;
   typesNode =
     npmTarball "@types/node" "24.19.2"
       "sha512-93d49wCWJkCyN87MxLpNN6KXPCwFw7bVUg79mGUV1OS40JGWwVCr8n61DXCSqz7CV6/VfPkb7xec7uP2M+QHWQ==";

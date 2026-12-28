@@ -108,6 +108,7 @@ CLAUDE.md § Overview and [`hosts.md`](hosts.md).
 | `gws-chrome-plan` | yes | yes |
 | `hc-checks-apply` | yes | yes |
 | `hc-checks-plan` | yes | yes |
+| `hook-types-sdk-sync` | yes | yes |
 | `jobspy` | yes |  |
 | `jsonresume` | yes |  |
 | `launchd-doctor` | yes |  |
