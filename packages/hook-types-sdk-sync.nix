@@ -7,7 +7,7 @@
 # 2.1.<patch> pattern: that pattern held for all 189 0.3.x releases (measured 2026-12-28),
 # but nothing promises it survives a minor bump. The hash is the registry's
 # `dist.integrity`, so the fixed-output fetch in hook-types-node-modules.nix verifies it.
-# update-flake-lock.yml's `hook-types-sdk` job runs this on every bump PR, so a lock bump
+# update-flake-lock.yml's `pre-land-run` runs this on every bump PR, so a lock bump
 # never needs a hand edit; checks.<system>.hook-types-sdk-version names it on a mismatch.
 {
   writeShellApplication,

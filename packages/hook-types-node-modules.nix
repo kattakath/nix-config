@@ -19,7 +19,7 @@
 # instead (a compiled binary; measured on 2.1.336). Deriving would need either a
 # version → hash table (a second pin list) or IFD (import-from-derivation, which the
 # flake's pure eval and CI's --no-build legs refuse). So the sync app rewrites this one
-# file, and update-flake-lock.yml's `hook-types-sdk` job runs it on every bump PR (#1157
+# file, and update-flake-lock.yml's `pre-land-run` runs it on every bump PR (#1157
 # needed a hand edit before it existed).
 #
 # No peer dependencies: sdk.d.ts imports zod, @anthropic-ai/sdk and
