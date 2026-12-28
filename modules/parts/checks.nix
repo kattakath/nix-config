@@ -5308,6 +5308,48 @@ in
               gated = lib.naturalSort (
                 map (lib.removePrefix "docs/map/") (lib.filter (lib.hasPrefix "docs/map/") (lib.attrNames budgets))
               );
+
+              # ---- the SUM row: the always-loaded static context, together ----
+              #
+              # The per-file rows never gated the SUM, and that is how the set
+              # every nix-config session loads at turn 1 grew to ~46 KB without a
+              # signal (fleet audit a6499b55, D6 baseline: 46,328 B). The set is
+              # the global memory file and its rules, the project CLAUDE.md, and
+              # every `.claude/rules/*.md` WITHOUT a `paths:` frontmatter key (a
+              # scoped rule loads only when a matching file is touched).
+              # DERIVED, not listed, so a new unscoped rule joins the sum by
+              # itself. Today that is claude/CLAUDE.md, claude/rules/
+              # brain-signals-context.md, CLAUDE.md, .claude/rules/
+              # landing-changes.md and .claude/rules/pr-title.md (46,341 B on
+              # 2026-12-28).
+              #
+              # A RATCHET, operator decision Q3 of the fleet-pristine plan: lower
+              # `sumLimit` as context cuts land; never raise it to admit growth.
+              sumLimit = 46500;
+              # { "<prefix>/<name>.md" = <path>; } for every *.md directly in `dir`.
+              mdIn =
+                prefix: dir:
+                lib.listToAttrs (
+                  map (n: lib.nameValuePair "${prefix}/${n}" (dir + "/${n}")) (
+                    lib.filter (lib.hasSuffix ".md") (lib.attrNames (builtins.readDir dir))
+                  )
+                );
+              isScoped =
+                path:
+                let
+                  lines = lib.splitString "\n" (builtins.readFile path);
+                  # The frontmatter is the lines between a leading `---` and the next one.
+                  rest = lib.tail lines;
+                  close = lib.lists.findFirstIndex (l: l == "---") null rest;
+                  front = if lib.head lines == "---" && close != null then lib.take close rest else [ ];
+                in
+                lib.any (lib.hasPrefix "paths:") front;
+              alwaysLoaded = {
+                "claude/CLAUDE.md" = ../../claude/CLAUDE.md;
+                "CLAUDE.md" = ../../CLAUDE.md;
+              }
+              // mdIn "claude/rules" ../../claude/rules
+              // lib.filterAttrs (_: p: !isScoped p) (mdIn ".claude/rules" ../../.claude/rules);
             in
             pkgs.runCommand "claude-md-budget"
               {
@@ -5316,6 +5358,8 @@ in
                 );
                 onDiskList = lib.concatStringsSep "\n" onDisk;
                 gatedList = lib.concatStringsSep "\n" gated;
+                sumTable = lib.concatStringsSep "\n" (lib.mapAttrsToList (name: p: "${name} ${p}") alwaysLoaded);
+                inherit sumLimit;
               }
               ''
                 fail=0
@@ -5363,8 +5407,27 @@ in
                   fi
                 done < "$TMPDIR/table"
 
+                # ---- the sum of the always-loaded static context ------------------
+                printf '%s\n' "$sumTable" > "$TMPDIR/sum-table"
+                sum=0
+                while read -r name store; do
+                  [ -n "$name" ] || continue
+                  sum=$((sum + $(wc -c < "$store" | tr -d " ")))
+                done < "$TMPDIR/sum-table"
+                if [ "$sum" -gt "$sumLimit" ]; then
+                  echo "claude-md-budget: the always-loaded context is $sum BYTES, over its $sumLimit-byte SUM budget:" >&2
+                  sed 's/ .*//; s/^/  /' "$TMPDIR/sum-table" >&2
+                  echo "" >&2
+                  echo "Every session in this repo loads these files at turn 1. The sum is a" >&2
+                  echo "RATCHET: fund a new line by cutting one, or move detail to docs/map/," >&2
+                  echo "or scope a rule with \`paths:\` frontmatter. Never raise \`sumLimit\`." >&2
+                  fail=1
+                else
+                  echo "always-loaded sum: $sum/$sumLimit bytes"
+                fi
+
                 [ "$fail" -eq 0 ] || exit 1
-                echo "doc budgets: ${toString (lib.length (lib.attrNames budgets))} files within budget, all ${toString (lib.length onDisk)} docs/map/ files gated" > "$out"
+                echo "doc budgets: ${toString (lib.length (lib.attrNames budgets))} files within budget, all ${toString (lib.length onDisk)} docs/map/ files gated; always-loaded sum $sum/$sumLimit bytes" > "$out"
               '';
 
           # ---- every declared launchd log reaches exactly one rotator -------
