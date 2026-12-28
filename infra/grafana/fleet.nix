@@ -111,6 +111,29 @@ let
       };
       repeat = "1w";
     })
+    # Any Home Manager agent whose last run failed: the watcher for the agents no
+    # heartbeat covers (the healthchecks free plan has 20 checks; heartbeats keep the
+    # "did not run" signal for the jobs that matter most). Same source as the agenix rule
+    # above; by (label) makes each failing agent its own alert instance, named. Heartbeat
+    # agents (h.heartbeatAgentLabels) are excluded: their heartbeat already pages. Overlaps
+    # fleet-launchd-doctor's count, as the agenix rule does; this one names the agent.
+    # Rejected: one hc check per agent (16 unwatched agents, 2 free checks).
+    (mkRule {
+      uid = "fleet-home-agent-failed";
+      name = "A Home Manager agent failed on the Mac";
+      summary = "{{ $labels.label }} last exited non-zero";
+      description = "From launchd_unit_last_exit for org.nix-community.home.* agents with no heartbeat (fleet-gauges, hourly). Run launchd-doctor, then read the agent's log under ~/Library/Logs.";
+      expr = ''count by (label) (abs(last_over_time(launchd_unit_last_exit{label=~"org[.]nix-community[.]home[.].*", label!~"${builtins.concatStringsSep "|" h.heartbeatAgentLabels}"}[${h.macHold}])) > 0) or vector(0)'';
+      op = "gt";
+      threshold = 0;
+      for = "2h0m0s";
+      labels = {
+        area = "jobs";
+        domain = "infra";
+        host = "macos";
+        severity = "warning";
+      };
+    })
   ];
   # The top block (wallpaper.nix), then two collapsed rows, so the answer is the first
   # screen and the rest is one click away. A collapsed row holds its children in its own
