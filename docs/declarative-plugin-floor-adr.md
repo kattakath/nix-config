@@ -1,6 +1,6 @@
 # ADR-008 — A declarative plugin floor: `enabledPlugins` in VCS, ad-hoc on top
 
-**Status:** **`declared` lane RETIRED 2026-11-07; the `marketplaces.*.plugins` catalogue and
+**Status:** **RETIRED in part 2026-11-07: the `declared` lane; the `marketplaces.*.plugins` catalogue and
 `alwaysOnNames` went the same day (the floor is now literal `alwaysOnIds`)** (operator: Nix registers marketplaces; plugin
 state is runtime, set in `/plugin` or on claude.ai). It was **IMPLEMENTED** 2026-10-02 as
 (`local.claudePlugins.declared`) and removed with its 27 ids; the `assured` lane is **still proposed and unmeasured**. The

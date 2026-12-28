@@ -1,6 +1,6 @@
 # ADR-021: Zero Trust access to `raspberry`, harden the tunnel (A+), then optional client enrollment (B-lite)
 
-**Status: A+ IMPLEMENTED 2026-12-10. B-lite DESIGNED, not built** (operator decision: design
+**Status: IMPLEMENTED in part 2026-12-10: A+ shipped; B-lite DESIGNED, not built** (operator decision: design
 record only for now; build later, Mac only).
 
 ## Context
