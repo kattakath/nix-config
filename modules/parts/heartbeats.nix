@@ -332,6 +332,31 @@ in
         ];
         desc = "Hourly watcher of the weekly flake.lock bump PR. Silence = the schedule did not fire or the job died.";
       };
-    };
+    }
+    # WIRED in OTHER repos: each repo-kit consumer's update-flake-lock.yml (repo-kit v1.0.0's
+    # template) passes `heartbeat-slug: "<repo>-update-flake-lock"` to kattakath/.github's
+    # reusable workflow, which pings with `curl -f` once the repo holds HC_PING_KEY, so the
+    # check must exist first. Cron = the template's (`23 4 * * 1`), grace 1 day as for
+    # nix-config-update-flake-lock above. Another repo's YAML, so heartbeat-workflow-parity
+    # cannot read it; repo-kit's repo-shape check owns the caller side.
+    //
+      lib.genAttrs
+        (map (r: "${r}-update-flake-lock") [
+          "agentic-ledger"
+          "apify-structured-data"
+          "design-system"
+          "free-rag"
+        ])
+        (slug: {
+          schedule = "23 4 * * 1";
+          timezone = "UTC";
+          grace = 86400;
+          tags = [
+            (lib.removeSuffix "-update-flake-lock" slug)
+            "ci"
+            "weekly"
+          ];
+          desc = "Weekly flake.lock update workflow (repo-kit template). Silence = the schedule did not fire or the job died.";
+        });
   };
 }
