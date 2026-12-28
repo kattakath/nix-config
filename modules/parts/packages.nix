@@ -260,6 +260,9 @@ in
           # filters and labels as gmailctl Jsonnet kept in Drive (ADR-012 § 5 step 4). A
           # package so `nix flake check` shellchecks it. See packages/gmail-filters.nix.
           gmail-filters = pkgs.callPackage ../../packages/gmail-filters.nix { };
+          # Its drift view, named `*-plan` so terranix-drift's derived stack list plans it
+          # daily (packages/gmail-filters.nix § passthru.plan).
+          gmail-filters-plan = config.packages.gmail-filters.plan;
 
           # `design-tokens` (macOS only) — transform the same gist tokens.json (baked
           # tokensUrl) into SCSS/CSS/JS via Style Dictionary (v4, via npx), so any consumer

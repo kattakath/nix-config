@@ -323,6 +323,42 @@ in
         # darwin-gated check is never built on main (rule1d-guard-knows-the-pi went RED
         # unseen that way, 2026-12-02).
         // {
+          # ---- gmail-filters-plan keeps terranix-drift's exit contract -------------------
+          #
+          # The real wrapper (packages/gmail-filters.nix passthru.plan) over a stub gmailctl:
+          # an empty diff is 0, a non-empty one 2 (drift), a failing gmailctl 1 (error, never
+          # drift, even when it printed something), and a missing token 1. Portable: the
+          # wrapper needs no Keychain, the stub needs no Gmail.
+          gmail-filters-plan =
+            let
+              stub = pkgs.writeShellScriptBin "gmailctl" ''
+                printf '%s' "$STUB_OUT"
+                exit "$STUB_RC"
+              '';
+              inherit ((pkgs.callPackage ../../packages/gmail-filters.nix { gmailctl = stub; })) plan;
+            in
+            pkgs.runCommand "gmail-filters-plan-check" { } ''
+              export GMAIL_FILTERS_CLIENT_ID=id GMAIL_FILTERS_CLIENT_SECRET=secret
+              export GMAIL_FILTERS_DIR=$TMPDIR/gmail XDG_STATE_HOME=$TMPDIR/state
+              mkdir -p "$GMAIL_FILTERS_DIR" "$XDG_STATE_HOME/gmail-filters"
+              touch "$GMAIL_FILTERS_DIR/config.jsonnet"
+              echo '{}' > "$XDG_STATE_HOME/gmail-filters/token.json"
+              expect() {
+                # `stub_out`, never `out`: $out is this derivation's output path.
+                want=$1 stub_out=$2 rc=$3
+                got=0
+                STUB_OUT=$stub_out STUB_RC=$rc ${plan}/bin/gmail-filters-plan -detailed-exitcode -lock=false > /dev/null 2>&1 || got=$?
+                [ "$got" = "$want" ] || { echo "gmail-filters-plan: out=[$stub_out] rc=$rc gave $got, want $want" >&2; exit 1; }
+              }
+              expect 0 "" 0
+              expect 2 "Filters:" 0
+              expect 1 "" 1
+              expect 1 "partial" 3
+              rm "$XDG_STATE_HOME/gmail-filters/token.json"
+              expect 1 "" 0
+              touch "$out"
+            '';
+
           # ---- bootstrap.sh is the highest-stakes unwrapped script, not the ONLY one -
           #
           # Two tracked `.sh` files are `builtins.readFile`d into a
