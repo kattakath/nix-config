@@ -1020,8 +1020,10 @@ clone (step A fetched it). Tool and skill NAMES only, never file content.
 
 - **`FD-E21-dead-permission`:** a `permissions.{allow,ask,deny}` entry naming a tool of an MCP
   server the fleet denies outright (`deniedMcpServers`, `modules/home/default.nix`). That server
-  never loads, so the entry matches nothing: a deny there is false protection, and a renamed
-  connector's rules go stale this way. Its tool prefix is the server name with every character
+  never loads, so the entry matches nothing today. A **deny** is reported as `REDUNDANT` and kept:
+  it backs up the operator's Kattakath-Workspace-only Google rule if `deniedMcpServers` changes
+  (deny lists across scopes combine on purpose, CLAUDE.md § Hooks). Removing one is the
+  operator's decision, never a fix. An **allow** or **ask** entry is `DEAD`: it grants nothing. Its tool prefix is the server name with every character
   outside `[A-Za-z0-9-]` as `_` (`claude.ai Google Drive` → `mcp__claude_ai_Google_Drive__`).
 - **`FD-E21-diverged-skill`:** a `.claude/skills/<name>/SKILL.md` in 2+ manifest repos whose blobs
   differ. A shared skill's one home is a plugin in the kattakath/skills marketplace; two drifting
@@ -1042,7 +1044,10 @@ while read -r repo; do
         | .key as $k | .value[]? | select(startswith("mcp__")) | "\($k) \(.)"' \
     | while read -r kind tool; do
         srv=$(printf %s "$tool" | sed -E 's/^mcp__(.*)__[^_].*$/\1/')
-        grep -qx -- "$srv" "$tmp/denied" && echo "DEAD-PERMISSION ${repo#github.com/}: $kind $tool"
+        if grep -qx -- "$srv" "$tmp/denied"; then
+          [ "$kind" = deny ] && echo "REDUNDANT-DENY ${repo#github.com/}: $tool (backup for deniedMcpServers; keep)" \
+            || echo "DEAD-PERMISSION ${repo#github.com/}: $kind $tool"
+        fi
       done
   git -C "$d" ls-tree -r "$ref" -- .claude/skills 2>/dev/null \
     | awk -v r="${repo#github.com/}" '$4 ~ /^\.claude\/skills\/[^\/]+\/SKILL\.md$/ {split($4,p,"/"); print p[3], r, $3}' >> "$tmp/skills"
@@ -1053,9 +1058,9 @@ cut -d' ' -f1 "$tmp/skills" | sort | uniq -d | while read -r n; do
 done
 ```
 
-Measured 2026-12-28: three `DEAD-PERMISSION` lines (one Google Drive connector deny in each of
-three repos) and one `DIVERGED-SKILL` (`tick-checklist`, 2 versions). Report only: the fix is in
-the owning repo, by its session.
+Measured 2026-12-28: three `REDUNDANT-DENY` lines (one Google Drive connector deny in each of
+three repos; kept, see above), no `DEAD-PERMISSION`, and one `DIVERGED-SKILL` (`tick-checklist`,
+2 versions). Report only: a fix is in the owning repo, by its session.
 
 ### F. Host re-activation — `FD-F-*`
 
@@ -1133,7 +1138,7 @@ The health+json file is the report; this block points at it and reads from it.
 - **Transcript keys (macos):** none (N files scanned) | KEYED <n> <path>, … — report only
 - **wg-egress roster (macos):** N sessions ≤ budget B | OVER-BUDGET / WG-UNSUPERVISED / DIR-MODE / PORT-* — report only
 - **Context (nix-config):** N/cap bytes always loaded; memory index L lines, B bytes (E20, FYI only)
-- **Repo agent config:** clean | DEAD-PERMISSION <repo>: <kind> <tool> / DIVERGED-SKILL <name>: <repos> — report only
+- **Repo agent config:** clean | DEAD-PERMISSION <repo>: <kind> <tool> / DIVERGED-SKILL <name>: <repos> — report only; REDUNDANT-DENY lines are info (kept)
 - **Hosts:** macos re-activated (branch@rev built) | skipped (why) | NOT activated — main checkout behind origin
 - **Verdict:** CLEAN | FIXED (list what) | NEEDS ATTENTION (why, and what needs a human decision)
 ```
