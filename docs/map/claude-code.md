@@ -80,7 +80,7 @@ It holds the **all-projects, machine-wide** context this repo installs on `macos
   **project**-scoped and layers on top of it.
 - **`claude/rules/brain-signals-context.md`** — the ONE piece of the **Brain Signals** kit left in
   this tree, wired by `modules/home/claude-brain.nix` as `programs.claude-code.rules.brain-signals-context`
-  (plugins carry no rules). The output style, the `cartographer` subagent, `/task` and the
+  (plugins carry no rules). It is also the ONE home of the subagent answer-shape core. The output style, the `cartographer` subagent, `/task` and the
   `/explain` family all ship as the **`brain-signals` plugin** since 2026-09-23; `claude-brain.nix`
   keeps this rule plus the style SELECTION (`settings.outputStyle`, `lib.mkDefault`, so a plain
   assignment downstream wins). Two things it must never do: route extra global prose through

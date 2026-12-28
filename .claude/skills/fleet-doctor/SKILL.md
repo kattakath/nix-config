@@ -966,6 +966,24 @@ before it. Stale render directories are not checked here, because agents may not
 render directory; the `wg_stale_generation` gauge covers generations. A pid whose parent shell
 already exited reads `WG-UNSUPERVISED` even when the spawn was deliberate.
 
+### E20. Always-loaded context size — report only, no rule
+
+Every session in nix-config loads the same static files at turn 1. `checks.<system>.claude-md-budget`
+owns the file set and the cap (its SUM row, a ratchet). This step only READS that check, so the
+list lives in one place. It has **no `FD-*` rule and no check object**: it is a one-line FYI in the
+report, never a finding, and it never fails.
+
+```bash
+err="${TMPDIR:-/tmp}/fleet-doctor-e20.$$"
+if out=$(nix build --no-link --print-out-paths "$snap#checks.aarch64-darwin.claude-md-budget" 2>"$err"); then
+  sed -n 's/.*always-loaded sum \([0-9]*\/[0-9]*\) bytes.*/context: \1 bytes (within cap)/p' "$out"
+else
+  sed -n 's/.*always-loaded context is \([0-9]*\) BYTES, over its \([0-9]*\)-byte.*/context: \1\/\2 bytes (OVER cap)/p' "$err"
+fi
+```
+
+No `context:` line means the check failed for another reason (a per-file row, say); say so.
+
 ### F. Host re-activation — `FD-F-*`
 
 **Audit** reports `FD-F-*` only. **Fix** re-activates, and only if repos touched in this run
@@ -1040,6 +1058,7 @@ The health+json file is the report; this block points at it and reads from it.
 - **Google Cloud APIs:** live = declared (N) | <api> live only / declared only — report only
 - **Transcript keys (macos):** none (N files scanned) | KEYED <n> <path>, … — report only
 - **wg-egress roster (macos):** N sessions ≤ budget B | OVER-BUDGET / WG-UNSUPERVISED / DIR-MODE / PORT-* — report only
+- **Context (nix-config):** N/cap bytes always loaded (E20, FYI only)
 - **Hosts:** macos re-activated (branch@rev built) | skipped (why) | NOT activated — main checkout behind origin
 - **Verdict:** CLEAN | FIXED (list what) | NEEDS ATTENTION (why, and what needs a human decision)
 ```

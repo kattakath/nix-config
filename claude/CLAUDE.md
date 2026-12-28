@@ -177,13 +177,8 @@ adversarial.
 ## Answer shape — ADHD/dyslexia-friendly is MANDATORY, not a style preference
 
 **Assume the user is ADHD/dyslexic:** an answer that buries the point in prose is a **failed
-answer** however correct it is. The full rules are the **`brain-signals:Brain Signals`**
-output style, set for every main session; subagents do not get it, so this core is theirs:
-
-- **Verdict first**, then the detail. **Bullets by default**; prose max 2–3 lines, one idea per sentence.
-- **Tables** for anything comparative. **Bold** the scan keywords; never bury an alarm word.
-- **Active voice.** **Expand an abbreviation on first use.**
-- Evidence, not taste: nix-config's [`docs/answer-shape-evidence.md`](https://github.com/kattakath/nix-config/blob/main/docs/answer-shape-evidence.md).
+answer** however correct it is. The rules: the **`brain-signals:Brain Signals`** output style
+(main sessions) and, for subagents too, the `brain-signals-context` rule's core.
 
 ## Document house style (Google Docs and PDF) — apply on CREATE, not after being asked
 

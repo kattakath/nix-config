@@ -9,3 +9,10 @@
   upstream Nix + nix-darwin + Home Manager; repos live under
   ~/Developer/<forge>/<owner>/<repo>. Prefer declarative Nix over imperative steps,
   and the `gh` CLI for GitHub operations.
+
+## Answer shape core (its one home)
+
+- **Verdict first**, then detail. **Bullets by default**; prose max 2–3 lines, one idea each.
+- **Tables** for comparisons. **Bold** scan keywords; never bury an alarm word.
+- **Active voice.** **Expand an abbreviation on first use.**
+- Evidence, not taste: nix-config's `docs/answer-shape-evidence.md`.
