@@ -58,7 +58,7 @@ Standards were each checked at the source the same day (§ 8 gives URLs and vers
 | 14 | fleet-gauges duplicate-label push failure | the stopped-reporting alert | — |
 | 15 | A silent `tmutil` failure | doctor | 2 |
 | 16 | **Dry-run poisoned the narinfo cache** | **NONE** | **6** |
-| 17 | A darwin break from a nixpkgs bump (#895) | advisory darwin leg | require darwin on `flake.lock` PRs |
+| 17 | A darwin break from a nixpkgs bump (#895) | advisory darwin leg | ~~require darwin on `flake.lock` PRs~~ **declined** by the operator 2026-11-02: darwin stays out of the merge queue, advisory (`nix-ci.yml` § the darwin leg); `activate` is the darwin check |
 | 18 | A brew formula removed (#833) | doctor | a brew existence gauge |
 | 19 | Access app vanished (08-20) | daily drift (ADR-012) | — |
 | 20 | cf-tunnel state/render split | guards + drift | — |
@@ -66,7 +66,7 @@ Standards were each checked at the source the same day (§ 8 gives URLs and vers
 | 22 | build-installers: 10 `startup_failure`s | doctor | 4 |
 | 23 | Plugins enabled by click only | none — expected since 2026-11-07 (plugin state is runtime, ADR-008 `declared` lane retired) | — |
 | 24 | launchd orphans | doctor (`launchd-doctor`) | 3 |
-| 25 | **Leaked or stuck agent processes** | **NONE** | optional `ps` gauge |
+| 25 | **Leaked or stuck agent processes** | fleet daemons: `fleet-gauges` `orphan_processes{kind}` (wireproxy alerts in `infra/grafana/fleet.nix`); agent child processes: **NONE** | optional `ps` gauge (built for daemons) |
 | 26 | **Comment-only activation that changed nothing** | **NONE** | judgment; stays agent-run |
 | 27 | Managed settings skipped (#756) | check | — |
 | 28 | Tart fleet key readable by login processes (open) | doctor (hygiene judgment) | — |
@@ -128,6 +128,8 @@ dashboard and the Mac disk rule (`fleet-mac-disk-free`), both over series that a
   `modules/parts/checks.nix` says why). It is inert until the daemon restarts. **Cost:** every
   path that is genuinely absent from the caches is re-queried on every build instead of once an
   hour. That is a few extra HTTPS round-trips, accepted to remove incident 16's whole class.
+
+**Since ADR-018** ([`upstream-nix-migration-adr.md`](upstream-nix-migration-adr.md)) every host runs upstream Nix, so `determinateNix.customSettings` no longer exists; the wording above is the 2026-11-03 decision as made.
 
 **What #1081 shipped for the second part:** not a Mac-wide `determinateNix.customSettings` default,
 but `narinfo-cache-negative-ttl 0` on the sanctioned raspberry paths only (the devShell's `deploy`
