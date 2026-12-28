@@ -171,7 +171,8 @@ mandatory `grace`; the render refuses both/neither, a bad slug, or more than the
   option only to override with explicit UUIDs.
 - **Every check is wired.** Each entry's `WIRED:` comment in `modules/parts/heartbeats.nix`
   names its pinger; the CI ones are [`ci.md`](ci.md)'s **Heartbeats** bullet, and the in-repo pingers are
-  gated by `checks.<system>.heartbeat-workflow-parity`. A FUTURE entry still needs its pinger:
+  gated by `checks.<system>.heartbeat-workflow-parity`, which also fails on a scheduled macos
+  launchd agent with no heartbeat and no `unwatchedAgents` reason. A FUTURE entry still needs its pinger:
   a never-pinged check stays `new` and **never alerts** (`Check.get_status`).
 - State object `hc-checks/` in the shared encrypted bucket; the working dir is
   `$XDG_STATE_HOME/nix-config-hc-checks`.

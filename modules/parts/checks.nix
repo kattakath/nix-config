@@ -2651,7 +2651,51 @@ in
               withAgent = lib.filterAttrs (_: e: e.launchdAgent != null) hb;
               macAgents =
                 config.flake.darwinConfigurations.macos.config.home-manager.users.${loginName}.launchd.agents;
+              # Scheduled macos agents (StartCalendarInterval or StartInterval, enabled) that
+              # deliberately ping NO heartbeat, each with its reason: the agent twin of
+              # `unwatched`. Every other scheduled agent must be a launchdAgent in the
+              # registry, so a new periodic job cannot go silent unwatched. The healthchecks
+              # free plan has 20 checks; these fall back to the failure rule.
+              unwatchedAgents =
+                let
+                  failRule = "failures: grafana fleet-home-agent-failed (infra/grafana/fleet.nix); no did-it-run signal";
+                in
+                {
+                  claude-state-archive = "${failRule}; fleet-claude-archive-stale also alerts on a stale archive";
+                  colima-power = failRule;
+                  file-rotation-desktop = failRule;
+                  file-rotation-downloads = failRule;
+                  file-rotation-logs = failRule;
+                  fleet-gauges = "${failRule}; fleet_gauges_last_run makes a missed hour visible";
+                  media-queue-power = failRule;
+                  opera-cdp-idle = failRule;
+                  tart-base-images = failRule;
+                };
+              scheduledAgents = lib.attrNames (
+                lib.filterAttrs (
+                  _: v:
+                  v.enable
+                  && ((v.config.StartCalendarInterval or null) != null || (v.config.StartInterval or null) != null)
+                ) macAgents
+              );
+              heartbeatAgents = map (e: e.launchdAgent) (lib.attrValues withAgent);
+              agentGap = builtins.filter (
+                n: !(lib.elem n heartbeatAgents) && !(unwatchedAgents ? ${n})
+              ) scheduledAgents;
+              staleExempt = builtins.filter (n: !(lib.elem n scheduledAgents)) (lib.attrNames unwatchedAgents);
               agentFieldLegs = [
+                {
+                  name = "every scheduled macos launchd agent has a heartbeat or an unwatchedAgents reason (neither: ${toString agentGap})";
+                  ok = agentGap == [ ];
+                }
+                {
+                  name = "every unwatchedAgents entry is a scheduled macos agent (stale: ${toString staleExempt})";
+                  ok = staleExempt == [ ];
+                }
+                {
+                  name = "every unwatchedAgents reason is non-empty";
+                  ok = lib.all (r: r != "") (lib.attrValues unwatchedAgents);
+                }
                 {
                   name = "fleet.heartbeats with launchdAgent (${toString (lib.attrNames withAgent)}) == agentPingers (${toString (lib.attrNames agentPingers)})";
                   ok = lib.attrNames withAgent == lib.attrNames agentPingers;
