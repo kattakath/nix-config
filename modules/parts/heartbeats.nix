@@ -192,6 +192,23 @@ in
         desc = "Weekly job-strategy run from the operator Mac. Silence = the agent did not run; /fail = the run exited non-zero.";
       };
 
+      # WIRED: the operator Mac's `nix-jobseek-career-sites` agent
+      # (modules/home/jobseek-career-sites.nix, under runitor) runs agentic-jobseek's
+      # career-sites-pull.py. Success = exit 0 (saved, already saved, or rehearsed); /fail =
+      # any other exit. A `period` for the same reason as jobseek-weekly: Thursday 07:00 LOCAL,
+      # and a missed calendar run fires on wake. grace 6 h (that repo's plan, Task 4).
+      jobseek-career-sites = {
+        period = 604800;
+        grace = 21600;
+        launchdAgent = "jobseek-career-sites";
+        tags = [
+          "jobseek"
+          "macos"
+          "weekly"
+        ];
+        desc = "Weekly career-site pull from the operator Mac. Silence = the agent did not run; /fail = the pull exited non-zero.";
+      };
+
       # WIRED: the operator Mac's weekly `nix-drive-organize-audit` agent
       # (modules/home/drive-organize-audit.nix, under runitor). Success = the Drive matches
       # its filing map; /fail = any finding, or a reading it cannot trust (CONTROL, a
