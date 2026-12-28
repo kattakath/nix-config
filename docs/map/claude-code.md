@@ -232,6 +232,9 @@ and, above it on `macos`, root-owned managed scope in
   before a write to an OS system path, a `../` escape from the project, or a login/credential
   file (judged on the real, case-folded path); silent on the harness scratchpad, sibling repos
   and data folders. Fails open. Suite: `.claude/hooks/tests/write-target.sh`.
+  **Rule: a guard a `permissions.ask` entry can express lives in settings, not a hook** (one
+  source). A hook keeps only what a rule cannot say: real-path resolution, `../` escapes.
+  Open: its login-file and login-dir lists still repeat `claude-guardrails.nix`'s `Edit(...)` asks.
 - **DENY vs ASK (operator decision 2026-11-02).** A gate hard-blocks only when the damage has
   no undo, a secret value would print, or the operator's Google rule forbids the route: Rules 1c/1d/1e/1f, terranix destroy, and the
   user-scope `permissions.deny` list (`claude-guardrails.nix`). Every other former block ASKS — `wrangler` and
