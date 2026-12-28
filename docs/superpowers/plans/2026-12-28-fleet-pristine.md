@@ -141,6 +141,20 @@ local D6 baseline, as data only.
 - The force-push range artifact: one RED `no-ai-trailer` run on the scrub push, cleared by the next push.
 - design-system's bundle build script: deferred to its next re-sync (operator).
 - free-rag prune: unsafe while every source shares one corpus value (reported, not built).
+- `jobseek-weekly`'s preflight fails headless ("Kattakath connector absent"): agentic-jobseek's
+  item, and connector state is the operator's claude.ai runtime, never a repo option.
+- nix-config #1157, the open bot lock-bump PR: not armed; only the merge queue or the operator lands it.
+- **19 L10 rule slugs accepted with no rule (operator, 2026-12-28)**, by reason:
+  - *already fixed or gone:* answer-shape-two-subagent-homes (L9 merge), spent-one-off,
+    plan-task-unlanded (L2 landed it), shared-snapshot-removed-midrun (each lane owns its path);
+  - *operator's choice or runtime:* generator-embeds-floating-fleet-ref (floating on purpose),
+    plugin-split-from-its-harness, not-as-code (bundle script at the next re-sync),
+    agent-listing-oversize, skill-listing-over-cap, third-party-sessionstart-injection,
+    deferred-mcp-surface (claude.ai state, never offered);
+  - *one-off, a rule would be noise:* god-file-seams, god-file-seam, deploy-label-from-head (its
+    fix stays open in agentic-jobseek), no-prune, claude-settings-schema (upstream schema report),
+    kit-generated-files (nix-config hosts the kit), sd-capacity-guard (destructive opt-in probe),
+    one-nixpkgs-channel (the host-flake exception, recorded in ADR-016).
 
 ## 7. Iterations (Phase C)
 
