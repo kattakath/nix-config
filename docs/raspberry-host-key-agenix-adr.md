@@ -1,7 +1,8 @@
 # ADR-022: a stable host key for `raspberry`, injected at flash time; agenix for its monitoring credentials
 
-**Status: PROPOSED 2026-12-10** (operator choices recorded below; not built). Build only after a
-spare-card rehearsal settles the weakest assumptions. Relates to ADR-004 (secrets recovery) and
+**Status: DECIDED 2026-12-28** (proposed 2026-12-10; operator choices recorded below; not
+built yet, scheduled for the fleet-pristine plan's iteration 2). Build only after a spare-card
+rehearsal or a nixosTest settles the weakest assumptions. Relates to ADR-004 (secrets recovery) and
 ADR-021 (Zero Trust access: this closes its trust-on-first-use gap after a reflash).
 
 ## Context
