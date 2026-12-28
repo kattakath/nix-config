@@ -1,6 +1,6 @@
 # ADR-017 — Stay on Determinate Nix; one store-retention policy for the fleet
 
-**Status:** § 1's "stay on Determinate" is **SUPERSEDED 2026-11-27 by ADR-018**: every host now runs
+**Status:** **SUPERSEDED in part 2026-11-27**: § 1's "stay on Determinate" is superseded **by ADR-018**: every host now runs
 upstream Nix (`docs/upstream-nix-migration-adr.md`). The store-retention policy (§ 4) still stands.
 Originally **DECIDED 2026-11-27** (the operator chose each point click-to-select). Shipped: the
 retention policy on every host (`modules/_lib/store-retention.nix`). **Corrected 2026-11-27**

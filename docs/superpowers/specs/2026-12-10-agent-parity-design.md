@@ -1,3 +1,5 @@
+**Status: ACCEPTED 2026-12-10** (landed as ADR-024).
+
 > **Copy of the approved design (operator, 2026-12-10).** It landed as **ADR-024**
 > ([`agent-parity-adr.md`](../../agent-parity-adr.md)), not ADR-008: that number was taken.
 > The plan dropped §1's explicit-timeout step: superhook's `hooks.json` already sets them.

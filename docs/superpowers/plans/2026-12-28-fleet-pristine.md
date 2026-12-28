@@ -1,5 +1,7 @@
 # Fleet pristine — grand audit and plan (iteration 0)
 
+**Status: ACCEPTED 2026-12-28** (operator Q1–Q4, § 6); Phase C executing, per § 7.
+
 > **For agentic workers:** each lane below lands in its own repo's project session, which asks
 > its own decisions (project-sessions `conduct.md`). Fleet repos push to `main` with `ci-land`;
 > `ci-watch` reports back. The audit procedure is the coordinator's prompt, not this file.

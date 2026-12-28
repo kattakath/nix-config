@@ -3527,6 +3527,17 @@ in
           # directories — the docs/map/ split would have escaped this check by the
           # very commit that created it. So the builder fails on an empty subject
           # list, an empty index list, or no docs/map/ entries.
+          # Every ADR, plan and spec opens its Status with one word of a closed vocabulary, and an
+          # open one (PROPOSED/DRAFT) is decided within 30 days (audit d8-10: 11 status lines with no
+          # final word). "Now" is the commit's lastModified, never the build clock, so a cached pass
+          # stays true for that commit. Vocabulary and rules: packages/docs-status-terminal.py.
+          docs-status-terminal =
+            pkgs.runCommand "docs-status-terminal" { nativeBuildInputs = [ pkgs.python3 ]; }
+              ''
+                python3 -I ${../../packages/docs-status-terminal.py} ${self} ${
+                  toString (self.lastModified or 0)
+                } > "$out"
+              '';
           docs-indexed =
             let
               docFiles =
