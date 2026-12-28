@@ -79,6 +79,12 @@ rec {
   careerHeartbeatSlugs = builtins.filter (s: builtins.elem "jobseek" heartbeats.${s}.tags) (
     builtins.attrNames heartbeats
   );
+  # The launchd agents a heartbeat already watches (launchdAgent set in the registry):
+  # launchd-doctor skips their non-zero exits for the same reason, so a rule on
+  # launchd_unit_last_exit excludes them instead of paging twice.
+  heartbeatAgentLabels = map (s: "org[.]nix-community[.]home[.]${heartbeats.${s}.launchdAgent}") (
+    builtins.filter (s: (heartbeats.${s}.launchdAgent or null) != null) (builtins.attrNames heartbeats)
+  );
   hcOverdue =
     { career }:
     assert careerHeartbeatSlugs != [ ];
