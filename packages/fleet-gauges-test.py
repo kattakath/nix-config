@@ -337,6 +337,46 @@ check("claude archive: a profile that never succeeded is an error, never a missi
       raises_runtime(fg.claude_archive_points, never))
 check("claude-archive is a declared error family", "claude-archive" in fg.SOURCES)
 
+# ---- brew_declared_missing: a stub `brew info` (no Homebrew in the sandbox) ----------
+KNOWN = {"formula": {"jq", "git"}, "cask": {"firefox"}}
+
+
+def stub_brew(calls, broken=()):
+    def run(kind, names):
+        calls.append((kind, tuple(names)))
+        if any(n in broken for n in names):
+            return 1, "Error: Failed to download the API (network down)"
+        unknown = [n for n in names if n not in KNOWN[kind]]
+        if not unknown:
+            return 0, ""
+        msg = (f'Error: No available formula with the name "{unknown[0]}".' if kind == "formula"
+               else f"Error: Cask '{unknown[0]}' is unavailable: No Cask with this name exists.")
+        return 1, msg
+    return run
+
+
+calls = []
+check("brew: all known -> none missing, ONE batch call",
+      fg.brew_missing("formula", ["jq", "git"], stub_brew(calls)) == [] and len(calls) == 1)
+calls = []
+check("brew: a deleted formula is named, others not (batch then per name)",
+      fg.brew_missing("formula", ["jq", "gone", "git"], stub_brew(calls)) == ["gone"] and len(calls) == 4)
+check("brew: a deleted cask is named from the cask message",
+      fg.brew_missing("cask", ["firefox", "renamed-cask"], stub_brew([])) == ["renamed-cask"])
+check("brew: no declared names -> no call at all", fg.brew_missing("cask", [], stub_brew(calls := [])) == [] and calls == [])
+check("brew: a failure that is not 'no such name' is an error, never a missing count",
+      raises_runtime(fg.brew_missing, "formula", ["jq", "flaky"], stub_brew([], broken={"flaky"})))
+check("brew is a declared error family", "brew" in fg.SOURCES)
+
+# ---- macos_generation_unactivated: activate --json's runningMatchesFlake ------------
+check("unactivated: the running system matches the main checkout -> 0",
+      fg.unactivated_point({"runningMatchesFlake": True}) == 0)
+check("unactivated: it differs -> 1", fg.unactivated_point({"runningMatchesFlake": False}) == 1)
+check("unactivated: null (no flake link or a failed eval) is an error, never 0",
+      raises_runtime(fg.unactivated_point, {"runningMatchesFlake": None}))
+check("unactivated: an absent field is an error too", raises_runtime(fg.unactivated_point, {}))
+check("activate is a declared error family", "activate" in fg.SOURCES)
+
 if failures:
     print(f"\n{len(failures)} failure(s)")
     sys.exit(1)

@@ -60,6 +60,13 @@
   wgLeaseSlots ? null,
   # agenix's generation link (age.secretsDir); null = agenix health is not probed.
   agenixSecretsDir ? null,
+  # The brew executable and the declared names, kind -> list (homebrew.prefix and
+  # homebrew.brews / homebrew.casks of the darwin config); null = not probed.
+  brewBin ? null,
+  brewDeclared ? null,
+  # The activate package, run as `activate --json` (the FD-F unactivated check); null = not
+  # probed (the flake-check build).
+  activate ? null,
 }:
 let
   script = writers.writePython3Bin "fleet-gauges-run" {
@@ -138,6 +145,11 @@ writeShellApplication {
     ${optEnv "EGRESS_MAIL_CLOAK_DEFAULT_PORT" (
       if mailCloakDefaultPort == null then null else toString mailCloakDefaultPort
     )}
+    ${optEnv "BREW" (if brewBin == null then null else lib.escapeShellArg brewBin)}
+    ${optEnv "BREW_DECLARED" (
+      if brewDeclared == null then null else lib.escapeShellArg (builtins.toJSON brewDeclared)
+    )}
+    ${optEnv "ACTIVATE" (if activate == null then null else lib.getExe activate)}
     exposure_env=()
     ${exposure}
     # shellcheck disable=SC2086 # cfEnv and ghEnv are fixed lists of ENV=item words
