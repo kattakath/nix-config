@@ -149,6 +149,8 @@ because CLAUDE.md is near its 40k budget. A path missing from both is itself a f
 - [ ] `NH-B-dual-path` — experimental dual paths (e.g. old and new sshd) collapsed to one.
 - [ ] `NH-B-commented-block` — commented-out blocks with no near-term intent removed or recorded via `/remember-nix`.
 - [ ] `NH-B-dead-option` — dead options, unused `let` bindings (deadnix/statix will catch some — don't rely only on them).
+      An option that is read but **never set** anywhere (declaration + reads, zero setters in
+      `modules/` and `hosts/`) is dead surface too: drop it until a host needs it.
 - [ ] `NH-B-vendor-copy` — vendor copies justified with a one-line "why not upstream" comment — and re-checked
       each pass, because the justification expires. The last one, `hm-launchd` (560 lines of
       forked home-manager), was RETIRED 2026-09-14 once the pinned input grew the three
@@ -177,8 +179,11 @@ because CLAUDE.md is near its 40k budget. A path missing from both is itself a f
 
 - [ ] `NH-D-comment-restates` — comments explain **why**, not restate the code.
 - [ ] `NH-D-experiment-narrative` — remove "we tried X then Y" experiment narratives unless they prevent a known footgun (one sentence max).
+      A header label such as `CORRECTED` counts: rewrite it as one present-tense rejection.
 - [ ] `NH-D-runbook-command-drift` — `docs/*-runbook.md` and skill frontmatter match current commands.
 - [ ] `NH-D-stale-count` / `NH-D-stale-claim` — no number or status claim the live tree contradicts.
+      A comment that hand-counts a list the tree evaluates ("keeps its 78 ask rules") is a
+      finding even while it is right: drop the number, since the count is a second copy.
 - [ ] Do NOT hand-sweep `path:N` citations into this repo's own files — the
       `line-refs-cite-constructs` check already fails on them. The as-of records it skips
       (ADRs, studies, plans, retired `mcp-*` docs) keep their old numbers on purpose.
