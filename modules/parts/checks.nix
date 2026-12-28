@@ -3531,6 +3531,46 @@ in
           # open one (PROPOSED/DRAFT) is decided within 30 days (audit d8-10: 11 status lines with no
           # final word). "Now" is the commit's lastModified, never the build clock, so a cached pass
           # stays true for that commit. Vocabulary and rules: packages/docs-status-terminal.py.
+          # Every flake.lock input owned by a fleet owner is a fleet-manifest repo or carries a
+          # reason here (audit fleet-input-outside-manifest): fleet-doctor sweeps only the
+          # manifest, so an unlisted fleet-owned input is never checked. Owners come from the
+          # manifest itself; a reason that names no locked input fails too (no dead allowlist).
+          fleet-input-in-manifest =
+            let
+              manifest = lib.filter (l: l != "" && !lib.hasPrefix "#" l) (
+                map lib.trim (
+                  lib.splitString "\n" (builtins.readFile ../../.claude/skills/fleet-doctor/fleet-repos.txt)
+                )
+              );
+              listed = map (l: lib.toLower (lib.removePrefix "github.com/" l)) manifest;
+              owners = lib.unique (map (r: builtins.head (lib.splitString "/" r)) listed);
+              outsideManifest = {
+                ircc-whatsapp-bot = "an app this Mac runs, not fleet plumbing (flake.nix, beside its input)";
+              };
+              inherit ((builtins.fromJSON (builtins.readFile ../../flake.lock))) nodes;
+              fleetOwned = lib.filterAttrs (
+                _: v:
+                (v.original.type or "") == "github" && builtins.elem (lib.toLower (v.original.owner or "")) owners
+              ) nodes;
+              slug = v: lib.toLower "${v.original.owner}/${v.original.repo}";
+              unlisted = lib.attrNames (
+                lib.filterAttrs (n: v: !(builtins.elem (slug v) listed) && !(outsideManifest ? ${n})) fleetOwned
+              );
+              dead = lib.filter (n: !(fleetOwned ? ${n}) || outsideManifest.${n} == "") (
+                lib.attrNames outsideManifest
+              );
+            in
+            assert manifest != [ ] && fleetOwned != { };
+            pkgs.runCommand "fleet-input-in-manifest" { } (
+              if unlisted == [ ] && dead == [ ] then
+                ''echo "fleet-input-in-manifest: ${toString (lib.length (lib.attrNames fleetOwned))} fleet-owned inputs, all listed or reasoned" > "$out"''
+              else
+                ''
+                  echo "fleet-input-in-manifest: not in fleet-repos.txt and no reason: ${toString unlisted}" >&2
+                  echo "fleet-input-in-manifest: reason names no fleet-owned locked input, or is empty: ${toString dead}" >&2
+                  exit 1
+                ''
+            );
           docs-status-terminal =
             pkgs.runCommand "docs-status-terminal" { nativeBuildInputs = [ pkgs.python3 ]; }
               ''
