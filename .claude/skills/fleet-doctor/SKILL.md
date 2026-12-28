@@ -39,7 +39,7 @@ re-add it.
 this repo (`hosts/macos.nix`, `modules/parts/identity.nix`). The cross-repo pin-bump step
 existed only to serve it and collapsed with it; the letter it held is now **D. Nix-config's
 own hygiene**, and there is no step G. **Host re-activation did NOT collapse** — it is step
-F below. The checklist runs A, B, C, D, E, E2–E19, F.
+F below. The checklist runs A, B, C, D, E, E2–E21, F.
 
 `activate` did NOT go with it. The CLI that was retired was [redacted]'s
 freshness-gated one; this repo grew its own the same day (`packages/activate.nix`,
@@ -213,6 +213,18 @@ detail. That is a finding even though the PR looks healthy.
 
 Report CI status per PR; never merge here regardless of mode — see the confirm
 table above.
+
+**Open bot issues — `FD-B-issue-unattended`.** The shared issue-keeper action (kattakath/.github)
+keeps ONE issue open per problem, matched by exact title, until its workflow sees the fix. An
+open issue authored by a bot (`author.is_bot`, or an `app/` login) and older than 7 days means
+nobody acted on it: act, or accept it so the keeper closes it. Titles only, never bodies:
+
+```bash
+cut=$(date -u -v-7d +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)
+gh issue list --repo <owner>/<repo> --state open --limit 200 --json number,title,author,createdAt \
+  | jq -r --arg cut "$cut" '.[] | select(.author.is_bot or (.author.login | startswith("app/")))
+      | select(.createdAt < $cut) | "#\(.number) since \(.createdAt[:10]): \(.title)"'
+```
 
 ### C. Per-repo: latest CI run — `FD-C-red-run`, `FD-C-red-scheduled`
 
@@ -538,8 +550,12 @@ apple_signed /Applications/Safari.app || echo "E10 SELF-TEST FAILED: Safari read
 #    (a) an `app` artifact; (b) a path in uninstall[].delete (pkg casks such as microsoft-teams);
 #    (c) a top-level .app in a pkg receipt named by uninstall[].pkgutil (google-drive installs
 #        the Docs/Sheets/Slides shortcuts this way). zap[].delete is NOT ownership.
+#    An `app` entry may be followed by {"target": "<installed name>"}: a renamed install
+#    (claude-duet measured 2026-12-28), so the target is owned too, not read as a stray.
 brew info --json=v2 --installed 2>/dev/null > "$tmp/info.json"
-jq -r '.casks[].artifacts[]? | objects | .app? // empty | .[] | select(type=="string") | split("/") | last' "$tmp/info.json" > "$tmp/cask"
+jq -r '.casks[].artifacts[]? | objects | .app? // empty | .[]
+       | if type=="string" then . elif type=="object" then (.target? // empty) else empty end
+       | split("/") | last' "$tmp/info.json" > "$tmp/cask"
 jq -r '.casks[].artifacts[]? | objects | .uninstall? // empty | (if type=="array" then .[] else . end) | .delete? // empty | (if type=="array" then .[] else . end)' "$tmp/info.json" \
   | grep -E '^/Applications/[^/]+\.app$' | sed 's#.*/##' >> "$tmp/cask"
 jq -r '.casks[].artifacts[]? | objects | .uninstall? // empty | (if type=="array" then .[] else . end) | .pkgutil? // empty | (if type=="array" then .[] else . end)' "$tmp/info.json" \
@@ -984,6 +1000,63 @@ fi
 
 No `context:` line means the check failed for another reason (a per-file row, say); say so.
 
+The auto-memory index loads too, but only its first 200 lines or 25KB, whichever comes first
+(code.claude.com/docs/en/memory § How it works); the rest is dropped at load. Report its size
+on the same FYI line. The project dir is the main checkout's path with every non-alphanumeric
+character as `-`, shared by all worktrees:
+
+```bash
+root=$(dirname "$(git -C "$snap" rev-parse --path-format=absolute --git-common-dir)")
+mem="$HOME/.claude/projects/$(printf %s "$root" | sed 's/[^A-Za-z0-9]/-/g')/memory/MEMORY.md"
+[ -f "$mem" ] && { l=$(grep -c '' "$mem"); b=$(wc -c <"$mem" | tr -d ' ')
+  [ "$l" -gt 200 ] || [ "$b" -gt 25000 ] && s=OVER || s=within
+  echo "memory index: $l lines, $b bytes ($s the 200-line/25KB load limit)"; }
+```
+
+### E21. Repo agent config across the fleet — `FD-E21-dead-permission`, `FD-E21-diverged-skill`
+
+Each manifest repo's committed `.claude/` at its origin default branch, read from the local
+clone (step A fetched it). Tool and skill NAMES only, never file content.
+
+- **`FD-E21-dead-permission`:** a `permissions.{allow,ask,deny}` entry naming a tool of an MCP
+  server the fleet denies outright (`deniedMcpServers`, `modules/home/default.nix`). That server
+  never loads, so the entry matches nothing: a deny there is false protection, and a renamed
+  connector's rules go stale this way. Its tool prefix is the server name with every character
+  outside `[A-Za-z0-9-]` as `_` (`claude.ai Google Drive` → `mcp__claude_ai_Google_Drive__`).
+- **`FD-E21-diverged-skill`:** a `.claude/skills/<name>/SKILL.md` in 2+ manifest repos whose blobs
+  differ. A shared skill's one home is a plugin in the kattakath/skills marketplace; two drifting
+  copies are a second source.
+
+```bash
+user=$(nix eval --raw "$snap#darwinConfigurations.macos.config.system.primaryUser")
+nix eval --json "$snap#darwinConfigurations.macos.config.home-manager.users.$user.programs.claude-code.settings.deniedMcpServers" \
+  | jq -r '.[].serverName | gsub("[^A-Za-z0-9-]"; "_")' | sort -u > "$tmp/denied" \
+  || echo "E21 VACUOUS: deniedMcpServers did not evaluate; FD-E21-dead-permission is unchecked"
+: > "$tmp/skills"
+while read -r repo; do
+  case "$repo" in ''|\#*) continue ;; esac
+  d="$HOME/Developer/$repo"; [ -d "$d" ] || continue
+  ref=$(git -C "$d" symbolic-ref -q refs/remotes/origin/HEAD) || ref=refs/remotes/origin/main
+  git -C "$d" show "$ref:.claude/settings.json" 2>/dev/null \
+    | jq -r '.permissions // {} | to_entries[] | select(.key | IN("allow","ask","deny"))
+        | .key as $k | .value[]? | select(startswith("mcp__")) | "\($k) \(.)"' \
+    | while read -r kind tool; do
+        srv=$(printf %s "$tool" | sed -E 's/^mcp__(.*)__[^_].*$/\1/')
+        grep -qx -- "$srv" "$tmp/denied" && echo "DEAD-PERMISSION ${repo#github.com/}: $kind $tool"
+      done
+  git -C "$d" ls-tree -r "$ref" -- .claude/skills 2>/dev/null \
+    | awk -v r="${repo#github.com/}" '$4 ~ /^\.claude\/skills\/[^\/]+\/SKILL\.md$/ {split($4,p,"/"); print p[3], r, $3}' >> "$tmp/skills"
+done < "$snap/.claude/skills/fleet-doctor/fleet-repos.txt"
+cut -d' ' -f1 "$tmp/skills" | sort | uniq -d | while read -r n; do
+  [ "$(awk -v n="$n" '$1==n {print $3}' "$tmp/skills" | sort -u | grep -c '')" -gt 1 ] &&
+    echo "DIVERGED-SKILL $n: $(awk -v n="$n" '$1==n {print $2}' "$tmp/skills" | paste -sd, -)"
+done
+```
+
+Measured 2026-12-28: three `DEAD-PERMISSION` lines (one Google Drive connector deny in each of
+three repos) and one `DIVERGED-SKILL` (`tick-checklist`, 2 versions). Report only: the fix is in
+the owning repo, by its session.
+
 ### F. Host re-activation — `FD-F-*`
 
 **Audit** reports `FD-F-*` only. **Fix** re-activates, and only if repos touched in this run
@@ -1046,6 +1119,7 @@ The health+json file is the report; this block points at it and reads from it.
 - **Scope:** full fleet (N/N repos) | scoped to …
 - **Branches/worktrees:** clean | findings: …
 - **Open PRs:** none | repo #n — title — CI status — action (report only)
+- **Open bot issues:** none | repo #n since <date> — title (older than 7 days; report only)
 - **CI:** all green | repo — workflow — conclusion — needs investigation
 - **GC:** host Nix Store volume used / container free (report) | raspberry: N free (report only)
 - **Nix (macos):** current | running A.B.C, declared X.Y.Z — activate | report only
@@ -1058,7 +1132,8 @@ The health+json file is the report; this block points at it and reads from it.
 - **Google Cloud APIs:** live = declared (N) | <api> live only / declared only — report only
 - **Transcript keys (macos):** none (N files scanned) | KEYED <n> <path>, … — report only
 - **wg-egress roster (macos):** N sessions ≤ budget B | OVER-BUDGET / WG-UNSUPERVISED / DIR-MODE / PORT-* — report only
-- **Context (nix-config):** N/cap bytes always loaded (E20, FYI only)
+- **Context (nix-config):** N/cap bytes always loaded; memory index L lines, B bytes (E20, FYI only)
+- **Repo agent config:** clean | DEAD-PERMISSION <repo>: <kind> <tool> / DIVERGED-SKILL <name>: <repos> — report only
 - **Hosts:** macos re-activated (branch@rev built) | skipped (why) | NOT activated — main checkout behind origin
 - **Verdict:** CLEAN | FIXED (list what) | NEEDS ATTENTION (why, and what needs a human decision)
 ```

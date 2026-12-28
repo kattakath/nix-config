@@ -421,6 +421,17 @@
       "vacuousWhen": "zero repos were queried"
     },
     {
+      "id": "FD-B-issue-unattended",
+      "doctor": "fleet-doctor",
+      "section": "fleet-doctor § B",
+      "shortDescription": "A bot-opened issue (issue-keeper) has stayed open more than 7 days: nobody acted on it or accepted it",
+      "statusOnFinding": "warn",
+      "checkKey": "issues:unattended",
+      "detect": "gh issue list --state open per manifest repo; author.is_bot or an app/ login, createdAt older than 7 days",
+      "evidence": ["owner/repo#number", "the opened date", "the title (never the body)"],
+      "vacuousWhen": "gh could not list issues for any manifest repo"
+    },
+    {
       "id": "FD-C-red-run",
       "doctor": "fleet-doctor",
       "section": "fleet-doctor § C",
@@ -815,6 +826,28 @@
       "detect": "a narrowed nix eval of darwinConfigurations.macos.config.local.wgEgress (account, enable, each consumer's mode and port; capsule defaults while enable is false) against launchctl list pids, ps wireproxy pid/ppid, scutil --nc list connected com.wireguard.macos tunnels, BSD find/stat of ~/.local/state/wg-egress, and lsof -c wireproxy TCP LISTEN port numbers; prints counts, pids, consumer names and ports only",
       "evidence": ["OVER-BUDGET", "WG-UNSUPERVISED", "DIR-MODE", "PORT-DOWN", "PORT-UNDECLARED"],
       "vacuousWhen": "not macOS, local.wgEgress does not evaluate, or launchctl list reads no pid (skipped); per class, an absent state dir (modes) or a roster not enabled / with no consumer (ports)"
+    },
+    {
+      "id": "FD-E21-dead-permission",
+      "doctor": "fleet-doctor",
+      "section": "fleet-doctor § E21",
+      "shortDescription": "A repo's committed .claude/settings.json permission entry names a tool of an MCP server the fleet denies outright (deniedMcpServers), so it matches nothing",
+      "statusOnFinding": "warn",
+      "checkKey": "repos:dead-permission",
+      "detect": "each manifest clone's origin default .claude/settings.json permissions.{allow,ask,deny} mcp__ entries; the server part vs deniedMcpServers (subject SHA), [^A-Za-z0-9-] mapped to _",
+      "evidence": ["owner/repo", "allow, ask or deny", "the tool name"],
+      "vacuousWhen": "deniedMcpServers did not evaluate, or no manifest repo is cloned"
+    },
+    {
+      "id": "FD-E21-diverged-skill",
+      "doctor": "fleet-doctor",
+      "section": "fleet-doctor § E21",
+      "shortDescription": "A same-named project skill (.claude/skills/<name>/SKILL.md) is in 2+ manifest repos with different content: a shared skill belongs in the skills marketplace",
+      "statusOnFinding": "warn",
+      "checkKey": "repos:diverged-skill",
+      "detect": "git ls-tree of each manifest clone's origin default .claude/skills; group SKILL.md blob ids by skill name; more than one blob for a name",
+      "evidence": ["the skill name", "the repos holding it"],
+      "vacuousWhen": "no manifest repo is cloned"
     },
     {
       "id": "FD-F-main-behind",
