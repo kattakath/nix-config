@@ -165,15 +165,15 @@ the residue is operator-accepted. **Hard cap: 4 iterations.**
 
 ## 8. Benchmark (baseline at 5ba88f5b)
 
-| # | Handle | Metric | Baseline | Target | Pass? |
-|---|---|---|---|---|---|
-| B1 | receipts | `doctor-report verdict` fleet-doctor + hygiene | 2 + 2 | 0 + 0 | no |
-| B2 | receipts | `diff` vs previous | FD 52 new / 10 persisting; NH 6 / 0 | 0 / 0 | no |
-| B3 | receipts | vacuous or skipped checks named with a reason | named in each lane's summary, none counted as pass. **Partial list here:** FD-E11 vacuous (gcloud re-auth needed); MCP-twin work profile skipped; `unpushed-report` not run in D1; aarch64-linux suite not run locally (CI ran it); Pi journal unread; D5 read devShell/checks statically (no `nix flake show`); D6 vacuous for 6 repos with no CLAUDE.md; D10 heartbeat state static only; D4 CONFIRMED verdicts are reader-attested (3 re-run); D3 skipped files above p90 size; D9 two asset dirs not read by eye | each named; none counted as pass | naming: yes. FD-E11 must become non-vacuous |
-| B4 | gates | canon AWAY; leak gates | 101 AWAY (71 confirmed, ~51 at HEAD); tip clean; history literals in 2 repos | 0 AWAY at HEAD; history clean or accepted | no |
-| B5 | one source | fact-twice + twin-executable | 51 (nix-config 3, skills 6, .github 2, repo-kit 2, userscripts 3, d3b repos 12, d3c repos 23) | 0 | no |
-| B6 | look first | unjustified kept shims | 2 (agent-sandbox `xdg.stateFile`, ollama `preActivation`) + 1 disputed (`mediaCliQuickActions`) | 0 | no |
-| B7 | as-code | manual steps or facts with no code and no drift check | 10 | 0 | no |
-| B8 | plain shape / token | always-loaded context | ~105k real tokens at turn 1; static files 46,328 B (nix-config); visible proxy ~47–49k | sum gate 46,500 B, ratcheted (Q3) | no gate yet |
-| B9 | staff work | incomplete work | 19 items | each done, retired or accepted at its home | no |
-| B10 | as-code | findings no rule catches | 88 distinct `NEW:` slugs (25 of 29 in D8/D10 alone) | each becomes a rule or check | no |
+| # | Handle | Metric | Baseline | Target | Pass? | Iteration 1 (b7c77220) | Pass? |
+|---|---|---|---|---|---|---|---|
+| B1 | receipts | `doctor-report verdict` fleet-doctor + hygiene | 2 + 2 | 0 + 0 | no | 2 + 2 | no |
+| B2 | receipts | `diff` vs previous | FD 52 new / 10 persisting; NH 6 / 0 | 0 / 0 | no | FD 33 new (2 new-rule, 22 widened, 9 genuine) / 14 persisting / 53 resolved; NH 24 (22 widened, 2 genuine) / 6 / 0 | no |
+| B3 | receipts | vacuous or skipped checks named with a reason | named in each lane's summary, none counted as pass. **Partial list here:** FD-E11 vacuous (gcloud re-auth needed); MCP-twin work profile skipped; `unpushed-report` not run in D1; aarch64-linux suite not run locally (CI ran it); Pi journal unread; D5 read devShell/checks statically (no `nix flake show`); D6 vacuous for 6 repos with no CLAUDE.md; D10 heartbeat state static only; D4 CONFIRMED verdicts are reader-attested (3 re-run); D3 skipped files above p90 size; D9 two asset dirs not read by eye | each named; none counted as pass | naming: yes. FD-E11 must become non-vacuous | named per lane; FD-E11 now non-vacuous (67 = 67); 6 lock-bump heartbeats wait for 2027-01-04; D4-twins partial (twins.py ran in 1 of 3 lanes) | naming: yes |
+| B4 | gates | canon AWAY; leak gates | 101 AWAY (71 confirmed, ~51 at HEAD); tip clean; history literals in 2 repos | 0 AWAY at HEAD; history clean or accepted | no | 42 AWAY at HEAD (19 confirmed; 20/20 blind re-judge agreement on a fixed sample); leak gates clean on all fetched refs, nix-config refs/pull ACCEPTED (operator, 2026-12-28), skills refs/pull pending its Support request | no |
+| B5 | one source | fact-twice + twin-executable | 51 (nix-config 3, skills 6, .github 2, repo-kit 2, userscripts 3, d3b repos 12, d3c repos 23) | 0 | no | 34 of the 51 persist like-for-like (nix-config 3, d3a 10, d3b 7, d3c 14); 43 as measured now | no |
+| B6 | look first | unjustified kept shims | 2 (agent-sandbox `xdg.stateFile`, ollama `preActivation`) + 1 disputed (`mediaCliQuickActions`) | 0 | no | 2 + 1 disputed (unchanged; both custom shims are correct, the grep record is missing) | no |
+| B7 | as-code | manual steps or facts with no code and no drift check | 10 | 0 | no | 8, then 7 (the claude-agent-sdk hand edit retired: #1161 merged with no hand edit) | no |
+| B8 | plain shape / token | always-loaded context | ~105k real tokens at turn 1; static files 46,328 B (nix-config); visible proxy ~47–49k | sum gate 46,500 B, ratcheted (Q3) | no gate yet | gate holds 46,341 / 46,500 B; static −76 B; turn-1 tokens unmeasured | gate yes; token goal unmeasured |
+| B9 | staff work | incomplete work | 19 items | each done, retired or accepted at its home | no | 13 (8 persisting + 5 new) | no |
+| B10 | as-code | findings no rule catches | 88 distinct `NEW:` slugs (25 of 29 in D8/D10 alone) | each becomes a rule or check | no | 73 distinct open `NEW:` slugs; L10 triage 91: 32 built to a commit, 2 marked built but missing, 37 to build, 19 accept-candidates, 1 routed | no |
