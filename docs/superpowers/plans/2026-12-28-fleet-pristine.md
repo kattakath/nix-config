@@ -1,0 +1,163 @@
+# Fleet pristine — grand audit and plan (iteration 0)
+
+> **For agentic workers:** each lane below lands in its own repo's project session, which asks
+> its own decisions (project-sessions `conduct.md`). Fleet repos push to `main` with `ci-land`;
+> `ci-watch` reports back. The audit procedure is the coordinator's prompt, not this file.
+
+**Subject:** nix-config `origin/main` @ `5ba88f5bf97d25e0d1b3c098a0dc430f1bfc398e` (2026-12-28).
+**Fleet:** the 14 lines of `.claude/skills/fleet-doctor/fleet-repos.txt`.
+**Published runs:** `doctor-report` `fleet-doctor/20261228T190752Z.json`, `hygiene/20261228T190653Z.sarif`
+(both under `$XDG_STATE_HOME/nix-config-doctors/`). **The findings themselves** (one JSON
+object per line, with file, construct and evidence) are operator-local, never in this repo:
+`$XDG_STATE_HOME/nix-config-doctors/fleet-audit/20261228-*-findings.jsonl` (named by the subject's
+pre-scrub SHA; the 2026-12-28 history scrub remapped it to the one above), beside the
+top-20 re-verification, the canon report, the D5 matrix and the D6 baseline. Phase C diffs
+against it. This file names clusters and counts only.
+
+## 1. Verdict
+
+**Not pristine. 370 findings: 9 high (8 open), 107 medium, 254 low**, from 10 read-only lanes. Every
+top-20 finding re-checked at the source held (20 of 20; 0 dropped). **gitleaks and the
+client-literal gate are clean at every tip**, but the "no data" test still finds items at three
+tips (C3). The worst items are a **redaction hook that matches no live tool**, a **leak gate
+that can miss**, client literals **in public history**, and one **cross-repo plan with a
+deadline (2027-01-07)**.
+
+| Dim | What | Findings (H / M / L) | Instrument | Trend vs last run |
+|---|---|---|---|---|
+| D1 | World vs declared | 67 (1 / 5 / 61) | fleet-doctor, status **fail**, verdict 2 | 52 new (upper bound: ID churn) · 10 persisting · 13 resolved |
+| D2 | nix-config hygiene | 9 (0 / 1 / 8); SARIF holds 6 | /hygiene, verdict 2 | 6 new · 0 persisting · 5 resolved |
+| D3 | Other 13 repos, foundation-audit 4 lanes | 70 (1 / 22 / 47) | foundation-audit | first run |
+| D4 | Canon drift since 2026-12-10 | 101 AWAY of 498 commits (1 / 21 / 79); 71 confirmed, 30 plausible | canon-review, not dispatched | first run at this scale |
+| D5 | Repo shape (ADR-016) | 34 (1 / 27 / 6) | project-shape, `fleet-manifest-rulesets` (pass) | first run |
+| D6 | Always-loaded Claude context | 10 (2 / 4 / 4) | measured; no gauge existed | baseline set here |
+| D7 | Primitives over custom code | 12 (0 / 2 / 10) | upstream-first grep | first run |
+| D8 | Incomplete work | 19 (1 / 6 / 12) | ADR status, plans, PRs, branches | first run |
+| D9 | Security and data | 5 (1 / 2 / 2) | ci-land `ci-gates` over full history, gitleaks 8.30.1 | first run |
+| D10 | As-code and gauges | 10 (0 / 3 / 7) | ADR-013 § 5, heartbeat registry | first run |
+| D11 | Modularity and coupling | 33 (1 / 14 / 18) | ast-grep boundary gate (green, 280 files), lock graph | first run |
+
+**Dropped and reframed (re-verification):**
+- **Reframed:** "ci-land refuses nix-config and skills over history" holds only for a full-history
+  scan. `ci-land` gates `origin/<default>..HEAD`, so landing is **not blocked**.
+- **Excluded as fixed:** the nix-apify POST-retry AWAY (the one high in D4) is already fixed on
+  nix-apify `main`.
+
+## 2. Root-cause clusters (one fix heals every instance)
+
+| # | Cause | Instances | One fix | Proving instrument |
+|---|---|---|---|---|
+| C1 | **repo-kit does not own the boilerplate the fleet copies** | ~60: hand-rolled systems/devShell (6), no LICENSE in a public repo, CLAUDE.md missing (6), settings.json missing (5), gitleaks/no-ai-trailer CI jobs missing (4/5), shared-workflow pins lagging (0 of 14 on `.github` v1.2.3; 5 nixpkgs revs), no lock-bump caller (8) | nix-apify `templates/actor` and scrape-harness's template import repo-kit's flakeModule; repo-kit's template pins the current `.github` tag; each repo adopts `repoKit.claude.enable` + the lock-bump caller | **NEW** `repo-shape` check in repo-kit, run by every consumer's `checks` (B10) |
+| C2 | **The same fact or executable has two homes, with no parity check** | B5 = 51: no-ai-trailer (nix-config inline vs repo-kit action, already diverged), home-path regex (skills lint vs nix-config ast-grep), client-literal scan (ci-watch vs canon-review), `clispec.py` (scrape-harness vs nix-apify), 5 pasted gitleaks workflows, write-target hook lists vs `permissions.ask`, `tick-checklist` ×2, android-phone subcommands ×3, global CLAUDE.md restating plugin rules (3) | Pick the one home per row (§ 4), make consumers call it, **retire the copy in the same task** | NH-C-fact-twice (nix-config); **NEW** `twin-executable` lane check across repos |
+| C3 | **Leak and data exposure outside the tip gate** | client literals in public history (2 repos, 15 lines, 0 at tip); 3 "no data" items at tips; 2 path-to-data items in docs; **one repo-local leak gate's history scan can miss** (a pipeline exit-status defect); 2 repos run no gitleaks in CI | Scrub history (decision Q1); move the tip items out of the tree; fix the pipeline with a planted-literal test; add the shared gitleaks job | ci-land + **NEW** `client-literal-in-public-history` fleet-doctor rule (full-history count, never the text) |
+| C4 | **A removal or rename does not propagate** | a plugin rename left **one repo's redaction hook matching no live tool** (high); removed plugin names still in 2 repos (12+ files) | Re-point the hook at the live tool names, fix its test; sweep dead plugin names | **NEW** `dead-plugin-reference` rule: every hook matcher and plugin name must resolve to a live plugin |
+| C5 | **Lifecycle state is never closed** | 46 landed worktrees/branches not tidied; 8 nix-config `worktree-agent-*` branches patch-equivalent but flagged unmerged; 4 plans with 0 of 119 boxes ticked though shipped; 5 status lines saying "not built" for shipped work | `git-tidy` per repo; stamp plans executed; fix status lines | `FD-A-*` + **NEW** `patch-equivalent-branch`, `status-line-drift`, `plan-checkbox-rot` |
+| C6 | **Automation with no watcher** | 10 of 15 scheduled launchd agents have no heartbeat and no recorded reason; gmailctl drift has no check (`diff` exits 0 either way); 4 repos have `dependabot.yml` but no `arm-dependabot` caller (one Dependabot PR open 5 days); `update-flake-lock` callers without `heartbeat-slug` (5); `jobseek-weekly` heartbeat down; nix-config #1157 dequeued red | Extend `heartbeat-workflow-parity` to launchd/systemd; fold gmailctl into `terranix-drift`; add arm-dependabot callers | `heartbeat-workflow-parity` (extended) + **NEW** `arm-dependabot-present` |
+| C7 | **Always-loaded Claude context is unmeasured** | ~105k real tokens at turn 1; static files 46,328 B in nix-config; no sum gate; answer shape has two homes | Sum row in `claude-md-budget`; report-only context step in fleet-doctor; one home for answer shape | `claude-md-budget` (sum) + **NEW** fleet-doctor context step (B8) |
+| C8 | **Unfinished work** | career-sites Task 4 (deadline 2027-01-07); raspberry host-key agenix ADR (proposed); grok harness P20 (blocked by HTTP 402); `local.agentOverlay` (104 days unbuilt); `.github` `verify/arm-operator-gate` (2 unpushed commits) | finish / retire per row (§ 3) | ADR status ledger (**NEW** `adr-status-ledger`) |
+| C9 | **Release safety in the shared repos** | skills `release-tags.yml` tags before validation; promote-stable treats every 422 as benign; `.github` `new-repo.sh` creates the public repo before checks; `apply-ruleset.sh` vs `stack.nix` both claim the five security settings | tag via `workflow_run` after validate; tell "diverged" from "newer run won"; check-then-create; one owner (the stack, per the 2026-12-04 decision) | each repo's own tests |
+
+**Canon (D4) maps onto the clusters**: one source 38 → C1/C2, receipts 25 → C5/C8, look first 10 → C1,
+exceptions only 9 → C6, as-code 7 → C6/C7, no data 6 → C3, gates 5 → C9. About 51 of 101 AWAY
+are still present at HEAD; each lane below fixes its share.
+
+## 3. Lanes
+
+Lanes run in parallel; a review pipelines behind its own study, with no barrier between lanes.
+
+| Lane | Starts | Waits on | Owner session | Clusters |
+|---|---|---|---|---|
+| L1 **Hot fixes** (quick wins) | now | — | the owning repos' sessions, plus nix-config | C3 leak-gate defect, C4 hook, missing LICENSE, the dequeued lock bump (fix forward) |
+| L2 **Deadline** career-sites Task 4 | now | `terranix-infra-reviewer` plan before `hc` apply | nix-config | C8 |
+| L3 **repo-kit owns the shape** | now | — | repo-kit, then nix-apify template, then each consumer | C1 |
+| L4 **One home per twin** | after L3's repo-kit release (for the CI twins); now for the rest | L3 | skills, nix-config, scrape-harness, nix-apify, ledger/nomad | C2 |
+| L5 **History and data** | after decision Q1 | Q1 | nix-config, skills, scrape-harness, agentic-jobseek, apify-structured-data | C3 |
+| L6 **Watchers** | now | — | nix-config (+ 5 repos for arm-dependabot) | C6 |
+| L7 **Lifecycle close-out** | now | — | every repo (`git-tidy`), nix-config, skills, nix-apify | C5, C8 rest |
+| L8 **Release safety** | now | — | skills, `.github` | C9 |
+| L9 **Context budget** | now | decision Q3 for the target | nix-config, skills (brain-signals) | C7 |
+| L10 **New rules** (B10) | as each lane lands | the lane it encodes | nix-config (`rules.json`, `checks.*`), repo-kit | all |
+
+## 4. Fixes — evidence, rejected alternative, weakest assumption, proof
+
+| Fix | Evidence | Rejected | Weakest assumption | Proof |
+|---|---|---|---|---|
+| The repo-local leak gate's history scan reads to EOF; planted-literal test after a large log | **data:** reproduced in a scratch pipeline of the same shape (large stream → miss, small → hit) | `grep … >/dev/null` (GNU grep treats a `/dev/null` stdout like `-q` and still exits early); the fix that landed captures `grep -c` and fails closed on any status but 0/1 | no other gate in the fleet shares the pipeline shape | new self-test; **NEW** lint for an early-exit reader under `pipefail` |
+| The redaction hook matches the live browser tool names | **data:** its matcher hits 0 live tool names | delete the hook (loses redaction) | which browser rail the operator uses today | hook test asserting a live tool name |
+| repo-kit shape check + template imports | **precedent:** repo-kit `lib/systems.nix` says "the ONE copy"; ADR-016 | per-repo hand fixes (drift returns) | repo-kit can express LICENSE/CI knobs for an Apify actor repo | **NEW** `repo-shape` check green in 14 of 14 |
+| Shared-workflow pins via Dependabot on tags | **data:** 0 of 14 on v1.2.3; 3 repos on untagged SHAs 37–44 behind | bump by hand (recurs) | Dependabot bumps SHA pins that carry a `# vX` comment | `shared-gate-pin-current` rule |
+| no-ai-trailer: nix-config calls repo-kit's action | **data:** two copies already diverged (anchor, missing-parent handling) | keep inline (two homes) | the action runs on nix-config's runner image | NH-C-fact-twice clear |
+| Literal scan: canon-review calls ci-watch `ci-gates` | **precedent:** the gitleaks half was unified this way | keep both (disagree on an empty list) | canon-review needs no flag `ci-gates` lacks | twin-executable check |
+| write-target hook keeps only the `../` escape; lists move to `permissions.ask` | **data:** 8 files + 3 dirs duplicate the ask rules | keep hook lists | Claude Code's matcher folds case and resolves symlinks like the hook | hook tests + a probe edit through a symlink |
+| launchd heartbeat parity | **data:** 10 of 15 scheduled launchd modules unwatched, no reason | per-agent ad hoc pings | each agent can wrap in runitor | extended `heartbeat-workflow-parity` |
+| `claude-md-budget` sum row, 46,500 B now, ratchet down | **data:** sum 46,328 B; per-file limits never sum | a token gauge only (not a gate) | bytes track tokens closely enough (cl100k ratio ~3.6 B/token here) | the check itself |
+| skills tags after validation | **data:** `release-tags.yml` on push, 0 `needs`/`workflow_run` | tag in validate's last job (couples them) | `workflow_run` sees the validate conclusion on the same SHA | a red commit gets no tag |
+
+## 5. Retirements (copy → verify → retire, same task)
+
+| Migration | Old copy retired |
+|---|---|
+| repo-kit owns systems/devShell/CI/LICENSE | the hand-rolled blocks in nix-apify templates, scrape-harness template, apify-structured-data |
+| reusable gitleaks workflow | 5 pasted gitleaks workflows (nomad ×2, ledger ×2, design-system) |
+| one no-ai-trailer, one literal scan, one home-path regex, one `clispec` | the inline/second copies |
+| `permissions.ask` holds the login paths | the hook's `LOGIN_FILES` / `LOGIN_DIRS` |
+| one `tick-checklist` | the diverged sibling copy |
+| one answer-shape core for subagents | the second home (`brain-signals-context.md` or global § Answer shape) |
+| executed plans stamped | none deleted; checkboxes reflect reality |
+
+## 6. Decisions for the operator
+
+Asked once, click-to-select, in this session: **Q1** history scrub of client literals, **Q2**
+Phase C scope, **Q3** the context-budget target, **Q4** how this plan lands.
+
+**Answered by the operator, 2026-12-28:**
+
+| Q | Decision |
+|---|---|
+| Q1 | **Scrub both** public histories (history-scrub skill; each force-push still asks live) |
+| Q2 | **All 10 lanes**, at most 4 iterations |
+| Q3 | **Sum gate 46,500 B** in `claude-md-budget` now, ratcheted down; report-only context step in fleet-doctor |
+| Q4 | **Land this plan after L1's fixes** are on `main` |
+
+**Not on the menu, by standing rule:** the share of B8 that comes from claude.ai-synced plugins
+and connectors. Plugins, connectors and their permissions are the operator's runtime state in
+claude.ai, never a Nix declaration and never an offered option. The measured sizes are in the
+local D6 baseline, as data only.
+
+**Phase C decisions (2026-12-28), recorded where they bound scope:**
+
+| Topic | Decision |
+|---|---|
+| nix-config scrub range | All 49 literal-list patterns, full range (2,311 commits rewritten; tag `v0.1.0` moved) |
+| Pre-rule AI-trailer commits on nix-config `main` | **228** (2026-06-21..12-02) accepted as history; both `no-ai-trailer` gates already match every trailer form |
+| `HC_PING_KEY` on the 5 lock-bump repos | Set, each repo secret write on a live yes |
+
+**Accepted or external residue** (each has a home; none is open work in a lane):
+
+- GitHub Support purge of `refs/pull/*` for nix-config (all PR heads reach pre-scrub history) and
+  for skills (filed 2026-12-28): GitHub-owned, operator-submitted.
+- The force-push range artifact: one RED `no-ai-trailer` run on the scrub push, cleared by the next push.
+- design-system's bundle build script: deferred to its next re-sync (operator).
+- free-rag prune: unsafe while every source shares one corpus value (reported, not built).
+
+## 7. Iterations (Phase C)
+
+Each iteration: lanes land → re-run Phase A at the new subject SHA → `doctor-report diff` →
+every recurring or uncaught finding becomes a rule or check → update § 8.
+**Stop** when every benchmark row passes at one SHA, or two passes in a row add 0 new findings and
+the residue is operator-accepted. **Hard cap: 4 iterations.**
+
+## 8. Benchmark (baseline at 5ba88f5b)
+
+| # | Handle | Metric | Baseline | Target | Pass? |
+|---|---|---|---|---|---|
+| B1 | receipts | `doctor-report verdict` fleet-doctor + hygiene | 2 + 2 | 0 + 0 | no |
+| B2 | receipts | `diff` vs previous | FD 52 new / 10 persisting; NH 6 / 0 | 0 / 0 | no |
+| B3 | receipts | vacuous or skipped checks named with a reason | named in each lane's summary, none counted as pass. **Partial list here:** FD-E11 vacuous (gcloud re-auth needed); MCP-twin work profile skipped; `unpushed-report` not run in D1; aarch64-linux suite not run locally (CI ran it); Pi journal unread; D5 read devShell/checks statically (no `nix flake show`); D6 vacuous for 6 repos with no CLAUDE.md; D10 heartbeat state static only; D4 CONFIRMED verdicts are reader-attested (3 re-run); D3 skipped files above p90 size; D9 two asset dirs not read by eye | each named; none counted as pass | naming: yes. FD-E11 must become non-vacuous |
+| B4 | gates | canon AWAY; leak gates | 101 AWAY (71 confirmed, ~51 at HEAD); tip clean; history literals in 2 repos | 0 AWAY at HEAD; history clean or accepted | no |
+| B5 | one source | fact-twice + twin-executable | 51 (nix-config 3, skills 6, .github 2, repo-kit 2, userscripts 3, d3b repos 12, d3c repos 23) | 0 | no |
+| B6 | look first | unjustified kept shims | 2 (agent-sandbox `xdg.stateFile`, ollama `preActivation`) + 1 disputed (`mediaCliQuickActions`) | 0 | no |
+| B7 | as-code | manual steps or facts with no code and no drift check | 10 | 0 | no |
+| B8 | plain shape / token | always-loaded context | ~105k real tokens at turn 1; static files 46,328 B (nix-config); visible proxy ~47–49k | sum gate 46,500 B, ratcheted (Q3) | no gate yet |
+| B9 | staff work | incomplete work | 19 items | each done, retired or accepted at its home | no |
+| B10 | as-code | findings no rule catches | 88 distinct `NEW:` slugs (25 of 29 in D8/D10 alone) | each becomes a rule or check | no |
