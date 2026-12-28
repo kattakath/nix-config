@@ -80,15 +80,15 @@ PARENT of each retiring commit, i.e. the last tree that still had the files:
 
 | Restore from | Parent of | Retired |
 |---|---|---|
-| `4636e58a` | the commit `darwinConfigurations, checks, github, docs: retire the GitHub Tart lane engine and its fleet App key` | part A |
-| `d3887c0d` | the commit `packages, checks, docs: retire the tart-vm, packer-plugin-tart, tart-guest-agent and vanilla-tahoe-template packages` (`d3887c0d` is part A's own commit) | part B |
+| `0fcfa278` | the commit `darwinConfigurations, checks, github, docs: retire the GitHub Tart lane engine and its fleet App key` | part A |
+| `b7d4fd5a` | the commit `packages, checks, docs: retire the tart-vm, packer-plugin-tart, tart-guest-agent and vanilla-tahoe-template packages` (`b7d4fd5a` is part A's own commit) | part B |
 
 To find them again, `git log --diff-filter=D -1 --format=%h -- <path>` names
 the retiring commit for any path below; its parent is `<that>^`. Restore a file with
 `git show <sha>:<path> > <path>`; `git show <that commit> -- <path>` shows the wiring hunks to
 re-apply by hand (they will have drifted, which is why this is not a `git revert`).
 
-**A. The GitHub Tart lane (`local.tart.githubRunners.*`), from `4636e58a`.**
+**A. The GitHub Tart lane (`local.tart.githubRunners.*`), from `0fcfa278`.**
 
 1. Restore `modules/features/tart-vms/github-runner.nix` and
    `modules/features/tart-vms/packages/tart-runner.nix`.
@@ -107,12 +107,12 @@ re-apply by hand (they will have drifted, which is why this is not a `git revert
 4. **The key.** The lane needs the App key readable by the LOGIN user, so an agenix file owned
    by it: re-add `age.secrets."gh-app-fleet-key"` in `hosts/macos.nix` and its
    `secrets/secrets.nix` entry, and either restore `secrets/gh-app-fleet-key.age` from
-   `4636e58a` or re-encrypt the App key afresh with `age -R` (`docs/secrets-and-keychain.md`).
+   `0fcfa278` or re-encrypt the App key afresh with `age -R` (`docs/secrets-and-keychain.md`).
    `checks.secrets-sync` and `checks.secrets-host-stanza` then prove the rules and the header.
 5. Declare an instance, `local.tart.githubRunners.<name>`, with `baseImage` naming a
    `local.tart.baseImages` entry.
 
-**B. The generic packages, from `d3887c0d`.**
+**B. The generic packages, from `b7d4fd5a`.**
 
 1. Restore `modules/features/tart-vms/packages/{tart-vm,packer-plugin-tart,tart-guest-agent,vanilla-tahoe-template}.nix`.
 2. Re-wire them in the capsule's `flake-module.nix`: the four `callPackage` lines
@@ -130,13 +130,13 @@ directly on `macos`, as root launchd daemons that mint a registration token from
 then drop to a per-instance `_github-runner-NN` user. It was retired 2026-12-10, when dontsell.ai
 deployed from GitHub-hosted `ubuntu-24.04` and no workflow asked for a self-hosted runner.
 
-**Restore from `0a418c18`**, the parent of the commit
+**Restore from `784bbc07`**, the parent of the commit
 `darwinConfigurations, checks, packages, templates, secrets, github, claude, docs: retire the bare-metal dontsell-ai GitHub runner lane`.
 That holds if the commit landed without a rebase. If not,
 `git log --diff-filter=D -1 --format=%h -- modules/darwin/github-runner.nix` names the
 retiring commit, and its `^` is the tree to restore from.
 
-1. `git show 0a418c18:modules/darwin/github-runner.nix > modules/darwin/github-runner.nix`. Its
+1. `git show 784bbc07:modules/darwin/github-runner.nix > modules/darwin/github-runner.nix`. Its
    header holds the why: the privilege split, where the token travels, the wake-assertion hook.
 2. Re-wire `hosts/macos.nix` from the same tree: the import, the `fleetAppId`, `dontsellOrg` and
    `dontsellInstallationId` let bindings, and the `local.macosGithubRunner` block (`count = 2`).
@@ -148,7 +148,7 @@ retiring commit, and its `^` is the tree to restore from.
    `secrets/gh-app-dontsell-ai-key.age` with `age -R`, never `agenix -e`
    ([`secrets-and-keychain.md`](secrets-and-keychain.md)).
 5. **The users.** `_github-runner-01`/`-02` (uid/gid 541/542) were deleted 2026-12-10 by the
-   two-step `knownUsers` retirement (cb4c640a, then its follow-up), and their
+   two-step `knownUsers` retirement (67029252, then its follow-up), and their
    `/var/lib/github-runner-*` and `/var/log/github-runner-*` trees were removed by hand. The
    restored module re-creates the accounts on activation; the runners register afresh.
 6. Activate, then check both runners are ONLINE with their labels before flipping any

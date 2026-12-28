@@ -608,7 +608,7 @@ flags of the generation that runs it (`extlinux-conf-builder.sh`, `addEntry`).
 
 - **Switch back** (magic rollback, or deploying a pre-promotion commit): that generation's own
   installer runs with `-r`, so every entry loses `FDTDIR` again. That is the pre-promotion
-  state (measured: the `00b1881b` toplevel's `install-extlinux-conf.sh` passes `-r`).
+  state (measured: the `014940ae` toplevel's `install-extlinux-conf.sh` passes `-r`).
 - **Pick an older entry at the U-Boot menu** (HDMI/serial) while a mainline generation is the
   default: that entry carries `FDTDIR` too, pointing at the vendor kernel's own dtbs. That
   combination was never booted: probably fine, but untested.
