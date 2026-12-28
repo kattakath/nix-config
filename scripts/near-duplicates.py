@@ -1,6 +1,7 @@
 """Fail when a paragraph in one LIVE agent-facing doc is a near-copy of one in another.
 
-ADR-014 § 4 C. Usage: near-duplicates.py ROOT  (exit 1 on any pair, 0 otherwise).
+ADR-014 § 4 C. Usage: near-duplicates.py ROOT [SKILLS_ROOT]  (exit 1 on any pair, 0 otherwise).
+SKILLS_ROOT (the pinned kattakath-skills input) adds its *.md, counted only against this repo.
 
 Scope is the docs every session loads or every audit reads: CLAUDE.md, claude/, .claude/
 (markdown), docs/repo-map.md and docs/map/. ADRs, studies and retired history docs keep
@@ -22,6 +23,11 @@ MIN_WORDS = 30
 SHINGLE = 6
 
 root = sys.argv[1]
+# Optional: the pinned kattakath-skills tree (audit cross-repo-guidance-twice). Its *.md join
+# the corpus labelled `skills:`, but a pair counts only when one side is THIS repo's: the
+# marketplace's own internal restatements are that repo's question, not this check's.
+extra = sys.argv[2] if len(sys.argv) > 2 else None
+EXTRA = "skills:"
 
 
 def in_scope(rel):
@@ -41,9 +47,23 @@ for dirpath, dirnames, filenames in os.walk(root):
         if in_scope(rel):
             files.append(rel)
 
+if extra:
+    for dirpath, dirnames, filenames in os.walk(extra):
+        dirnames[:] = [d for d in dirnames if d not in (".git", "worktrees")]
+        for name in filenames:
+            if name.endswith(".md"):
+                files.append(EXTRA + os.path.relpath(os.path.join(dirpath, name), extra))
+
+
+def open_rel(rel):
+    if rel.startswith(EXTRA):
+        return open(os.path.join(extra, rel[len(EXTRA):]), errors="replace")
+    return open(os.path.join(root, rel), errors="replace")
+
+
 paras = []
 for rel in sorted(files):
-    text = open(os.path.join(root, rel), errors="replace").read()
+    text = open_rel(rel).read()
     for p in re.split(r"\n\s*\n", text):
         if p.lstrip().startswith(("|", "```", "<!--")):
             continue
@@ -68,7 +88,7 @@ for ids in index.values():
 hits = []
 for i, j in sorted(pairs):
     a, b = paras[i], paras[j]
-    if a[0] == b[0]:
+    if a[0] == b[0] or (a[0].startswith(EXTRA) and b[0].startswith(EXTRA)):
         continue
     jac = len(a[1] & b[1]) / len(a[1] | b[1])
     if jac >= THRESHOLD:

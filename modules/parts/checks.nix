@@ -3509,32 +3509,9 @@ in
           docs-near-duplicates =
             pkgs.runCommand "docs-near-duplicates" { nativeBuildInputs = [ pkgs.python3 ]; }
               ''
-                python3 -I ${../../scripts/near-duplicates.py} ${self} > "$out"
+                python3 -I ${../../scripts/near-duplicates.py} ${self} ${inputs.kattakath-skills} > "$out"
               '';
 
-          # ONE question: is every document under docs/ named by a link, in one of
-          # the indexes (CLAUDE.md, docs/repo-map.md, every docs/map/*.md), whose
-          # target RESOLVES to that document's own path. Subjects are docs/*.md
-          # (minus the root index) plus docs/map/*.md — both subject and index,
-          # deliberately: an unreachable domain file is exactly the rot to catch,
-          # and a file's breadcrumb points up at ../repo-map.md, never at itself.
-          #
-          # NOT in scope: whether the target EXISTS (`realpath -m` is lexical;
-          # that is docs-links-resolve's question), fragment-only and URL targets
-          # (dropped), anything outside docs/, and whether the link text is TRUE.
-          #
-          # NON-EMPTY, asserted: `readDir` filtered on `t == "regular"` drops
-          # directories — the docs/map/ split would have escaped this check by the
-          # very commit that created it. So the builder fails on an empty subject
-          # list, an empty index list, or no docs/map/ entries.
-          # Every ADR, plan and spec opens its Status with one word of a closed vocabulary, and an
-          # open one (PROPOSED/DRAFT) is decided within 30 days (audit d8-10: 11 status lines with no
-          # final word). "Now" is the commit's lastModified, never the build clock, so a cached pass
-          # stays true for that commit. Vocabulary and rules: packages/docs-status-terminal.py.
-          # Every flake.lock input owned by a fleet owner is a fleet-manifest repo or carries a
-          # reason here (audit fleet-input-outside-manifest): fleet-doctor sweeps only the
-          # manifest, so an unlisted fleet-owned input is never checked. Owners come from the
-          # manifest itself; a reason that names no locked input fails too (no dead allowlist).
           # The operator's login home in TEXT: Markdown and Nix comments, which ast-grep's
           # nix-hardcoded-home-path (string values only) cannot see (audit login-home-path-in-
           # public-docs, personal-data-path-in-repo). The repo is public, so write `$HOME`,
@@ -3549,6 +3526,11 @@ in
             fi
             echo "home-path-in-text: no login home in tracked *.md or *.nix" > "$out"
           '';
+
+          # Every flake.lock input owned by a fleet owner is a fleet-manifest repo or carries a
+          # reason here (audit fleet-input-outside-manifest): fleet-doctor sweeps only the
+          # manifest, so an unlisted fleet-owned input is never checked. Owners come from the
+          # manifest itself; a reason that names no locked input fails too (no dead allowlist).
           fleet-input-in-manifest =
             let
               manifest = lib.filter (l: l != "" && !lib.hasPrefix "#" l) (
@@ -3585,6 +3567,11 @@ in
                   exit 1
                 ''
             );
+
+          # Every ADR, plan and spec opens its Status with one word of a closed vocabulary, and an
+          # open one (PROPOSED/DRAFT) is decided within 30 days (audit d8-10: 11 status lines with no
+          # final word). "Now" is the commit's lastModified, never the build clock, so a cached pass
+          # stays true for that commit. Vocabulary and rules: packages/docs-status-terminal.py.
           docs-status-terminal =
             pkgs.runCommand "docs-status-terminal" { nativeBuildInputs = [ pkgs.python3 ]; }
               ''
@@ -3592,6 +3579,22 @@ in
                   toString (self.lastModified or 0)
                 } > "$out"
               '';
+
+          # ONE question: is every document under docs/ named by a link, in one of
+          # the indexes (CLAUDE.md, docs/repo-map.md, every docs/map/*.md), whose
+          # target RESOLVES to that document's own path. Subjects are docs/*.md
+          # (minus the root index) plus docs/map/*.md — both subject and index,
+          # deliberately: an unreachable domain file is exactly the rot to catch,
+          # and a file's breadcrumb points up at ../repo-map.md, never at itself.
+          #
+          # NOT in scope: whether the target EXISTS (`realpath -m` is lexical;
+          # that is docs-links-resolve's question), fragment-only and URL targets
+          # (dropped), anything outside docs/, and whether the link text is TRUE.
+          #
+          # NON-EMPTY, asserted: `readDir` filtered on `t == "regular"` drops
+          # directories — the docs/map/ split would have escaped this check by the
+          # very commit that created it. So the builder fails on an empty subject
+          # list, an empty index list, or no docs/map/ entries.
           docs-indexed =
             let
               docFiles =
