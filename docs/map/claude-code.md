@@ -204,7 +204,7 @@ and, above it on `macos`, root-owned managed scope in
 - **`.claude/hooks/tsconfig.json`** — `checks.<system>.hook-types` type-checks every hook
   `strict` against JSDoc typedefs from `@anthropic-ai/claude-agent-sdk`. Types only: no runtime
   dependency. The SDK pin (`packages/hook-types-sdk.json`) follows `claude-code`: the weekly bump PR's
-  `hook-types-sdk` job runs `nix run .#hook-types-sdk-sync` (why: `packages/hook-types-node-modules.nix`). The editor's TypeScript LSP sees the SAME
+  `pre-land-run` runs `nix run .#hook-types-sdk-sync` (why: `packages/hook-types-node-modules.nix`). The editor's TypeScript LSP sees the SAME
   tree through a gitignored, GC-rooted `.claude/hooks/node_modules` link (`nix develop`, or
   `nix run .#link-hook-types`; re-run after a pin bump).
 - **`.claude/hooks/tests/*.sh`** — the case suites for every gate and the SessionStart

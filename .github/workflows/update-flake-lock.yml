@@ -187,7 +187,7 @@ jobs:
 
   lockfile:
     needs: scan
-    uses: kattakath/.github/.github/workflows/update-flake-lock.yml@c3ee8525c92805251696f4c38c774cc3fc73054e # v1.2.1
+    uses: kattakath/.github/.github/workflows/update-flake-lock.yml@f56c639850e886603466e77e90d0fb28bc701ee8 # v1.2.4
     with:
       client-id: ${{ vars.CI_BOT_CLIENT_ID }}
       # Held back: marketplace-* (the `marketplaces` job's human-review PR). nixos-hardware
@@ -201,75 +201,15 @@ jobs:
       commit-msg: "darwinConfigurations, nixosConfigurations, packages, apps, checks, devShells, formatter, deploy: bump flake inputs"
       # Dead man's switch (healthchecks.io, project `fleet`; registry: fleet.heartbeats).
       heartbeat-slug: nix-config-update-flake-lock
+      # The flake exports aarch64 outputs only: `nix run` needs an aarch64-linux runner
+      # (on ubuntu-24.04 the app does not exist: run 52404258069).
+      runs-on: ubuntu-24.04-arm
+      # The claude-agent-sdk pin follows the claude-code this bump moved (#1157 sat red
+      # until a hand edit). pre-land runs on the bump branch and pushes with the App token
+      # BEFORE `land` arms the PR; a job after the reusable lost that race, because GitHub
+      # refuses a push to a PR in the merge queue (run 52404729504, GH006).
+      pre-land-run: nix run .#hook-types-sdk-sync
+      pre-land-commit-msg: "packages: hook-types pins the claude-agent-sdk release for the bumped claude-code"
     secrets:
       app-private-key: ${{ secrets.CI_BOT_APP_PRIVATE_KEY }}
       hc-ping-key: ${{ secrets.HC_PING_KEY }}
-
-  # The claude-agent-sdk pin follows the claude-code the bump moved (#1157 sat red until a
-  # hand edit). DeterminateSystems/update-flake-lock updates, commits and opens the PR in
-  # ONE step, so there is no slot before its push; this job adds the follow-up commit.
-  # It pushes with the CI App token, never GITHUB_TOKEN: a GITHUB_TOKEN push starts no
-  # workflow run, so the PR's required checks would never re-run on the fixed head.
-  # Rejected: a new input on the kattakath/.github reusable (a cross-repo release for a
-  # step only this repo needs); a pull_request-triggered workflow (a second trigger to
-  # keep fork-safe, for the same one push).
-  hook-types-sdk:
-    needs: lockfile
-    # The flake exports aarch64 outputs only, so `nix run` needs an aarch64-linux runner
-    # (on ubuntu-24.04 the app does not exist: run 52404258069).
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 15
-    steps:
-      - id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ vars.CI_BOT_CLIENT_ID }}
-          private-key: ${{ secrets.CI_BOT_APP_PRIVATE_KEY }}
-          permission-contents: write
-          permission-pull-requests: read
-      # The reusable sets no `branch`, so the bump PR is on update-flake-lock's default.
-      - id: pr
-        env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          n=$(gh pr list --head update_flake_lock_action --state open --json number --jq '.[0].number // empty')
-          echo "bump PR: ${n:-(none open; nothing to sync)}"
-          echo "number=$n" >>"$GITHUB_OUTPUT"
-      - if: steps.pr.outputs.number != ''
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: update_flake_lock_action
-          token: ${{ steps.app-token.outputs.token }}
-          # The push below passes the token itself, so .git/config never holds it.
-          persist-credentials: false
-      - if: steps.pr.outputs.number != ''
-        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
-        with:
-          extra_nix_config: |
-            experimental-features = nix-command flakes
-            access-tokens = github.com=${{ steps.app-token.outputs.token }}
-      - name: Sync the SDK pin and push it to the bump PR
-        if: steps.pr.outputs.number != ''
-        env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          SLUG: ${{ steps.app-token.outputs.app-slug }}
-        run: |
-          set -euo pipefail
-          nix run .#hook-types-sdk-sync
-          if git diff --quiet -- packages/hook-types-sdk.json; then
-            echo "SDK pin already follows claude-code; no commit"
-            exit 0
-          fi
-          v=$(jq -er .version packages/hook-types-sdk.json)
-          id=$(gh api "/users/${SLUG}%5Bbot%5D" --jq .id)
-          git config user.name "${SLUG}[bot]"
-          git config user.email "${id}+${SLUG}[bot]@users.noreply.github.com"
-          git commit -m "packages: hook-types pins claude-agent-sdk $v, the release for the bumped claude-code" -- packages/hook-types-sdk.json
-          # Basic auth as x-access-token, the header create-pull-request's configureToken
-          # writes; passed per command, so no credential persists on disk.
-          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
-          echo "::add-mask::$auth"
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
-            push origin HEAD:update_flake_lock_action
