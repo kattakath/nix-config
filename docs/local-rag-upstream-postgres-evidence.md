@@ -197,7 +197,7 @@ this option that keeps both properties.
 
 `dataDir` defaults to `/var/lib/postgresql/${psqlSchema}` (:316) — a root-owned path — while
 the capsule's is `$HOME/.local/share/postgres-pgvector` (measured on the host:
-`/Users/ismail/.local/share/postgres-pgvector`). Upstream's agent then does (:340-350):
+`/Users/<login>/.local/share/postgres-pgvector`). Upstream's agent then does (:340-350):
 
 ```nix
           if ! test -e ${cfg.dataDir}/PG_VERSION; then

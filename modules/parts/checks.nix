@@ -3535,6 +3535,20 @@ in
           # reason here (audit fleet-input-outside-manifest): fleet-doctor sweeps only the
           # manifest, so an unlisted fleet-owned input is never checked. Owners come from the
           # manifest itself; a reason that names no locked input fails too (no dead allowlist).
+          # The operator's login home in TEXT: Markdown and Nix comments, which ast-grep's
+          # nix-hardcoded-home-path (string values only) cannot see (audit login-home-path-in-
+          # public-docs, personal-data-path-in-repo). The repo is public, so write `$HOME`,
+          # `<login>` or `<loginName>`. ast-grep/ is exempt: that rule's own fixtures quote it.
+          home-path-in-text = pkgs.runCommand "home-path-in-text" { nativeBuildInputs = [ pkgs.gnugrep ]; } ''
+            cd ${self}
+            if hits=$(grep -rn -E '/(Users|home)/${loginName}([^A-Za-z0-9_-]|$)' \
+                --include='*.md' --include='*.nix' --exclude-dir=ast-grep --exclude-dir=.git .); then
+              printf '%s\n' "$hits" | sed 's/^/home-path-in-text: /' >&2
+              echo "home-path-in-text: the operator's login home is in tracked text; use \$HOME or <login>" >&2
+              exit 1
+            fi
+            echo "home-path-in-text: no login home in tracked *.md or *.nix" > "$out"
+          '';
           fleet-input-in-manifest =
             let
               manifest = lib.filter (l: l != "" && !lib.hasPrefix "#" l) (
