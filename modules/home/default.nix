@@ -1097,6 +1097,12 @@ in
           # `elicitation_active`, `pending_permission`, `plan_mode`, `early_conversation`.
           CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION = "true";
 
+          # nix-flake-kit's home-path lint (its nix-home-path-lint.js hook) reads its exempt
+          # users only from the hook's process env, so it lives here, never in a shell rc
+          # that GUI-launched sessions skip. Empty by default upstream (kattakath/skills).
+          # Three generic example names only; the operator's real login home stays flagged.
+          NIX_HOME_PATH_EXEMPT_USERS = "admin tester me";
+
           # AGENT TEAMS are gated behind THIS env var and nothing else (claude-code 2.1.278):
           #   function Qr(){if(!a.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS&&!t())
           #     return!1;if(!P("tengu_amber_flint",!0))return!1;return!0}
