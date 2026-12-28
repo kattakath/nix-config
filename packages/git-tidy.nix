@@ -24,8 +24,8 @@
 # Usage: git-tidy [gh-poi flags]   e.g. `git-tidy --dry-run`, `git-tidy --state closed`
 #
 # `--dry-run` is dry for the WHOLE run, not just gh-poi: it reports the switch and
-# fast-forward it would make and changes no branch. `git fetch --prune` still runs —
-# the report would be stale without it.
+# fast-forward it would make and moves NO ref, so it skips the fetch and reports against
+# the last one (beside the fetch).
 # gh-poi takes its GitHub auth from the `gh` on PATH (programs.gh).
 #
 # Direct-push LANDED worktrees are swept too (global CLAUDE.md § Landing): gh-poi keys on a
@@ -61,15 +61,23 @@ writeShellApplication {
       exit 1
     fi
 
-    git fetch --prune
+    dry=0
+    for a in "$@"; do [ "$a" = --dry-run ] && dry=1; done
+
+    # A dry run moves no ref, remote-tracking ones included: `fetch --prune` deleted 1,081
+    # local refs/remotes/origin/pull/* during a "dry run" (2026-12-28). It reports against
+    # the last fetch instead, and says so.
+    if [ "$dry" = 1 ]; then
+      echo "git-tidy (dry run): no fetch; reporting against the last fetch of origin"
+    else
+      git fetch --prune
+    fi
     if ! def=$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD); then
+      [ "$dry" = 1 ] && { echo "git-tidy (dry run): origin/HEAD unset; a real run sets it" >&2; exit 1; }
       git remote set-head origin --auto >/dev/null
       def=$(git symbolic-ref --short refs/remotes/origin/HEAD)
     fi
     branch=''${def#origin/}
-
-    dry=0
-    for a in "$@"; do [ "$a" = --dry-run ] && dry=1; done
 
     # Another worktree holding the default branch: `git switch` refuses (exit 128), and moving
     # the ref under that worktree would desync its index. So neither: report it and go on.
@@ -135,7 +143,16 @@ writeShellApplication {
     git worktree list --porcelain | awk '/^worktree /{p=substr($0,10)} /^branch refs\/heads\//{print p "\t" substr($0,19)}' \
       | while IFS=$'\t' read -r wt br; do
         [ "$wt" != "$top" ] && [ "$br" != "$branch" ] || continue
-        [ "$(git rev-list --count "$def..$br")" = 0 ] || continue
+        # Landed = reachable from the default branch, OR every own commit's patch is already
+        # on it (`git cherry`: no `+` line). ci-land REBASES before it pushes, so a landed
+        # branch is often not an ancestor (two fork worktrees, 2026-12-28). A branch from
+        # before a history rewrite matches neither (its shared history's content changed),
+        # so it stays for a human. Patch-landed branches need -D: `branch -d` checks ancestry.
+        del=-d
+        if [ "$(git rev-list --count "$def..$br")" != 0 ]; then
+          [ -z "$(git cherry "$def" "$br" | grep '^+' || true)" ] || continue
+          del=-D
+        fi
         adm=$(git -C "$wt" rev-parse --absolute-git-dir)
         last=$(stat -c %Y "$adm/logs/HEAD" 2>/dev/null || stat -c %Y "$adm/HEAD")
         [ $(( now - last )) -ge "$min" ] || continue
@@ -143,7 +160,7 @@ writeShellApplication {
         # A here-string, not a pipe: under pipefail, grep -q closing early SIGPIPEs printf.
         if grep -q -x -F -e "$wt" <<<"$cwds" || grep -q -F -e "$wt/" <<<"$cwds"; then continue; fi
         if [ "$dry" = 1 ]; then echo "git-tidy (dry run): would remove landed worktree $wt ($br)"; continue; fi
-        { git worktree remove "$wt" && git branch -d "$br"; } || echo "git-tidy: kept $wt ($br)" >&2
+        { git worktree remove "$wt" && git branch "$del" "$br"; } || echo "git-tidy: kept $wt ($br)" >&2
       done
 
     git branch -vv

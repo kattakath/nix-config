@@ -4,7 +4,8 @@
 #
 # Cases: (1) a non-GitHub remote: no gh/gh-poi call, merged branches deleted by refs, an
 # unmerged one kept; (2) the default branch held by another worktree: no switch, the run
-# still cleans up; (3) --dry-run changes no branch.
+# still cleans up; (3) --dry-run changes no branch and moves no ref; (4) a GitHub remote;
+# (5) a rebase-landed worktree is swept by patch equivalence.
 set -uo pipefail
 T="$1"
 pass=0
@@ -93,10 +94,15 @@ ok no "$(has "$S/b/clone" merged)" "the merged branch is still deleted"
 ok no "$(has "$S/b/clone" squash)" "the squash-merged branch is still deleted"
 ok yes "$(has "$S/b/clone" open)" "the unmerged branch is kept"
 
-echo "== --dry-run changes no branch =="
+echo "== --dry-run changes no branch and moves no ref =="
 setup c
+refs_c() { git -C "$S/c/clone" for-each-ref --format='%(refname) %(objectname)' | sort; }
+# The clone's origin/main is STALE here (the seed pushed after it cloned), so a fetch in the
+# dry run would move it: the ref snapshot catches one.
+refs_before=$(refs_c)
 (cd "$S/c/clone" && "$T" --dry-run >/dev/null 2>&1)
 ok 0 "$?" "dry run exits 0"
+ok "$refs_before" "$(refs_c)" "dry run moves no ref, remote-tracking ones included (no fetch)"
 ok merged "$(git -C "$S/c/clone" branch --show-current)" "dry run does not switch"
 ok yes "$(has "$S/c/clone" merged)" "dry run deletes nothing"
 ok yes "$(has "$S/c/clone" squash)" "dry run keeps the squash-merged branch too"
@@ -116,6 +122,26 @@ ok no "$(has "$S/d/clone" merged)" "a branch merged by DIRECT PUSH (no PR) is de
 ok no "$(has "$S/d/clone" squash)" "a squash-merged branch is deleted"
 ok yes "$(has "$S/d/clone" open)" "an unmerged branch is kept"
 git config --global --unset url."$S/d/remote.git".insteadOf
+
+echo "== a REBASE-landed worktree (ci-land's shape) is swept by patch equivalence =="
+# The worktree's branch carries one commit that landed on main as a different commit with the
+# same patch (a rebase onto a newer main), so it is not an ancestor of origin/main.
+setup e
+git -C "$S/e/clone" worktree add -q "$S/e/wt" -b rebased origin/main
+(cd "$S/e/wt" && echo r >r && git add r && git commit -q -m rebased-work)
+(
+  cd "$S/e/seed" || exit 1
+  git fetch -q origin
+  git merge -q --ff-only origin/main
+  echo other >other && git add other && git commit -q -m newer-main
+  git cherry-pick -q "$(git -C "$S/e/wt" rev-parse HEAD)" >/dev/null 2>&1 \
+    || { git -C "$S/e/wt" format-patch -1 --stdout HEAD | git am -q; }
+  git push -q origin main
+)
+(cd "$S/e/clone" && "$T" >/dev/null 2>&1)
+ok 0 "$?" "exits 0 with a rebase-landed worktree"
+ok no "$([ -d "$S/e/wt" ] && echo yes || echo no)" "the rebase-landed worktree is removed"
+ok no "$(has "$S/e/clone" rebased)" "its branch is deleted (patch on main, not an ancestor)"
 
 echo
 echo "pass=$pass fail=$fail"
