@@ -117,15 +117,6 @@ let
         "resume_json_gist"
       ];
     }
-    # Not archived: made PRIVATE by the operator (2026-12-03). This stack declares public
-    # repos only, and a private free-plan repo answers its ruleset GET with 403, which
-    # failed every terranix-drift run; the stack's render also wanted it public again.
-    {
-      owner = userOwner;
-      repo = "[redacted]";
-      securityResources = false;
-      variables = [ "ci_bot_client_id" ];
-    }
   ];
   # Renamed repos (the `moved` blocks below). Rename on GitHub FIRST: the variable and
   # default-branch resources look the NEW name up at plan time and force a replace on a 404

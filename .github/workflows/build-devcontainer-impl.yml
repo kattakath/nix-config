@@ -213,7 +213,7 @@ jobs:
           # nix-ld#46, the case that bit us: a FOREIGN parent (VS Code node, as node-pty
           # spawns terminals) must hand its children no LD_LIBRARY_PATH, so a devShell on
           # an OLDER nixpkgs still runs (nix-ld 2.x's entry trampoline restores the env).
-          # The pin is the one [redacted] and scrape-harness bus-errored on 2026-11-26.
+          # The pin is the one a private repo and scrape-harness bus-errored on 2026-11-26.
           for _ in $(seq 1 50); do docker exec "$CID" test -S /nix/var/nix/daemon-socket/socket && break; sleep 0.2; done
           docker exec -u 1000:1000 "$CID" "$BUNDLED" -e '
             const { execSync } = require("child_process");

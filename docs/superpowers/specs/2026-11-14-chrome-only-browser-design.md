@@ -39,7 +39,7 @@ forcefully, without any trace.**
 
 - **The headless Nix-pinned engine stays**: `playwright-driver.browsers-chromium` (Chrome for
   Testing). No window, no sessions, never acts as the operator ("that's fine", 2026-11-14). It
-  serves puppeteer and [redacted]'s Crawlee `PlaywrightCrawler` ([redacted] ADR-0003). Its Nix
+  serves puppeteer and a private repo's Crawlee `PlaywrightCrawler` (that repo's ADR-0003). Its Nix
   module is renamed off "page-lab" since page-lab is gone.
 - No `~/.claude.json` writer. Measured 2026-11-14: `claudeInChromeDefaultEnabled`,
   `cachedChromeExtensionInstalled`, `hasCompletedClaudeInChromeOnboarding` are already `true`.
@@ -159,7 +159,7 @@ Before each push:
    `kapture`, `9222` left outside history notes.
 2. nix-config: `git add -A && nix fmt`; `nix build --no-link .#darwinConfigurations.macos.system`;
    `nix flake check --all-systems --no-build`; touched `checks.*`; `grep -rniI 'chromium\|page-lab'`
-   — every hit is the pinned CfT, [redacted], or a one-line history note; `wc -c CLAUDE.md`.
+   — every hit is the pinned CfT, a private repo, or a one-line history note; `wc -c CLAUDE.md`.
 3. Leak gates on both: gitleaks over `origin/main..HEAD` + Drive `client-literals.txt`.
 
 After push (`git -C <main checkout> merge --ff-only origin/main`, then `activate`):
