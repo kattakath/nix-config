@@ -18,7 +18,7 @@
 { lib, ... }:
 let
   # loginName is the POSIX ACCOUNT on every host (users.users.${loginName},
-  # home-manager.users.${loginName}, /Users/ismail on the Mac) — NOT a label.
+  # home-manager.users.${loginName}, /Users/<loginName> on the Mac) — NOT a label.
   # It is deliberately NOT the GitHub handle: renaming it would repoint
   # home-manager at a user that does not exist on the machine.
   loginName = "ismail";
