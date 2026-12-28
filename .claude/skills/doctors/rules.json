@@ -831,7 +831,7 @@
       "id": "FD-E21-dead-permission",
       "doctor": "fleet-doctor",
       "section": "fleet-doctor § E21",
-      "shortDescription": "A repo's committed .claude/settings.json permission entry names a tool of an MCP server the fleet denies outright (deniedMcpServers), so it matches nothing",
+      "shortDescription": "A repo's committed .claude/settings.json allow or ask entry names a tool of an MCP server the fleet denies outright (deniedMcpServers), so it grants nothing; a deny there is reported REDUNDANT-DENY and kept as a backup (removal is the operator's call)",
       "statusOnFinding": "warn",
       "checkKey": "repos:dead-permission",
       "detect": "each manifest clone's origin default .claude/settings.json permissions.{allow,ask,deny} mcp__ entries; the server part vs deniedMcpServers (subject SHA), [^A-Za-z0-9-] mapped to _",
