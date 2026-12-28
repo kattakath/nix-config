@@ -2639,6 +2639,8 @@ in
                 nix-config-terranix-drift = ../../packages/terranix-drift.nix;
                 # the launchd agent nix-jobseek-weekly; its module binds the slug
                 jobseek-weekly = ../../modules/home/jobseek-weekly.nix;
+                # the launchd agent nix-jobseek-career-sites; its module binds the slug
+                jobseek-career-sites = ../../modules/home/jobseek-career-sites.nix;
                 # the launchd agent nix-drive-organize-audit; its package holds the slug default
                 nix-config-drive-organize-audit = ../../packages/drive-organize-audit.nix;
               };
