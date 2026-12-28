@@ -347,6 +347,7 @@ in
           "design-system"
           "free-rag"
           "nix-apify"
+          "userscripts"
         ])
         (slug: {
           schedule = "23 4 * * 1";
