@@ -120,8 +120,8 @@ Google's "agentic" setting (`is_agentic`) gates only Google's hosted **Workspace
 servers**: from 2026-11-11 they reject clients not marked agentic, and from 2026-11-12 an
 existing client's setting is fixed (Google Workspace email, 2026-10-12, listing this project).
 
-- **Nothing here breaks.** The one Internal client (§ 7) serves gmailctl, which is not an
-  agent and calls Workspace **REST** APIs. REST callers are unaffected.
+- **Nothing here breaks.** The gmailctl client (§ 7) is a non-agentic Desktop-app client. gmailctl
+  is not an agent and calls Workspace **REST** APIs, so REST callers are unaffected.
 - **Not flipped on purpose.** Google says traffic that mixes agent and non-agent use needs a
   separate client for the agent. Agentic clients also get agent access controls, which would
   reach gmailctl.
@@ -229,7 +229,7 @@ Drive or sharing, so everything above stays a runbook.
 | Piece | Where it lives | Why |
 |---|---|---|
 | Filter file `config.jsonnet` | a Drive folder the operator symlinks to `$XDG_CONFIG_HOME/nix-config/gmail` (override: `GMAIL_FILTERS_DIR`) | it is data (senders, addresses), so it never enters the repo |
-| OAuth client | Keychain items `GMAIL_OAUTH_CLIENT_ID` / `_SECRET`, through `secret exec` | the one Internal client; one source of truth |
+| OAuth client | Keychain items `GMAIL_OAUTH_CLIENT_ID` / `_SECRET`, through `secret exec` | one non-agentic Desktop-app client in an External-consent project (recreated 2026-12-28 after the old one was deleted past its 30-day restore); one source of truth |
 | OAuth token | `$XDG_STATE_HOME/gmail-filters/token.json`, mode 0600 | gmailctl writes it as a file; local and not synced |
 
 gmailctl expects `credentials.json` in its config dir. The wrapper writes it into a private temp
@@ -244,7 +244,8 @@ gmail-filters download   # re-import the live filters; refuses to overwrite with
 ```
 
 - **Edit the Drive file, then `diff`, then `apply`.** Imported 2026-11-03, and the first diff
-  read clean.
+  read clean. A filter or label made in the Gmail UI shows as drift that `apply` would DELETE:
+  adopt it into the file first (2026-12-28: one filter and one label adopted, diff empty again).
 - **In the daily drift check** as the `gmail-filters` stack (`gmail-filters-plan`). `gmailctl
   diff` exits 0 either way, so the plan maps non-empty output to drift (2) and a gmailctl
   failure to an error, never drift (`checks.<system>.gmail-filters-plan`). An expired token
