@@ -2469,9 +2469,7 @@ in
               sdk=$(jq -er .claudeCodeVersion ${self'.packages.hook-types-node-modules}/@anthropic-ai/claude-agent-sdk/package.json)
               if [ "$sdk" != "${picked}" ]; then
                 echo "hook-types-sdk-version: the claude-agent-sdk pin targets claude-code $sdk, macos runs ${picked}." >&2
-                echo "Bump packages/hook-types-node-modules.nix to the SDK release whose claudeCodeVersion is ${picked}" >&2
-                echo "(npm view @anthropic-ai/claude-agent-sdk@0.3.<patch> claudeCodeVersion dist.integrity)," >&2
-                echo "(cachix-push-filters reads the new tarball path itself; no sample to update)." >&2
+                echo "Fix: nix run .#hook-types-sdk-sync   (rewrites packages/hook-types-sdk.json; update-flake-lock.yml runs it on bump PRs)" >&2
                 exit 1
               fi
               echo "hook-types-sdk-version: SDK targets claude-code $sdk = macos's" > "$out"

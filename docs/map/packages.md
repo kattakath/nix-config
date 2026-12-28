@@ -281,7 +281,8 @@ Smaller, single-purpose CLIs:
   output validator, and `weekly`, a report-only diff of both doctors' latest runs, [`engine.md`](engine.md) § `doctors.nix`;
   the decisions are ADR-013 § 6 and § 13); and `link-hook-types.nix` (the `link-hook-types`
   app that gives editors the hook-types check's `node_modules`) and `hook-types-node-modules.nix`
-  (that one `node_modules` tree, shared by the check and the app), both in [`claude-code.md`](claude-code.md).
+  (that one `node_modules` tree, shared by the check and the app), and `hook-types-sdk-sync.nix`
+  (rewrites its SDK pin file), all in [`claude-code.md`](claude-code.md).
 - **`design-tokens/`** / **`email-signature/`** — small self-contained build-script-backed
   packages for their respective assets. `nix run .#design-tokens` writes SCSS/CSS/JS into
   `~/.local/share/design-tokens/`; `nix run .#email-signature` writes

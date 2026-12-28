@@ -203,8 +203,8 @@ and, above it on `macos`, root-owned managed scope in
   `tests/guard-no-blanket-approve.sh`. `stop-gate.js` keeps `approve` (its header says why).
 - **`.claude/hooks/tsconfig.json`** — `checks.<system>.hook-types` type-checks every hook
   `strict` against JSDoc typedefs from `@anthropic-ai/claude-agent-sdk`. Types only: no runtime
-  dependency. The SDK pin follows the `claude-code` pin — **bump both together** (pins and
-  why: `packages/hook-types-node-modules.nix`). The editor's TypeScript LSP sees the SAME
+  dependency. The SDK pin (`packages/hook-types-sdk.json`) follows `claude-code`: the weekly bump PR's
+  `hook-types-sdk` job runs `nix run .#hook-types-sdk-sync` (why: `packages/hook-types-node-modules.nix`). The editor's TypeScript LSP sees the SAME
   tree through a gitignored, GC-rooted `.claude/hooks/node_modules` link (`nix develop`, or
   `nix run .#link-hook-types`; re-run after a pin bump).
 - **`.claude/hooks/tests/*.sh`** — the case suites for every gate and the SessionStart
