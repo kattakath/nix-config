@@ -1,6 +1,6 @@
 # Grok Build harness — design v1 (for Advisor review, then operator approval)
 
-Status: DRAFT written 2026-12-10 on Fable. Nothing in this document is built. Source of facts:
+Status: **SUPERSEDED by [ADR-025](../../agent-grok-harness-adr.md)** (stamped 2026-12-28): the operator approved this design on 2026-12-10, and ADR-025's Status line is the one record of what is built. Was: DRAFT written 2026-12-10 on Fable, nothing built. Source of facts:
 `STATE-multi-agent-parity.md` (same folder). Evidence labels: **[M]** measured on this Mac,
 **[D]** stated in Grok's bundled docs (`~/.grok/docs/user-guide`, possibly 1.0.106-era — only
 fired probes are 1.0.92-measured), **[A]** assumed, to be settled by a named probe.
