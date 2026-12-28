@@ -346,6 +346,7 @@ in
           "apify-structured-data"
           "design-system"
           "free-rag"
+          "nix-apify"
         ])
         (slug: {
           schedule = "23 4 * * 1";
