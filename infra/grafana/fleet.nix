@@ -135,6 +135,48 @@ let
       };
     })
   ];
+  # Appended after wgEgressRules, so the plan stays a pure add (the provider diffs `rule`
+  # blocks by position). fleet-gauges' brew and activate sources (packages/fleet-gauges.py).
+  macGaugeRules = [
+    # A declared Homebrew name that brew no longer knows (deleted or renamed upstream): the
+    # next `brew bundle` at activation fails on it. Persistent until the config changes,
+    # so two hourly samples must agree before it fires.
+    (mkRule {
+      uid = "fleet-brew-declared-missing";
+      name = "A declared Homebrew formula or cask no longer exists";
+      summary = "{{ $values.A }} declared Homebrew name(s) are unknown to brew (deleted or renamed upstream)";
+      description = "From brew_declared_missing{kind} (fleet-gauges, hourly). The names are in ~/Library/Logs/fleet-gauges.log; fix homebrew.brews / homebrew.casks, then activate.";
+      expr = "sum(last_over_time(brew_declared_missing[${h.macHold}])) or vector(0)";
+      op = "gt";
+      threshold = 0;
+      for = "2h0m0s";
+      labels = {
+        area = "fleet-hosts";
+        domain = "infra";
+        host = "macos";
+        severity = "warning";
+      };
+    })
+    # FD-F as an alert: the running system is not what the main checkout evaluates to.
+    # Normal for a while after a landing (activate is run by hand), so it waits a day and
+    # only informs.
+    (mkRule {
+      uid = "fleet-macos-unactivated";
+      name = "macos runs an older generation than its main checkout";
+      summary = "/run/current-system differs from the main checkout's evaluated toplevel for over a day";
+      description = "From macos_generation_unactivated (fleet-gauges, hourly: activate --json's runningMatchesFlake). Run activate. It compares the main checkout as it sits, so fast-forward it to origin/main first.";
+      expr = "max(last_over_time(macos_generation_unactivated[${h.macHold}])) or vector(0)";
+      op = "gt";
+      threshold = 0;
+      for = "24h0m0s";
+      labels = {
+        area = "fleet-hosts";
+        domain = "infra";
+        host = "macos";
+        severity = "info";
+      };
+    })
+  ];
   # The top block (wallpaper.nix), then two collapsed rows, so the answer is the first
   # screen and the rest is one click away. A collapsed row holds its children in its own
   # `panels`; they are laid out from y = 0 here and shifted below their row.
@@ -815,7 +857,8 @@ in
         })
       ]
       ++ addon.rules
-      ++ wgEgressRules;
+      ++ wgEgressRules
+      ++ macGaugeRules;
     };
     free_tier = {
       disable_provenance = true;

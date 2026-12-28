@@ -82,7 +82,11 @@ let
       else
         null;
     # The same derivation modules/home/default.nix installs as `activate`; darwin only.
-    activate = if pkgs.stdenv.hostPlatform.isDarwin then pkgs.callPackage ../../packages/activate.nix { } else null;
+    activate =
+      if pkgs.stdenv.hostPlatform.isDarwin then
+        pkgs.callPackage ../../packages/activate.nix { }
+      else
+        null;
     inherit (cfg)
       mailCloakConfig
       cloudflareItems
