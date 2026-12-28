@@ -131,6 +131,15 @@ source that errors is skipped and counted in fleet_gauges_source_errors, never f
       From the latest published /hygiene (SARIF) and /fleet-doctor (health+json) run in
       DOCTOR_REPORT_DIR: findings, checks that ran vacuous or skipped, and when the
       report was written. Counts only: no finding ID and no rule name is a label.
+  brew_declared_total{kind}, brew_declared_missing{kind}
+      Per kind (formula, cask), how many Homebrew names the darwin config declares
+      (BREW_DECLARED, built from homebrew.brews / homebrew.casks) and how many of them
+      `brew info` no longer knows (deleted or renamed upstream: the next `brew bundle`
+      fails on them). Counts only; the missing names go to stderr, never a label.
+  macos_generation_unactivated
+      1/0 = /run/current-system differs from the toplevel the main checkout evaluates to
+      now (`activate --json`'s runningMatchesFlake, the FD-F check). It compares with
+      the main checkout as it sits, so a main checkout behind origin/main reads 0.
   fleet_gauges_source_errors{source}
       Errors per source family, 0 included for every family in SOURCES, so a source
       that recovers reads 0 instead of keeping its last bad value.
@@ -145,7 +154,8 @@ by GH_TOKEN_OWNERS (same order; an owner without a token is not probed). Scope, 
 GH_ORGS, GH_USERS, SD_RELEASE_REPO (owner/repo), LAUNCHD_DOCTOR (an executable path),
 DOCTOR_REPORT_DIR (the doctors' state dir), UNPUSHED_REPORT (an executable path), CLAUDE_ARCHIVE_STATUS (a path), EGRESS_WIREPROXY (a JSON object, instance
 -> {mode, url}), EGRESS_MAIL_CLOAK_CONFIG (a path), WG_EGRESS (a JSON object, consumer -> mode), WG_LEASE_SLOTS (an integer),
-AGENIX_SECRETS_DIR (a path) and CURL (an executable).
+AGENIX_SECRETS_DIR (a path), BREW and ACTIVATE (executable paths), BREW_DECLARED (a JSON
+object, kind -> names) and CURL (an executable).
 Prints counts only; never a token.
 """
 
@@ -168,7 +178,13 @@ SD_RELEASE_REPO = os.environ.get("SD_RELEASE_REPO", "")
 ALERT_KINDS = ["dependabot", "code-scanning", "secret-scanning"]
 # Every source family fail() can name; each gets a fleet_gauges_source_errors point.
 SOURCES = ["grafana", "grafana-exposure", "cloudflare", "github", "time-machine", "terranix-drift", "healthchecks", "launchd-doctor", "doctors",
-           "orphans", "egress", "unpushed", "claude-archive", "wg-egress", "agenix", "drive-organize"]
+           "orphans", "egress", "unpushed", "claude-archive", "wg-egress", "agenix", "drive-organize", "brew", "activate"]
+# brew's "no such name" errors (measured 2026-12-28, Homebrew 5): a cask says "No Cask with
+# this name exists" / "is unavailable", a formula "No available formula with the name".
+BREW_UNKNOWN = re.compile(r"No Cask with this name|is unavailable|No available formula")
+# Where upstream Nix (ADR-018) and the system profile put `nix`, for activate --json's eval:
+# a launchd agent's PATH need not carry either.
+NIX_PATH_DIRS = "/run/current-system/sw/bin:/nix/var/nix/profiles/default/bin"
 # A PR is "unarmed" only past the arming schedule: the shared arm-dependabot workflow
 # runs every 6 h, so 8 h leaves one missed tick of slack.
 UNARMED_AFTER_H = 8
@@ -1003,6 +1019,73 @@ def push():
         return resp.status
 
 
+def brew_missing(kind, names, run):
+    """The declared `kind` names brew no longer knows. `run(kind, names)` -> (rc, stderr).
+    One batch call; brew fails the WHOLE batch on one unknown name, with no JSON (measured
+    2026-12-28), so only a failed batch is retried per name. A per-name failure whose
+    stderr is not brew's "no such name" message is an error, never a missing count."""
+    if not names:
+        return []
+    rc, _ = run(kind, names)
+    if rc == 0:
+        return []
+    missing = []
+    for name in names:
+        rc, err = run(kind, [name])
+        if rc == 0:
+            continue
+        if not BREW_UNKNOWN.search(err or ""):
+            raise RuntimeError(f"brew info --{kind} {name}: exit {rc}")
+        missing.append(name)
+    return missing
+
+
+def brew_existence():
+    exe, declared = os.environ.get("BREW"), os.environ.get("BREW_DECLARED")
+    if not exe or not declared:
+        return
+
+    def run(kind, names):
+        p = subprocess.run([exe, "info", "--json=v2", f"--{kind}", *names], capture_output=True,
+                           text=True, timeout=300, env={**os.environ, "HOMEBREW_NO_AUTO_UPDATE": "1"})
+        return p.returncode, p.stderr
+
+    try:
+        decl = json.loads(declared)
+        for kind in ("formula", "cask"):
+            names = decl.get(kind, [])
+            missing = brew_missing(kind, names, run)
+            gauge("brew_declared_total", len(names), kind=kind)
+            gauge("brew_declared_missing", len(missing), kind=kind)
+            if missing:
+                print(f"fleet-gauges: brew: declared {kind} no longer available: {' '.join(missing)}", file=sys.stderr)
+    except Exception as e:  # noqa: BLE001
+        fail("brew", e)
+
+
+def unactivated_point(status):
+    """1 = the running system is not what the main checkout evaluates to; 0 = it is. A null
+    runningMatchesFlake (no flake link, or the evaluation failed) is an error, never a 0."""
+    match = status.get("runningMatchesFlake")
+    if match is None:
+        raise RuntimeError("activate --json: runningMatchesFlake is null")
+    return 0 if match else 1
+
+
+def macos_generation():
+    exe = os.environ.get("ACTIVATE")
+    if not exe:
+        return
+    try:
+        env = {**os.environ, "PATH": NIX_PATH_DIRS + ":" + os.environ.get("PATH", "")}
+        p = subprocess.run([exe, "--json"], capture_output=True, text=True, timeout=600, env=env)
+        if p.returncode != 0:
+            raise RuntimeError(f"activate --json: exit {p.returncode}")
+        gauge("macos_generation_unactivated", unactivated_point(json.loads(p.stdout)))
+    except Exception as e:  # noqa: BLE001
+        fail("activate", e)
+
+
 def errors_by_family(errs):
     # One point per `source` label: several "github:<owner>:<kind>" errors share the
     # label "github", and duplicate label sets in one push make Mimir reject all of it.
@@ -1029,6 +1112,8 @@ def main():
     wg_and_agenix()
     wg_lease()
     egress()
+    brew_existence()
+    macos_generation()
     save_streaks()
     doctors()
     by_family = errors_by_family(errors)

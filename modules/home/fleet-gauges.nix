@@ -30,6 +30,10 @@ let
     .${c.listener.kind} or null;
   # agenix's generation link: present when the host decrypts anything at all.
   agenixSecretsDir = if (osConfig.age.secrets or { }) != { } then osConfig.age.secretsDir else null;
+  # nix-darwin's homebrew module (pinned modules/homebrew.nix: `prefix`, and `brews` /
+  # `casks` coerced to submodules carrying `name`): the declared names, never a hand list.
+  hb = osConfig.homebrew or null;
+  hbOn = hb != null && hb.enable;
   pkg = pkgs.callPackage ../../packages/fleet-gauges.nix {
     homeProfileDir = config.home.profileDirectory;
     items = import ../_lib/keychain-items.nix;
@@ -68,6 +72,17 @@ let
     # S_od, the one source of the slot count (wg-lease is built from the same value).
     wgLeaseSlots = if wgOn then lib.max 0 wg.derived.S_od else null;
     inherit agenixSecretsDir;
+    brewBin = if hbOn then "${hb.prefix}/bin/brew" else null;
+    brewDeclared =
+      if hbOn then
+        {
+          formula = map (b: b.name) hb.brews;
+          cask = map (c: c.name) hb.casks;
+        }
+      else
+        null;
+    # The same derivation modules/home/default.nix installs as `activate`; darwin only.
+    activate = if pkgs.stdenv.hostPlatform.isDarwin then pkgs.callPackage ../../packages/activate.nix { } else null;
     inherit (cfg)
       mailCloakConfig
       cloudflareItems
