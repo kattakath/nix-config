@@ -215,7 +215,9 @@ jobs:
   # keep fork-safe, for the same one push).
   hook-types-sdk:
     needs: lockfile
-    runs-on: ubuntu-24.04
+    # The flake exports aarch64 outputs only, so `nix run` needs an aarch64-linux runner
+    # (on ubuntu-24.04 the app does not exist: run 52404258069).
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     steps:
       - id: app-token
