@@ -245,9 +245,10 @@ gmail-filters download   # re-import the live filters; refuses to overwrite with
 
 - **Edit the Drive file, then `diff`, then `apply`.** Imported 2026-11-03, and the first diff
   read clean.
-- **Not in the daily drift check.** `gmailctl diff` exits 0 whether or not it prints changes,
-  and that check classes tofu's `-detailed-exitcode`. Adding Gmail means a `--exit-code`-style
-  shim. For now, run `diff` by hand.
+- **In the daily drift check** as the `gmail-filters` stack (`gmail-filters-plan`). `gmailctl
+  diff` exits 0 either way, so the plan maps non-empty output to drift (2) and a gmailctl
+  failure to an error, never drift (`checks.<system>.gmail-filters-plan`). An expired token
+  or a deleted OAuth client therefore pings the drift heartbeat's `/fail` daily.
 - **New Mac:** recreate the symlink to the Drive folder, then `gmail-filters login`.
 
 ---

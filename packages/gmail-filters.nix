@@ -136,4 +136,33 @@ writeShellApplication {
       GMAIL_FILTERS_CLIENT_SECRET=GMAIL_OAUTH_CLIENT_SECRET \
       -- ${run}/bin/gmail-filters-run "$@"
   '';
+  # `gmail-filters-plan`: the daily terranix-drift run's view of the filters (packages.nix
+  # exposes it under that name; terranix-drift plans every `*-plan` package). It keeps
+  # tofu's -detailed-exitcode contract: 0 no change, 2 drift, anything else an error.
+  # gmailctl 0.13.0's `diff` has no exit-code flag and returns 0 either way
+  # (cmd/gmailctl/cmd/diff_cmd.go: `fmt.Print(diff); return nil`), and an empty diff
+  # prints nothing (internal/engine/apply ConfigDiff.String joins no section), so
+  # non-empty output IS drift. The diff goes to stdout, which terranix-drift keeps in its
+  # 0600 per-stack log, never the summary. The args it passes are tofu's; ignored here.
+  passthru.plan = writeShellApplication {
+    name = "gmail-filters-plan";
+    text = ''
+      if ! out=$(${run}/bin/gmail-filters-run diff); then
+        echo "gmail-filters-plan: gmailctl diff failed; not drift (an error)" >&2
+        exit 1
+      fi
+      if [ -n "$out" ]; then
+        printf '%s\n' "$out"
+        echo "gmail-filters-plan: the live Gmail filters or labels differ from config.jsonnet (gmail-filters apply)" >&2
+        exit 2
+      fi
+      echo "gmail-filters-plan: no changes"
+    '';
+    # The Keychain item NAMES terranix-drift hands this plan through `secret exec`, the
+    # same two the interactive wrapper above names.
+    passthru.terranixDriftEnv = {
+      GMAIL_FILTERS_CLIENT_ID = "GMAIL_OAUTH_CLIENT_ID";
+      GMAIL_FILTERS_CLIENT_SECRET = "GMAIL_OAUTH_CLIENT_SECRET";
+    };
+  };
 }
