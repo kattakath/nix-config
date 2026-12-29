@@ -229,3 +229,36 @@ Dependabot's 7-day cooldown (`cooldown.default-days: 7`).
 - Stop rule: not met (rows fail, and 28 new findings), so iteration 3 runs (cap 4).
 - From iteration 3, the pass test counts only rows that HEAD can fix: history, not-yet-due and
   operator-runtime rows (a login, a Drive filing) are reported next to the score, not in it.
+
+### Iteration 3 (subject e4a33efa, scored 2026-12-29)
+
+Method: 6 lanes, none nested (rc-nc, rc-rest, rt1, rt2, nw, hy). The diff runs from each repo's
+iteration-2 head to its head now (15 commits in 4 repos). Rows citing a changed file in ANY repo
+were rechecked (101 carry became 62 after a cross-repo pass). B5 and B7 score the persisted cohorts.
+Rows a repo change cannot fix (operator, session or harness runtime; kept passes; FD-D rows that
+mirror d2 rows) are counted beside the score, not in it.
+
+| # | Iteration 3 | Pass? |
+|---|---|---|
+| B1 | fleet-doctor 2; hygiene 2 (3 new, all NH-A-map-drift for paths this round added) | no |
+| B2 | FD 3 new / 16 persisting / 2 resolved; NH 3 new / 22 persisting / 8 resolved (vs iteration 1's run) | no |
+| B3 | each named, none counted a pass: the FD-D join lives in the hy lane, not the published fleet-doctor run; NH-X-lock-hand-edit vacuous (0 lock commits); turn-1 tokens not comparable (teammate lanes, not subagents); E6 summary from a6499b55 | yes |
+| B4 | 64 D4 rows open (iteration 2: 65) + 4 open AWAY in the range (all low; 2 more fixed in range). Leak gates clean: gitleaks 0, client literals 0 of 49 | no |
+| B5 | 58 of the 62-row cohort open, +1 new | no |
+| B6 | 0 | yes |
+| B7 | 7 of the 12-row cohort open, +3 new (nw-NEW-19, nw-NEW-20, rc-nc-NEW-01) | no |
+| B8 | gate 46,466 / 46,500 B at the subject (34 B headroom); agent listing −2,714 B | gate yes |
+| B9 | 9 | no |
+| B10 | 48 distinct open `NEW:` slugs (iteration 2: 59) | no |
+
+- HEAD-fixable open: 176 (nix-config 70, skills 41, nix-apify 11, scrape-harness 10, .github 7).
+  Beside the score: operator-runtime 17, session-transient 9, harness 1, kept passes 3, FD-D mirrors 21,
+  not-yet-due 9, accepted 5, history 1.
+- D5 shape: 136/152 under the cooldown rule (115 by iteration 2's method; no cell moved at HEAD).
+  The v1.2.1 pins become due 2026-12-29T20:40Z.
+- New findings: 14, of which 2 were fixed in the range.
+- Landed after the freeze (scored in iteration 4): 7d9d7af5 (rc-nc-NEW-01: the hook builds the 109
+  linux checks), 8e46b854 and bf389566 (always-loaded 45,392 / 46,400 B, the cap ratcheted by the
+  operator), the main checkout fast-forwarded (rt1-NEW-11/12), and repo-kit 58f420c (nw-NEW-19/20).
+  free-rag PR #7 (nw-NEW-21) waits for the operator's merge.
+- Stop rule: not met (rows fail, 14 new findings). Iteration 4 is the last (cap 4).
