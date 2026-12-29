@@ -72,7 +72,7 @@ jobs:
           KEY: ${{ secrets.CI_BOT_APP_PRIVATE_KEY }}
         run: test -n "$KEY" || { echo "::error::CI_BOT_APP_PRIVATE_KEY is empty"; exit 1; }
       - id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.CI_BOT_CLIENT_ID }}
           private-key: ${{ secrets.CI_BOT_APP_PRIVATE_KEY }}
@@ -142,7 +142,7 @@ jobs:
           echo "grok-stable: $state: $body"
           { echo "state=$state"; echo "body=$body"; } >>"$GITHUB_OUTPUT"
       - name: Keep one issue in step with grok's stable channel
-        uses: kattakath/.github/actions/issue-keeper@c3ee8525c92805251696f4c38c774cc3fc73054e # v1.2.1
+        uses: kattakath/.github/actions/issue-keeper@7a1872e4b244b0b47fbe032c89cdef7536e5d203 # v1.4.2
         with:
           title: "grok: xAI stable is ahead of the fleet's grok-build"
           state: ${{ steps.decide.outputs.state }}
@@ -187,7 +187,7 @@ jobs:
           esac
           { echo "state=$state"; echo "body=$body"; } >>"$GITHUB_OUTPUT"
       - name: Keep one issue in step with the cloud preset
-        uses: kattakath/.github/actions/issue-keeper@c3ee8525c92805251696f4c38c774cc3fc73054e # v1.2.1
+        uses: kattakath/.github/actions/issue-keeper@7a1872e4b244b0b47fbe032c89cdef7536e5d203 # v1.4.2
         with:
           title: "asb: Claude Code's cloud allowed-domains list moved"
           state: ${{ steps.decide.outputs.state }}
@@ -200,7 +200,7 @@ jobs:
 
   lockfile:
     needs: scan
-    uses: kattakath/.github/.github/workflows/update-flake-lock.yml@f56c639850e886603466e77e90d0fb28bc701ee8 # v1.2.4
+    uses: kattakath/.github/.github/workflows/update-flake-lock.yml@7a1872e4b244b0b47fbe032c89cdef7536e5d203 # v1.4.2
     with:
       client-id: ${{ vars.CI_BOT_CLIENT_ID }}
       # Held back: scan's list (the `marketplaces` job's human-review PR). nixos-hardware
