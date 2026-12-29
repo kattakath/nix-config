@@ -71,6 +71,7 @@ let
     gcpBudgetAmount
     gcpBudgetCurrency
     gcpAutomationServiceAccount
+    gcpDriveCriticalReader
     addonGcpProjectId
     gcpProjectId
     gcpProjectNumber
@@ -1288,6 +1289,7 @@ let
             stateBucket = gcpStateBucket;
             stateBucketLocation = gcpStateBucketLocation;
             rollupRepo = "${orgName}/${repoName}";
+            driveCriticalReader = gcpDriveCriticalReader;
             inherit rollupWriterAccountId wsDomainAdminAccountId;
           };
         }

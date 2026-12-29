@@ -41,6 +41,9 @@
   rollupWriterAccountId,
   # The Chrome-policy account's id; modules/parts/terranix.nix also builds its email from it.
   wsDomainAdminAccountId,
+  # The drive-critical reader's email (config.fleet.gcpDriveCriticalReader); the Mac's
+  # agent is handed the same spelling by modules/parts/hosts.nix.
+  driveCriticalReader,
   ...
 }:
 let
@@ -92,7 +95,8 @@ let
     # Operator-enabled by hand (2026-09-21 .. 10-31) for Workspace work outside this repo,
     # and kept on by choice when the workspace-mcp plugins were removed (2026-11-07).
     # No code here calls them; declared so the project's live API set is reproducible.
-    "drive.googleapis.com" = "operator Workspace use (Drive API), kept on by choice";
+    "drive.googleapis.com" =
+      "operator Workspace use (Drive API), and the drive-critical reader's rclone pull (below)";
     "tasks.googleapis.com" = "operator Workspace use (Tasks API), kept on by choice";
     "chat.googleapis.com" = "operator Workspace use (Chat API), kept on by choice";
     "people.googleapis.com" = "operator Workspace use (People API), kept on by choice";
@@ -368,6 +372,27 @@ in
   # the Chrome policy lane off without touching the Admin console.
   resource.google_service_account_iam_member.operator_token_creator_ws = {
     service_account_id = "\${google_service_account.ws_domain_admin.name}";
+    role = "roles/iam.serviceAccountTokenCreator";
+    member = "user:${operatorAccount}";
+  };
+
+  # ---- The drive-critical reader (cloud-storage plan Step 3, 2026-12-29) -------
+  # The Mac's monthly off-Google snapshot of the critical Drive folders
+  # (modules/home/claude-state-archive.nix) reads Drive as THIS account, never as the
+  # operator. Its power is Drive-side only: the operator shares the listed folders with it
+  # as Viewer, and it sees nothing else (no project role, no domain-wide delegation, no
+  # key). The token is a 1-hour drive.readonly one minted by impersonation, so there is
+  # nothing to store or rotate. Precedent: grafana-sheets-reader, a Viewer on one Sheet.
+  resource.google_service_account.drive_critical_reader = {
+    project = projectId;
+    account_id = lib.head (lib.splitString "@" driveCriticalReader);
+    display_name = "drive-critical snapshot reader";
+    description = "No keys, no project roles. Viewer on the Drive folders the operator shares with it; impersonated by the operator only (cloud-storage plan Step 3).";
+  };
+
+  # Only the operator mints its token. Revoke THIS to stop the snapshot pulling Drive.
+  resource.google_service_account_iam_member.operator_token_creator_drive_critical = {
+    service_account_id = "\${google_service_account.drive_critical_reader.name}";
     role = "roles/iam.serviceAccountTokenCreator";
     member = "user:${operatorAccount}";
   };
