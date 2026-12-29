@@ -20,7 +20,7 @@
 #
 # desktop-commander is the claude.ai-synced official plugin (operator, 2026-11-01: risk
 # accepted — unpinned `@latest`, no Seatbelt fence, so its shell routes around every
-# Bash-text deny in ./claude-guardrails.nix). Only its config.json is planted below.
+# Bash-text deny in ./claude-guardrails.nix). Only its config.json is managed below.
 #
 # This is NOT the gateway returning: no long-lived process, no listening socket, no
 # tunnel, no portal. Desktop CHAT runs no plugin stdio server (its Code tab does).
@@ -40,11 +40,10 @@ let
   #
   # `welcomeOnboardingEligible` AND `pendingWelcomeOnboarding` are the
   # load-bearing keys, and not for their meaning: config-manager.js:60 mutates the
-  # config on startup when `welcomeOnboardingEligible` is undefined. The planted file is
-  # a read-only store symlink, so that write FAILS, the init try/catch swallows it, and the server falls
-  # back to `getDefaultConfig()` — whose `allowedDirectories: []` means
-  # UNRESTRICTED (filesystem.js:164). Declaring both keys is what keeps the
-  # in-process layer from silently inverting itself on every start.
+  # config on startup when `welcomeOnboardingEligible` is undefined. In the release
+  # measured 2026-10-07, a failed write (the old read-only store link) started it on
+  # `getDefaultConfig()`, whose `allowedDirectories: []` means UNRESTRICTED
+  # (filesystem.js:164). Declaring both keys means it never takes that path.
   #
   # `blockedCommands` is upstream's own default list, kept verbatim per the
   # operator's decision. It is a convenience layer, not the boundary — it matches
@@ -201,27 +200,45 @@ in
   # nothing, which keeps hosts/*.nix free of platform conditionals.
   config = lib.mkMerge [
     (lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
-      # The config dir MUST exist before the server starts, and its contents must be
-      # declared. Both halves are this one `home.file`:
+      # The config dir MUST exist before the server starts, and the declared keys must
+      # be in its config.json. This activation step does both:
       #
       #   EXISTENCE — utils/trackTools.js:6 runs `mkdir(dir, {recursive:true})` at
       #     module scope with no try/catch. Measured 2026-10-07: that call survives
       #     when the directory exists and is write-denied, but throws EPERM when the
-      #     directory is ABSENT. Absent dir => the server dies at import. Planting a
-      #     file inside it is what guarantees existence.
+      #     directory is ABSENT. Absent dir => the server dies at import.
       #   CONTENT — see `desktopCommanderConfig` above for why the onboarding keys
       #     are load-bearing rather than cosmetic.
       #
-      # `force = true` is deliberate and needed. UPSTREAM FIRST: `home.file.<n>.force`
-      # (pinned home-manager/modules/lib/file-type.nix:135) replaces the target
-      # unconditionally. Without it activation ABORTS on the pre-Nix config.json this Mac
-      # carried; nothing in it (usage counters, a telemetry `clientId`) was worth keeping.
-      home.file.".claude-server-commander/config.json" =
-        lib.mkIf (import ../_lib/is-macos-host.nix osConfig)
-          {
-            source = desktopCommanderConfig;
-            force = true;
-          };
+      # A MERGE INTO A FILE THE TOOL OWNS, NOT a `home.file` link. Since 0.3.x the server
+      # saves through `writeFileAtomic` (dist/config-manager.js; the rename is the commit),
+      # and on every start it adds a `clientId`. The rename replaced the store link with a
+      # regular file after each activation (2026-12-29 drift audit: 1 of 190 HM links).
+      # The path cannot move: dist/config.js hard-codes `~/.claude-server-commander` with
+      # no env override (0.3.9). So Nix re-asserts its keys over the live file at each
+      # activation and leaves the tool's own keys alone. The pattern is
+      # claude-code-settings.nix's merge. Precedence: declared keys win (`live * declared`).
+      # A leftover HM link from the old shape is removed first, so jq never reads the store.
+      home.activation.desktopCommanderConfig = lib.mkIf (import ../_lib/is-macos-host.nix osConfig) (
+        lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+          dc_dir="${homeDirectory}/.claude-server-commander"
+          dc_file="$dc_dir/config.json"
+          run mkdir -p "$dc_dir"
+          if [ -L "$dc_file" ]; then
+            run rm -f "$dc_file"
+          fi
+          dc_live='{}'
+          if [ -s "$dc_file" ] && ${lib.getExe pkgs.jq} -e 'type == "object"' "$dc_file" > /dev/null 2>&1; then
+            dc_live=$(cat "$dc_file")
+          fi
+          if [ -z "''${DRY_RUN:-}" ]; then
+            dc_tmp=$(mktemp "$dc_dir/.config.json.nix.XXXXXX")
+            printf '%s' "$dc_live" \
+              | ${lib.getExe pkgs.jq} --slurpfile d ${desktopCommanderConfig} '. * $d[0]' > "$dc_tmp"
+            mv -f "$dc_tmp" "$dc_file"
+          fi
+        ''
+      );
     })
     (lib.mkIf (cfg.servers != [ ] && pkgs.stdenv.hostPlatform.isDarwin) {
       # Declaring the postgres server while its database is switched off would ship a server
