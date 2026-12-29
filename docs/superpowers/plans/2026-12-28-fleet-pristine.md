@@ -166,6 +166,13 @@ local D6 baseline, as data only.
 - **scrape-harness history scrub (operator: always accept residue, never a Support ticket):**
   17 `refs/pull/*` heads and the 14 old hit commits they reach; 0 forks. The backup lives in a
   private repo.
+- **Iteration-2 operator round (live, 2026-12-29):**
+  - **History**, accepted: 6 commit messages that misdescribe their change. agentic-jobseek
+    93f5e90d, 99bac61d, f459ffd2, 9a43b22d; nix-apify 3cc5abba, 3baf9ea5. Only a rewrite could fix
+    them, so they sit with the 228 AI-trailer commits.
+  - **Unwatched lock bumps**, accepted: skills, agentic-jobseek and scrape-harness have no
+    heartbeat. hc-checks is at the free plan's 20/20 cap; a failed bump run still shows in
+    fleet-doctor's red-CI check.
 
 ## 7. Iterations (Phase C)
 
@@ -214,3 +221,5 @@ Dependabot's 7-day cooldown (`cooldown.default-days: 7`).
 - Correction: iteration 1's 7 "behind repo-kit v1.1.0" rows were scored against a tag cut 5 minutes
   before b7c77220, so under the cooldown rule they were not due.
 - Stop rule: not met (rows fail, and 28 new findings), so iteration 3 runs (cap 4).
+- From iteration 3, the pass test counts only rows that HEAD can fix: history, not-yet-due and
+  operator-runtime rows (a login, a Drive filing) are reported next to the score, not in it.
