@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# ci-land's repo check (ci-watch's ci-land runs `.ci-land/check <changed files>` before the leak
+# gates). It runs THE SUITE on BOTH systems, so a check that only CI used to run (an aarch64-linux
+# check over a generated span, say) fails here before the push, not on main. Fleet audit nw-NEW-01:
+# 4 REDs in one day came from checks no local step ran.
+#
+# Cost, measured 2026-12-29 at 43ae89bc with a warm store: 50 s, exit 0. Unchanged checks are
+# store hits, so the time grows only with what the change touches; aarch64-linux builds run on
+# nix.linux-builder.
+#
+# Known gap: the evaluator still runs on darwin. An eval that differs on Linux (glibc regcomp
+# rejecting a builtins.match regex that darwin's libc accepts) is still caught only by CI. Land
+# such a change by the PR lane, or in a Linux evaluator.
+# Rejected: building a changed-file -> check map. It would be a second copy of each check's
+# inputs, which Nix already tracks.
+set -euo pipefail
+[ "$#" -gt 0 ] || exit 0
+exec nix flake check --all-systems
