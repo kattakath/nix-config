@@ -479,6 +479,12 @@ in
     # -> the archive's Drive folder (docs/new-mac-runbook.md; mark it Online only). The work profile rides
     # under the dated exception in modules/home/claude-state-archive.nix.
     local.claudeStateArchive.enable = true;
+
+    # The off-Google copy of the critical Drive folders: a monthly age-encrypted snapshot
+    # into iCloud Drive, keep-2, checked daily at 04:30 (modules/home/claude-state-archive.nix).
+    # Needs the two hand-placed links drive-critical-include / drive-critical-dest and the
+    # folders shared with the reader account (docs/new-mac-runbook.md).
+    local.driveCritical.enable = true;
   };
 
   # ---- OpenDesign: kill the in-app self-updater --------------------------------

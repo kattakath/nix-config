@@ -27,9 +27,13 @@
   age-plugin-yubikey,
   zstd,
   gnutar,
+  rclone,
   # The rendered JSON config (a path), or null: the bare package then needs --config and
   # refuses to run without it, so it never chooses a tree by itself.
   archiveConfig ? null,
+  # The command's name. A snapshot set gets its own (drive-critical), so its `--accept`
+  # reads as what it is and two instances can share home.packages.
+  name ? "claude-state-archive",
 }:
 let
   script = writers.writePython3Bin "claude-state-archive-run" {
@@ -43,7 +47,7 @@ let
   ) "--config ${writeText "claude-state-archive.json" (builtins.toJSON archiveConfig)}";
 in
 writeShellApplication {
-  name = "claude-state-archive";
+  inherit name;
   # GNU tar, not bsdtar: --null -T - --no-recursion --ignore-failed-read, and the restore's
   # --keep-newer-files (docs/new-mac-runbook.md).
   runtimeInputs = [
@@ -51,6 +55,8 @@ writeShellApplication {
     age-plugin-yubikey
     zstd
     gnutar
+    # A snapshot set's source (a local tree or Drive); the sealed+MTD profiles never call it.
+    rclone
   ];
   text = ''
     exec ${script}/bin/claude-state-archive-run ${cfgArg} "$@"
