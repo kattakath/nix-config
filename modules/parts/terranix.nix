@@ -245,14 +245,13 @@ let
   # skill). It is the FIRST line of each wrapper's text, so --help prints and exits 0 before any
   # credential check, tofu call or state directory is touched. Checked by
   # checks.<system>.cli-contract (static) and checks.<system>.terranix-help (it runs --help).
-  tofuHelp =
-    name:
+  # `state` is the builder's to say: mkGcpFoundationTofu passes "local, on purpose" (that
+  # stack creates the bucket every other backend lives in); every other wrapper has a GCS backend.
+  tofuHelp = tofuHelpWithState "its GCS backend";
+  tofuHelpWithState =
+    state: name:
     let
       action = nixpkgs.lib.last (nixpkgs.lib.splitString "-" name);
-      # gcp-foundation is the one stack whose state is LOCAL on purpose (it creates the bucket
-      # every other backend lives in).
-      state =
-        if nixpkgs.lib.hasPrefix "gcp-foundation-" name then "local, on purpose" else "its GCS backend";
     in
     ''
       case "''${1:-}" in
@@ -1315,7 +1314,7 @@ let
         pkgs.jq
       ];
       text = ''
-        ${tofuHelp name}
+        ${tofuHelpWithState "local, on purpose" name}
         adc="''${GOOGLE_APPLICATION_CREDENTIALS:-''${CLOUDSDK_CONFIG:-$HOME/.config/gcloud}/application_default_credentials.json}"
         if [ ! -f "$adc" ]; then
           echo "ERROR: no Application Default Credentials at $adc" >&2
