@@ -328,7 +328,7 @@ them. The hosting/publishing columns are dead.
 | `cloudflare-docs` | Cloudflare documentation search |
 | `cloudflare` | Cloudflare API; needs a one-time browser login and fails gracefully headless |
 | `apify` | Apify Store's ready-made scraper/crawler Actors, run **LOCALLY** via `@apify/actors-mcp-server`, authenticated by an `APIFY_TOKEN` read from the Keychain at launch. Switched 2026-08-19 from the hosted `mcp.apify.com` OAuth bridge, which never completed its interactive login under the headless launchd gateway; a missing token warns but does not dark the gateway |
-| ~~`macos-automator`~~ | **MOVED 2026-10-01** to the `mac-app-send` plugin (#657, final mover). The Accessibility (TCC) grant carried — TCC scopes it to `/usr/bin/osascript`, not the parent. The preflight probe in `mcp.nix` stays. Was: AppleScript/JXA automation — needs a one-time macOS Accessibility (TCC) grant, see [`osascript-accessibility-tcc.md`](osascript-accessibility-tcc.md) |
+| ~~`macos-automator`~~ | **MOVED 2026-10-01** to the `mac-app-send` plugin (#657, final mover). The Accessibility (TCC) grant carried, because TCC charges it to the responsible app that launched the session (corrected 2026-12-29: it is not scoped to `/usr/bin/osascript`). The preflight probe in `mcp.nix` stays. Was: AppleScript/JXA automation — needs a one-time macOS Accessibility (TCC) grant, see [`osascript-accessibility-tcc.md`](osascript-accessibility-tcc.md) |
 | ~~`mobile-mcp`~~ | **MOVED 2026-09-30** to the `android-phone` plugin (#657 batch 1). No longer on the gateway |
 | `postgres` | local Postgres (incl. the RAG store) |
 | `wordpress` | docdyhr/mcp-wordpress (pinned) — **CLIENT-SIDE** WordPress admin over a live site's REST API with an Application Password (nothing installed on the site). Creds are Keychain items `mcp:wordpress:wp_url`/`:wp_user`/`:wp_app_password` (renamed from a host-named form 2026-10-20), read BY SERVICE NAME (the `$WP_*` names are only env bindings) and injected by the generated `mkGeneratedStdio` wrapper — `wpMcp` is gone; canonical **www** host required, and the password must be a 24-alphanumeric Application Password, not a login password |
@@ -524,10 +524,9 @@ in a fresh session.
 
 - [`map/claude-code.md`](map/claude-code.md) § **MCP after the gateway** — the LIVE architecture. Start there,
   not here.
-- [`osascript-accessibility-tcc.md`](osascript-accessibility-tcc.md) — **still accurate.** The
-  one-time Accessibility (TCC) grant `macos-automator` needs; TCC scopes it to
-  `/usr/bin/osascript`, not to the parent, which is why it carried unchanged when that server
-  moved to the `mac-app-send` plugin.
+- [`osascript-accessibility-tcc.md`](osascript-accessibility-tcc.md) — the one-time
+  Accessibility (TCC) grant `macos-automator` needs. TCC charges it to the responsible app
+  (Ghostty, Terminal, Claude Code), not to `/usr/bin/osascript` (corrected 2026-12-29).
 - [`mcp-public-exposure-design.md`](mcp-public-exposure-design.md) — **RETIRED.** The published
   gateway's Cloudflare design; §10 the 2026-09-22 two-proxy collapse, §11 the 2026-09-30 ownership
   split, §12 the teardown.

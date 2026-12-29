@@ -240,6 +240,9 @@ in
       SoftwareUpdate.AutomaticallyInstallMacOSUpdates = true;
       CustomSystemPreferences = {
         "/Library/Preferences/com.apple.SoftwareUpdate" = {
+          # softwareupdated drops this key from the plist after activation writes it.
+          # The live state is read with `softwareupdate --schedule`, never this key
+          # (docs/macos-settings-surface.md §7, wall 8).
           AutomaticCheckEnabled = true;
           AutomaticDownload = true;
           CriticalUpdateInstall = true; # security responses + system files

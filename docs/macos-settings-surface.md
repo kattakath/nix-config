@@ -429,6 +429,15 @@ already an activation no-op: its target still exists and already holds
    still be ignored. Mandatory needs an MDM-installed `/Library/Managed Preferences` plist and
    padlocks the setting. Chrome ships Google as its default engine, so no search policy is
    declared today; **do not re-attempt** one without reading `chrome://policy` first.
+8. **Keys a system daemon rewrites away — `com.apple.SoftwareUpdate` `AutomaticCheckEnabled`.**
+   Activation writes it to `/Library/Preferences/com.apple.SoftwareUpdate` on every switch.
+   `softwareupdated` then rewrites the plist WITHOUT it: on 2026-12-29 the plist mtime was 7 min
+   after the 16:47 activation, and `defaults read … AutomaticCheckEnabled` said *Could not find
+   key*. The sibling keys (`AutomaticDownload`, `CriticalUpdateInstall`, `ConfigDataInstall`)
+   survived. The setting itself held: `softwareupdate --schedule` printed *Automatic checking
+   for updates is turned on*. So the key stays declared (it converges a reset Mac), and **the
+   live check reads `softwareupdate --schedule`, never the key.** A defaults-readback check
+   must list this key as a KNOWN-WALL, not as drift.
 
 ### The "apply immediately" trick
 Many defaults don't take effect until logout/restart (Dock, some keyboard/mouse
