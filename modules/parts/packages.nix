@@ -97,6 +97,20 @@ in
         link-hook-types = pkgs.callPackage ../../packages/link-hook-types.nix {
           hookTypesNodeModules = config.packages.hook-types-node-modules;
         };
+        # `github-repo-entry OWNER/NAME` prints a new fleet repo's repo-settings.nix entry from
+        # the live API. Its keys are the ones EVERY entry carries, derived here, so the schema
+        # has one home (kattakath/.github's new-repo.sh step 4 calls it; fleet audit d3a-09).
+        github-repo-entry = pkgs.callPackage ../../packages/github-repo-entry.nix {
+          keys =
+            let
+              entries = lib.concatMap lib.attrValues (
+                lib.attrValues (import ../../infra/github/repo-settings.nix)
+              );
+            in
+            lib.foldl' (acc: e: lib.intersectLists acc (lib.attrNames e)) (lib.attrNames (
+              lib.head entries
+            )) entries;
+        };
         # Rewrites that tree's SDK pin file to the release built for macos's claude-code;
         # update-flake-lock.yml runs it on every bump PR (#1157).
         hook-types-sdk-sync = pkgs.callPackage ../../packages/hook-types-sdk-sync.nix {
@@ -298,6 +312,11 @@ in
       );
 
       apps = {
+        github-repo-entry = {
+          type = "app";
+          program = "${config.packages.github-repo-entry}/bin/github-repo-entry";
+          meta.description = "Print a fleet repo's infra/github/repo-settings.nix entry from its live REST object";
+        };
         hook-types-sdk-sync = {
           type = "app";
           program = "${config.packages.hook-types-sdk-sync}/bin/hook-types-sdk-sync";
