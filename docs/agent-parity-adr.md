@@ -1,6 +1,10 @@
 # ADR-024: Agent parity, P1 — Grok Build enforces the fleet's guard layer from the one source
 
-**Status: ACCEPTED 2026-12-10, P1 implemented.** Design (approved by the operator 2026-12-10):
+**Status: ACCEPTED 2026-12-10, P1 implemented. P2 in part:** its Grok sandbox globs are
+ADR-025's Phase 2 (`fleet-guard` profile and env policy, ACTIVE); the secret loader and the
+pinned git hooks (P2-B, a separate plan) have no landed record. **P3 not started:** ADR-025
+defers Qwen and Antigravity to the next programme and re-evaluates rulesync there; ADR-007 § 4
+closes wrapping Antigravity's login on licensing. Design (approved by the operator 2026-12-10):
 [`superpowers/specs/2026-12-10-agent-parity-design.md`](superpowers/specs/2026-12-10-agent-parity-design.md).
 The design names this record ADR-008; that number was already taken
 ([`declarative-plugin-floor-adr.md`](declarative-plugin-floor-adr.md)), so it is ADR-024.

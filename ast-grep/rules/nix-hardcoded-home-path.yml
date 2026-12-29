@@ -55,8 +55,9 @@ severity: error
 # The hook is not in this tree: it arrives as a PLUGIN hook from `nix-flake-kit`
 # in kattakath/skills (CLAUDE.md § Hooks — deliberately not re-added here, or it
 # would fire twice). This file records no sync status; read the hook's own
-# `scripts/nix-home-path-lint.js` (`HOME_PATH`, `EXEMPT_USER`, its "Last synced"
-# header) for that.
+# `scripts/nix-home-path-lint.js` (`HOME_PATH`, its "Last synced" header) for that.
+# To change the exempt names, edit this rule's exemption regex: the hook reads them
+# from NIX_HOME_PATH_EXEMPT_USERS in modules/home/default.nix, never from its own file.
 # TERMINATOR, not a literal trailing slash (fixed 2026-09-16). The old pattern
 # required a `/` AFTER the user segment, so a path that ENDS at the home
 # directory slipped through both this rule and the companion hook — and the one

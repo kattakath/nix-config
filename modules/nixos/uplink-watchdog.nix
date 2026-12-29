@@ -194,8 +194,7 @@ let
             ip route del default via "$rgw" dev ${cfg.wiredInterface} metric ${toString cfg.demotedMetric} 2>/dev/null || true
           fi
         fi
-        # WHY THE GUARD — and what the old form ACTUALLY cost. The record here was
-        # OVERSTATED by #717 and is corrected (2026-10-02).
+        # WHY THE GUARD — and what the unguarded form costs.
         #
         # `writeShellApplication` bakes `set -euo pipefail`, so before this guard a failing
         # `cmp` or `install` aborted restore() BEFORE `set_state normal`. That is the whole
@@ -204,8 +203,8 @@ let
         # FROZE in that state — so step 1, the hotspot grab that is the only way back to this
         # host once the house uplink is dead, never ran again.
         #
-        # IT DID NOT STRAND THE HOST WITH NO DEFAULT ROUTE, which #717's title and body
-        # claimed. Two reasons, both readable in the pre-#717 revision:
+        # IT DID NOT STRAND THE HOST WITH NO DEFAULT ROUTE. Two reasons, both readable in
+        # the pre-#717 revision:
         #   * the route re-add was restore()'s FIRST statement and ended in `|| true`, so it
         #     was always reached and could not abort the function. Never the casualty.
         #   * step 2 deleted only the WIRED leg. dhcpcd's wlan0 default route (metric 3003,
@@ -220,7 +219,7 @@ let
         # Measured 2026-10-01, standalone, both directions: the old form exits 1 with no
         # `set_state` reached when $WPA_CARD is absent; this form reaches `STATE=normal`,
         # exit 0 — and still copies the card when it IS readable, so the restore it exists
-        # for is not weakened. That measurement holds; only its consequence was mis-stated.
+        # for is not weakened.
         #
         # `cmp -s` is the second trap, not just `install`: an unreadable source makes cmp
         # ERROR, which makes `! cmp` TRUE, so it entered the branch precisely when it

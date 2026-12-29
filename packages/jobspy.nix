@@ -6,8 +6,7 @@
 # pinned from Nix; python-jobspy is fetched by uv at first run (cached after) — the same
 # runtime-fetch model the uvx MCP servers use.
 #
-# NOT "reproducible per-invocation" — an earlier version of this comment claimed that and
-# it was wrong (corrected 2026-09-06): the `--with python-jobspy` below carries no version
+# NOT reproducible per invocation: the `--with python-jobspy` below carries no version
 # constraint, so uv resolves whatever is current.
 #
 # AND NOT nixpkgs' `python3Packages.python-jobspy`, which does exist. Deliberately floating instead: a scraper is pinned against SITE HTML,
