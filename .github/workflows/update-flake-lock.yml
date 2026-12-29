@@ -208,8 +208,10 @@ jobs:
       # until a hand edit). pre-land runs on the bump branch and pushes with the App token
       # BEFORE `land` arms the PR; a job after the reusable lost that race, because GitHub
       # refuses a push to a PR in the merge queue (run 52404729504, GH006).
-      pre-land-run: nix run .#hook-types-sdk-sync
-      pre-land-commit-msg: "packages: hook-types pins the claude-agent-sdk release for the bumped claude-code"
+      # dependabot-generate re-renders .github/dependabot.yml from the bumped repo-kit, or
+      # dependabot-drift goes red on the bump (repo-kit v1.3.0 template does the same).
+      pre-land-run: nix run .#hook-types-sdk-sync && nix run .#dependabot-generate
+      pre-land-commit-msg: "packages, github: hook-types pins the claude-agent-sdk for the bumped claude-code; dependabot.yml re-rendered from repo-kit"
     secrets:
       app-private-key: ${{ secrets.CI_BOT_APP_PRIVATE_KEY }}
       hc-ping-key: ${{ secrets.HC_PING_KEY }}
