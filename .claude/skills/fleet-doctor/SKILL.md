@@ -163,6 +163,11 @@ Findings: any local branch that isn't the default and has no unique commits
 ahead of its remote counterpart → auto-fix (delete). Any branch/worktree
 with unique unmerged commits, or any dirty `git status`, → report only.
 
+"Unique" is by PATCH, not ancestry, the same test `git-tidy` uses: a commit is landed when
+`git -C "$d" cherry "origin/${def:-main}" <branch>` prints it with `-` (its patch is on the
+default branch). A rebased or cherry-picked branch has no ancestor on main but is landed;
+only a `+` line is unique work.
+
 **Beyond the manifest:** this step covers fleet repos only. For EVERY repo under
 `~/Developer` (no-remote repos, unpushed commits per branch and detached worktree, stashes,
 dirty worktrees, remotes that refuse access) run `unpushed-report --json`
