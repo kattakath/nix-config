@@ -3,7 +3,8 @@
 **Status: ACCEPTED 2026-12-10, implementation in progress (Phase 1b: Bash guard ENFORCED, ask
 hooks observe-first; Phase 2 sandbox profile and env policy ACTIVE, probes P15-P17b pass on 1.0.92, P17c passes live (2026-12-21),
 replay baseline blocked; Phase 3 `requirements.toml` ACTIVE, P18 and P19 pass, P20 blocked
-by HTTP 402).** Design
+by HTTP 402). The replay baseline and P20 are PARKED, not open work: both need a paid model
+call. Reopen trigger: the Grok Build balance is funded; then run `GROK_SMOKE_P20=run` and T7.** Design
 (approved by the operator 2026-12-10, decisions D-a..D-h final):
 [`superpowers/specs/2026-12-10-grok-harness-design.md`](superpowers/specs/2026-12-10-grok-harness-design.md).
 Supersedes three calls of [ADR-024](agent-parity-adr.md): "no `requirements.toml`", "guards hold in

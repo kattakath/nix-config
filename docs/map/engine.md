@@ -362,12 +362,13 @@ Capsule README (the why; `ls` the directory for its files): [`modules/features/w
 
 The layer exists for its files' shape rather than their count:
 
-- **`modules/_lib/nix-ld-libraries.nix`** — `pkgs: with pkgs; [ … ]`. **Not a module** — a function
-  returning the nix-ld runtime library list that dynamically-linked NON-Nix binaries (VS Code
-  Server, prebuilt language servers, downloaded toolchains) need. **Two consumers in two
-  different layers:** `modules/nixos/core.nix` (`programs.nix-ld.libraries`) and
-  `packages/devcontainer-image.nix` (`NIX_LD_LIBRARY_PATH`/`LD_LIBRARY_PATH` baked into the
-  distroless image). Widen HERE and both follow.
+- **`modules/_lib/nix-ld-libraries.nix`** — `pkgs -> [ … ]`, the libraries non-Nix binaries
+  (VS Code Server, prebuilt toolchains) need. Read by `modules/nixos/core.nix`
+  (`programs.nix-ld.libraries`) and `packages/devcontainer-image.nix`; widen HERE.
+- **`modules/_lib/fleet-manifest.nix`** — `lib -> { lines, repos }`: fleet-doctor's
+  `fleet-repos.txt`, parsed once for `hosts/macos.nix` and the manifest checks.
+- **`modules/_lib/jobseek-agent.nix`** — the checkout path and PATH tail both agentic-jobseek
+  launchd agents share.
 - **`modules/_lib/secret-read-paths.nix`** — the secret paths no agent may read, as DATA: one
   copy, rendered as Claude's `permissions.deny` globs (`modules/home/claude-guardrails.nix`) and
   read as text by the Bash guard's Rule 1f (all but `readOnlyGlobs`, which only the Read denies render); desktop-commander's Seatbelt renderer

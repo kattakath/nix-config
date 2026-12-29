@@ -377,6 +377,12 @@ The gitleaks config both leak gates read from the repo root: `ci-land`'s pre-pus
 `gitleaks` job. It extends the default ruleset with ONE allowlist (age PUBLIC recipients); the
 measured pass/flag pair to re-run after a gitleaks bump is in its header.
 
+### `.ci-land/check`
+
+The repo's own pre-push check, which `ci-land` runs before its leak gates: the suite evaluated
+on both systems, plus every `checks.aarch64-linux.*` built on the linux-builder. The header
+keeps the measured cost and the one gap, a Linux-only evaluator difference, which only CI catches.
+
 ### `.devcontainer/devcontainer.json`
 
 Points VS Code / Codespaces at the prebuilt devcontainer IMAGE — it builds nothing itself. The
