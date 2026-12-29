@@ -69,7 +69,9 @@ two recovery recipients besides the SSH key:
 
 **The iCloud bootstrap kit holds NO secrets:** a README, the bootstrap one-liner, and where
 each layer restores from. Secret material lives only in Apple Passwords (that identity), on
-the YubiKey, and in GCP Secret Manager. Never put it in iCloud Drive.
+the YubiKey, and in GCP Secret Manager. Never put it in iCloud Drive. The one exception is
+ciphertext to `operatorKeys`: the drive-critical copies in `iCloud Drive/Backups/drive-critical/`
+(§ Hand-placed files), which only those recipients can open.
 
 **Rotating the Passwords identity: keep it off the clipboard.** macOS's "Allow Handoff" switch
 turned itself back ON within minutes, twice, on 2026-12-04, with no click. Each time it had
@@ -258,6 +260,8 @@ is for writing one from scratch.
 | `~/.config/mail-cloak` (a symlink into Drive's `Machine Config`) | the SMTP-egress config: mailboxes and the SOCKS port | **Drive.** No WireGuard conf is read from it: the SMTP proxy is the wg-egress consumer `mail` (agenix role key, `hosts/macos.nix` `local.wgEgress`, ADR-023) |
 | the wg-egress role keys (`secrets/wg-<role>.age`) | private keys | **agenix**, written by the operator with `agenix -e` (`.claude/rules/wg-egress.md`). They come back with the agenix host key; no `~/.config` file and no Drive conf is read by a lane |
 | `~/.config/nix-config/claude-state-archive-dest` (a symlink) | where the Claude archive lands is the operator's Drive | **Drive, a symlink to the FOLDER** `Backups/claude-state`, then mark that folder **Online only** (§ Restoring Claude state). Absent or dangling, the daily archive fails loudly and its freshness alert fires |
+| `~/.config/nix-config/drive-critical-include` (a symlink) | which Drive folders count as critical is the operator's alone | **Drive, a symlink to a FILE** (`Machine Config`): an rclone filter file over the folders shared with the reader account, paths from the share root, e.g. `+ /01/**`, `- /Machine Config/WireGuard/**`, `+ /Machine Config/**`, `- **`. Share each top-level folder it names with `drive-critical-reader@<project>.iam.gserviceaccount.com` as **Viewer** (share a parent, not a same-named subfolder: shares list flat). Absent or dangling, the daily run fails (heartbeat `/fail`) |
+| `~/.config/nix-config/drive-critical-dest` (a symlink) | iCloud's path is the operator's account | **iCloud, a symlink to the FOLDER** `iCloud Drive/Backups/drive-critical` (`~/Library/Mobile Documents/com~apple~CloudDocs/Backups/drive-critical`). Keep-2 monthly copies land there; `drive-critical --verify` re-checks them, `--accept` clears a freeze |
 | `~/.gnupg/gpg.conf` | names the key id, and the public repo must not | **Drive.** `encrypt-to <your fingerprint>` + `default-key <your fingerprint>` — `encrypt-to` makes every message also readable by you later |
 
 ### WireGuard confs — adding and retiring one

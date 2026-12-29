@@ -39,7 +39,7 @@ re-add it.
 this repo (`hosts/macos.nix`, `modules/parts/identity.nix`). The cross-repo pin-bump step
 existed only to serve it and collapsed with it; the letter it held is now **D. Nix-config's
 own hygiene**, and there is no step G. **Host re-activation did NOT collapse** — it is step
-F below. The checklist runs A, B, C, D, E, E2–E21, F.
+F below. The checklist runs A, B, C, D, E, E2–E22, F.
 
 `activate` did NOT go with it. The CLI that was retired was [redacted]'s
 freshness-gated one; this repo grew its own the same day (`packages/activate.nix`,
@@ -1102,6 +1102,44 @@ Measured 2026-12-28: three `REDUNDANT-DENY` lines (one Google Drive connector de
 three repos; kept, see above), no `DEAD-PERMISSION`, and one `DIVERGED-SKILL` (`tick-checklist`,
 2 versions). Report only: a fix is in the owning repo, by its session.
 
+### E22. The off-Google Drive snapshot (macos) — `FD-E22-drive-critical`
+
+The drive-critical set (`modules/home/claude-state-archive.nix`, the snapshot kind) is only as
+good as what a stranger restoring it would find. Report only. Names, counts and exit codes,
+never a token, a file list or the include file's content.
+
+```bash
+cfg="${XDG_CONFIG_HOME:-$HOME/.config}/nix-config"
+for l in drive-critical-include drive-critical-dest; do
+  if [ ! -L "$cfg/$l" ] && [ ! -e "$cfg/$l" ]; then echo "LINK-ABSENT: $l"
+  elif [ ! -e "$cfg/$l" ]; then echo "LINK-DANGLING: $l"
+  else echo "link ok: $l"; fi
+done
+dest=$(cd "$cfg/drive-critical-dest" 2>/dev/null && pwd -P)
+if [ -n "$dest" ]; then
+  [ -f "$dest/../../Bootstrap/README.md" ] && echo "kit ok" || echo "KIT-ABSENT: iCloud Drive/Bootstrap/README.md"
+  echo "copies: $(find "$dest" -maxdepth 1 -name 'drive-critical-*.tar.zst.age' | grep -c '')"
+fi
+# Token: mint one through the agent's own command and DISCARD it; only the exit code is read.
+if command -v drive-critical-token >/dev/null; then
+  if drive-critical-token >/dev/null 2>&1; then echo "token ok"
+  else echo "TOKEN-FAILED (expired ADC, or the token-creator grant is gone)"; fi
+else echo "skipped: drive-critical-token is not on PATH (set not enabled, or not activated)"; fi
+s="${XDG_STATE_HOME:-$HOME/.local/state}/nix-config-drive-critical/status.json"
+[ -f "$s" ] && jq -r '"status: frozen=\(.frozen != null) uploaded=\(.uploaded) integrityOk=\(.integrityOk)"' "$s" \
+  || echo "status: absent (never ran)"
+echo "ADP: UNCHECKED (no CLI reads Advanced Data Protection; System Settings > Apple Account > iCloud)"
+```
+
+| Class | Meaning | Remedy (the operator's) |
+|---|---|---|
+| `LINK-ABSENT` / `LINK-DANGLING` | a hand-placed link is missing or Drive/iCloud is not mounted | place it (docs/new-mac-runbook.md, hand-placed files) |
+| `KIT-ABSENT` | no Bootstrap README in iCloud Drive: a restorer gets no pointers | let the next run write it (it needs the dest link) |
+| `TOKEN-FAILED` | the reader token cannot be minted, so no snapshot can be made | `CLOUDSDK_CONFIG=~/.config/gcloud-nix-config gcloud auth application-default login` |
+
+VACUOUS, not clean: a `skipped:` line, and `status: absent`. `ADP: UNCHECKED` is always printed:
+ADP has no command-line reader, so the operator confirms it by eye.
+
 ### F. Host re-activation — `FD-F-*`
 
 **Audit** reports `FD-F-*` only. **Fix** re-activates, and only if repos touched in this run
@@ -1178,6 +1216,7 @@ The health+json file is the report; this block points at it and reads from it.
 - **Transcript keys (macos):** none (N files scanned) | KEYED <n> <path>, … — report only
 - **wg-egress roster (macos):** N sessions ≤ budget B | OVER-BUDGET / WG-UNSUPERVISED / DIR-MODE / PORT-* — report only
 - **Context (nix-config):** N/cap bytes always loaded; memory index L lines, B bytes (E20, FYI only)
+- **Drive snapshot (macos):** links, kit, token ok; N copies; ADP UNCHECKED | LINK-* / KIT-ABSENT / TOKEN-FAILED — report only (E22)
 - **Repo agent config:** clean | DEAD-PERMISSION <repo>: <kind> <tool> / DIVERGED-SKILL <name>: <repos> — report only; REDUNDANT-DENY lines are info (kept)
 - **Hosts:** macos re-activated (branch@rev built) | skipped (why) | NOT activated — main checkout behind origin
 - **Verdict:** CLEAN | FIXED (list what) | NEEDS ATTENTION (why, and what needs a human decision)
