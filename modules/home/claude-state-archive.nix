@@ -137,6 +137,12 @@ let
         # The plan's formats: Docs -> docx, Sheets -> xlsx, Slides and Drawings -> pdf.
         "--drive-export-formats"
         "docx,xlsx,pdf"
+        # A shortcut whose target the reader cannot see fails the whole copy ("can't read
+        # dangling shortcut", first run 2026-12-29). Skip only those; rclone logs each as a
+        # NOTICE ("Dangling shortcut <name> detected") into the agent's log. Rejected:
+        # --drive-skip-shortcuts, which would also drop readable shortcut targets (operator's
+        # decision 2026-12-29).
+        "--drive-skip-dangling-shortcuts"
       ];
       inherit tokenCommand;
       includeLink = "drive-critical-include";
