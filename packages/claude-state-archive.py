@@ -110,17 +110,17 @@ def xdg(var, default):
     return os.environ.get(var) or os.path.join(home(), default)
 
 
-def dest_root(link_name=DEST_LINK, env_name="CLAUDE_STATE_ARCHIVE_DEST"):
+def dest_root(link_name=DEST_LINK, env_name="CLAUDE_STATE_ARCHIVE_DEST", where="Drive"):
     """The resolved destination directory, or SystemExit(2). Never a silent fallback."""
     link = (os.environ.get(env_name) if env_name else None) or os.path.join(
         xdg("XDG_CONFIG_HOME", ".config"), "nix-config", link_name)
     if not os.path.lexists(link):
-        log(f"FAILED: destination {link} does not exist. Point it at the archive's Drive "
+        log(f"FAILED: destination {link} does not exist. Point it at the archive's {where} "
             f"folder (docs/new-mac-runbook.md, hand-placed files): ln -s '<folder>' {link}")
         raise SystemExit(2)
     real = os.path.realpath(link)
     if not os.path.isdir(real):
-        log(f"FAILED: destination {link} does not resolve to a directory (Drive not mounted?)")
+        log(f"FAILED: destination {link} does not resolve to a directory ({where} not mounted?)")
         raise SystemExit(2)
     return real
 
@@ -647,7 +647,7 @@ def run_snapshot(cfg, now, accept=False, verify=False):
         return 0
     spath = os.path.join(state, "status.json")
     status = load_json(spath, {})
-    dest = dest_root(cfg["destLink"], None)
+    dest = dest_root(cfg["destLink"], None, where="iCloud Drive")
     rc = 0
     try:
         if accept:
@@ -699,7 +699,7 @@ def run_snapshot(cfg, now, accept=False, verify=False):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="claude-state-archive", description=__doc__.split("\n")[0])
+    ap = argparse.ArgumentParser(prog=PREFIX[0], description=__doc__.split("\n")[0])
     ap.add_argument("--config", help="the JSON config (the Nix wrapper passes it)")
     ap.add_argument("--now", help="YYYY-MM-DD, for tests: the run's date")
     ap.add_argument("--dry-run-roundtrip", action="store_true",
