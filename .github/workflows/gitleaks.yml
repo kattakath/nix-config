@@ -43,60 +43,41 @@ permissions:
   contents: read
 
 jobs:
-  gitleaks:
-    name: Scan for secrets
+  # The scan itself is the fleet's ONE reusable copy (kattakath/.github gitleaks.yml: the
+  # gitleaks CLI from its upstream image, pinned by tag and digest, --redact, token-free
+  # checkout). Pinned by SHA like every other kattakath/.github ref here. It reports as
+  # `gitleaks / scan / Scan for secrets`; `gate` needs nix-ci's `gitleaks` job, not that name.
+  # The same gitleaks release (8.30.1) runs in ci-land's pre-push gate.
+  scan:
+    uses: kattakath/.github/.github/workflows/gitleaks.yml@f56c639850e886603466e77e90d0fb28bc701ee8 # v1.2.4
+    with:
+      timeout-minutes: 20
+
+  # Dead man's switch (healthchecks.io, project `fleet`; registry: fleet.heartbeats).
+  # SCHEDULE ONLY, on purpose: the check proves the cron still fires, and a manual
+  # workflow_dispatch run would mask a dead scheduler. The scan's success pings OK, its
+  # failure pings /fail; a CANCELLED scan pings neither, so the check goes late instead of
+  # lying. The ping key is part of the URL, so it is built here and the URL is never echoed.
+  heartbeat:
+    name: Heartbeat ping
+    needs: [scan]
+    if: >-
+      always() && github.event_name == 'schedule'
+      && (needs.scan.result == 'success' || needs.scan.result == 'failure')
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # Full history required — gitleaks walks every commit
-          fetch-depth: 0
-
-      # The gitleaks CLI, NOT gitleaks/gitleaks-action.
-      #
-      # The ACTION is free only for personal accounts: against an organization it
-      # hard-fails with "[kattakath] is an organization. License key is required"
-      # and demands a paid GITLEAKS_LICENSE. Moving this repo under the org tripped
-      # exactly that. The gitleaks BINARY is MIT-licensed and unrestricted — only
-      # the wrapper is gated — so run it directly and drop the third-party action
-      # (one less supply-chain edge).
-      #
-      # Pinned to our own flake.lock via `--inputs-from .` BELOW: a bare
-      # `nixpkgs#` installable resolves the RUNNER's flake registry (a floating
-      # nixpkgs we do not control), never ./flake.lock. Same pattern as
-      # nix-ci.yml's yq-go step.
-      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
-        with:
-          extra_nix_config: |
-            experimental-features = nix-command flakes
-
-      - name: Run gitleaks
-        # `detect` walks the whole local history (fetch-depth: 0 above);
-        # --redact keeps any finding out of the public CI log.
-        run: |
-          set -euo pipefail
-          nix run --inputs-from . nixpkgs#gitleaks -- \
-            detect --source . --redact --verbose --exit-code 1
-
-      # Dead man's switch (healthchecks.io, project `fleet`; registry: fleet.heartbeats).
-      # SCHEDULE ONLY, on purpose: the check proves the cron still fires, and a
-      # manual workflow_dispatch run would mask a dead scheduler.
-      # `success()` pings OK, `failure()` pings /fail; a CANCELLED run pings neither,
-      # so the check goes late instead of lying. The ping key is part of the URL, so
-      # it is built here from the secret and the URL is never echoed.
       - name: Heartbeat ping
-        if: github.event_name == 'schedule' && (success() || failure())
         env:
           PING_KEY: ${{ secrets.HC_PING_KEY }}
-          JOB_STATUS: ${{ job.status }}
+          SCAN_RESULT: ${{ needs.scan.result }}
         run: |
           if [ -z "$PING_KEY" ]; then
             echo "::notice::HC_PING_KEY unset (fork?) - heartbeat skipped"
             exit 0
           fi
           suffix=""
-          [ "$JOB_STATUS" = "success" ] || suffix="/fail"
+          [ "$SCAN_RESULT" = "success" ] || suffix="/fail"
           curl -fsS -m 10 --retry 3 -o /dev/null "https://hc-ping.com/${PING_KEY}/nix-config-gitleaks${suffix}"
 
   # ADR-014 § 4 E: every commit SHA a markdown file cites must exist. Its own job, not a step
