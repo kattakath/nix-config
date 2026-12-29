@@ -106,6 +106,14 @@ let
   );
 
   # Host-side minter. Usage: nix-gh-app-token jwt|token <app-id> <keychain-service> [owner/repo]
+  # Off the shelf, searched 2026-12-28 (fleet audit d4-048):
+  # - The gh extension Link-/gh-token takes the key as a file or as --base64-key on argv,
+  #   where ps can read it. This one reads it from the Keychain inside the process.
+  # - ghtkn 0.4.3 (nixpkgs) mints interactive Device Flow USER tokens, not the installation
+  #   tokens a sandboxed job needs.
+  # - actions/create-github-app-token runs only inside Actions.
+  # Weakest assumption: nixpkgs' github-app-token 0.0.3.0 (Haskell) was not read at its
+  # source, so how it takes the key is unchecked.
   ghAppToken = pkgs.writeShellApplication {
     name = "nix-gh-app-token";
     runtimeInputs = [
