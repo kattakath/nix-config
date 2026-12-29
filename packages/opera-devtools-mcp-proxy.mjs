@@ -8,6 +8,11 @@
 // only while `opera-cdp status` says the port is open, since `exec` would otherwise open it (relaunch Opera).
 // A call waits for the lease before it is forwarded, so a restart cannot begin under it; if the lease cannot be
 // had (port closed, or opera-cdp busy restarting), the call goes through unleased and the server reports it.
+// Off the shelf, searched 2026-12-28 (nixpkgs, then each README at its source):
+// - mcp-proxy 0.13.0 (sparfenyuk) only bridges transports (stdio <-> SSE).
+// - mcp-gateway 3.5.1 (MikkoParkkola) multiplexes servers and takes inbound webhooks.
+// Neither documents a hook around each tools/call that could hold an external lease. Weakest
+// assumption: that is a README-level check, so an undocumented hook would be missed.
 import { spawn, spawnSync } from "node:child_process";
 import { createInterface } from "node:readline";
 
