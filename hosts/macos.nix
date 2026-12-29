@@ -159,12 +159,12 @@ in
   };
   # wg-egress roster (modules/features/wg-egress, ADR-023): ROLE keys, opaque server labels.
   # Roles and labels only in this commit; consumers move in one at a time (C6+). Which host
-  # each label is lives only in secrets/wg-endpoints.age. peerPublicKey and dns are the
-  # provider's server key and in-tunnel resolver: public and identical for every customer
-  # (gate M-PK: 1 distinct value each across all confs, 2026-12-10).
+  # each label is lives only in secrets/wg-endpoints.age, and so does its server key
+  # (`pub=` per line, peerPublicKey null): the key, though public, names the provider.
+  # dns is the in-tunnel resolver (gate M-PK: 1 distinct value across all confs, 2026-12-10).
   local.wgEgress = {
     enable = true;
-    peerPublicKey = "W31EZNwNi1bhP+Y1L+8QU6Q5snHFJWg+neN7J7934wQ=";
+    peerPublicKey = null;
     dns = [ "10.35.53.1" ];
     servers = [
       "s1"
