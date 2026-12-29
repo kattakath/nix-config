@@ -176,6 +176,26 @@ let
         severity = "info";
       };
     })
+    # fleet-doctor E23/E24's no-privilege half as an alert: an exposed listener, a dead
+    # firewall entry, an overwritten Home Manager link or a drifted defaults key. Clean
+    # after the 2026-12-29 fixes, so any finding is new drift. E22 and tcc-dead need root
+    # or Full Disk Access and have no gauge; fleet-doctor reports them.
+    (mkRule {
+      uid = "fleet-macos-drift";
+      name = "The Mac drifted from its declared state";
+      summary = "{{ $values.A }} macos-drift finding(s) (listeners, firewall, Home Manager links or defaults)";
+      description = "From macos_drift_findings{section} (fleet-gauges, hourly). Run `nix run .#macos-drift` for the paths and keys; the fleet-doctor skill § E22–E24 names each remedy.";
+      expr = "sum(last_over_time(macos_drift_findings[${h.macHold}])) or vector(0)";
+      op = "gt";
+      threshold = 0;
+      for = "2h0m0s";
+      labels = {
+        area = "fleet-hosts";
+        domain = "infra";
+        host = "macos";
+        severity = "warning";
+      };
+    })
   ];
   # The top block (wallpaper.nix), then two collapsed rows, so the answer is the first
   # screen and the rest is one click away. A collapsed row holds its children in its own
