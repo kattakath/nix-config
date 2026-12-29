@@ -1117,6 +1117,20 @@ in
             else
               lib.replaceStrings [ "|" ] [ " " ] (builtins.head names);
 
+          # kattakath-workspace >= 4.0.0's drive-sync-guard denies every .md in the Drive sync
+          # folder unless it matches a pattern here (`:`-separated, `*` = one segment, matched
+          # at the path's end). Only files a SCRIPT parses belong here: agentic-jobseek's
+          # application tracker and profile inputs, and Claude Desktop's personal instructions.
+          # Human documents are native Google Docs. Env, not a shell rc: the hook reads only
+          # its own process env.
+          DRIVE_SYNC_ALLOWED_MD = lib.concatStringsSep ":" [
+            "applications/*/*/status.md"
+            "applications/*/*/posting.md"
+            "base/profile.md"
+            "base/application-profile.md"
+            "claude-desktop/instructions-personal.md"
+          ];
+
           # AGENT TEAMS are gated behind THIS env var and nothing else (claude-code 2.1.278):
           #   function Qr(){if(!a.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS&&!t())
           #     return!1;if(!P("tengu_amber_flint",!0))return!1;return!0}
