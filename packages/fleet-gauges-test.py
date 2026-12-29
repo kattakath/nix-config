@@ -377,6 +377,28 @@ check("unactivated: null (no flake link or a failed eval) is an error, never 0",
 check("unactivated: an absent field is an error too", raises_runtime(fg.unactivated_point, {}))
 check("activate is a declared error family", "activate" in fg.SOURCES)
 
+# ---- brew_outdated ------------------------------------------------------------------
+OUTDATED = {"formulae": [{"name": "wget"}, {"name": "ada-url"}, {"name": "tapped"}],
+            "casks": [{"name": "bruno"}, {"name": "undeclared-cask"}]}
+DECLARED = {"formula": ["wget", "owner/tap/tapped", "jq"], "cask": ["bruno", "firefox"]}
+check("outdated: declared names only; a dependency is not counted, a tap name matches its tail",
+      fg.outdated_counts(OUTDATED, DECLARED) == {"formula": 2, "cask": 1})
+check("outdated: nothing declared -> 0 per kind", fg.outdated_counts(OUTDATED, {}) == {"formula": 0, "cask": 0})
+check("mas outdated: one per app line, warnings ignored",
+      fg.mas_outdated_count("1295203466  Windows App  (11.4.5 -> 11.4.6)\nWarning: something\n") == 1)
+check("mas outdated: empty output -> 0", fg.mas_outdated_count("") == 0)
+
+# ---- macos_drift ----------------------------------------------------------------------
+DRIFT = {"rc": 1, "sections": {
+    "hm": {"examined": 190, "findings": [{"kind": "overwritten", "path": "~/.x"}], "skipped": None},
+    "firewall": {"examined": 0, "findings": [], "skipped": "socketfilterfw --listapps exited 1"},
+    "defaults": {"examined": 57, "findings": [], "walls": [{"domain": "d", "key": "k"}], "skipped": None},
+}}
+check("drift: findings and unchecked per section, sorted",
+      fg.drift_points(DRIFT) == [("defaults", 0, 0), ("firewall", 0, 1), ("hm", 1, 0)])
+check("drift: a wall is not a finding", fg.drift_points(DRIFT)[0][1] == 0)
+check("macos-drift is a declared error family", "macos-drift" in fg.SOURCES)
+
 if failures:
     print(f"\n{len(failures)} failure(s)")
     sys.exit(1)

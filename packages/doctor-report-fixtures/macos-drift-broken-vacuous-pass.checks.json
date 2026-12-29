@@ -1,0 +1,14 @@
+{
+  "status": "pass",
+  "checks": {
+    "macos:tcc-dead": [
+      {
+        "ruleId": "FD-E23-tcc-dead",
+        "componentId": "macos",
+        "observedValue": 0,
+        "status": "pass",
+        "inputsExamined": 0
+      }
+    ]
+  }
+}

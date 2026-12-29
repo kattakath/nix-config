@@ -171,6 +171,9 @@ in
           # None of the five can be a flake check — they are properties of the
           # running machine, not the config.
           launchd-doctor = pkgs.callPackage ../../packages/launchd-doctor.nix { };
+          # Read-only Mac drift checks with no root and no Full Disk Access (defaults
+          # readback, HM links overwritten, dead firewall entries, exposed listeners).
+          macos-drift = pkgs.callPackage ../../packages/macos-drift.nix { };
           claude-state-gc = pkgs.callPackage ../../packages/claude-state-gc.nix { };
           # Read-only "where did the disk go" report: dua's walk + generic category/risk
           # rules. No flag frees a byte; checks.<system>.disk-report-read-only holds that.
@@ -402,6 +405,12 @@ in
           type = "app";
           program = "${config.packages.launchd-doctor}/bin/launchd-doctor";
           meta.description = "Check every fleet launchd unit: loaded, exit codes, orphaned plists, log growth, disabled fleet labels and log orphans";
+        };
+
+        macos-drift = {
+          type = "app";
+          program = "${config.packages.macos-drift}/bin/macos-drift";
+          meta.description = "Read-only Mac drift checks (no root, no Full Disk Access): defaults readback, Home Manager links overwritten, dead firewall entries, exposed listeners; --json";
         };
 
         # Ask the household gateway a question without clicking its GUI. Needs the

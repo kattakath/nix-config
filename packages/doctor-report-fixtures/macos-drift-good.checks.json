@@ -1,0 +1,63 @@
+{
+  "status": "warn",
+  "checks": {
+    "macos:btm-disallowed": [
+      {
+        "ruleId": "FD-E22-btm-disallowed",
+        "componentId": "macos",
+        "observedValue": 0,
+        "status": "warn",
+        "inputsExamined": 0,
+        "output": "skipped: no cached sudo"
+      }
+    ],
+    "macos:tcc-dead": [
+      {
+        "ruleId": "FD-E23-tcc-dead",
+        "componentId": "macos",
+        "observedValue": 2,
+        "status": "warn",
+        "inputsExamined": 26,
+        "output": "FD-E23-tcc-dead/00112233aabbccdd FD-E23-tcc-dead/8899aabbccddeeff"
+      }
+    ],
+    "macos:firewall-dead": [
+      {
+        "ruleId": "FD-E23-firewall-dead",
+        "componentId": "macos",
+        "observedValue": 0,
+        "status": "pass",
+        "inputsExamined": 22
+      }
+    ],
+    "macos:listener-exposed": [
+      {
+        "ruleId": "FD-E23-listener-exposed",
+        "componentId": "macos",
+        "observedValue": 1,
+        "status": "warn",
+        "inputsExamined": 28,
+        "output": "FD-E23-listener-exposed/0123456789abcdef"
+      }
+    ],
+    "macos:hm-overwritten": [
+      {
+        "ruleId": "FD-E24-hm-overwritten",
+        "componentId": "macos",
+        "observedValue": 1,
+        "status": "warn",
+        "inputsExamined": 190,
+        "output": "FD-E24-hm-overwritten/fedcba9876543210"
+      }
+    ],
+    "macos:defaults-drift": [
+      {
+        "ruleId": "FD-E24-defaults-drift",
+        "componentId": "macos",
+        "observedValue": 0,
+        "status": "pass",
+        "inputsExamined": 57
+      }
+    ]
+  }
+}

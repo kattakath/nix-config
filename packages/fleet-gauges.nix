@@ -64,9 +64,15 @@
   # homebrew.brews / homebrew.casks of the darwin config); null = not probed.
   brewBin ? null,
   brewDeclared ? null,
+  # The mas executable (nix-darwin programs.mas), for the MAS half of brew_outdated; null =
+  # MAS not probed. `brew bundle check` is never the MAS instrument (it over-reports).
+  masBin ? null,
   # The activate package, run as `activate --json` (the FD-F unactivated check); null = not
   # probed (the flake-check build).
   activate ? null,
+  # The macos-drift package, run with --json (fleet-doctor E23/E24's no-privilege checks);
+  # null = not probed (the flake-check build).
+  macosDrift ? null,
 }:
 let
   script = writers.writePython3Bin "fleet-gauges-run" {
@@ -149,7 +155,9 @@ writeShellApplication {
     ${optEnv "BREW_DECLARED" (
       if brewDeclared == null then null else lib.escapeShellArg (builtins.toJSON brewDeclared)
     )}
+    ${optEnv "MAS" (if masBin == null then null else lib.escapeShellArg masBin)}
     ${optEnv "ACTIVATE" (if activate == null then null else lib.getExe activate)}
+    ${optEnv "MACOS_DRIFT" (if macosDrift == null then null else lib.getExe macosDrift)}
     exposure_env=()
     ${exposure}
     # shellcheck disable=SC2086 # cfEnv and ghEnv are fixed lists of ENV=item words

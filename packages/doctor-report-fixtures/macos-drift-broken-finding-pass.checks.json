@@ -1,0 +1,15 @@
+{
+  "status": "pass",
+  "checks": {
+    "macos:hm-overwritten": [
+      {
+        "ruleId": "FD-E24-hm-overwritten",
+        "componentId": "macos",
+        "observedValue": 1,
+        "status": "pass",
+        "inputsExamined": 190,
+        "output": "FD-E24-hm-overwritten/fedcba9876543210"
+      }
+    ]
+  }
+}

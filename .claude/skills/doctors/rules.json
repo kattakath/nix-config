@@ -861,6 +861,72 @@
       "vacuousWhen": "no manifest repo is cloned"
     },
     {
+      "id": "FD-E22-btm-disallowed",
+      "doctor": "fleet-doctor",
+      "section": "fleet-doctor § E22",
+      "shortDescription": "A fleet launchd unit (org.nixos.* or org.nix-community.home.*) is switched OFF in Allow in the Background: BTM reads it disallowed, so launchd may not load it at boot",
+      "statusOnFinding": "warn",
+      "checkKey": "macos:btm-disallowed",
+      "detect": "sudo -n /usr/bin/sfltool dumpbtm; per record, a Disposition naming disallowed whose Identifier (type prefix dropped) is a fleet label; self-test: record count equals Disposition count",
+      "evidence": ["the unit label", "the Disposition"],
+      "vacuousWhen": "no cached sudo (the scheduled run), dumpbtm unreadable, or its self-test fails"
+    },
+    {
+      "id": "FD-E23-tcc-dead",
+      "doctor": "fleet-doctor",
+      "section": "fleet-doctor § E23",
+      "shortDescription": "An ALLOWED system TCC grant (auth_value 2) names a client that no longer exists: a path client absent from disk, or a bundle-id client Spotlight finds no app for",
+      "statusOnFinding": "warn",
+      "checkKey": "macos:tcc-dead",
+      "detect": "sqlite3 -readonly the system TCC.db access table, auth_value=2; client_type 1: test -e; client_type 0: mdfind kMDItemCFBundleIdentifier",
+      "evidence": ["the TCC service", "the client"],
+      "vacuousWhen": "the system TCC.db is unreadable (no Full Disk Access) or lists no allowed row"
+    },
+    {
+      "id": "FD-E23-firewall-dead",
+      "doctor": "fleet-doctor",
+      "section": "fleet-doctor § E23",
+      "shortDescription": "An application-firewall entry names a path that no longer exists (a GC'd /nix/store binary or a removed app)",
+      "statusOnFinding": "warn",
+      "checkKey": "macos:firewall-dead",
+      "detect": "macos-drift --json, sections.firewall (socketfilterfw --listapps, then test -e per path)",
+      "evidence": ["the dead path"],
+      "vacuousWhen": "socketfilterfw --listapps fails or lists no app"
+    },
+    {
+      "id": "FD-E23-listener-exposed",
+      "doctor": "fleet-doctor",
+      "section": "fleet-doctor § E23",
+      "shortDescription": "A process of this user listens on TCP on a non-loopback address and is not an expected listener (rapportd, kdeconnectd; ControlCenter is E16's)",
+      "statusOnFinding": "warn",
+      "checkKey": "macos:listener-exposed",
+      "detect": "macos-drift --json, sections.listeners (lsof -nP -iTCP -sTCP:LISTEN +c 0, this user's processes only)",
+      "evidence": ["the command", "the bound address"],
+      "vacuousWhen": "lsof lists no listener"
+    },
+    {
+      "id": "FD-E24-hm-overwritten",
+      "doctor": "fleet-doctor",
+      "section": "fleet-doctor § E24",
+      "shortDescription": "A Home Manager file target is not the current generation's link: absent (broken) or replaced by a regular file or a foreign link (overwritten)",
+      "statusOnFinding": "warn",
+      "checkKey": "macos:hm-overwritten",
+      "detect": "macos-drift --json, sections.hm (each leaf of the current generation's home-files tree against its $HOME target)",
+      "evidence": ["~/<path>", "broken or overwritten"],
+      "vacuousWhen": "no current Home Manager generation (no home-files tree)"
+    },
+    {
+      "id": "FD-E24-defaults-drift",
+      "doctor": "fleet-doctor",
+      "section": "fleet-doctor § E24",
+      "shortDescription": "A key nix-darwin's activation writes with defaults is missing or holds another value when read back; known walls (docs/macos-settings-surface.md §7) are listed, never findings",
+      "statusOnFinding": "warn",
+      "checkKey": "macos:defaults-drift",
+      "detect": "macos-drift --json, sections.defaults (every defaults write in /run/current-system/activate, read back with defaults export; ByHost via -currentHost)",
+      "evidence": ["the domain", "the key", "key-missing or value-differs"],
+      "vacuousWhen": "the activation script is unreadable or carries no defaults write"
+    },
+    {
       "id": "FD-F-main-behind",
       "doctor": "fleet-doctor",
       "section": "fleet-doctor § F",

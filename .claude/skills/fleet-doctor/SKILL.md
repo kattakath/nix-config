@@ -4,7 +4,8 @@ description: >
   Fleet-wide consistency sweep across every repo in the fleet manifest:
   stray branches/worktrees, unmerged PRs, red CI, Nix store garbage,
   launchd drift, terranix drift, heartbeats, raspberry (the Pi) unit health, raspberry
-  cache warmth, and unactivated host generations (macos). Use when asked to "clean up the fleet", "sync everything",
+  cache warmth, unactivated host generations, and Mac drift (Login Items, TCC, firewall,
+  listeners, Home Manager links, defaults) (macos). Use when asked to "clean up the fleet", "sync everything",
   "is everything in sync", "garbage collect and activate", or after a
   multi-repo change (identity rename, secret rotation, cross-repo pin bump)
   that needs to land and propagate everywhere. Composes git-purity,
@@ -1102,6 +1103,101 @@ Measured 2026-12-28: three `REDUNDANT-DENY` lines (one Google Drive connector de
 three repos; kept, see above), no `DEAD-PERMISSION`, and one `DIVERGED-SKILL` (`tick-checklist`,
 2 versions). Report only: a fix is in the owning repo, by its session.
 
+### E22–E24. Mac drift: background items, security posture, declared state (macos)
+
+Promoted from the 2026-12-29 drift audit. Each check names the privilege it needs, and none
+reads as clean without it. A run with no cached sudo, or no Full Disk Access (the scheduled
+job has neither), reports those checks `skipped:`, which is VACUOUS. The no-privilege checks
+come from one tool, `macos-drift` (`packages/macos-drift.py`), which the
+`macos_drift_findings` gauges also run. Report only: every remedy is a System Settings click
+or an `activate`, both the operator's.
+
+```bash
+nix run "$snap#macos-drift" -- --json > "$tmp/drift.json" || true   # exit 1 = findings; the JSON is complete either way
+jq -r '.sections | to_entries[] | "\(.key): examined \(.value.examined)\(if .value.skipped then " skipped: \(.value.skipped)" else "" end)",
+       (.value.findings[] | "  \(.kind) \(.path // .domain // .command) \(.key // .address // "")")' "$tmp/drift.json"
+```
+
+#### E22. Fleet units switched off in Allow in the Background — `FD-E22-btm-disallowed`
+
+**Needs root.** BTM (Background Task Management) keeps its own per-unit switch. A fleet unit
+toggled off there reads `disallowed`, and launchd may skip it at boot; the 2026-12-29 audit
+found two (`org.nixos.activate-agenix`, `org.nixos.ollama`), each still loaded only because
+`modules/darwin/launchd-reconcile.nix` re-bootstraps it. The user-mode `sfltool dumpbtm`
+shows the same units as `allowed` (measured), so only the root view counts.
+
+```bash
+if out=$(sudo -n /usr/bin/sfltool dumpbtm 2>/dev/null); then
+  # A record starts with a bare ` #N:` line; Disposition comes BEFORE Identifier in it.
+  n=$(printf '%s\n' "$out" | grep -cE '^ *#[0-9]+:$'); d=$(printf '%s\n' "$out" | grep -c '^ *Disposition:')
+  if [ "$n" -gt 0 ] && [ "$n" -eq "$d" ]; then
+    echo "btm records examined: $n"
+    printf '%s\n' "$out" | awk '/^ *#[0-9]+:$/{disp=""} /^ *Disposition:/{disp=$0}
+      /^ *Identifier:/{id=$2; sub(/^[0-9]+\./,"",id)
+        if ((id ~ /^org\.nixos\./ || id ~ /^org\.nix-community\.home\./) && disp ~ /disallowed/) print "BTM-DISALLOWED " id}' | sort -u
+  else echo "skipped: dumpbtm self-test failed ($n records, $d dispositions)"; fi
+else echo "skipped: no cached sudo"; fi
+```
+
+`BTM-DISALLOWED <label>` is the finding. The remedy is one toggle ON in System Settings →
+General → Login Items & Extensions → Allow in the Background (a `legacy daemon` row shows the
+arg0 basename, `nix-*` or `sh`).
+
+#### E23. Security posture — `FD-E23-tcc-dead`, `FD-E23-firewall-dead`, `FD-E23-listener-exposed`
+
+- **`FD-E23-tcc-dead` (needs Full Disk Access).** An **allowed** grant (`auth_value=2`) in the
+  system TCC.db whose client is gone. A denied row (`auth_value=0`) is inert and never
+  reported. Darwin 27's user TCC.db (AppleEvents) is unreadable even with Full Disk Access:
+  unmeasured, never pass.
+
+  ```bash
+  db="/Library/Application Support/com.apple.TCC/TCC.db"
+  rows=$(/usr/bin/sqlite3 -readonly "$db" "select service||'|'||client_type||'|'||client from access where auth_value=2" 2>/dev/null) \
+    || { echo "skipped: system TCC.db unreadable (no Full Disk Access)"; rows=""; }
+  [ -n "$rows" ] && echo "tcc allowed rows examined: $(printf '%s\n' "$rows" | grep -c .)"
+  printf '%s\n' "$rows" | while IFS='|' read -r svc t c; do
+    [ -n "$c" ] || continue
+    if [ "$t" = 1 ]; then [ -e "$c" ] || echo "TCC-DEAD $svc path $c"
+    else [ -n "$(/usr/bin/mdfind "kMDItemCFBundleIdentifier == '$c'" 2>/dev/null | head -1)" ] || echo "TCC-DEAD $svc bundle $c"; fi
+  done
+  ```
+
+  The remedy is **manual** in System Settings → Privacy & Security → <service>: remove the row.
+  `tccutil reset <service> <bundle-id>` refuses an uninstalled app (`OSStatus -10814`, measured
+  2026-12-29) and cannot target a path. **Never `tccutil reset <service>` without a bundle id**:
+  it wipes every grant for that service. Why the responsible app, not `osascript`, holds a
+  live grant: `docs/osascript-accessibility-tcc.md`.
+- **`FD-E23-firewall-dead`** (`sections.firewall`): an application-firewall entry for a path that
+  no longer exists, usually a GC'd `/nix/store` binary. The remedy is `-` on that row in System
+  Settings → Network → Firewall → Options.
+- **`FD-E23-listener-exposed`** (`sections.listeners`): this user's process listening on TCP on a
+  non-loopback address that is not expected (`rapportd`, `kdeconnectd`; ControlCenter is E16's).
+  Only this user's processes: lsof without root sees no other user's, so a root daemon is out of
+  scope. The 2026-12-29 case was Lima's host agent on `*:53` (fixed by the colima override in
+  `modules/home/containers.nix`). The remedy is in the owning module, never a firewall click.
+
+#### E24. Declared state read back — `FD-E24-hm-overwritten`, `FD-E24-defaults-drift`
+
+- **`FD-E24-hm-overwritten`** (`sections.hm`): a Home Manager target that is absent (`broken`) or
+  no longer the generation's link (`overwritten`: a tool saved over it). A link into another
+  generation's tree is `stale` (activation pending), counted but not a finding. The 2026-12-29
+  case (desktop-commander's atomic save) is fixed in `modules/home/plugin-mcp.nix`; the rule now
+  guards the silent failure. The remedy for a tool that rewrites its file is a merge at
+  activation, not `force`.
+- **`FD-E24-defaults-drift`** (`sections.defaults`): a `defaults write` the activation script
+  carries that reads back missing (`key-missing`) or different (`value-differs`). A ByHost key
+  written without the host UUID passes when its `-currentHost` copy matches. `KNOWN_WALLS` in
+  the script (today: SoftwareUpdate `AutomaticCheckEnabled`, `docs/macos-settings-surface.md` §7
+  wall 8) are listed as `known-wall`, never findings. **Scope:** nix-darwin's writes only; Home
+  Manager's `targets.darwin.defaults` (one key) is not read. The remedy is `activate`; a key that
+  drifts again is a new §7 wall, recorded there and in `KNOWN_WALLS`.
+
+**Not promoted from the audit** (the doctor's scope, not a gap): Homebrew *outdated*. The
+fleet sets `homebrew.onActivation.upgrade = false` on purpose, so 42 outdated formulae and casks
+are the steady state, and a rule would warn forever. Counts go to the `brew_outdated{kind}`
+gauge instead, with `mas outdated` as the MAS source: `brew bundle check` reports 4 current MAS
+apps as needing install (measured 2026-12-29), so it is never the instrument.
+
 ### F. Host re-activation — `FD-F-*`
 
 **Audit** reports `FD-F-*` only. **Fix** re-activates, and only if repos touched in this run
@@ -1179,6 +1275,7 @@ The health+json file is the report; this block points at it and reads from it.
 - **wg-egress roster (macos):** N sessions ≤ budget B | OVER-BUDGET / WG-UNSUPERVISED / DIR-MODE / PORT-* — report only
 - **Context (nix-config):** N/cap bytes always loaded; memory index L lines, B bytes (E20, FYI only)
 - **Repo agent config:** clean | DEAD-PERMISSION <repo>: <kind> <tool> / DIVERGED-SKILL <name>: <repos> — report only; REDUNDANT-DENY lines are info (kept)
+- **Mac drift (macos):** clean | BTM-DISALLOWED <label> / TCC-DEAD <service> <client> / firewall dead-path / exposed <cmd> <addr> / hm broken|overwritten ~/<path> / defaults key-missing|value-differs <domain> <key> — report only; skipped (no sudo / no Full Disk Access) is VACUOUS
 - **Hosts:** macos re-activated (branch@rev built) | skipped (why) | NOT activated — main checkout behind origin
 - **Verdict:** CLEAN | FIXED (list what) | NEEDS ATTENTION (why, and what needs a human decision)
 ```

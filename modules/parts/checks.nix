@@ -1790,6 +1790,16 @@ in
               cat "$out"
             '';
 
+          # ---- macos-drift, run against synthetic fixtures --------------------------------
+          #
+          # Every command goes through the script's `run` seam, stubbed by the test; the HM
+          # check runs on a temp tree. Each section has a negative control. All systems: it is
+          # stdlib Python.
+          macos-drift = pkgs.runCommand "macos-drift" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+            python3 -I ${../../packages/macos-drift-test.py} ${../../packages/macos-drift.py} > "$out" || { cat "$out"; exit 1; }
+            cat "$out"
+          '';
+
           # ---- disk-report stays READ-ONLY -------------------------------------------------
           #
           # The tool's promise is that it measures and never frees. This scans every file it

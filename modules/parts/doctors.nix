@@ -95,6 +95,22 @@ in
             expect 1 doctor-report validate sk.sarif
             expect 1 doctor-report validate sk.json
 
+            # 1b. The Mac drift checks (fleet-doctor E22–E24) against the REAL catalogue: each
+            #     fixture overlays its checks and top-level status on the full run. The good one
+            #     (a skipped root check, findings, passes) is a valid warn run; each broken one
+            #     is rejected for its one clause, which its log line names.
+            overlay() { jq --slurpfile p "$1" '.checks += $p[0].checks | .status = $p[0].status' full.json; }
+            overlay ${fixtures}/macos-drift-good.checks.json >mac.json
+            expect 2 doctor-report verdict mac.json
+            overlay ${fixtures}/macos-drift-broken-finding-pass.checks.json >mac.json
+            expect 1 doctor-report validate mac.json
+            grep -q 'macos:hm-overwritten: a finding reads status warn, not pass' log \
+              || { cat log >&2; fail "a passing E24 finding was not rejected for its status"; }
+            overlay ${fixtures}/macos-drift-broken-vacuous-pass.checks.json >mac.json
+            expect 1 doctor-report validate mac.json
+            grep -q 'macos:tcc-dead: inputsExamined 0 reads status warn' log \
+              || { cat log >&2; fail "a vacuous E23 check reading pass was not rejected"; }
+
             # 2. The fixtures, against their own five-rule catalogue.
             export DOCTOR_RULES=${fixtures}/rules.json
             expect 0 doctor-report verdict ${fixtures}/clean.sarif
@@ -173,7 +189,7 @@ in
               DOCTOR_RULES=${fixtures}/${f} expect 1 doctor-report rules
             '') brokenCatalogues}
 
-            echo "doctor-report-contract: real catalogue ok; 4 good fixtures ok; hygiene-for ok (stale subject refused); weekly ok; ${
+            echo "doctor-report-contract: real catalogue ok; 4 good fixtures ok; E22–E24 overlays ok (1 good, 2 broken rejected); hygiene-for ok (stale subject refused); weekly ok; ${
               toString (lib.length brokenRuns + lib.length brokenCatalogues)
             } broken fixtures rejected" >&2
             touch $out

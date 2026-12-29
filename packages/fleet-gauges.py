@@ -136,6 +136,15 @@ source that errors is skipped and counted in fleet_gauges_source_errors, never f
       (BREW_DECLARED, built from homebrew.brews / homebrew.casks) and how many of them
       `brew info` no longer knows (deleted or renamed upstream: the next `brew bundle`
       fails on them). Counts only; the missing names go to stderr, never a label.
+  brew_outdated{kind}
+      Per kind (formula, cask, mas), how many DECLARED names have a newer version. FYI, not
+      an alert: homebrew.onActivation.upgrade is off on purpose, so non-zero is the steady
+      state. MAS counts come from `mas outdated`, never `brew bundle check`, which reports
+      current MAS apps as needing install (measured 2026-12-29).
+  macos_drift_findings{section}, macos_drift_unchecked{section}
+      From `macos-drift --json` (fleet-doctor E23/E24's no-privilege checks), per section
+      (defaults, hm, firewall, listeners): findings, and 1 when the section could not read
+      its input. Counts only: no path, key or process name is a label.
   macos_generation_unactivated
       1/0 = /run/current-system differs from the toplevel the main checkout evaluates to
       now (`activate --json`'s runningMatchesFlake, the FD-F check). It compares with
@@ -178,7 +187,7 @@ SD_RELEASE_REPO = os.environ.get("SD_RELEASE_REPO", "")
 ALERT_KINDS = ["dependabot", "code-scanning", "secret-scanning"]
 # Every source family fail() can name; each gets a fleet_gauges_source_errors point.
 SOURCES = ["grafana", "grafana-exposure", "cloudflare", "github", "time-machine", "terranix-drift", "healthchecks", "launchd-doctor", "doctors",
-           "orphans", "egress", "unpushed", "claude-archive", "wg-egress", "agenix", "drive-organize", "brew", "activate"]
+           "orphans", "egress", "unpushed", "claude-archive", "wg-egress", "agenix", "drive-organize", "brew", "activate", "macos-drift"]
 # brew's "no such name" errors (measured 2026-12-28, Homebrew 5): a cask says "No Cask with
 # this name exists" / "is unavailable", a formula "No available formula with the name".
 BREW_UNKNOWN = re.compile(r"No Cask with this name|is unavailable|No available formula")
@@ -1086,6 +1095,61 @@ def macos_generation():
         fail("activate", e)
 
 
+def outdated_counts(outdated, declared):
+    """kind -> how many DECLARED names `brew outdated --json=v2` lists. A tap-qualified
+    declared name (owner/tap/name) matches its last segment. Dependencies are not counted."""
+    want = {k: {n.split("/")[-1] for n in declared.get(k, [])} for k in ("formula", "cask")}
+    return {"formula": sum(1 for f in outdated.get("formulae", []) if f.get("name") in want["formula"]),
+            "cask": sum(1 for c in outdated.get("casks", []) if c.get("name") in want["cask"])}
+
+
+def mas_outdated_count(text):
+    """App lines of `mas outdated`: `<id>  <name>  (<old> -> <new>)`."""
+    return sum(1 for line in text.splitlines() if re.match(r"^\s*\d+\s+\S", line))
+
+
+def brew_outdated():
+    exe, declared, mas = os.environ.get("BREW"), os.environ.get("BREW_DECLARED"), os.environ.get("MAS")
+    try:
+        if exe and declared:
+            p = subprocess.run([exe, "outdated", "--json=v2"], capture_output=True, text=True, timeout=300,
+                               env={**os.environ, "HOMEBREW_NO_AUTO_UPDATE": "1"})
+            if p.returncode != 0:
+                raise RuntimeError(f"brew outdated: exit {p.returncode}")
+            for kind, n in outdated_counts(json.loads(p.stdout), json.loads(declared)).items():
+                gauge("brew_outdated", n, kind=kind)
+        if mas:
+            p = subprocess.run([mas, "outdated"], capture_output=True, text=True, timeout=300)
+            if p.returncode != 0:
+                raise RuntimeError(f"mas outdated: exit {p.returncode}")
+            gauge("brew_outdated", mas_outdated_count(p.stdout), kind="mas")
+    except Exception as e:  # noqa: BLE001
+        fail("brew", e)
+
+
+def drift_points(report):
+    """(section, findings, unchecked) per macos-drift section. A skipped section is
+    unchecked 1 with findings 0, never a clean 0/0."""
+    return [(name, len(s.get("findings", [])), 1 if s.get("skipped") else 0)
+            for name, s in sorted(report["sections"].items())]
+
+
+def macos_drift():
+    exe = os.environ.get("MACOS_DRIFT")
+    if not exe:
+        return
+    try:
+        # Exit 1 means findings, not failure: the JSON is complete either way.
+        p = subprocess.run([exe, "--json"], capture_output=True, text=True, timeout=300)
+        if p.returncode not in (0, 1):
+            raise RuntimeError(f"macos-drift: exit {p.returncode}")
+        for section, found, unchecked in drift_points(json.loads(p.stdout)):
+            gauge("macos_drift_findings", found, section=section)
+            gauge("macos_drift_unchecked", unchecked, section=section)
+    except Exception as e:  # noqa: BLE001
+        fail("macos-drift", e)
+
+
 def errors_by_family(errs):
     # One point per `source` label: several "github:<owner>:<kind>" errors share the
     # label "github", and duplicate label sets in one push make Mimir reject all of it.
@@ -1113,7 +1177,9 @@ def main():
     wg_lease()
     egress()
     brew_existence()
+    brew_outdated()
     macos_generation()
+    macos_drift()
     save_streaks()
     doctors()
     by_family = errors_by_family(errors)

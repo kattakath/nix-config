@@ -115,6 +115,7 @@ CLAUDE.md § Overview and [`hosts.md`](hosts.md).
 | `launchd-doctor` | yes |  |
 | `link-hook-types` | yes | yes |
 | `macos` | yes |  |
+| `macos-drift` | yes |  |
 | `nixos` | yes |  |
 | `raspberry-flash` | yes |  |
 | `raspberry-provision` | yes |  |
