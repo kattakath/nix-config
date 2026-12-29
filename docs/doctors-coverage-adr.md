@@ -38,7 +38,8 @@ Standards were each checked at the source the same day (§ 8 gives URLs and vers
 
 ## 3. The 28 incidents
 
-**Caught by** = what catches the class **today**. "Doctor" means only an agent run would.
+**Caught by** = what caught the class **as of 2026-11-03** (§ 2's study); Moves 1-8 landed
+after it, and only single rows were edited since, not the column. "Doctor" means only an agent run would.
 
 | # | Incident | Caught by today | Move |
 |---|---|---|---|
@@ -72,6 +73,8 @@ Standards were each checked at the source the same day (§ 8 gives URLs and vers
 | 28 | Tart fleet key readable by login processes (open) | doctor (hygiene judgment) | — |
 
 ### Coverage
+
+As of 2026-11-03 (§ 2's study), before Moves 1-8 landed.
 
 | Caught by | Count | Share |
 |---|---|---|

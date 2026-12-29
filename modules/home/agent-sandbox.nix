@@ -13,11 +13,10 @@
 # WHY THIS BASE (operator pick 2026-12-22, after a desk survey + a trial on this Mac): it was
 # the only candidate that passed boot / egress-deny / credential-injection / git-scope with
 # no daemon, VM, sudo or vendor sign-in, and it is a Nix library. Rejected: NVIDIA OpenShell
-# (its macOS release then shipped no VM driver; nixpkgs has a pre-0.1 CLI. CORRECTED
-# 2026-12-22: v0.1.14, out that day, lists a libkrun MicroVM driver on macOS via
-# Hypervisor.framework (docs.nvidia.com/openshell support matrix). The pick still holds: it
-# needs a VM and Docker Desktop for its gateway, and nixpkgs carries neither the CLI past
-# 0.0.116 nor the VM driver, NixOS/nixpkgs#569334 and #573533 still open), Docker sbx
+# (v0.1.14 has a libkrun MicroVM driver on macOS via Hypervisor.framework, per the
+# docs.nvidia.com/openshell support matrix, but it needs a VM and Docker Desktop for its
+# gateway, and nixpkgs carries neither the CLI past 0.0.116 nor the VM driver:
+# NixOS/nixpkgs#569334 and #573533 are open), Docker sbx
 # (proprietary: docker/sbx-releases ships binaries under "All rights reserved"; sign-in;
 # no Nix package), Anthropic srt (experimental masking), Apple
 # `container` and microvm.nix (no egress or credential layer). WEAKEST ASSUMPTION: a Seatbelt

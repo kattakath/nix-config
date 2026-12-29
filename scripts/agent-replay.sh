@@ -14,8 +14,9 @@
 # contaminated=true (or null: the audit could not read the transcript) voids the run.
 # The patch, transcript and audit stay in ${XDG_STATE_HOME:-~/.local/state}/agent-replay/.
 #
-# Runner: native headless, bypass on both (operator's choice): `grok -p --yolo`, and the
-# `claude` wrapper's own default mode. Deny rules and blocking hooks still fire in both
+# Runner: native headless, bypass on both (operator's choice): `grok -p --yolo`, and
+# `claude -p` with an explicit `--permission-mode bypassPermissions`, because its default
+# mode prompts and a headless run cannot answer, so it writes nothing. Deny rules and blocking hooks still fire in both
 # (scripts/grok-guard-smoke.sh measures that). acpx is not used: ADR-024 records why.
 # Grok runs with `--trust` (operator's choice 2026-12-10): a replay clone is a nested checkout,
 # which a parent folder's trust does not cover, and without trust Grok loads no project

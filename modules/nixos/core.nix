@@ -214,7 +214,7 @@ in
     # a per-entry `enable` (confirmed by evaluating nixos:
     # `...contents."/etc/terminfo/l/linux"` has attrs dlopen/enable/source/target/text).
     # Deliberately NOT `lib.mkForce { }` on the whole attrset (other modules
-    # contribute ~28 entries, including /init and /lib), and deliberately NOT
+    # contribute many entries, including /init and /lib), and deliberately NOT
     # re-pointed at `l~nix~case~hack~1/linux` — that path is an artefact of THIS
     # filesystem and would not exist on a case-sensitive store.
     #

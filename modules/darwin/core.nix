@@ -433,9 +433,7 @@ in
     # BEFORE userLaunchd's setenv at :129. So upstream already restarts the
     # Dock, just too early to see the new environment, and exposes no
     # ordering control and no separate GUI-env refresh to fix that with.
-    # Hence the restart here, after the setenv. (An earlier version of this
-    # comment claimed zero hits — corrected 2026-09-06; it contradicted the
-    # ordering argument three lines above it.)
+    # Hence the restart here, after the setenv.
     #
     # Stamped so a no-op activation does not bounce the Dock: only restart
     # when the value actually changed. The stamp lives in /run, which

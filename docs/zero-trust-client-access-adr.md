@@ -1,7 +1,9 @@
 # ADR-021: Zero Trust access to `raspberry`, harden the tunnel (A+), then optional client enrollment (B-lite)
 
 **Status: IMPLEMENTED in part 2026-12-10: A+ shipped; B-lite DESIGNED, not built** (operator decision: design
-record only for now; build later, Mac only).
+record only for now; build later, Mac only). **Reopen trigger:** the Mac's Cloudflare One client
+leaves posture-only for Traffic-only (the `service_mode_v2` change in cf-access-org), or
+`cf-gateway` gains its first SSH target: either starts B-lite's stages 1-2, so build the rest.
 
 ## Context
 
