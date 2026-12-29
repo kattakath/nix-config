@@ -61,7 +61,9 @@ let
     };
 
   # The same merge as a standalone script (the snippet's one activation helper defined), so
-  # `opera-cdp apply-prefs` can run it inside its lock while Opera is down.
+  # `opera-cdp apply-prefs` can run it inside its lock while Opera is down. writeShellScript,
+  # not writeShellApplication: the body is Home Manager's generated merge snippet, code this
+  # repo does not own, so its shellcheck verdict and strict-mode semantics are upstream's.
   prefsMerge = pkgs.writeShellScript "opera-prefs-merge" ''
     errorEcho() { echo "$*" >&2; }
     ${mergerFor "${profile}/Preferences"}

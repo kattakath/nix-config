@@ -19,7 +19,7 @@
       "section": "nix-hygiene § A",
       "shortDescription": "A user-facing flake app has no source file or no runbook mention",
       "level": "warning",
-      "detect": "nix build the hosts-documented check (it renders the app list); for each app, grep docs/ for `.#<app>`",
+      "detect": "nix build the hosts-documented check (it renders the app list); for each app, grep docs/ for `.#<app>`; a terranix `<stack>-plan`/`<stack>-apply`/`<stack>-import` app counts as documented by the `.#<stack>-{plan,apply}` template once its stack is in docs/map/infra.md (operator, 2026-12-29)",
       "evidence": ["the app name", "the grep that found no mention"],
       "vacuousWhen": "the app list is empty"
     },
@@ -59,7 +59,7 @@
       "section": "nix-hygiene § B",
       "shortDescription": "A declared option or let binding nothing reads, or an option nothing ever sets (beyond what deadnix/statix catch)",
       "level": "warning",
-      "detect": "for each mkOption under modules/, grep the tree for its attribute path outside its own declaration; then for its leaf name as an assignment (`<leaf> =`) in modules/ and hosts/: declaration plus reads with zero setters is dead too",
+      "detect": "for each mkOption under modules/, grep the tree for its attribute path outside its own declaration; then for its leaf name as an assignment (`<leaf> =`) in modules/ and hosts/: declaration plus reads with zero setters is dead too. A capsule's options (modules/features/<name>/) are its public interface and exempt from the zero-setter test; a capsule option nothing reads is still dead (operator, 2026-12-29)",
       "evidence": ["the option path", "the grep with zero readers"],
       "vacuousWhen": "no mkOption was found"
     },
@@ -200,7 +200,7 @@
       "section": "nix-hygiene § E",
       "shortDescription": "A shell script built with writeShellScript(Bin) or writeScript where writeShellApplication (shellcheck) fits",
       "level": "warning",
-      "detect": "grep -rn 'writeShellScript\\|writeScriptBin\\|writeScript ' --include=*.nix .",
+      "detect": "grep -rn 'writeShellScript\\|writeScriptBin\\|writeScript ' --include=*.nix .; a binding whose comment says why writeShellApplication does not fit is not a finding",
       "evidence": ["the file and binding"],
       "vacuousWhen": "the grep scanned zero files"
     },
