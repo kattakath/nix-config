@@ -2633,7 +2633,7 @@ let
               if [ "$ck_s" = "MISSING -" ]; then
                 echo "DRIFT: ${userName}/$ck_repo CI_BOT_APP_PRIVATE_KEY is MISSING; github-apply sets it." >&2
               else
-                echo "DRIFT: ${userName}/$ck_repo CI_BOT_APP_PRIVATE_KEY is STALE (updated ''${ck_s#* }, before ciBotKeyRotatedAt ${rotatedAt}); github-apply re-sets it." >&2
+                echo "DRIFT: ${userName}/$ck_repo CI_BOT_APP_PRIVATE_KEY is STALE (updated ''${ck_s#* }, before infra/github/ci-bot-key.nix rotatedAt ${rotatedAt}); github-apply re-sets it." >&2
               fi
             ''
         }
