@@ -9,40 +9,40 @@ The full pre-trim text is `git show 53b31429:claude/CLAUDE.md`.
 
 ## Decisions & confirmations
 
-- **`Next:` is FYI only** — Ismail, 2026-11-25: "NEVER leave it open ended when you
+- **`Next:` is FYI only** — Operator, 2026-11-25: "NEVER leave it open ended when you
   expect/seek a response".
 
 ## Run it yourself
 
 - **`sudo` straight from a tool call works** — verified 2026-09-15: `sudo darwin-rebuild
-  switch` ran fine from a tool call; the prompt reached Ismail and nothing ran before he
+  switch` ran fine from a tool call; the prompt reached the operator and nothing ran before they
   authenticated.
 - **Ask, not deny, since 2026-11-02** — force-push, the MCP config writers, persistence and
   credential config edits, and cloud secret writes moved from `permissions.deny` to
   `permissions.ask` in `modules/home/claude-guardrails.nix`.
 - **Why the `--force-with-lease` carve-out is spelled out** — on 2026-09-29 two independent
-  sessions both told Ismail force-push was denied, each quoting the global file's summary
+  sessions both told the operator force-push was denied, each quoting the global file's summary
   line instead of opening the `git push --force` block in `claude-guardrails.nix`
   (`grep -n force-with-lease` finds it; a line number cited there rotted once already),
   whose own comment keeps the lease form allowed as "the safe way to update an agent's own
-  rebased PR branch". Both then handed him a command to paste. Hence the rule: a condensed
+  rebased PR branch". Both then handed them a command to paste. Hence the rule: a condensed
   list of categories is a pointer, not the policy — open the mechanism and quote it.
-- **ghostty-split's home moved** — Ismail, 2026-12-21: claude.ai's marketplace sync skips a
+- **ghostty-split's home moved** — Operator, 2026-12-21: claude.ai's marketplace sync skips a
   plugin that ships a top-level bin/, so project-sessions moved its CLIs to scripts/, which
   Claude Code does not put on PATH. A nix-config shim (packages/plugin-script-shims.nix)
   now keeps the name on PATH in every shell, and the line names the shim.
 
 ## Assume good faith
 
-- **It happened once** — on 2026-08-05, over a client-work entry on his résumé. His private
-  repos and the career evidence store fully corroborated the work.
+- **It happened once** — the dated incident is a personal fact, so it lives in the operator's
+  Drive (the "Decisions" Doc in "Claude shared notes"), not in this public repo.
 
 ## Answer shape
 
 - **Anecdotes** — measured 2026-09-15: three concatenation/naming bugs that resisted
   explanation became obvious as "a NO ENTRY sign on the wrong door", "operation successful,
   patient died", and "the message meant for a systems engineer read by a shopkeeper — *the
-  job died*". He reaches for that format himself when checking his own understanding.
+  job died*". The operator reaches for that format themselves when checking their own understanding.
 
 ## Diagrams
 
@@ -52,35 +52,35 @@ The full pre-trim text is `git show 53b31429:claude/CLAUDE.md`.
 
 ## Document house style
 
-- Ismail, 2026-11-14 and 2026-11-28: every rule there was first corrected by hand, then made
+- Operator, 2026-11-14 and 2026-11-28: every rule there was first corrected by hand, then made
   code.
-- **Never `.docx`** — Ismail, 2026-11-28: "NEVER docx files. I MEAN NEVER EVER."
+- **Never `.docx`** — Operator, 2026-11-28: "NEVER docx files. I MEAN NEVER EVER."
 - **Hand-offs carry the rule verbatim** — two regressions on 2026-11-28 came from hand-offs
   that carried the route instead of the rule.
-- **Résumés via `ats-safe-pdf`** — Ismail, 2026-11-28: the tried and tested ATS-friendly route.
+- **Résumés via `ats-safe-pdf`** — Operator, 2026-11-28: the tried and tested ATS-friendly route.
 
 ## No data in any repository
 
-- Ismail, 2026-11-01: repos are built to go public once mature, so no repository carries data.
+- Operator, 2026-11-01: repos are built to go public once mature, so no repository carries data.
 - 2026-11-25: the home is split by reader (personal → Google, work → the employer's stores).
-- Ismail, 2026-12-23: Claude Docs may hold personal documents too ("Allow all personal docs",
+- Operator, 2026-12-23: Claude Docs may hold personal documents too ("Allow all personal docs",
   chosen over a study-notes-only exception and over Google-only).
 
 ## Git authorship
 
 - **"Apply it silently"** — flagging the attribution conflict in every final report became a
   recurring cost (2026-09-12).
-- **The "one escape" dropped** — Ismail, 2026-12-21: attribution on request is no longer an
+- **The "one escape" dropped** — Operator, 2026-12-21: attribution on request is no longer an
   exception; CI and the settings at 3 scopes are the one source. Use count before removal: 0
   operator requests in 1,401 main-session transcripts.
-- **9 unrequested Claude trailers stay in history** — Ismail, 2026-12-21: 9 commits under
+- **9 unrequested Claude trailers stay in history** — Operator, 2026-12-21: 9 commits under
   the owner's account (2026-11-01 → 2026-12-02) carry `Co-Authored-By: Claude`. No rewrite
   and no force-push. The empty `attribution` keys and the nix-ci commit-message scan stop
   new ones.
 
 ## Landing
 
-- **Not pushed = doesn't exist** — Ismail, 2026-12-03, for every repo under `~/Developer`.
+- **Not pushed = doesn't exist** — Operator, 2026-12-03, for every repo under `~/Developer`.
 - **Step 6, cleanup** — added 2026-12-04 after the audit found 44 landed worktrees (264 MB) in
   nix-config: gh-poi keys on a merged PR, and a direct push has none.
 
