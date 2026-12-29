@@ -372,8 +372,9 @@ nix run .#raspberry-provision -- --wifi       # just refresh Wi-Fi (no API token
   and `/run`, restarts `cloudflared-connector` (retried once; a NEW pid and connector id are
   required) and stops the replica. If the FAT write fails nothing else is touched (**do not
   reboot**: boot installs from FAT). If the connector never comes up, the replica keeps the
-  tunnel until the hard stop, `--ready-timeout` (default 240 s, minimum 90 s) + 240 s, under
-  the rogue-connector detector's 10-minute settle. A reboot mid-rotation is finished by the
+  tunnel until the hard stop (`--ready-timeout` plus a fixed margin; the default, the limits
+  and the margin are bound once in `packages/cf-tunnel-rotate.nix`), under the
+  rogue-connector detector's 10-minute settle. A reboot mid-rotation is finished by the
   boot unit `cf-tunnel-rotate-pending` (`hosts/raspberry.nix`): it tries a pending token
   (proven or not) only if the installed token no longer connects, writes FAT only after the
   pending one reached `/ready`, and sets a stale one aside as `*.stale`, never over a working FAT. The Mac then wants
