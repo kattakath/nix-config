@@ -18,7 +18,8 @@ a doctor run emit, so that two runs can be compared without reading prose?
 - **Two doctors, two questions. They stay separate.** `/hygiene` audits the repo's **desired
   state**. `/fleet-doctor` audits whether **the world matches it**. Fleet-doctor composes hygiene
   in its step D, and that stays.
-- **Coverage today: 46% automatic, 39% doctor-only, 14% nothing** (28 incidents, § 3).
+- **Coverage as of 2026-11-03, before Moves 1–8: 46% automatic, 39% doctor-only, 14%
+  nothing** (28 incidents, § 3's study).
 - **Moves 1–6 (§ 5) turn most doctor-only finds into gauges.** One mechanism for all six:
   `fleet-gauges` reads a JSON summary hourly, pushes it to Grafana, and an alert rule fires.
 - **Doctors READ gauges and judge; they do not re-measure.** What stays agent-run is doc-truth,
