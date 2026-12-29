@@ -28,6 +28,11 @@
 #     state that only makes sense for an ambient loader, so wrapping envchain in a
 #     shell hook would still leave all of this to write.
 #   * `maintainers = [ ]` in nixpkgs (package.nix:45), upstream pinned at v1.1.0.
+# Upstream searched (pinned nixpkgs a349d4b3ce42): `nix search` envchain|keychain also
+# finds `pkgs.ks` (loteoo/ks 0.4.2, "secrets manager powered by macOS keychains") —
+# it owns the CRUD verbs, not this: its usage is add/show/cp/rm/ls/rand/init with no
+# env, exec or load form, and it writes no index, so an item it adds is invisible to
+# the ambient loader. Retire `secret`'s CRUD half only if a tool gains index-aware load.
 # Also grepped the pinned home-manager for an upstream option: no `envchain`
 # anywhere in home-manager/modules, and `programs.keychain` is a name lookalike —
 # the funtoo ssh-agent/gpg-agent wrapper (modules/programs/keychain.nix

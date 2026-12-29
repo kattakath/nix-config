@@ -122,7 +122,9 @@ writeShellApplication {
     # what finds squash merges; the operator accepted it on 2026-12-21. It loses no content,
     # only the branch's own commit messages.
     # Rejected: git-delete-merged-branches, which needs interactive per-repo setup and exits 1
-    # without a TTY, even with its keys supplied through GIT_CONFIG_COUNT.
+    # without a TTY, even with its keys supplied through GIT_CONFIG_COUNT. Rejected too:
+    # git-gone (pinned nixpkgs a349d4b3ce42), which keys on a deleted upstream, not on
+    # merged content, so it would prune an unmerged branch whose remote was removed.
     # The URL as configured, not `git remote get-url`, which expands insteadOf rewrites.
     case "$(git config --get remote.origin.url)" in
       *github.com[:/]*) gh-poi "$@" ;;

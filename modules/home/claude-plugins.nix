@@ -20,7 +20,13 @@
 # but with no concept of a marketplace. The operator's plugins (github:kattakath/skills)
 # are a marketplace on purpose, a publishable artifact others add by URL. Re-open if
 # upstream `marketplaces` accepts a git/https source (retiring this module), or the fleet
-# stops publishing plugins. Measured against pinned home-manager 2026-09; re-grep after a bump.
+# stops publishing plugins.
+#
+# Upstream searched (pinned home-manager 3162f22b2dec): programs/claude-code for
+# marketplaces|plugins|mutableSettings|source — lib.nix's mkMarketplaceEntry still
+# hardcodes `source = "directory"`, and even a store-path marketplace (the one shape it
+# does express) arrives as a read-only known_marketplaces.json store link unless
+# mutableSettings takes over settings.json too.
 {
   pkgs,
   lib,

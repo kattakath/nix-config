@@ -2,8 +2,8 @@
 # next activation AND at the next boot.
 #
 # WHY THIS EXISTS — measured, twice, on this machine.
-# nix-darwin's launchd activation is diff-gated: modules/system/launchd.nix:19
-# wraps the whole unload/copy/load body in `if ! diff <old> <new>`. An unchanged
+# nix-darwin's launchd activation is diff-gated: modules/system/launchd.nix's
+# `launchdActivation` wraps the whole unload/copy/load body in `if ! diff <old> <new>`. An unchanged
 # plist therefore means the body never runs, so a daemon that is no longer in the
 # domain is NEVER re-bootstrapped. Home Manager does not have this hole — it
 # probes with `launchctl print` and re-bootstraps (pinned home-manager
@@ -19,15 +19,15 @@
 #
 # WHY BOTH HOOKS, not one.
 #   postActivation  — covers `darwin-rebuild switch`. It is deliberately NOT
-#                     activationScripts.launchd (upstream's own openssh.nix:115
-#                     phase): activation-scripts.nix:128-140 orders
-#                     launchd → userLaunchd → … → postActivation, and reconciling
+#                     activationScripts.launchd (the phase upstream's own
+#                     openssh.nix uses): activation-scripts.nix's activate script
+#                     orders launchd → userLaunchd → … → postActivation, and reconciling
 #                     after both plist phases means we never race a plist that
 #                     the same run is still writing.
 #   activate-system — covers boot. The boot daemon runs ONLY checks, etc and
-#                     keyboard (modules/services/activate-system/default.nix:68-70),
-#                     so a postActivation-only fix leaves the next reboot broken.
-#                     `script` is types.lines (modules/launchd/default.nix:53-56),
+#                     keyboard (modules/services/activate-system/default.nix's
+#                     `script`), so a postActivation-only fix leaves the next reboot
+#                     broken. `script` is types.lines (modules/launchd/default.nix),
 #                     so mkAfter merges into upstream's own RunAtLoad daemon
 #                     instead of adding one of ours — and that daemon's arg0 is
 #                     already the sanctioned `/bin/sh -c wait4path` shape, so the
@@ -35,12 +35,17 @@
 #
 # NOT A SUPERVISOR. Two launchctl verbs in an idempotent probe, reusing the
 # `enable` + `bootstrap` idiom nix-darwin already ships in
-# modules/services/openssh.nix:115-116, with Home Manager's `launchctl print`
-# probe as the liveness test. No new daemon, no new option, no polling.
+# modules/services/openssh.nix's activationScripts.launchd, with Home Manager's
+# `launchctl print` probe as the liveness test. No new daemon, no new option, no polling.
 #
 # Deliberately NOT `launchctl kickstart`: that only restarts a job ALREADY in the
-# domain (the shape karabiner-elements/default.nix:44 uses). It cannot bootstrap
+# domain (the shape karabiner-elements/default.nix uses). It cannot bootstrap
 # an absent one, which is the entire failure here.
+#
+# Upstream searched (pinned nix-darwin 2f904fcb274f): modules/ for launchctl
+# bootstrap|print, reconcile, isLoaded, self-heal — only openssh.nix bootstraps, and
+# only its own sshd; `launchdActivation` keeps its diff gate, so no option re-loads
+# an unchanged plist.
 {
   config,
   lib,

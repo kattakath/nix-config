@@ -5,6 +5,10 @@
 # from launchd.agents on its own; only counts reach it, full plan output stays 0600
 # under its state dir (the name: modules/_lib/terranix-stacks.nix).
 #
+# ✅ upstream option home-manager.launchd.agents exists → using it. Upstream searched
+# (pinned home-manager 3162f22b2dec, nix-darwin 2f904fcb274f): modules/ for
+# terranix|drift — no service module owns a scheduled plan.
+#
 # The package is BUILT IN THE FLAKE ENGINE (modules/parts/terranix.nix), because only
 # the engine sees every `*-plan` wrapper. modules/parts/hosts.nix sets `package` for the
 # operator Mac.
