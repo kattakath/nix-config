@@ -2276,6 +2276,7 @@ let
       pp_read=0
       pp_checked=0
       pp_changed=0
+      ${if apply then "pp_refused=0" else ""}
       while IFS=$'\t' read -r pp_owner pp_repo pp_caller; do
         [ -n "$pp_caller" ] || continue
         pp_tok=$GITHUB_TOKEN
@@ -2298,6 +2299,15 @@ let
           ${
             if apply then
               ''
+                # A dropped row deletes a LIVE policy, and a no-change tofu apply shows no
+                # prompt, so the delete needs the same explicit override as the stacks'
+                # other drops. Skipped, not fatal: tofu has already applied and the other
+                # repos' writes still land; the step exits 1 at the end.
+                if [ "''${GITHUB_PRT_ALLOW_DROPS:-}" != "1" ]; then
+                  echo "REFUSED: $pp_owner/$pp_repo is not in actions-policies.nix but has $pp_n Actions policy named ${prtPolicyName}; not deleted." >&2
+                  pp_refused=$((pp_refused + 1))
+                  continue
+                fi
                 pp_ids=$(jq -r '.[].id' <<<"$pp_live")
                 for pp_id in $pp_ids; do
                   GH_TOKEN=$pp_tok gh api -X DELETE ${api} "repos/$pp_owner/$pp_repo/actions/policies/$pp_id" \
@@ -2309,7 +2319,7 @@ let
             else
               ''
                 echo "DRIFT: $pp_owner/$pp_repo is not in actions-policies.nix but has $pp_n Actions" >&2
-                echo "  policy named ${prtPolicyName}; github-apply deletes it." >&2
+                echo "  policy named ${prtPolicyName}; github-apply deletes it only with GITHUB_PRT_ALLOW_DROPS=1." >&2
                 pp_changed=$((pp_changed + 1))
               ''
           }
@@ -2395,6 +2405,12 @@ let
         if apply then
           ''
             echo "pull_request_target policy step: $pp_read repos read, $pp_checked registered, $pp_changed written or deleted" >&2
+            if [ "$pp_refused" -gt 0 ]; then
+              echo "ERROR: the apply LANDED, but $pp_refused pull_request_target policy deletion(s) above were refused." >&2
+              echo "  Each repo left actions-policies.nix. If that is meant, delete them with:" >&2
+              echo "    GITHUB_PRT_ALLOW_DROPS=1 nix develop -c nix run .#${name}" >&2
+              exit 1
+            fi
           ''
         else
           ''
@@ -3093,6 +3109,11 @@ in
 
             # 6 stray managed policy in an unregistered repo
             echo '${strayList}' > fix/$c
+            expect 1 ${applyStep rows2} 0 "stray without GITHUB_PRT_ALLOW_DROPS: apply must refuse"
+            [ "$(writes)" = 0 ] || fail "stray without the override: nothing may be DELETEd"
+            grep -q "REFUSED: ${orgName}/skills is not in actions-policies.nix" err || fail "stray: the refusal must name the repo"
+            grep -q "GITHUB_PRT_ALLOW_DROPS=1" err || fail "stray: the refusal must print the override"
+            export GITHUB_PRT_ALLOW_DROPS=1
             expect 0 ${applyStep rows2} 0 "stray: apply must succeed"
             grep -qx "DELETE repos/${orgName}/skills/actions/policies/9 orgtok" log || fail "stray: apply must DELETE the managed policy with the org token"
             [ "$(writes)" = 1 ] || fail "stray: exactly one write, never the other-named policy (10)"
@@ -3111,6 +3132,7 @@ in
             expect 0 ${applyStep rows0} 0 "empty registry, none live: apply must succeed"
             [ "$(writes)" = 0 ] || fail "empty registry, none live: no writes"
             expect 0 ${checkStep rows0} 0 "empty registry, none live: check must pass"
+            unset GITHUB_PRT_ALLOW_DROPS
             put $a ${serve ".github/workflows/a.yml" "active"}
             put $b ${serve ".github/workflows/b.yml" "active"}
 

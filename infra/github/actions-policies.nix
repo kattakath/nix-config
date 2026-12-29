@@ -9,9 +9,10 @@
 #
 # REMOVING an entry deletes the policy: the step owns the policy NAME, and on every repo in
 # repo-settings.nix that is not listed here apply DELETEs a policy of that name (plan reports
-# it). An empty set `{ }` is valid and leaves no policy anywhere. So apply ONLY from an
-# up-to-date main: an apply from a checkout that lacks a newer row deletes that row's live
-# policy, and a no-change tofu apply shows no prompt (github-plan's DRIFT line is the warning).
+# it), but only with GITHUB_PRT_ALLOW_DROPS=1; without it apply refuses each such delete and
+# exits 1 after the other writes. An empty set `{ }` is valid and leaves no policy anywhere.
+# Still apply ONLY from an up-to-date main: a checkout that lacks a newer row reads that row's
+# live policy as a drop.
 #
 # Owner and repo must already be in repo-settings.nix (every public repo; the default block
 # only hits public ones), and the owner picks the token, as for the rulesets. The caller is
