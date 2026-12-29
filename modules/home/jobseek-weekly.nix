@@ -25,6 +25,10 @@ let
   cfg = config.local.jobseekWeekly;
   items = import ../_lib/keychain-items.nix;
   home = config.home.homeDirectory;
+  agent = import ../_lib/jobseek-agent.nix {
+    inherit home;
+    inherit (config.home) profileDirectory;
+  };
   # The healthchecks.io slug, bound ONCE (checks.<system>.heartbeat-workflow-parity
   # matches this binding against fleet.heartbeats).
   slug = "jobseek-weekly";
@@ -53,7 +57,7 @@ in
     enable = lib.mkEnableOption "agentic-jobseek's weekly job-strategy run (Monday 07:00 local)";
     script = lib.mkOption {
       type = lib.types.str;
-      default = "${home}/Developer/github.com/ismailkattakath/agentic-jobseek/scripts/weekly-strategy.sh";
+      default = "${agent.checkout}/scripts/weekly-strategy.sh";
       description = "The checkout's weekly-strategy.sh. A runtime path: the run uses that repo's own .envrc.local.";
     };
   };
@@ -82,17 +86,13 @@ in
         # `python3` likewise: without a pin it resolves to Apple's /usr/bin/python3 (3.9),
         # where the sourcer's scripts/watchlist-feed.py dies on a PEP 604 annotation. The
         # run-path scripts are stdlib-only, so a bare interpreter is enough.
-        EnvironmentVariables.PATH = lib.concatStringsSep ":" [
-          "${pkgs.nodejs}/bin"
-          "${pkgs.python3}/bin"
-          "${config.home.profileDirectory}/bin"
-          "/run/current-system/sw/bin"
-          "/nix/var/nix/profiles/default/bin"
-          "/usr/bin"
-          "/bin"
-          "/usr/sbin"
-          "/sbin"
-        ];
+        EnvironmentVariables.PATH = lib.concatStringsSep ":" (
+          [
+            "${pkgs.nodejs}/bin"
+            "${pkgs.python3}/bin"
+          ]
+          ++ agent.pathTail
+        );
         StandardOutPath = "${home}/Library/Logs/jobseek-weekly.log";
         StandardErrorPath = "${home}/Library/Logs/jobseek-weekly.log";
       };
