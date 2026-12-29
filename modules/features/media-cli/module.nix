@@ -239,23 +239,6 @@ in
     # package stops shipping (or all of them when installQuickActions is off),
     # and macOS registers a bundle reached through a symlink (header of
     # packages/media-quick-actions.nix).
-    #
-    # The MIGRATION step: earlier generations COPIED these bundles (cp -RL, store
-    # modes 0555/0444), so a Mac that ran them holds real directories, and
-    # home-manager's checkLinkTargets pre-flight (pinned files.nix ->
-    # files/check-link-targets.sh) exits 1 on a real directory where a link
-    # should go. This removes only a REAL directory (never a link) before that
-    # check, making it writable first (inside a 0555 bundle, unlink is EACCES).
-    # Retire it once every Mac has activated past it: it is then a no-op.
-    home.activation.mediaCliQuickActionsMigrate = lib.hm.dag.entryBefore [ "checkLinkTargets" ] ''
-      svc="${config.home.homeDirectory}/Library/Services"
-      ${lib.concatMapStringsSep "\n" (n: ''
-        if [ -d "$svc/${n}.workflow" ] && [ ! -L "$svc/${n}.workflow" ]; then
-          run chmod -R u+w "$svc/${n}.workflow"
-          run rm -rf "$svc/${n}.workflow"
-        fi
-      '') media-quick-actions.actionNames}
-    '';
     home.file = lib.mkIf cfg.installQuickActions (
       lib.listToAttrs (
         map (n: {
