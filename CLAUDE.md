@@ -90,7 +90,7 @@ One clause per path; the detail is in the `docs/map/` file [`docs/repo-map.md`](
 |---|---|
 | `flake.nix` | Inputs/pins and ONE `flake-parts.lib.mkFlake` call — nothing else. |
 | `flake.lock` | Pins — bump only via `nix flake update` / `/update-input`, never hand-edit. A `follows` edit is shape-only (`nix flake lock`), and `follows = ""` REBINDS, it does not remove. |
-| `treefmt.nix` | Single source of format + lint-fix (`nix fmt`, CI gate, pre-commit). |
+| `treefmt.nix` | This repo's formatters, on top of repo-kit's `lib.treefmtBase` (`nix fmt`, CI gate, pre-commit). |
 | `sgconfig.yml` + `ast-grep/` | Six structural rules, all `severity: error` (a match FAILS the build), including the layer boundaries. |
 | `hosts/` | Per-host profiles `macos.nix`, `raspberry.nix`, `nixos.nix`, plus identity-free `generic-darwin.nix`/`generic-linux.nix`. |
 | `modules/parts/` | The FLAKE ENGINE, one module per concern via `import-tree`. The engine **may** reach anywhere. |

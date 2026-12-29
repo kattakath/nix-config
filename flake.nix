@@ -25,8 +25,8 @@
     home-manager.url = "github:nix-community/home-manager";
     home-manager.inputs.nixpkgs.follows = "nixpkgs";
 
-    # Formatting/lint aggregator: one config (./treefmt.nix) drives `nix fmt`,
-    # the `checks.formatting` CI gate, and the pre-commit hook. Single source.
+    # Formatting/lint aggregator: repo-kit's lib.treefmtBase plus ./treefmt.nix
+    # drive `nix fmt`, the `checks.formatting` CI gate, and the pre-commit hook.
     treefmt-nix.url = "github:numtide/treefmt-nix";
     treefmt-nix.inputs.nixpkgs.follows = "nixpkgs";
 

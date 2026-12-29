@@ -190,9 +190,10 @@ What the current lock drops, and the evidence for each:
 
 ### `treefmt.nix`
 
-Single source of truth for formatting + lint-fix (nixfmt + statix + deadnix). Drives
-`nix fmt`, the `checks.formatting` CI gate, and the pre-commit hook — change a tool here and
-every entrypoint follows.
+This repo's own formatters (prettier for the extension CSS). The three Nix tools (nixfmt +
+statix + deadnix) come from repo-kit's `lib.treefmtBase`, which `modules/parts/devshell.nix`
+imports first. The two together drive `nix fmt`, the `checks.formatting` CI gate and the
+pre-commit hook.
 
 Scope is deliberately **tools that rewrite files**. Non-rewriting structural lint is a separate
 layer (`sgconfig.yml` below) because the treefmt pre-commit hook *is* the `nix fmt` wrapper: a checker
