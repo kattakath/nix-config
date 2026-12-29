@@ -144,17 +144,28 @@ local D6 baseline, as data only.
 - `jobseek-weekly`'s preflight fails headless ("Kattakath connector absent"): agentic-jobseek's
   item, and connector state is the operator's claude.ai runtime, never a repo option.
 - nix-config #1157, the open bot lock-bump PR: not armed; only the merge queue or the operator lands it.
-- **19 L10 rule slugs accepted with no rule (operator, 2026-12-28)**, by reason:
-  - *already fixed or gone:* answer-shape-two-subagent-homes (L9 merge), spent-one-off,
-    plan-task-unlanded (L2 landed it), shared-snapshot-removed-midrun (each lane owns its path);
-  - *operator's choice or runtime:* generator-embeds-floating-fleet-ref (floating on purpose),
-    plugin-split-from-its-harness, not-as-code (bundle script at the next re-sync),
-    agent-listing-oversize, skill-listing-over-cap, third-party-sessionstart-injection,
-    deferred-mcp-surface (claude.ai state, never offered);
-  - *one-off, a rule would be noise:* god-file-seams, god-file-seam, deploy-label-from-head (its
-    fix stays open in agentic-jobseek), no-prune, claude-settings-schema (upstream schema report),
-    kit-generated-files (nix-config hosts the kit), sd-capacity-guard (destructive opt-in probe),
-    one-nixpkgs-channel (the host-flake exception, recorded in ADR-016).
+- **10 L10 rule slugs accepted with no rule (operator, live, 2026-12-28):** god-file-seams,
+  god-file-seam, plugin-split-from-its-harness, no-prune, not-as-code (bundle script at the next
+  re-sync), claude-settings-schema (upstream schema report), kit-generated-files (nix-config
+  hosts the kit), one-nixpkgs-channel (the host-flake exception, ADR-016), sd-capacity-guard
+  (destructive opt-in probe), deploy-label-from-head.
+- **9 more L10 slugs need no rule, and the operator was never asked to accept them** (corrected
+  2026-12-28; an earlier version of this list counted them as accepted):
+  - *resolved at source:* answer-shape-two-subagent-homes (L9 merge), plan-task-unlanded (L2
+    landed it), spent-one-off;
+  - *already a standing rule:* agent-listing-oversize, skill-listing-over-cap,
+    third-party-sessionstart-injection, deferred-mcp-surface (claude.ai state, never offered);
+  - *one-off:* generator-embeds-floating-fleet-ref (floating on purpose),
+    shared-snapshot-removed-midrun (each lane owns its path).
+- **Iteration 2, nix-config (operator, live, 2026-12-28):**
+  - d2-04: home modules have no seam to flake packages.
+  - d7-01: the bundles are already real directories, so home.file can't take over.
+  - d7-06: the reason needs a live re-test.
+  - runbook-manual-step-codable: it touches a Keychain secret and the Pi.
+  - plan-checkbox-rot: PARTIAL.
+- **scrape-harness history scrub (operator: always accept residue, never a Support ticket):**
+  17 `refs/pull/*` heads and the 14 old hit commits they reach; 0 forks. The backup lives in a
+  private repo.
 
 ## 7. Iterations (Phase C)
 
