@@ -204,16 +204,16 @@ function probePage(card, list, fabSel) {
         sort: [...document.querySelectorAll(".MuiGrid-container .MuiInputBase-root")].filter(vis).length >= 2,
         "view toggle": [...document.querySelectorAll(".MuiButtonGroup-grouped")].filter(vis).length >= 2 }
     : { Back: vis(document.querySelector(fabSel[0])), Layout: vis(document.querySelector(fabSel[1])) };
+  // the scrollbar of whatever scrolls the wall (the document or an inner box), so insets are visible ones
+  const sbw = (() => {
+    let s = cs[0]?.parentElement; while (s && s !== document.documentElement && !(/(auto|scroll)/.test(getComputedStyle(s).overflowY) && s.scrollHeight > s.clientHeight)) s = s.parentElement;
+    s = s || document.documentElement; const r = s === document.documentElement ? { right: innerWidth, left: 0 } : R(s);
+    return r.right - (r.left + s.clientLeft + s.clientWidth); })();
   return { top, gap, headerH: header ? Math.round(R(header).height) : 0, headerBg: header ? getComputedStyle(header).backgroundColor : null,
     columns: row.length, reach, fabs: atTop, fabsAtEnd: atEnd, wrapTopAtEnd,
-    sb: (() => { // the scrollbar of whatever scrolls the wall (the document or an inner box), so insets are visible ones
-      let s = cs[0]?.parentElement; while (s && s !== document.documentElement && !(/(auto|scroll)/.test(getComputedStyle(s).overflowY) && s.scrollHeight > s.clientHeight)) s = s.parentElement;
-      s = s || document.documentElement; const r = s === document.documentElement ? { right: innerWidth, left: 0 } : R(s);
-      return Math.round(r.right - (r.left + s.clientLeft + s.clientWidth)); })(), gutter: row.length > 1 ? Math.round(row.sort((a, b) => a.left - b.left)[1].left - row[0].right) : null,
+    sb: Math.round(sbw), gutter: row.length > 1 ? Math.round(row.sort((a, b) => a.left - b.left)[1].left - row[0].right) : null,
     // each floating button's distance to its two nearest visible edges: [top, left] and [top, right of the usable area]
-    fabIns: fabs.length === 2 ? (() => { const [a, b] = fabs.map(R).sort((p, q) => p.left - q.left); const sbw = (() => {
-      let s = cs[0]?.parentElement; while (s && s !== document.documentElement && !(/(auto|scroll)/.test(getComputedStyle(s).overflowY) && s.scrollHeight > s.clientHeight)) s = s.parentElement;
-      s = s || document.documentElement; const r = s === document.documentElement ? { right: innerWidth, left: 0 } : R(s); return r.right - (r.left + s.clientLeft + s.clientWidth); })();
+    fabIns: fabs.length === 2 ? (() => { const [a, b] = fabs.map(R).sort((p, q) => p.left - q.left); 
       return [a.top, a.left, b.top, innerWidth - sbw - b.right].map((v) => Math.round(v * 2) / 2); })() : null,
     wall: rs.length ? [Math.round(Math.min(...rs.map((r) => r.left))), Math.round(Math.max(...rs.map((r) => r.right)))] : null, vw: innerWidth,
     fabX: fabs.map((b) => Math.round(R(b).left) + ".." + Math.round(R(b).right)).join(" ") };
