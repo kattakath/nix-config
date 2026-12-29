@@ -6,8 +6,8 @@ name: update-flake-lock
 # kattakath/.github/.github/workflows/update-flake-lock.yml, lifted from this file.
 # Setup and the App: docs/flakehub-input-freshness.md.
 #
-# EXCEPT the third-party marketplace pins (every root `marketplace-*` input, found by
-# `scan`). The motto pins a third-party ref "reviewed, bumped by PR", so those get their
+# EXCEPT the third-party pins (every root `marketplace-*` and `agent-skills-*` input, found
+# by `scan`). The motto pins a third-party ref "reviewed, bumped by PR", so those get their
 # OWN bump PR from the `marketplaces` job, which calls DeterminateSystems/update-flake-lock
 # directly (the same pins as the kattakath/.github reusable) and has NO land step.
 # Nothing else arms it either: auto-merge.yml arms only the operator's PRs, and this one
@@ -46,7 +46,7 @@ jobs:
       - id: list
         run: |
           set -euo pipefail
-          list=$(jq -r '.nodes[.root].inputs | keys[] | select(startswith("marketplace-"))' flake.lock | paste -sd' ' -)
+          list=$(jq -r '.nodes[.root].inputs | keys[] | select(startswith("marketplace-") or startswith("agent-skills-"))' flake.lock | paste -sd' ' -)
           echo "marketplace inputs (human-review PR): ${list:-(none)}"
           echo "marketplaces=$list" >>"$GITHUB_OUTPUT"
 
@@ -190,7 +190,7 @@ jobs:
     uses: kattakath/.github/.github/workflows/update-flake-lock.yml@f56c639850e886603466e77e90d0fb28bc701ee8 # v1.2.4
     with:
       client-id: ${{ vars.CI_BOT_CLIENT_ID }}
-      # Held back: marketplace-* (the `marketplaces` job's human-review PR). nixos-hardware
+      # Held back: marketplace-* and agent-skills-* (the `marketplaces` job's human-review PR). nixos-hardware
       # rides this bump: checks.<system>.raspberry-boot-chain turns the PR red if config.txt,
       # the FIRMWARE installer, U-Boot or the GPU firmware would move.
       inputs-exclude: "${{ needs.scan.outputs.marketplaces }}"
