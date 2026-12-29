@@ -14,14 +14,8 @@ _:
   projectRootFile = "flake.nix";
 
   programs = {
-    # RFC 166 official style — the de-facto Nix formatter (nixpkgs-fmt is archived).
-    nixfmt.enable = true;
-
-    # Anti-pattern linter; in treefmt it runs `statix fix` to auto-repair.
-    statix.enable = true;
-
-    # Removes unused bindings / dead let-expressions (`deadnix --edit`).
-    deadnix.enable = true;
+    # nixfmt (RFC 166), statix and deadnix come from repo-kit's lib.treefmtBase, imported
+    # beside this file in modules/parts/devshell.nix: the fleet's one copy.
 
     # CSS: the Opera User CSS files only (an ALLOWLIST, like every rewriter here). The
     # pinned module's default `includes` also takes *.md, *.yml, *.js and more, and

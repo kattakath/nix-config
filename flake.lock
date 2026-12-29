@@ -465,11 +465,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798495850,
-        "narHash": "sha256-1dWBu4VMgXEFky2+Y3Ai01j+hETu4i0l619tln1Ygqg=",
+        "lastModified": 1798503155,
+        "narHash": "sha256-R+uCG11pKsSze/1WN70HzEdLYmzg9rpmQk9sO7njhMY=",
         "owner": "ismailkattakath",
         "repo": "repo-kit",
-        "rev": "9386cc16656f34f2cc87eeac73541b633733e3e7",
+        "rev": "3740b227ce9141f96e3f5ff988c28d0d6e1beb29",
         "type": "github"
       },
       "original": {
