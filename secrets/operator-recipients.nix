@@ -1,12 +1,14 @@
-# The operator's age RECIPIENTS, all PUBLIC (encrypt-only): one home, two readers.
+# The operator's age RECIPIENTS, all PUBLIC (encrypt-only): one home, three readers.
 #   ./secrets.nix                         every agenix secret's `operatorKeys`
-#   modules/parts/hosts.nix               the Claude state archive's recipients
-#                                         (modules/home/claude-state-archive.nix)
+#   modules/parts/hosts.nix               the Claude state archive's recipients, and the
+#                                         drive-critical snapshot's (the same list, into
+#                                         iCloud Drive; modules/home/claude-state-archive.nix)
 # Moved here from secrets.nix's `let` on 2026-12-04, because that file's top-level keys
 # must be exactly the .age file names (agenix -r iterates them; checks.<system>.secrets-sync
 # joins them to the directory), so it cannot export a binding for a second reader.
 # A recipient change here strands nothing in agenix (`agenix -r` re-keys), but it does
-# strand every SEALED Claude archive: re-encrypt those too (docs/new-mac-runbook.md).
+# strand every SEALED Claude archive: re-encrypt those too (docs/new-mac-runbook.md). The
+# drive-critical copies (keep-2, monthly) age out by themselves within two months.
 let
   # operator (ismail) — ~/.ssh/id_ed25519.pub; NOT backed up (a lost keypair stays lost,
   # docs/new-mac-runbook.md; the YubiKey below is the recovery recipient), kept
