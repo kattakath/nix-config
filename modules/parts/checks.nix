@@ -3522,7 +3522,15 @@ in
               echo "home-path-in-text: the operator's login home is in tracked text; use \$HOME or <login>" >&2
               exit 1
             fi
-            echo "home-path-in-text: no login home in tracked *.md or *.nix" > "$out"
+            # A path INTO a Drive account (audit personal-data-path-in-repo, § No data: paths to
+            # personal data stay out too). A generic GoogleDrive-* glob names no account and passes.
+            if hits=$(grep -rn -E 'GoogleDrive-[A-Za-z0-9._%+-]+@' \
+                --include='*.md' --include='*.nix' --exclude-dir=.git .); then
+              printf '%s\n' "$hits" | sed 's/^/home-path-in-text: /' >&2
+              echo "home-path-in-text: a Drive account path is in tracked text; use an env var or an operator symlink" >&2
+              exit 1
+            fi
+            echo "home-path-in-text: no login home and no Drive account path in tracked *.md or *.nix" > "$out"
           '';
 
           # Every flake.lock input owned by a fleet owner is a fleet-manifest repo or carries a
