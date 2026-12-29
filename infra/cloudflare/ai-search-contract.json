@@ -1,0 +1,4 @@
+{
+  "instance": "rag",
+  "fields": ["corpus", "source", "url", "repo", "title"]
+}
