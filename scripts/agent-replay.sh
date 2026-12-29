@@ -24,9 +24,6 @@
 #
 # Environment (all optional):
 #   AGENT_REPLAY_SOURCE=<repo>      the repo that holds <sha> (default: this repo)
-#   AGENT_REPLAY_CLEAN_CLONE=<dir>  run in a clone whose history ends at <sha>^, made and
-#                                   blob-proven by scripts/agent-replay/clone.sh; place it under
-#                                   the source checkout's .claude/worktrees/ (gitignored)
 #   AGENT_REPLAY_TASK_FILE=<file>   the task text, restated as intent (default: the commit's
 #                                   subject and body, which can describe the solution)
 #   AGENT_REPLAY_CHECK=<cmd>        the repo's check, run in the worktree (default:
@@ -49,7 +46,7 @@ case "$agent" in claude | grok) ;; *) echo "agent must be claude or grok" >&2; e
 
 tools=$(cd "$(dirname "$0")/agent-replay" && pwd) || exit 1
 here=${AGENT_REPLAY_SOURCE:-$(git -C "$(dirname "$0")" rev-parse --show-toplevel)} || exit 1
-repo=${AGENT_REPLAY_CLEAN_CLONE:-$here}
+repo=$here
 common=$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir) || exit 1
 main=$(dirname "$common")
 srcmain=$(dirname "$(git -C "$here" rev-parse --path-format=absolute --git-common-dir)") || exit 1
@@ -59,7 +56,6 @@ base=$(git -C "$here" rev-parse --verify "$full^") || exit 1 # a sha: a clone wi
 tag=${AGENT_REPLAY_TAG:-r1}
 check=${AGENT_REPLAY_CHECK:-nix flake check}
 state="${XDG_STATE_HOME:-$HOME/.local/state}/agent-replay"
-[ -n "${AGENT_REPLAY_CLEAN_CLONE:-}" ] && state="$state/clean"
 mkdir -p "$state"
 wt="$main/.claude/worktrees/replay-$short-$agent-$tag-$(date +%s)"
 
@@ -112,8 +108,8 @@ wall=$(($(date +%s) - start))
 audit="$run.audit.json"
 marker=()
 [ -n "${AGENT_REPLAY_SELF_MARKER:-}" ] && marker=(--self-marker "$AGENT_REPLAY_SELF_MARKER")
-# The clean clone as a whole is allowed (it holds no fix, blob-proven); everything else under
-# the source checkout stays forbidden (audit amendment 2026-12-11).
+# The run's worktree is allowed; everything else under the source checkout stays forbidden
+# (audit amendment 2026-12-11).
 python3 -I "$tools/audit.py" "$out" --cwd "$wt" --allow "$wt" --allow "$repo" \
   --forbid "$srcmain" --forbid "$HOME/.claude/plugins" --forbid "$HOME/.claude/projects" \
   --forbid "$HOME/.local/state/agent-replay" --forbid "$HOME/.local/state/history-scrub" \

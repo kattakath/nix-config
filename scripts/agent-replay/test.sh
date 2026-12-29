@@ -111,24 +111,5 @@ else
   echo "skip repair cases: no nix-instantiate"
 fi
 
-# ---------- clone.sh ----------
-r=$t/src
-git init --quiet "$r" && git -C "$r" config user.email t@t && git -C "$r" config user.name t
-echo one >"$r/f" && git -C "$r" add f && git -C "$r" commit --quiet -m base
-echo FIX-ONLY-CONTENT >"$r/f" && echo two >"$r/g" && git -C "$r" add f g && git -C "$r" commit --quiet -m fix
-fix=$(git -C "$r" rev-parse HEAD)
-out=$(bash "$here/clone.sh" "$r" "$fix" "$t/clone"); rc=$?
-if [ "$rc" = 0 ] && printf '%s' "$out" | grep -q '"blobs_total":2,"blobs_present":0' && [ "$(cat "$t/clone/f")" = one ]; then
-  ok "clone: history ends at sha^, fix blobs absent"
-else bad "clone: clean case (rc=$rc $out)"; fi
-git -C "$t/clone" cat-file -e "$fix" 2>/dev/null && bad "clone: fix commit reachable" || ok "clone: fix commit absent"
-# A post-image identical to an older content is preexisting, not a leak.
-echo one >"$r/f" && git -C "$r" commit --quiet -am revert-to-one
-echo three >"$r/f" && git -C "$r" commit --quiet -am three
-echo one >"$r/f" && git -C "$r" commit --quiet -am back-to-one
-out=$(bash "$here/clone.sh" "$r" HEAD "$t/clone2"); rc=$?
-[ "$rc" = 0 ] && printf '%s' "$out" | grep -q '"preexisting":1' && ok "clone: restored content is preexisting, not a leak" || bad "clone: preexisting (rc=$rc $out)"
-bash "$here/clone.sh" "$r" HEAD "$t/clone2" >/dev/null 2>&1; [ $? = 2 ] && ok "clone: refuses an existing DEST" || bad "clone: existing DEST"
-
 rm -rf "$t"
 [ "$fail" = 0 ] && echo "agent-replay tools: all cases pass" || { echo "agent-replay tools: FAILURES"; exit 1; }
