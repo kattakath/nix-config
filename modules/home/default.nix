@@ -819,7 +819,8 @@ in
     # own config stay hand-placed files outside it, like ~/.config/git/local.inc.
     ++ lib.optionals isMacosHost [
       msmtp # SMTP client with native SOCKS5 (proxy_host/proxy_port) and passwordeval
-      wireproxy # userspace WireGuard client exposing a SOCKS5 proxy — no system VPN toggle, no IPv6 bypass
+      # No bare wireproxy on PATH: the mail lane is wg-egress's on-demand `wg-lease run mail`,
+      # and a PATH wireproxy let mail-cloak's egress-check nohup-spawn one outside the roster.
       himalaya # read-only IMAP for the same plugin; per-account `proxy.url = "socks5h://…"` (v2.2+), measured not to fall back to direct when the proxy is down
     ]
     ++ lib.optionals stdenv.hostPlatform.isDarwin [
