@@ -1,7 +1,7 @@
 # ast-grep project config — the STRUCTURAL lint layer, deliberately NOT part of
 # treefmt.
 #
-# WHY a separate layer: nixfmt/statix/deadnix (treefmt.nix) all *rewrite* files,
+# WHY a separate layer: nixfmt/statix/deadnix (repo-kit lib.treefmtBase) all *rewrite* files,
 # so they belong in `nix fmt`. ast-grep here only *reports* — the rules below
 # mechanise conventions this repo already documents in prose (CLAUDE.md
 # § Conventions, .claude/rules/launchd-naming.md), and none of them has a

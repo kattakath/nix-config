@@ -1,7 +1,8 @@
-# treefmt-nix configuration — the single source of truth for Nix formatting
-# and lint-fixing across the whole repo. Wired into `nix fmt` (the wrapper),
-# `nix flake check` (the formatting gate) and the pre-commit hook. Change a tool
-# HERE and every entrypoint follows.
+# treefmt-nix configuration — this repo's OWN formatters. The fleet's three Nix
+# tools (nixfmt, statix, deadnix) live in repo-kit's lib.treefmtBase, which
+# modules/parts/devshell.nix imports before this file. Together they drive
+# `nix fmt` (the wrapper), `nix flake check` (the formatting gate) and the
+# pre-commit hook.
 #
 # SCOPE: tools that REWRITE files. Report-only structural lint lives in
 # sgconfig.yml + ast-grep/rules/ and is gated by checks.<system>.ast-grep, NOT
