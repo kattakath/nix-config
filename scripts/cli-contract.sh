@@ -23,6 +23,11 @@
 # with none returns, and the walk goes on); a branch that ends without exiting falls through
 # into the program's action, so it is no. Still static: nothing is run. It runs on fixtures
 # first (self_test), so a rule that stopped telling the two shapes apart fails the check.
+# Rejected: an ast-grep rule (the tree-sitter-bash grammar is already pinned for sgconfig.yml).
+# A rule matches one node pattern, but the verdict has to follow a call into the function
+# it names and stop at that function's first exit. That is a walk, not a pattern. The weakest
+# assumption is the awk splitter: a quoting or heredoc shape no fixture covers could misread
+# a branch.
 #
 # RATCHET: $2 is the baseline (one "<app> <rule>" per line, the violations accepted today).
 # Fails on a violation NOT in the baseline (new drift) and on a baseline line for a present app
