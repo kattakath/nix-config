@@ -6,8 +6,8 @@ name: update-flake-lock
 # kattakath/.github/.github/workflows/update-flake-lock.yml, lifted from this file.
 # Setup and the App: docs/flakehub-input-freshness.md.
 #
-# EXCEPT the third-party pins (every root `marketplace-*` and `agent-skills-*` input, found
-# by `scan`). The motto pins a third-party ref "reviewed, bumped by PR", so those get their
+# EXCEPT the third-party pins (every root `marketplace-*` and `agent-skills-*` input, and
+# every non-fleet input pinned to a ref such as a release tag, found by `scan`). The motto pins a third-party ref "reviewed, bumped by PR", so those get their
 # OWN bump PR from the `marketplaces` job, which calls DeterminateSystems/update-flake-lock
 # directly (the same pins as the kattakath/.github reusable) and has NO land step.
 # Nothing else arms it either: auto-merge.yml arms only the operator's PRs, and this one
@@ -46,7 +46,14 @@ jobs:
       - id: list
         run: |
           set -euo pipefail
-          list=$(jq -r '.nodes[.root].inputs | keys[] | select(startswith("marketplace-") or startswith("agent-skills-"))' flake.lock | paste -sd' ' -)
+          # Also every third-party input pinned to a ref (a release tag, e.g. superpowers,
+          # agent-sandbox): `nix flake update` would re-lock a moved tag with no review.
+          # Branch-following inputs (nixpkgs, home-manager, ...) keep riding the lockfile PR.
+          list=$(jq -r '.root as $r | .nodes as $n | $n[$r].inputs | to_entries[]
+            | select(.value | type == "string") | .key as $k | $n[.value].original as $o
+            | select(($k | startswith("marketplace-") or startswith("agent-skills-"))
+                or ($o.ref != null and ($o.owner // "") != "kattakath" and ($o.owner // "") != "ismailkattakath"))
+            | $k' flake.lock | paste -sd' ' -)
           echo "marketplace inputs (human-review PR): ${list:-(none)}"
           echo "marketplaces=$list" >>"$GITHUB_OUTPUT"
 
@@ -196,7 +203,7 @@ jobs:
     uses: kattakath/.github/.github/workflows/update-flake-lock.yml@f56c639850e886603466e77e90d0fb28bc701ee8 # v1.2.4
     with:
       client-id: ${{ vars.CI_BOT_CLIENT_ID }}
-      # Held back: marketplace-* and agent-skills-* (the `marketplaces` job's human-review PR). nixos-hardware
+      # Held back: scan's list (the `marketplaces` job's human-review PR). nixos-hardware
       # rides this bump: checks.<system>.raspberry-boot-chain turns the PR red if config.txt,
       # the FIRMWARE installer, U-Boot or the GPU firmware would move.
       inputs-exclude: "${{ needs.scan.outputs.marketplaces }}"
