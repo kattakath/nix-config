@@ -8,7 +8,7 @@
 # and a healthchecks.io heartbeat that pages when the Worker stops pinging. Workers Free
 # allows 5 cron triggers per account (developers.cloudflare.com/workers/platform/limits).
 #
-# NO ZONE NAME in this repo: the Worker lists the account's zones at run time.
+# This Worker and its stack hard-code no zone name: the Worker lists the account's zones at run time.
 #
 # SECRETS NEVER ENTER STATE: CF_DNS_READ_TOKEN (Zone > Zone > Read, Zone > DNS > Read) and
 # HC_PING_KEY are set out of band as secret_text bindings, and `keep_bindings` leaves them
