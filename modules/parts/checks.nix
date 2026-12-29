@@ -6406,7 +6406,8 @@ in
                   null;
               ruleExempt = firstMatch " *- regex: '(/\\(Users\\|home\\)/\\(.*)'" ruleLines;
               # The template literal's source: `\\/` in the file is `\/` in the regex.
-              hookTpl = builtins.match " *`(.*)\\$\\{EXEMPT_NAMES[^}]*\\}(.*)`," (
+              # Brackets, not backslashes: glibc's ERE (the aarch64-linux eval) rejects `\{`.
+              hookTpl = builtins.match " *`(.*)[$][{]EXEMPT_NAMES[^}]*[}](.*)`," (
                 lib.findFirst (lib.hasInfix "\${EXEMPT_NAMES") "" hookLines
               );
               unJs = s: jsToRule (lib.replaceStrings [ "\\\\" ] [ "\\" ] s);
