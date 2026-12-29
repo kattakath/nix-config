@@ -288,7 +288,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: ismailkattakath/repo-kit/actions/no-ai-trailer@3740b227ce9141f96e3f5ff988c28d0d6e1beb29 # v1.2.0
+      - uses: ismailkattakath/repo-kit/actions/no-ai-trailer@fd47d3925f5d3d8bfd0d8291c369d5cb7c9addc7 # v1.3.0
 
   # THE REQUIRED CHECK of the shared ruleset (kattakath/.github rulesets/main.json).
   # Never rename it. `!cancelled()` so it runs even when a leg failed; the action
@@ -304,7 +304,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
-      - uses: kattakath/.github/actions/gate@c3ee8525c92805251696f4c38c774cc3fc73054e # v1.2.1
+      - uses: kattakath/.github/actions/gate@7a1872e4b244b0b47fbe032c89cdef7536e5d203 # v1.4.2
         with:
           needs: ${{ toJSON(needs) }}
           # A deliberate SECOND copy of the heavy `if:`. If the copies drift, gate
