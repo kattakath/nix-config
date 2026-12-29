@@ -196,7 +196,7 @@ Guards with no Grok-native counterpart and their backstops (not "instructions on
 | ci-watch (`if` + `asyncRewake`) | Grok skips the handler | not in Grok for now (D-c) |
 | `restrict_network` | no-op on macOS | existing egress guards, Rule 1d |
 | 18 Bash asks and 6 named `mcp__…` asks | rendered as `[permission] ask` only, which does not prompt under always-approve | the Bash guard's own blocks; the 58 connector verbs DO get a hook ask |
-| connector/path asks | observe-only until `askMode = "enforce"` | `ask.jsonl` soak, then the flip |
+| connector/path asks | observe-only until `askMode = "enforce"` | `ask.jsonl` soak since 2026-12-10, **ends 2027-01-11** (operator, 2026-12-28; a dated Google Task holds the review). Pass: every would-ask line since the start is a call that SHOULD prompt, with 0 benign reads or listings. Then flip `askMode` to `"enforce"` in hosts/macos.nix. A false ask moves its verb to modules/_lib/connector-ask-relaxed.nix first, and the soak restarts for 7 days |
 | `devbox` base | no built-in write-protection of `~/.grok/config.toml`, `trusted_folders.toml`, `hooks/` | **closed 2026-12-11**: `extends = "workspace"` + `read_write = ["~"]` restores Grok's own write-deny (Phase 2 facts; `read_only` and `deny` cannot do it on `devbox`). Gated: the check wants that shape and no `deny` over these paths. The activation smoke fails on a lost user layer or `hookLoadErrors`. P17c probes it live |
 | loader-bound secret names | not in `exclude` (Keychain-only data) | `ignore_default_excludes = false`; Bash guard Rule 1e |
 | `readOnlyGlobs` (WireGuard confs) | a relative `deny` glob anchors at the workspace | Claude-side Read denies; transcripts (/fleet-doctor § E14) |
