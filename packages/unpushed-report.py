@@ -20,14 +20,9 @@ filled in at build time) is STALE, unless the exempt file lists
 it; exempt items are counted apart and never stale. Exempt file, read at run
 time from outside the repo (UNPUSHED_REPORT_EXEMPT, else
 $XDG_CONFIG_HOME/nix-config/recovery-rpo-exempt.txt), one entry per line:
-  <repo path under the root> [<branch> | stash | dirty]     # a bare repo exempts all of it
+  <repo path under the root> [<branch> | stash]     # a bare repo exempts all of it
 Absent = nothing exempt. Present but unreadable (a dangling Drive symlink)
 is an error in the summary, never "nothing exempt".
-
-Two more RPO counts, apart from staleItems (the cloud-storage plan's Step 4): a DIRTY
-WORKTREE is stale when its oldest uncommitted change (file mtime) is past --stale-hours
-(staleDirtyWorktrees; exempt with `dirty`), and a repo with NO REMOTE is stale when any
-of its work is (staleNoRemoteRepos; only a bare entry exempts it).
 """
 
 import argparse
@@ -40,7 +35,6 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 STASH_KEY = "stash"  # the exempt-file keyword for a repo's stashes
-DIRTY_KEY = "dirty"  # ... and for its uncommitted changes (every worktree of it)
 
 GIT = "@git@"
 
@@ -187,7 +181,6 @@ def dirty(path):
         ERRORS.append("status")  # a failed status must not read as clean
         return None
     modified = untracked = 0
-    oldest = None
     entries = r.stdout.split("\0")
     i = 0
     while i < len(entries):
@@ -201,15 +194,8 @@ def dirty(path):
             modified += 1
             if e[0] in "RC":
                 i += 1  # a rename/copy carries its source path as the next entry
-        # The entry's mtime dates the change (a deleted path has none and is skipped);
-        # the path itself is never kept.
-        try:
-            m = os.lstat(os.path.join(path, e[3:].rstrip("/"))).st_mtime
-            oldest = m if oldest is None else min(oldest, m)
-        except OSError:
-            pass
         i += 1
-    return {"modified": modified, "untracked": untracked, "oldestChangeAt": oldest}
+    return {"modified": modified, "untracked": untracked}
 
 
 def branches(repo):
@@ -385,27 +371,9 @@ def apply_rpo(repos, entries, status, now, stale_hours):
     is neither stale nor young; it is already a gitErrors count."""
     rpo = {"staleHours": stale_hours, "exemptFile": status, "exemptEntries": len(entries),
            "staleItems": 0, "staleBranches": 0, "staleStashes": 0, "exemptItems": 0,
-           "exemptUnmatched": 0, "staleDirtyWorktrees": 0, "staleNoRemoteRepos": 0}
+           "exemptUnmatched": 0}
     matched = set()
     for r in repos:
-        # Dirty worktrees, by their OLDEST uncommitted change (file mtime). Counted apart
-        # from staleItems: a different kind of loss (never committed), its own alert.
-        stale_dirty = 0
-        for w in r["worktrees"]:
-            d = w.get("dirty")
-            if not d:
-                continue
-            epoch = d.pop("oldestChangeAt", None)
-            if not (d["modified"] or d["untracked"]):
-                continue
-            d["oldestChangeAgeHours"] = hours(now, epoch)
-            if is_exempt(entries, r["repo"], DIRTY_KEY):
-                matched.add((r["repo"], DIRTY_KEY))
-                continue
-            if d["oldestChangeAgeHours"] is not None and d["oldestChangeAgeHours"] >= stale_hours:
-                stale_dirty += 1
-        rpo["staleDirtyWorktrees"] += stale_dirty
-        r["staleDirtyWorktrees"] = stale_dirty
         for b in r["branches"]:
             epoch = b.pop("oldestUnpushedAt", None)
             if not b["unpushed"]:
@@ -431,12 +399,6 @@ def apply_rpo(repos, entries, status, now, stale_hours):
             r["staleStashes"] = sum(1 for a in ages if a >= stale_hours)
             rpo["staleItems"] += r["staleStashes"]
             rpo["staleStashes"] += r["staleStashes"]
-        # A repo with NO remote is wholly on this disk: stale when any of its work (a
-        # branch, a stash, an uncommitted change) is past the RPO. Only a bare (whole-repo)
-        # exempt entry takes it out; its items are still counted above as usual.
-        if not r["remotes"] and entries.get(r["repo"], set()) is not None:
-            if (any(b.get("stale") for b in r["branches"]) or r["staleStashes"] or stale_dirty):
-                rpo["staleNoRemoteRepos"] += 1
     for repo, keys in entries.items():
         if keys is None:
             rpo["exemptUnmatched"] += 0 if any(m[0] == repo for m in matched) else 1
@@ -520,9 +482,7 @@ def print_text(repos, s, rpo):
     elif rpo["exemptUnmatched"]:
         line("exempt entries matching nothing", rpo["exemptUnmatched"])
     line("dirty worktrees", s["dirtyWorktrees"],
-         f"  ({s['modifiedFiles']} modified, {s['untrackedEntries']} untracked;"
-         f" {rpo['staleDirtyWorktrees']} older than the RPO)")
-    line("no-remote repos older than the RPO", rpo["staleNoRemoteRepos"])
+         f"  ({s['modifiedFiles']} modified, {s['untrackedEntries']} untracked)")
     line("missing / orphan worktrees", f"{s['missingWorktrees']} / {s['orphanWorktreeDirs']}")
     if s["remoteCheck"]:
         acc = ", ".join(f"{k} {v}" for k, v in sorted(s["remoteAccess"].items())) or "none"

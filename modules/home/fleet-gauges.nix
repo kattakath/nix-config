@@ -48,11 +48,6 @@ let
         (import ../_lib/terranix-stacks.nix).claudeArchiveStateDirName
       else
         null;
-    driveCriticalStateDirName =
-      if config.local.driveCritical.enable then
-        (import ../_lib/terranix-stacks.nix).driveCriticalStateDirName
-      else
-        null;
     driveOrganizeStateDirName =
       if config.local.driveOrganizeAudit.enable then
         (import ../_lib/terranix-stacks.nix).driveOrganizeStateDirName
