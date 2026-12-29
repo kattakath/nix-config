@@ -4,15 +4,22 @@
 # check over a generated span, say) fails here before the push, not on main. Fleet audit nw-NEW-01:
 # 4 REDs in one day came from checks no local step ran.
 #
-# Cost, measured 2026-12-29 at 43ae89bc with a warm store: 50 s, exit 0. Unchanged checks are
-# store hits, so the time grows only with what the change touches; aarch64-linux builds run on
-# nix.linux-builder.
+# Two steps, because `nix flake check --all-systems` EVALUATES every system but BUILDS checks only
+# for the host's system (nix's flake.cc queues a check build only when the attr equals thisSystem).
+# Measured 2026-12-29: that alone built 36 derivations, all aarch64-darwin, 0 aarch64-linux (audit
+# rc-nc-NEW-01). So the aarch64-linux checks are built by name, on nix.linux-builder: 125 s with
+# both steps at e4a33efa, 109 linux checks, 22 aarch64-linux derivations built. Unchanged checks
+# are store hits, so the cost grows only with what the change touches.
 #
 # Known gap: the evaluator still runs on darwin. An eval that differs on Linux (glibc regcomp
 # rejecting a builtins.match regex that darwin's libc accepts) is still caught only by CI. Land
 # such a change by the PR lane, or in a Linux evaluator.
-# Rejected: building a changed-file -> check map. It would be a second copy of each check's
-# inputs, which Nix already tracks.
+# Rejected: a changed-file -> check map. It would be a second copy of each check's inputs, which
+# Nix already tracks.
 set -euo pipefail
 [ "$#" -gt 0 ] || exit 0
-exec nix flake check --all-systems
+nix flake check --all-systems
+mapfile -t linux < <(nix eval --json .#checks.aarch64-linux --apply builtins.attrNames | jq -r '.[]')
+[ "${#linux[@]}" -gt 0 ] || { echo ".ci-land/check: VACUOUS, no checks.aarch64-linux found" >&2; exit 1; }
+nix build --no-link "${linux[@]/#/.#checks.aarch64-linux.}"
+echo ".ci-land/check: suite evaluated on both systems; ${#linux[@]} aarch64-linux checks built"
