@@ -281,6 +281,9 @@ in
     # modules/system/activation-scripts.nix runs preActivation (:114) before
     # `launchd` (:128) loads the daemon and postActivation (:140) after it, so on a
     # first activation the RunAtLoad daemon would start before the dir existed.
+    # Upstream searched (pinned inputs): nix-darwin has no ollama module and no
+    # directory-creation option; home-manager's services.ollama is a per-user
+    # launchd.agents with no models-path option, and this is a root daemon.
     system.activationScripts.preActivation.text = lib.mkBefore ''
       mkdir -p ${lib.escapeShellArg cfg.modelsPath}
     '';

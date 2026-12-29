@@ -482,7 +482,9 @@ in
     ];
     home.packages = lib.mapAttrsToList mkRepoSandbox cfg.repos;
     # Bypass mode inside the sandbox only: this settings file lives in each sandbox's own
-    # CLAUDE_CONFIG_DIR, never the host's. The host keeps its 77 ask rules and every deny.
+    # CLAUDE_CONFIG_DIR, never the host's. The host keeps its ask rules and every deny.
+    # Upstream searched (pinned home-manager): programs.claude-code.configDir is one str,
+    # one config dir per home; a dir per sandboxed repo has no option, so xdg.stateFile.
     xdg.stateFile = lib.concatMapAttrs (
       name: _:
       {
