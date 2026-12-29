@@ -1184,6 +1184,9 @@ in
               # deny 41 - 2 Skill() + 6 Read(//) that also gain an Edit(); ask 77, none dropped
               # (105 until 2026-12-22, when 737b49f7 removed 28 reversible connector asks,
               # the list in modules/_lib/connector-ask-relaxed.nix).
+              # Hand-kept on purpose. Rejected: deriving both floors from the Claude lists. A
+              # derived floor moves with its source, so a rule dropped from the source itself
+              # would pass unseen; a hand floor makes every shrink a reviewed edit here.
               minDeny = 45;
               minAsk = 77;
               # The calibration flag FORCED each way, so the check holds whatever the host sets.
