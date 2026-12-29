@@ -136,7 +136,8 @@ More, each self-documenting in its header:
 - `arm-dependabot.yml` — a scheduled job that arms auto-merge on open `dependabot[bot]` PRs,
   which had no unattended landing path. Scheduled rather than event-driven because a
   Dependabot-triggered run gets no Actions secrets, so it cannot mint the App token; its header
-  records the three rejected one-line alternatives.
+  records the three rejected one-line alternatives. A thin caller of kattakath/.github's
+  shared arm-dependabot, whose pin-guard leaves a third-party bump for a human merge.
 
 
 **Not a CI workflow, though it is named one:** `.claude/workflows/nix-hygiene-pass.js` is a

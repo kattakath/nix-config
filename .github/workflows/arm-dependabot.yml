@@ -56,69 +56,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The steps are kattakath/.github's shared arm-dependabot (one source; this file used
+  # to be its own copy). From v1.4.3 it runs pin-guard per PR, so a Dependabot PR that
+  # bumps a non-fleet `uses:` ref or flake input is refused and waits for a human merge
+  # (operator decision 2026-12-29), and it fails closed on an empty App key.
   arm:
-    name: Arm auto-merge on Dependabot PRs
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      # create-github-app-token >= v3.5.0 makes private-key optional and falls back to OIDC
-      # when it is empty; a job granting id-token: write would then mint a token with no key.
-      - name: Fail closed on a missing App key
-        env:
-          KEY: ${{ secrets.CI_BOT_APP_PRIVATE_KEY }}
-        run: test -n "$KEY" || { echo "::error::CI_BOT_APP_PRIVATE_KEY is empty"; exit 1; }
-      - id: app-token
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          client-id: ${{ vars.CI_BOT_CLIENT_ID }}
-          private-key: ${{ secrets.CI_BOT_APP_PRIVATE_KEY }}
-          # Least privilege (zizmor github-app): without permission-* inputs the token
-          # carries the App's WHOLE installation grant. Arming auto-merge is the
-          # enablePullRequestAutoMerge mutation, which needs both of these.
-          permission-contents: write
-          permission-pull-requests: write
-
-      # Idempotent: re-arming an already-armed PR is a no-op, which is what makes a
-      # 6-hourly sweep safe. Squash is the only method the `main` ruleset allows.
-      #
-      # The author filter is on `.author.login` from the API rather than a trigger
-      # condition, because this run is not triggered BY the PR. The value is MEASURED,
-      # not guessed — `gh` renders an App author as `app/<slug>`, and on this repo's
-      # own Dependabot PRs (#633) that is `app/dependabot` with `is_bot=true`. The
-      # bare `dependabot` alternative is belt-and-braces against `gh` changing how it
-      # renders; `app/dependabot` is the form actually observed here.
-      #
-      # It is deliberately EXACT rather than label-based: `update-flake-lock` also
-      # applies the `dependencies` label and its PRs are authored by
-      # `app/ismailkattakath-ci`, so a label filter would arm those too — and they
-      # already arm themselves. Matching the author keeps the two lanes independent.
-      #
-      # No `github.event.*` value is interpolated anywhere in this file: the trigger
-      # is a schedule, and PR numbers reach the shell through a variable from the API
-      # rather than through template expansion. So there is no workflow-injection
-      # surface here, which is the usual hazard in a workflow that reads PR data.
-      #
-      # `--jq` emits nothing when there are no open Dependabot PRs, so the loop body
-      # simply does not run. No PRs is the normal case between weekly bumps.
-      - name: Arm open dependabot[bot] PRs
-        env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          prs=$(gh pr list --state open --limit 50 \
-            --json number,author,isDraft,autoMergeRequest \
-            --jq '.[] | select(.author.login == "app/dependabot" or .author.login == "dependabot")
-                      | select(.isDraft == false)
-                      | select(.autoMergeRequest == null)
-                      | .number')
-          if [ -z "$prs" ]; then
-            echo "no unarmed open dependabot PRs"
-            exit 0
-          fi
-          for n in $prs; do
-            echo "arming #$n"
-            # A single PR that cannot be armed (conflicts, a failing required check
-            # already concluded) must not abort the sweep for the others.
-            gh pr merge --squash --auto "$n" || echo "  could not arm #$n — leaving it"
-          done
+    uses: kattakath/.github/.github/workflows/arm-dependabot.yml@fbaf1a31c8d211f089fbc100c9447403f82e8098 # v1.4.3
+    with:
+      client-id: ${{ vars.CI_BOT_CLIENT_ID }}
+    secrets:
+      app-private-key: ${{ secrets.CI_BOT_APP_PRIVATE_KEY }}
