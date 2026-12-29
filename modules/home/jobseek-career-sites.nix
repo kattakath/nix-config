@@ -28,20 +28,32 @@ let
   # The healthchecks.io slug, bound ONCE (checks.<system>.heartbeat-workflow-parity
   # matches this binding against fleet.heartbeats).
   slug = "jobseek-career-sites";
+  # Both sources the script knows (its --source; agentic-jobseek fe5dd87): the career sites,
+  # then the ATS job index. Each runs even if the other fails, and the first failure is the
+  # exit status, so one heartbeat covers both pulls.
+  pulls = pkgs.writeShellApplication {
+    name = "jobseek-career-sites-pulls";
+    text = ''
+      script=${lib.escapeShellArg cfg.script}
+      rc=0
+      "$script" "$@" || rc=$?
+      "$script" --source ats-jobs-index "$@" || { s=$?; [ "$rc" -ne 0 ] || rc=$s; }
+      exit "$rc"
+    '';
+  };
   run = pkgs.writeShellApplication {
     name = "jobseek-career-sites";
     runtimeInputs = [ pkgs.runitor ];
     text = ''
       # --no-ping: run without touching the heartbeat (a manual check). Any other arguments
-      # go to the script, e.g. `jobseek-career-sites --no-ping --rehearse`.
-      script=${lib.escapeShellArg cfg.script}
+      # go to both pulls, e.g. `jobseek-career-sites --no-ping --rehearse`.
       if [ "''${1:-}" = "--no-ping" ]; then
         shift
-        exec "$script" "$@"
+        exec ${lib.getExe pulls} "$@"
       fi
       # The ping key arrives only through `secret exec`'s environment, never argv.
       exec ${config.home.profileDirectory}/bin/secret exec PING_KEY=${items.healthchecksPingKey} -- \
-        runitor -slug "${slug}" -on-nonzero-exit fail -- "$script" "$@"
+        runitor -slug "${slug}" -on-nonzero-exit fail -- ${lib.getExe pulls} "$@"
     '';
   };
 in
