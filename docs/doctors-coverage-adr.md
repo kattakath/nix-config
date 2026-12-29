@@ -42,7 +42,7 @@ Standards were each checked at the source the same day (§ 8 gives URLs and vers
 **Caught by** = what caught the class **as of 2026-11-03** (§ 2's study); Moves 1-8 landed
 after it, and only single rows were edited since, not the column. "Doctor" means only an agent run would.
 
-| # | Incident | Caught by today | Move |
+| # | Incident | Caught by (2026-11-03) | Move |
 |---|---|---|---|
 | 1 | Tunnel dead 8 days (09-23 → 10-01), a FAT mount | Grafana public-site-down + hc raspberry-serving | — |
 | 2 | the Pi off the LAN (09-16) | covered | — |

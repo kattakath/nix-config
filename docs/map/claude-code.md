@@ -303,7 +303,8 @@ Active only when working in this repo: `nix-hygiene`, `raspberry-firmware-provis
 declared in Nix; the method lives in the `userscript-lab` plugin — see
 [`packages.md`](packages.md) § Userscripts),
 `fleet-doctor` (its own `fleet-repos.txt` manifest lists every repo in scope — add
-a line there when a new flake is extracted from this repo, nothing else needs to change).
+a line there when a new flake is extracted from this repo, nothing else needs to change;
+its `turn1-layers.py` prints a transcript's turn-1 bytes per layer for § E20).
 `doctors/` is not a skill: `rules.json` there is the ONE rule catalogue both doctors cite
 (`NH-*`, `FD-*`), checked with their output by `doctor-report` (ADR-013 § 13).
 There is **no `npx skills` CLI lockfile** any more: `skills-lock.json` was deleted 2026-10-02,
