@@ -87,6 +87,7 @@ rule:
   regex: '(^|[^a-zA-Z])/(Users|home)/[a-z][a-z0-9._-]*($|[^a-z0-9._-])'
   not:
     any:
+      # READ by modules/home/default.nix (NIX_HOME_PATH_EXEMPT_USERS): keep this one line's shape.
       - regex: '/(Users|home)/(admin|tester|me)($|[^a-z0-9._-])'
       # `users.users.<name>.home = "/Users/<name>";` DECLARES where a home is.
       # It is the one place the literal is not just allowed but required: $HOME
