@@ -50,13 +50,15 @@ rec {
       # Resolved to __panelId__ by resources.nix; never rendered.
       __panelTitle__ = panel;
     };
-  # How long a Mac-side rule holds its last sample through a sleep: the same 26 h the other
-  # fleet-gauges rules read (`last_over_time(...[26h])`). Shorter, a sleep ends the series,
+  # How long a Mac-side rule holds its last sample through a sleep (`last_over_time(...[macHold])`).
+  # DERIVED from fleetGaugesStaleHours, not a second 26: a gap longer than the hold is the
+  # gap the "fleet-gauges stopped reporting" rule fires on, so the held rules go quiet
+  # exactly where that rule takes over, never before it. Shorter, a sleep ends the series,
   # the rule resolves through NoData (mkRule no_data_state = OK) and fires again on wake,
   # mailing a standing fault as new (study D4). Replayed 2026-12-03 over 13 d against
   # GRAFANA_ALERTS: the hc rule 17 -> 12 episodes, Mac disk 7 -> 4; no onset later, no
-  # episode added or lost. Its weakest point: a sleep over 26 h still resolves them.
-  macHoldHours = 26;
+  # episode added or lost. Its weakest point: a sleep longer than the hold still resolves them.
+  macHoldHours = fleetGaugesStaleHours;
   macHold = "${toString macHoldHours}h";
   # The same hold in a rule's `for`: fleet-gauges-source-errors fires after a source has
   # errored through one whole hold.
