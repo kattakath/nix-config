@@ -443,6 +443,17 @@
       "vacuousWhen": "zero repos were queried"
     },
     {
+      "id": "FD-C-gate-missing",
+      "doctor": "fleet-doctor",
+      "section": "fleet-doctor § C",
+      "shortDescription": "A repo's ruleset requires a status check (gate) that no default-branch workflow defines as a top-level job, so every push waits on a check that never reports",
+      "statusOnFinding": "fail",
+      "checkKey": "ci:required-check-defined",
+      "detect": "gh api repos/<r>/rules/branches/<default> (required_status_checks contexts) vs the top-level jobs of each .github/workflows/* on the default branch",
+      "evidence": ["repo", "the required context", "the workflows read"],
+      "vacuousWhen": "no ruleset or no workflow could be read for any manifest repo"
+    },
+    {
       "id": "FD-C-red-scheduled",
       "doctor": "fleet-doctor",
       "section": "fleet-doctor § C",

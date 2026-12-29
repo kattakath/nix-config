@@ -282,6 +282,19 @@ while IFS=$'\t' read -r wfile state; do        # state != active: not a finding
 done <<<"$wf"
 ```
 
+**Required check defined — `FD-C-gate-missing`.** `checks.fleet-manifest-rulesets` proves each
+repo HAS a ruleset; it cannot read another repo's workflows. Here, every context the default
+branch's rulesets require must be a top-level job of some default-branch workflow (measured
+2026-12-28: all 14 require `gate`, and all 14 define it):
+
+```bash
+req=$(gh api "repos/<owner>/<repo>/rules/branches/<default>" \
+  --jq '[.[] | select(.type=="required_status_checks") | .parameters.required_status_checks[].context] | unique[]')
+for f in $(gh api "repos/<owner>/<repo>/contents/.github/workflows" --jq '.[].name'); do
+  gh api "repos/<owner>/<repo>/contents/.github/workflows/$f" --jq .content | base64 -d | grep -E '^  [A-Za-z0-9_-]+:' 
+done   # each $req context must appear as `  <context>:`; a missing one is the finding
+```
+
 ### D. Nix-config's own hygiene — `FD-D-hygiene`
 
 If nix-config itself is in scope, compose the **nix-hygiene** skill
