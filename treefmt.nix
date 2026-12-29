@@ -52,13 +52,7 @@ _:
   # single canary block. See docs/monoflake-capsule-adr.md §4.
 
   settings = {
-    # deadnix prunes first, statix repairs, nixfmt has the final say on layout.
-    # Lower priority runs earlier; nixfmt last so formatting is never clobbered.
-    formatter = {
-      deadnix.priority = 1;
-      statix.priority = 2;
-      nixfmt.priority = 3;
-    };
+    # The formatter order (deadnix, statix, then nixfmt last) also comes from treefmtBase.
 
     # Never touch generated state or build outputs.
     global.excludes = [
