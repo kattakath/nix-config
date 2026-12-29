@@ -1031,6 +1031,17 @@ mem="$HOME/.claude/projects/$(printf %s "$root" | sed 's/[^A-Za-z0-9]/-/g')/memo
   echo "memory index: $l lines, $b bytes ($s the 200-line/25KB load limit)"; }
 ```
 
+The static files are only part of turn 1. The skill and agent listings, deferred tool names, MCP
+instructions and hook context load too, and only a transcript shows them. Read the newest main
+session's transcript in the same project dir (subagent and teammate transcripts load differently,
+so they are not comparable) and print each layer's bytes on the FYI line:
+
+```bash
+proj="$HOME/.claude/projects/$(printf %s "$root" | sed 's/[^A-Za-z0-9]/-/g')"
+t=$(ls -t "$proj"/*.jsonl 2>/dev/null | head -1)
+[ -n "$t" ] && python3 -I "$snap/.claude/skills/fleet-doctor/turn1-layers.py" "$t" || echo "turn-1 layers: no transcript (VACUOUS)"
+```
+
 ### E21. Repo agent config across the fleet — `FD-E21-dead-permission`, `FD-E21-diverged-skill`
 
 Each manifest repo's committed `.claude/` at its origin default branch, read from the local
