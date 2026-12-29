@@ -1049,9 +1049,14 @@ clone (step A fetched it). Tool and skill NAMES only, never file content.
 
 ```bash
 user=$(nix eval --raw "$snap#darwinConfigurations.macos.config.system.primaryUser")
-nix eval --json "$snap#darwinConfigurations.macos.config.home-manager.users.$user.programs.claude-code.settings.deniedMcpServers" \
-  | jq -r '.[].serverName | gsub("[^A-Za-z0-9-]"; "_")' | sort -u > "$tmp/denied" \
-  || echo "E21 VACUOUS: deniedMcpServers did not evaluate; FD-E21-dead-permission is unchecked"
+# Evaluate first, on its own: in a pipeline the exit status is the last stage's (sort), so a
+# failed eval would leave an empty list and no VACUOUS line.
+if nix eval --json "$snap#darwinConfigurations.macos.config.home-manager.users.$user.programs.claude-code.settings.deniedMcpServers" > "$tmp/denied.json"; then
+  jq -r '.[].serverName | gsub("[^A-Za-z0-9-]"; "_")' "$tmp/denied.json" | sort -u > "$tmp/denied"
+else
+  : > "$tmp/denied"
+  echo "E21 VACUOUS: deniedMcpServers did not evaluate; FD-E21-dead-permission is unchecked"
+fi
 : > "$tmp/skills"
 while read -r repo; do
   case "$repo" in ''|\#*) continue ;; esac
