@@ -447,13 +447,7 @@ in
             nix-apify = pypi;
             apify-structured-data = pypi;
           };
-          manifest = lib.concatMap (
-            l:
-            let
-              m = builtins.match "github\\.com/([^/ ]+/[^ #]+).*" l;
-            in
-            lib.optional (m != null) (builtins.head m)
-          ) (lib.splitString "\n" (builtins.readFile ../.claude/skills/fleet-doctor/fleet-repos.txt));
+          manifest = (import ../modules/_lib/fleet-manifest.nix lib).repos;
         in
         lib.listToAttrs (
           map (
