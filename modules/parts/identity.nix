@@ -200,6 +200,11 @@ let
   # which is granted to the operator and to nobody else. No key file exists.
   gcpAutomationServiceAccount = "tofu-fleet@${gcpProjectId}.iam.gserviceaccount.com";
 
+  # The drive-critical snapshot's keyless reader, ONE spelling: infra/gcp/foundation.nix
+  # creates it (and lets only the operator mint its token), and modules/parts/hosts.nix
+  # hands its email to the Mac's agent (modules/home/claude-state-archive.nix).
+  gcpDriveCriticalReader = "drive-critical-reader@${gcpProjectId}.iam.gserviceaccount.com";
+
   # The Grafana Cloud stack's region, ONE spelling: the grafana terranix stack builds its
   # Synthetic Monitoring URL from it, and fleet-gauges lists that region's gcom tokens
   # (modules/parts/hosts.nix).
@@ -370,6 +375,7 @@ in
         gcpBudgetAmount
         gcpBudgetCurrency
         gcpAutomationServiceAccount
+        gcpDriveCriticalReader
         addonGcpProjectId
         gcpProjectId
         gcpProjectNumber
