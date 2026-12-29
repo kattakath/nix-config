@@ -29,6 +29,9 @@ twice (merge queue, then the push); that cost is accepted.
 
 ## Repo-specific traps
 
+- **A new or reworked workflow job:** run it once by `workflow_dispatch` on a branch before
+  it reaches `main`; `.ci-land/check` evaluates Nix, never Actions.
+
 - **Landed worktrees pile up** (44, 264 MB on 2026-12-04): run `git-tidy` from the main
   checkout after landing. It sweeps direct-push worktrees, which gh-poi alone misses.
 - **The main checkout's branch is what `activate` builds.** Push from a worktree, then
