@@ -173,6 +173,21 @@ local D6 baseline, as data only.
   - **Unwatched lock bumps**, accepted: skills, agentic-jobseek and scrape-harness have no
     heartbeat. hc-checks is at the free plan's 20/20 cap; a failed bump run still shows in
     fleet-doctor's red-CI check.
+- **Iteration-4 operator round (live, 2026-12-29):**
+  - **Scope:** every med row, plus the cheap lows (a doc, pointer, comment, stamp or pin edit).
+  - **d3a-21, nix-config half**, accepted: the Bash guard keeps its own parser. Its rules read raw
+    segments aligned with `rawSegs`; skills' `shell-split.js` returns structured words, a different
+    contract, and the guard is security-critical. Reopen trigger: the next bypass fix that must
+    land in both parsers.
+  - **.github's lock bump**, accepted unwatched for the same 20/20 cap: no
+    `dotgithub-update-flake-lock` check, and no HC_PING_KEY there. Its caller skips the ping with
+    a notice.
+  - **Residue, accepted as listed:** every low row a repo session judged not cheap (a new
+    mechanism, a code refactor, or an owner elsewhere), with that session's reason, kept in the
+    iteration-4 ledger. Also nw-NEW-01(b): the linux-builder's SSH key is root-only, so a pre-push
+    Linux eval cannot run unattended; CI evaluates on Linux.
+  - **kattakath/.github#11** (d5-27): the operator merges it, because it bumps third-party lock
+    inputs. It was pin-guard's first live refusal.
 
 ## 7. Iterations (Phase C)
 
