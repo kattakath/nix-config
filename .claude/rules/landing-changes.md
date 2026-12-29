@@ -18,6 +18,8 @@ twice (merge queue, then the push); that cost is accepted.
 
 ## The local check before pushing
 
+`ci-land` runs `.ci-land/check`: the suite on both systems. Iterate faster with:
+
 | Touched | Run before pushing |
 |---|---|
 | any `.nix` | `git add -A`, then `nix fmt` (or `nix build .#checks.<system>.formatting`) |
