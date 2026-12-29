@@ -235,43 +235,35 @@ in
     # as a one-off override.
     home.sessionVariables.OLLAMA_HOST = cfg.ollamaHost;
 
-    # COPIED, not symlinked — and the reason is a MIGRATION WALL, not removal.
+    # Linked with home.file, so home-manager's cleanOldGen removes a bundle the
+    # package stops shipping (or all of them when installQuickActions is off),
+    # and macOS registers a bundle reached through a symlink (header of
+    # packages/media-quick-actions.nix).
     #
-    # home.file WOULD clean up removed bundles (pinned home-manager files.nix
-    # cleanOldGen rm's + rmdir -p's them); the blocker is the migration wall below.
-    #
-    # What actually blocks `home.file` TODAY: these bundles are real
-    # DIRECTORIES on every machine that has run this module. home-manager's
-    # checkLinkTargets pre-flight (files.nix → files/check-link-targets.sh)
-    # records "would be clobbered" and exits 1 BEFORE writeBoundary; with
-    # `force = true` the check is skipped but the slow path's `ln -Tsf`
-    # (files.nix) then fails on the directory and exits 1 anyway. A blind
-    # swap therefore aborts activation mid-run on a live Mac. It needs a
-    # one-time migration step, not an option change.
-    #
-    # The chmod below is a CONSEQUENCE of copying, not a second reason for it.
-    # Measured here: `cp -RL` preserves the store's 0555/0444, and inside a
-    # 0555 bundle both creating and unlinking an entry return EACCES — so the
-    # `rm -rf` above would fail on the NEXT activation without it.
-    #
-    # NOT established, and deliberately not claimed: that macOS itself needs
-    # the bundle writable. Nothing has ever written into these bundles (checked
-    # on this machine: still only the two generated plists, install mtimes
-    # intact), and macOS registers a bundle reached through a symlink (see the
-    # header of packages/media-quick-actions.nix). So the copy has no known
-    # permanent justification beyond the migration wall — an open question,
-    # left open rather than backfilled with a plausible-sounding one.
-    home.activation.mediaCliQuickActions = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    # The MIGRATION step: earlier generations COPIED these bundles (cp -RL, store
+    # modes 0555/0444), so a Mac that ran them holds real directories, and
+    # home-manager's checkLinkTargets pre-flight (pinned files.nix ->
+    # files/check-link-targets.sh) exits 1 on a real directory where a link
+    # should go. This removes only a REAL directory (never a link) before that
+    # check, making it writable first (inside a 0555 bundle, unlink is EACCES).
+    # Retire it once every Mac has activated past it: it is then a no-op.
+    home.activation.mediaCliQuickActionsMigrate = lib.hm.dag.entryBefore [ "checkLinkTargets" ] ''
       svc="${config.home.homeDirectory}/Library/Services"
-      run mkdir -p "$svc"
       ${lib.concatMapStringsSep "\n" (n: ''
-        run rm -rf "$svc/${n}.workflow"
-        ${lib.optionalString cfg.installQuickActions ''
-          run cp -RL "${media-quick-actions}/${n}.workflow" "$svc/${n}.workflow"
+        if [ -d "$svc/${n}.workflow" ] && [ ! -L "$svc/${n}.workflow" ]; then
           run chmod -R u+w "$svc/${n}.workflow"
-        ''}
+          run rm -rf "$svc/${n}.workflow"
+        fi
       '') media-quick-actions.actionNames}
     '';
+    home.file = lib.mkIf cfg.installQuickActions (
+      lib.listToAttrs (
+        map (n: {
+          name = "Library/Services/${n}.workflow";
+          value.source = "${media-quick-actions}/${n}.workflow";
+        }) media-quick-actions.actionNames
+      )
+    );
 
     launchd.agents = {
       media-queue = {
