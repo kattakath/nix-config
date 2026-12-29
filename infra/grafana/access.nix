@@ -17,7 +17,7 @@
 # the `<orgID>:` prefix from the service account's id (common_resource_permission.go,
 # stripOrgScopedIDPlanModifier), so the reference needs no parsing.
 #
-# SERIAL, ON PURPOSE: the four resources apply one after another (depends_on chain).
+# SERIAL, ON PURPOSE: every resource here applies one after another (depends_on chain).
 # Adding one principal to several objects at once makes each write create the same
 # managed role (`managed:users:<id>:permissions`); in parallel those transactions blocked
 # each other until the provider's fixed 30 s client timeout (measured 2026-12-03: two
@@ -65,24 +65,37 @@ in
       ];
     };
   };
-  # The two IRM insight boards at the root (no folder), each with its own live grant:
-  # role Viewer View + role Editor Edit. Same change as the folders.
-  grafana_dashboard_permission = {
-    alert_groups_insights = {
-      depends_on = [ "grafana_folder_permission.grafana_cloud" ];
-      dashboard_uid = rootDashboards.alert_groups_insights;
-      permissions = [
-        editorsEdit
-        exposureReader
-      ];
-    };
-    incident_insights = {
-      depends_on = [ "grafana_dashboard_permission.alert_groups_insights" ];
-      dashboard_uid = rootDashboards.incident_insights;
-      permissions = [
-        editorsEdit
-        exposureReader
-      ];
-    };
-  };
+  # The IRM insight boards at the root (no folder), each with its own live grant:
+  # role Viewer View + role Editor Edit. Same change as the folders. Generated from
+  # rootDashboards, so a board added there gets its resource; the SERIAL chain runs in
+  # attrNames order, the first after the grafana_cloud folder, each after the one before.
+  grafana_dashboard_permission =
+    let
+      names = builtins.attrNames rootDashboards;
+      after =
+        i:
+        if i == 0 then
+          "grafana_folder_permission.grafana_cloud"
+        else
+          "grafana_dashboard_permission.${builtins.elemAt names (i - 1)}";
+    in
+    builtins.listToAttrs (
+      builtins.genList (
+        i:
+        let
+          n = builtins.elemAt names i;
+        in
+        {
+          name = n;
+          value = {
+            depends_on = [ (after i) ];
+            dashboard_uid = rootDashboards.${n};
+            permissions = [
+              editorsEdit
+              exposureReader
+            ];
+          };
+        }
+      ) (builtins.length names)
+    );
 }
