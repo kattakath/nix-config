@@ -1101,7 +1101,21 @@ in
           # users only from the hook's process env, so it lives here, never in a shell rc
           # that GUI-launched sessions skip. Empty by default upstream (kattakath/skills).
           # Three generic example names only; the operator's real login home stays flagged.
-          NIX_HOME_PATH_EXEMPT_USERS = "admin tester me";
+          # One source: the names are READ from the ast-grep gate's exemption regex (the
+          # rule documents each), so the hook and the CI gate cannot drift apart.
+          NIX_HOME_PATH_EXEMPT_USERS =
+            let
+              rule = lib.splitString "\n" (builtins.readFile ../../ast-grep/rules/nix-hardcoded-home-path.yml);
+              line =
+                lib.findFirst (lib.hasInfix "regex: '/(Users|home)/(")
+                  (throw "home-path rule: exemption regex not found")
+                  rule;
+              names = builtins.match ".*home\\)/\\(([a-z|]+)\\).*" line;
+            in
+            if names == null then
+              throw "home-path rule: exemption names not parsed"
+            else
+              lib.replaceStrings [ "|" ] [ " " ] (builtins.head names);
 
           # AGENT TEAMS are gated behind THIS env var and nothing else (claude-code 2.1.278):
           #   function Qr(){if(!a.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS&&!t())
