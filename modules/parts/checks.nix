@@ -1182,7 +1182,7 @@ in
               mac = config.flake.darwinConfigurations.macos.config;
               hm = mac.home-manager.users.${mac.system.primaryUser};
               # deny 41 - 2 Skill() + 6 Read(//) that also gain an Edit(); ask 77, none dropped
-              # (105 until 2026-12-22, when 737b49f7 removed 28 reversible connector asks,
+              # (105 until 2026-12-22, when ffcd5f55 removed 28 reversible connector asks,
               # the list in modules/_lib/connector-ask-relaxed.nix).
               # Hand-kept on purpose. Rejected: deriving both floors from the Claude lists. A
               # derived floor moves with its source, so a rule dropped from the source itself
@@ -1304,7 +1304,7 @@ in
                         if h.get("failClosed") is not (ask_mode == "enforce"):
                             fail.append(f"ask hook {h.get('args')} failClosed is {h.get('failClosed')} but askMode is {ask_mode}")
                     verbs = json.load(open(ask_verbs))
-                    # 58 until 2026-12-22, when 737b49f7 removed 28 reversible connector
+                    # 58 until 2026-12-22, when ffcd5f55 removed 28 reversible connector
                     # asks (modules/_lib/connector-ask-relaxed.nix): 58 - 28 = 30.
                     if len(verbs) < 30:
                         fail.append(f"{len(verbs)} connector verbs parsed, floor 30")
@@ -5462,15 +5462,13 @@ in
               #
               # The per-file rows never gated the SUM, and that is how the set
               # every nix-config session loads at turn 1 grew to ~46 KB without a
-              # signal (fleet audit a6499b55, D6 baseline: 46,328 B). The set is
+              # signal (fleet audit at 5ba88f5b, D6 baseline: 46,328 B). The set is
               # the global memory file and its rules, the project CLAUDE.md, and
               # every `.claude/rules/*.md` WITHOUT a `paths:` frontmatter key (a
               # scoped rule loads only when a matching file is touched).
               # DERIVED, not listed, so a new unscoped rule joins the sum by
-              # itself. Today that is claude/CLAUDE.md, claude/rules/
-              # brain-signals-context.md, CLAUDE.md, .claude/rules/
-              # landing-changes.md and .claude/rules/pr-title.md (46,341 B on
-              # 2026-12-28).
+              # itself. The check prints today's total, and lists the files when
+              # it fails; no figure is copied here to go stale.
               #
               # A RATCHET, operator decision Q3 of the fleet-pristine plan: lower
               # `sumLimit` as context cuts land; never raise it to admit growth.
@@ -6644,7 +6642,10 @@ in
                 seen=0
                 dead=()
                 # `abc1234` in backticks, or "commit(s) abc1234"; at least one digit AND one
-                # letter, so a plain number or word is not a SHA.
+                # letter, so a plain number or word is not a SHA. The cost: a digit-only SHA
+                # goes unchecked. Measured 2026-12-29: of 3 backticked digit-only tokens in
+                # the docs, 2 were IDs (a ruleset, a Workspace org) and 1 a SHA, so dropping
+                # the letter rule would trade 1 catch for 2 false DEADs.
                 # shellcheck disable=SC2016  # the backticks are literal markdown, not expansions
                 while IFS=: read -r file sha; do
                   case "$sha" in *[0-9]*) ;; *) continue ;; esac

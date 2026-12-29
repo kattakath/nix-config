@@ -100,7 +100,7 @@ Measured on `#683`, whose timeline carries two bot closures and two manual reope
 | Squash commit | How the example appeared | Closed the issue? |
 |---|---|---|
 | `1f11232a` (#713) | `Does NOT claim to fix` + the number — negated, unquoted | **YES** — 12:53:18Z |
-| `7362596` (#714) | the same sentence in **plain double quotes** | **YES** — 13:10:42Z |
+| `e573c392` (#714) | the same sentence in **plain double quotes** | **YES** — 13:10:42Z |
 | `67c717ec` (#697) | an ordinary unquoted `Closes` + number, meant to close | **YES** — as intended |
 
 And the two forms that did **not** fire — which is what makes the safe rule measured rather than
