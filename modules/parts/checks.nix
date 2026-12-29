@@ -2597,6 +2597,32 @@ in
                 echo "raspberry-closure-paths-parity: $(wc -l < warm) paths, identical in both workflows" > "$out"
               '';
 
+          # The repo-scope `.claude/settings.json` repeats the user-scope `attribution` block
+          # (modules/home/claude-guardrails.nix) on purpose: Codespaces, devcontainer and cloud
+          # sessions read only the repo's settings, never ~/.claude (audit A1). The two copies
+          # must stay equal, so this ties them. Eval-only, on every system.
+          claude-attribution-parity =
+            let
+              repo = (lib.importJSON ../../.claude/settings.json).attribution or null;
+              user =
+                config.flake.darwinConfigurations.macos.config.home-manager.users.${loginName}.programs.claude-code.settings.attribution;
+            in
+            mkHostContract {
+              inherit pkgs;
+              name = "claude-attribution-parity";
+              subject = ".claude/settings.json attribution equals the user-scope claude-guardrails.nix value";
+              expect = [
+                {
+                  name = "repo attribution ${builtins.toJSON repo} == user attribution ${builtins.toJSON user}";
+                  ok = repo == user;
+                }
+              ];
+              advice = [
+                "Edit programs.claude-code.settings.attribution in modules/home/claude-guardrails.nix"
+                "and the \"attribution\" key in .claude/settings.json together: all three keys, same values."
+              ];
+            };
+
           heartbeat-workflow-parity =
             let
               dir = ../../.github/workflows;
