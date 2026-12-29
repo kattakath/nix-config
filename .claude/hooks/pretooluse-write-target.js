@@ -28,8 +28,31 @@ const path = require("path");
 
 const HOME = os.homedir();
 const SYSTEM_ROOTS = ["/etc/", "/usr/", "/var/", "/tmp/", "/System/", "/Library/", "/private/etc/", "/private/var/", "/private/tmp/"];
-const LOGIN_FILES = [".zshrc", ".zshenv", ".zprofile", ".zlogin", ".bashrc", ".bash_profile", ".profile", ".gitconfig"].map((f) => path.join(HOME, f));
-const LOGIN_DIRS = ["Library/LaunchAgents", ".ssh", ".config/git"].map((d) => path.join(HOME, d) + "/");
+// The login paths are DATA in modules/_lib/login-config-paths.nix, also rendered as
+// claude-guardrails.nix's Edit asks; read as text, as the Bash guard's Rule 1f reads
+// secret-read-paths.nix. Unreadable or empty → every write under HOME asks (fail toward
+// the prompt, not silence).
+const LOGIN_PATHS_FILE = path.join(__dirname, "..", "..", "modules", "_lib", "login-config-paths.nix");
+/** @returns {{ files: string[], dirs: string[] }} */
+function loadLoginPaths() {
+  let src;
+  try {
+    src = fs.readFileSync(LOGIN_PATHS_FILE, "utf8");
+  } catch {
+    return { files: [], dirs: [] };
+  }
+  const code = src.replace(/#.*$/gm, "");
+  /** @param {string} name @returns {string[]} */
+  const list = (name) => {
+    const m = code.match(new RegExp(String.raw`\b${name}\s*=\s*\[([^\]]*)\]`));
+    return m ? [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]) : [];
+  };
+  return { files: list("files"), dirs: list("dirs") };
+}
+const LOGIN_PATHS = loadLoginPaths();
+const LOGIN_PATHS_LOADED = LOGIN_PATHS.files.length > 0 && LOGIN_PATHS.dirs.length > 0;
+const LOGIN_FILES = LOGIN_PATHS.files.map((f) => path.join(HOME, f));
+const LOGIN_DIRS = LOGIN_PATHS_LOADED ? LOGIN_PATHS.dirs.map((d) => path.join(HOME, d) + "/") : [HOME + "/"];
 
 // Harness-provisioned working space, under a system root but meant for agents.
 const SCRATCHPAD = /^\/(private\/)?tmp\/claude-\d+\/[^/]+\/[^/]+\/scratchpad(\/|$)/;

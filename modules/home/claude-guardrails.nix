@@ -60,6 +60,7 @@ let
   # The secret-path COORDINATES, shared with the Bash guard hook so the layers cannot drift.
   # See that file for why this is data rather than a second copy of the rules.
   secretReadPaths = import ../_lib/secret-read-paths.nix;
+  loginConfigPaths = import ../_lib/login-config-paths.nix;
 
   # `//` is Claude's ABSOLUTE spelling and `~/` its home-relative one; `/**`
   # makes it a subtree. A Read deny also blocks Edit and Write.
@@ -353,19 +354,11 @@ lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
       # Added 2026-10-31 after the project Write|Edit validator (.claude/settings.json)
       # was found approving "any file under HOME": that prompt is project-scoped
       # and judged by a model, so it was never the floor for these paths.
-      "Edit(~/Library/LaunchAgents/**)"
-      "Edit(~/.ssh/**)"
-      "Edit(~/.zshrc)"
-      "Edit(~/.zshenv)"
-      "Edit(~/.zprofile)"
-      "Edit(~/.zlogin)"
-      "Edit(~/.bashrc)"
-      "Edit(~/.bash_profile)"
-      "Edit(~/.profile)"
-      "Edit(~/.gitconfig)"
-      "Edit(~/.config/git/**)"
-
+      # The paths are DATA in modules/_lib/login-config-paths.nix, which the
+      # write-target hook also reads.
     ]
+    ++ map (d: "Edit(~/${d}/**)") loginConfigPaths.dirs
+    ++ map (f: "Edit(~/${f})") loginConfigPaths.files
     # ── OpenTofu state dirs not already denied above ──
     # Tofu state is encrypted at rest but secrets-adjacent, so the operator confirms reads.
     # DERIVED from modules/_lib/terranix-stacks.nix, the list every wrapper's state_dir is
