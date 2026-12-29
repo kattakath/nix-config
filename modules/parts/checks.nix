@@ -2484,11 +2484,7 @@ in
           fleet-manifest-rulesets =
             let
               rulesets = import ../../infra/github/repos.nix;
-              manifest = builtins.filter (l: l != "" && !lib.hasPrefix "#" l) (
-                map lib.trim (
-                  lib.splitString "\n" (builtins.readFile ../../.claude/skills/fleet-doctor/fleet-repos.txt)
-                )
-              );
+              manifest = (import ../_lib/fleet-manifest.nix lib).lines;
               inRulesets =
                 line:
                 let
@@ -3539,11 +3535,7 @@ in
           # manifest itself; a reason that names no locked input fails too (no dead allowlist).
           fleet-input-in-manifest =
             let
-              manifest = lib.filter (l: l != "" && !lib.hasPrefix "#" l) (
-                map lib.trim (
-                  lib.splitString "\n" (builtins.readFile ../../.claude/skills/fleet-doctor/fleet-repos.txt)
-                )
-              );
+              manifest = (import ../_lib/fleet-manifest.nix lib).lines;
               listed = map (l: lib.toLower (lib.removePrefix "github.com/" l)) manifest;
               owners = lib.unique (map (r: builtins.head (lib.splitString "/" r)) listed);
               outsideManifest = {
