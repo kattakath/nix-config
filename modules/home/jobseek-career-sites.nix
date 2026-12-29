@@ -25,6 +25,10 @@ let
   cfg = config.local.jobseekCareerSites;
   items = import ../_lib/keychain-items.nix;
   home = config.home.homeDirectory;
+  agent = import ../_lib/jobseek-agent.nix {
+    inherit home;
+    inherit (config.home) profileDirectory;
+  };
   # The healthchecks.io slug, bound ONCE (checks.<system>.heartbeat-workflow-parity
   # matches this binding against fleet.heartbeats).
   slug = "jobseek-career-sites";
@@ -62,7 +66,7 @@ in
     enable = lib.mkEnableOption "agentic-jobseek's weekly career-site pull (Thursday 07:00 local)";
     script = lib.mkOption {
       type = lib.types.str;
-      default = "${home}/Developer/github.com/ismailkattakath/agentic-jobseek/scripts/career-sites-pull.py";
+      default = "${agent.checkout}/scripts/career-sites-pull.py";
       description = "The checkout's career-sites-pull.py. A runtime path: the run uses that repo's own .envrc.local.";
     };
   };
@@ -84,16 +88,12 @@ in
         ];
         # The script needs python3 (pinned: Apple's /usr/bin/python3 is 3.9), nix (it runs
         # `nix run <repo>#jobseek-apify`) and secret. launchd hands an agent a bare PATH.
-        EnvironmentVariables.PATH = lib.concatStringsSep ":" [
-          "${pkgs.python3}/bin"
-          "${config.home.profileDirectory}/bin"
-          "/run/current-system/sw/bin"
-          "/nix/var/nix/profiles/default/bin"
-          "/usr/bin"
-          "/bin"
-          "/usr/sbin"
-          "/sbin"
-        ];
+        EnvironmentVariables.PATH = lib.concatStringsSep ":" (
+          [
+            "${pkgs.python3}/bin"
+          ]
+          ++ agent.pathTail
+        );
         StandardOutPath = "${home}/Library/Logs/jobseek-career-sites.log";
         StandardErrorPath = "${home}/Library/Logs/jobseek-career-sites.log";
       };
