@@ -2572,60 +2572,30 @@ in
           # so their `on.push.paths` must name the same sources: a path missing from one
           # silently stops that publish job (for warm-raspberry-cache, the Mac and the Pi then
           # plan a BUILD). Each file's own `.github/workflows/*` self-references differ on
-          # purpose and are dropped before comparing.
+          # purpose and are dropped before comparing. yq-go reads `on.push.paths` structurally
+          # (YAML 1.2, so the `on` key stays a string; a PyYAML-based yq reads it as `true`).
           raspberry-closure-paths-parity =
-            let
-              dir = ../../.github/workflows;
-              pathsOf =
-                n:
-                let
-                  after = builtins.elemAt (builtins.split "\n    paths:\n" (builtins.readFile (dir + "/${n}"))) 2;
-                  block =
-                    (builtins.foldl'
-                      (
-                        s: l:
-                        if s.done then
-                          s
-                        else if lib.hasPrefix "      " l then
-                          s // { acc = s.acc ++ [ l ]; }
-                        else
-                          s // { done = true; }
-                      )
-                      {
-                        acc = [ ];
-                        done = false;
-                      }
-                      (lib.splitString "\n" after)
-                    ).acc;
-                  hits = builtins.filter (x: x != null) (map (builtins.match "      - \"([^\"]+)\"") block);
-                in
-                builtins.filter (p: !(lib.hasPrefix ".github/workflows/" p)) (map builtins.head hits);
-              warm = pathsOf "warm-raspberry-cache.yml";
-              installers = pathsOf "build-installers.yml";
-            in
-            mkHostContract {
-              inherit pkgs;
-              name = "raspberry-closure-paths-parity";
-              subject = "warm-raspberry-cache.yml and build-installers.yml trigger on the same raspberry-closure paths";
-              expect = [
-                {
-                  name = "both workflows' on.push.paths parsed (else this check proves nothing)";
-                  ok = warm != [ ] && installers != [ ];
-                }
-              ]
-              ++ map (p: {
-                name = "${p}: in warm-raspberry-cache.yml, missing from build-installers.yml";
-                ok = false;
-              }) (lib.subtractLists installers warm)
-              ++ map (p: {
-                name = "${p}: in build-installers.yml, missing from warm-raspberry-cache.yml";
-                ok = false;
-              }) (lib.subtractLists warm installers);
-              advice = [
-                "Add the path to the other workflow's on.push.paths too: both publish the"
-                "raspberry closure, so a source only one of them watches goes stale silently."
-              ];
-            };
+            pkgs.runCommand "raspberry-closure-paths-parity" { nativeBuildInputs = [ pkgs.yq-go ]; }
+              ''
+                set -u
+                paths() { yq -r '.on.push.paths[] | select(test("^\.github/workflows/") | not)' "$1" | sort -u; }
+                paths ${../../.github/workflows/warm-raspberry-cache.yml} > warm
+                paths ${../../.github/workflows/build-installers.yml} > installers
+                if [ ! -s warm ] || [ ! -s installers ]; then
+                  echo "raspberry-closure-paths-parity: a workflow's on.push.paths parsed empty (else this check proves nothing)" >&2
+                  exit 1
+                fi
+                comm -23 warm installers | sed 's/$/: in warm-raspberry-cache.yml, missing from build-installers.yml/' > diff
+                comm -13 warm installers | sed 's/$/: in build-installers.yml, missing from warm-raspberry-cache.yml/' >> diff
+                if [ -s diff ]; then
+                  echo "raspberry-closure-paths-parity: the two raspberry-closure publishers watch different paths." >&2
+                  sed 's/^/  ✘ /' diff >&2
+                  echo "Add the path to the other workflow's on.push.paths too: both publish the" >&2
+                  echo "raspberry closure, so a source only one of them watches goes stale silently." >&2
+                  exit 1
+                fi
+                echo "raspberry-closure-paths-parity: $(wc -l < warm) paths, identical in both workflows" > "$out"
+              '';
 
           heartbeat-workflow-parity =
             let
