@@ -188,6 +188,24 @@ local D6 baseline, as data only.
     Linux eval cannot run unattended; CI evaluates on Linux.
   - **kattakath/.github#11** (d5-27): the operator merges it, because it bumps third-party lock
     inputs. It was pin-guard's first live refusal.
+- **Iteration-4 final round (live, 2026-12-29):**
+  - **d3b-12** (nix-apify clispec twin), accepted in nix-apify's session; recorded here.
+  - **d3a-21, totp half**, accepted, with the reason and a reopen trigger written into
+    totp-guard.js (skills 5bedb63).
+  - **d4-033**: nix-apify#10 is the watcher (the freeze gate is not cheap).
+  - **Pin rule widened:** a human merges every third-party bump, Actions `uses:` and flake
+    inputs included, not only marketplaces. pin-guard runs in auto-merge and, from
+    kattakath/.github v1.4.3, in arm-dependabot; nix-config's lock bump also holds back every
+    non-fleet input pinned to a ref. **npm devDependencies are exempt**: they never ship, and a
+    per-bump review would add weekly asks.
+  - **Dependabot cooldown** skips the fleet's own actions (`exclude: kattakath/*,
+    ismailkattakath/*`, repo-kit v1.3.0); third-party actions keep 7 days.
+  - **Canon-review residue:** the template's `if: vars.CI_BOT_CLIENT_ID != ''` skip is deliberate
+    (canon-review 1.1.7 exception); nix-apify's twin pagination loop and skills' prose
+    LEDGER_COLUMNS are accepted as cosmetic.
+  - **Third-party PRs merged by hand:** skills#223, free-rag#8, jsonresume-connect#33 (the
+    operator); nix-config#1162, .github#13, repo-kit#11 (the operator told this session to merge
+    them, each pinned to its reviewed head after its SHAs matched their upstream tags).
 
 ## 7. Iterations (Phase C)
 
@@ -277,3 +295,39 @@ mirror d2 rows) are counted beside the score, not in it.
   operator), the main checkout fast-forwarded (rt1-NEW-11/12), and repo-kit 58f420c (nw-NEW-19/20).
   free-rag PR #7 (nw-NEW-21) waits for the operator's merge.
 - Stop rule: not met (rows fail, 14 new findings). Iteration 4 is the last (cap 4).
+
+### Iteration 4 (frozen heads, nix-config 39ea4f4c, scored 2026-12-29), FINAL
+
+Method: 6 lanes, none nested (rc-nc, rc-rest, rt1, rt2, nw, hy), over 51 commits in 13 repos
+(userscripts did not move). Then a full canon-review of the window since its last report: 750
+commits in 14 repos, 5 lanes, 840 findings, dispatched to kattakath/.github#8. Fixes that landed
+after the freeze are scored here, with their SHAs.
+
+| # | Iteration 4 | Pass? |
+|---|---|---|
+| B1 | fleet-doctor 2 (its one `fail` is FD-E7 jobseek-weekly, accepted); hygiene 2 (17 results, all low: 16 dead options + 1 accepted twin) | no |
+| B2 | FD 8 new / 16 persisting / 3 resolved (all 8 new are session residue: main checkouts behind, iter4 branches); NH 0 new / 17 / 8 | no |
+| B3 | each named, none counted a pass: turn-1 after the cut unmeasured; userscripts' gitleaks skipped (head unmoved); D5 141/152 expires as pins age (137, then 135); the pin-guard arm path (.github v1.4.3, nix-config f799da6e) first runs at its next cron; 372df76f's scan change ran locally, not by dispatch | yes |
+| B4 | final-audit range: 12 AWAY, all fixed after the freeze or history. Canon-review full window: 10 CONFIRMED AWAY rows (8 issues), each fixed (372df76f; apify-structured-data 283d0ba and nix-apify d31458a; nix-apify 6415b28) or accepted (§ 6); 75 PLAUSIBLE not re-judged. Leak gates clean: gitleaks 0, client literals 0 of 49 | CONFIRMED: yes |
+| B5 | not re-counted by cohort; rc-rest 0 persisting, rc-nc's open twins accepted | unscored |
+| B6 | 0 | yes |
+| B7 | not re-counted by cohort; nw-NEW-01(c) became a rule (b2136715) | unscored |
+| B8 | gate 45,392 / 46,400 B (−1,074 B, cap ratcheted by the operator); turn-1 tokens unmeasured | gate yes |
+| B9 | head-fixable med 0; the rt1 session residue (stale branches and worktrees) waits for a live yes to delete | no |
+| B10 | not re-counted | unscored |
+
+- **Row results:** rc-nc 70 rows (19 fixed, 43 accepted); rc-rest 106 (61 fixed, 33 accepted,
+  0 persisting); every med is fixed or accepted.
+- **Post-freeze fixes:**
+  - nw-NEW-24: all 9 auto-merge callers on pin-guard v1.4.0.
+  - Every leftover half: nomad d6-06, skills d3a-05, d4-141 and the totp reason, nix-config d3a-03.
+  - scrape-harness d3b-27. Iteration 1's 9b03f969 made the history scan read to EOF (the SIGPIPE
+    early-hit miss) but did not catch a failed stage; 84197a7f closes that in both scans (rc 0 → 2).
+    Iteration 1's "fail-closed" claim covered one failure mode, not all of them.
+  - nix-config: b10e31fd, 27246f5f, d67379d7, f55ff002, 5f915ecb, 56398a75, 372df76f, f799da6e.
+- **New tonight and fixed:** the App-token step falls back to OIDC on an empty key
+  (create-github-app-token v3.5.0); every token step now fails closed (56398a75, .github v1.4.2).
+- **Instrument defect:** ci-watch reported WATCH_FAILED (HTTP 422) 9 times, each on a GREEN push.
+  It gave up 1.8 s after the push, before GitHub indexed the commit. ci-watch 1.10.0 retries for 60 s.
+- **Stop rule:** the hard cap is reached (4 iterations). No head-fixable med is open, and the
+  residue is operator-accepted (§ 6). B1, B2 and B9 still fail on session residue and accepted lows.
