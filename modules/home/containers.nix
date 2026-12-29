@@ -155,6 +155,47 @@ in
       };
     };
 
+    # LOOPBACK-ONLY PORT FORWARDS. colima 0.10.3 (`environment/vm/lima/yaml.go`, the
+    # "bind 0.0.0.0" block) emits a guest 0.0.0.0 -> host 0.0.0.0 rule, so every published
+    # container port lands on every host interface. And Lima 2.3.0 forwards a guest
+    # 127.0.0.1 port below 1024 on host 0.0.0.0 (`pkg/portfwd/listener_darwin.go`
+    # pseudoLoopbackListener: it closes non-loopback peers only AFTER the TCP handshake).
+    # The guest's own dnsmasq on 127.0.0.1:53 therefore showed up as `*:53` on the Mac,
+    # and a LAN `nc -z <mac> 53` connected (measured 2026-12-29). Nothing on the host
+    # resolves through the guest. Upstream first: colima has no knob for this
+    # (`portForwarder` is only ssh/grpc/none), and home-manager's colima module has none.
+    # Lima's own `$LIMA_HOME/_config/override.yaml` (`pkg/limayaml/load.go`) does: its
+    # portForwards come FIRST (`defaults.go` FillDefault, `slices.Concat(o, y, d)`), and the
+    # first matching rule wins. Rule 1 copies the shape of Lima's own SSH-port ignore rule
+    # (`pkg/hostagent/port.go` portForwardRules). The override takes effect at the next VM start.
+    home.file."${config.services.colima.colimaHomeDir}/_lima/_config/override.yaml".source =
+      (pkgs.formats.yaml { }).generate "lima-override.yaml"
+        {
+          portForwards = [
+            {
+              guestIP = "0.0.0.0";
+              guestIPMustBeZero = false;
+              guestPort = 53;
+              proto = "any";
+              ignore = true;
+            }
+            {
+              guestIP = "0.0.0.0";
+              guestIPMustBeZero = true;
+              guestPortRange = [
+                1
+                65535
+              ];
+              hostIP = "127.0.0.1";
+              hostPortRange = [
+                1
+                65535
+              ];
+              proto = "any";
+            }
+          ];
+        };
+
     launchd.agents.colima-power = {
       enable = true;
       config = {
