@@ -137,7 +137,7 @@ Smaller, single-purpose CLIs:
   `callPackage`d by `modules/home/default.nix` with `androidSdkRoot`, the androidenv SDK
   (no sdkmanager since 2026-11-28).
 - **`android-phone.nix`** — macOS-only: deterministic wired/wireless ADB operator
-  (subcommands: `android-phone --help`; `app` opens one app on a new virtual display) plus scrcpy mirroring
+  (`nix run .#android-phone`; subcommands: `android-phone --help`; `app` opens one app on a new virtual display) plus scrcpy mirroring
   for a PHYSICAL Android device; hardens around two live-reproduced adb bugs, an mDNS-cache
   staleness and duplicate-transport device listings. Its operator knowledge is also the
   `android-phone` plugin in
@@ -185,8 +185,8 @@ Smaller, single-purpose CLIs:
   library for scraping job boards: `jobspy` on PATH, or `nix run .#jobspy` (aarch64-darwin app).
 - **`jsonresume.nix`** — dual-engine `jsonresume <download|print|validate|markdown|text>`
   wrapper (`resumed` for PDF/validate, `resume-cli` where `resumed` falls short); see the
-  `jsonresume-tailor` skill.
-- **`gmail-filters.nix`** — `gmail-filters <login|download|diff|test|apply>`: Gmail filters and
+  `jsonresume-tailor` skill. Also `nix run .#jsonresume`.
+- **`gmail-filters.nix`** — `gmail-filters <login|download|diff|test|apply>` (or `nix run .#gmail-filters`): Gmail filters and
   labels as gmailctl Jsonnet (ADR-012 § 5 step 4). The filter file is data, so it lives in Drive;
   the OAuth client comes from the Keychain and the token stays local. Runbook:
   [`workspace-runbook.md`](../workspace-runbook.md) § 7.
@@ -247,7 +247,7 @@ Smaller, single-purpose CLIs:
   raw.githubusercontent.com; `--lag` prints just those, exit 3 = vacuous). DRY RUN by
   default, never prunes transcripts; a CLI rather than a check or activation step because all
   of it is a property of the running machine.
-- **`disk-report.nix`** (+ `disk-report.py`) — READ-ONLY report of where the Mac's disk went:
+- **`disk-report.nix`** (+ `disk-report.py`) — READ-ONLY report (`nix run .#disk-report`) of where the Mac's disk went:
   per item ≥ 1 GiB its path, category, a clone- and hard-link-aware reclaim (math and the
   stale-gcroot limitation in the `.nix` header) and a risk (safe/ask/keep)
   from generic rules, plus volumes, free/purgeable, snapshots, Nix dead paths, Docker and

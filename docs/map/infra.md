@@ -314,5 +314,6 @@ in its header.
 ### `infra/github/stack.nix` — repos, rulesets, variables, environment (ADR-012, ADR-016)
 
 Adopted by `import` blocks, like grafana. Registries: `repos.nix` (the gate),
-`repo-settings.nix` (every public repo), `actions-policies.nix` (the `pull_request_target`
+`repo-settings.nix` (every public repo; `nix run .#github-repo-entry -- OWNER/NAME` prints a
+new repo's entry), `actions-policies.nix` (the `pull_request_target`
 allow, written over REST), `ci-bot-key.nix` (the CI bot key's rotation date). The rest: its header.
