@@ -49,7 +49,7 @@ jobs:
   # `gitleaks / scan / Scan for secrets`; `gate` needs nix-ci's `gitleaks` job, not that name.
   # The same gitleaks release (8.30.1) runs in ci-land's pre-push gate.
   scan:
-    uses: kattakath/.github/.github/workflows/gitleaks.yml@f56c639850e886603466e77e90d0fb28bc701ee8 # v1.2.4
+    uses: kattakath/.github/.github/workflows/gitleaks.yml@7a1872e4b244b0b47fbe032c89cdef7536e5d203 # v1.4.2
     with:
       timeout-minutes: 20
 
