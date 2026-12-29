@@ -303,7 +303,8 @@ check("streak: a good run resets to 0", fg.next_streak(5, False) == 0)
 # The `unpushed-report --json` shape (packages/unpushed-report.py): summary + rpo.
 def report(exempt_file="ok", git_errors=0):
     return {"summary": {"gitErrors": git_errors},
-            "rpo": {"exemptFile": exempt_file, "staleItems": 2, "exemptItems": 8},
+            "rpo": {"exemptFile": exempt_file, "staleItems": 2, "exemptItems": 8,
+                    "staleDirtyWorktrees": 3, "staleNoRemoteRepos": 1},
             "repos": [{"repo": "example/repo", "branches": [{"name": "main"}]}]}
 
 
@@ -316,7 +317,9 @@ def raises_runtime(f, *a):
 
 
 up = fg.unpushed_points(report())
-check("unpushed: stale and exempt counts, nothing else", up == [("unpushed_stale_items", 2), ("unpushed_exempt_items", 8)])
+check("unpushed: stale, exempt, stale-dirty and stale-no-remote counts, nothing else",
+      up == [("unpushed_stale_items", 2), ("unpushed_exempt_items", 8),
+             ("unpushed_stale_dirty_worktrees", 3), ("unpushed_stale_no_remote_repos", 1)])
 check("unpushed: an absent exempt file is fine (nothing exempt)", fg.unpushed_points(report("absent"))[0][1] == 2)
 check("unpushed: an unreadable exempt file is an error, never a count", raises_runtime(fg.unpushed_points, report("unreadable")))
 check("unpushed: a failed git read is an error, never a count", raises_runtime(fg.unpushed_points, report(git_errors=1)))
@@ -336,6 +339,18 @@ never = {"profiles": {"personal": {"lastSuccess": None}}, "destTotalBytes": 0}
 check("claude archive: a profile that never succeeded is an error, never a missing series",
       raises_runtime(fg.claude_archive_points, never))
 check("claude-archive is a declared error family", "claude-archive" in fg.SOURCES)
+
+DC = {"uploaded": True, "frozen": None, "integrityOk": True, "destBytes": 2000, "lastSuccess": 1800000000.0}
+check("drive-critical: the four rule inputs and the freshness timestamp",
+      fg.drive_critical_points(DC) == [("drive_critical_frozen", 0), ("drive_critical_uploaded", 1),
+                                       ("drive_critical_integrity_ok", 1), ("drive_critical_dest_bytes", 2000),
+                                       ("drive_critical_last_success_timestamp_seconds", 1800000000.0)])
+bad = dict(DC, uploaded=False, frozen={"since": 1, "reasons": ["x"]}, integrityOk=False)
+check("drive-critical: frozen, not uploaded and a bad copy read 1, 0, 0",
+      [v for _, v in fg.drive_critical_points(bad)[:3]] == [1, 0, 0])
+check("drive-critical: a set that never wrote a copy is an error, never a missing series",
+      raises_runtime(fg.drive_critical_points, {"destBytes": 0}))
+check("drive-critical is a declared error family", "drive-critical" in fg.SOURCES)
 
 # ---- brew_declared_missing: a stub `brew info` (no Homebrew in the sandbox) ----------
 KNOWN = {"formula": {"jq", "git"}, "cask": {"firefox"}}

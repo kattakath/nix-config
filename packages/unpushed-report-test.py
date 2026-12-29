@@ -213,10 +213,30 @@ stash_at(whole, OLD)
 stashy = pushed_repo("forge/owner/stashy")  # pushed; one 48 h stash, exempt by `<repo> stash`
 stash_at(stashy, OLD)
 
+AGO = time.time() - 48 * 3600
+
+
+def edit_at(d, name, when):
+    with open(os.path.join(d, name), "a") as f:
+        f.write("edit\n")
+    os.utime(os.path.join(d, name), (when, when))
+
+
+dirtyold = pushed_repo("forge/owner/dirtyold")  # pushed; a change uncommitted for 48 h: STALE dirty
+edit_at(dirtyold, "f", AGO)
+dirtyok = pushed_repo("forge/owner/dirtyok")  # the same, exempt by `<repo> dirty`
+edit_at(dirtyok, "f", AGO)
+dirtynew = pushed_repo("forge/owner/dirtynew")  # a change made now: not stale
+edit_at(dirtynew, "f", time.time())
+lonely = os.path.join(root, "forge/owner/lonely")  # NO remote, no commit, a 48 h untracked file
+os.makedirs(lonely)
+sh(lonely, "init", "-q", "-b", "main")
+edit_at(lonely, "notes", AGO)
+
 exempt = os.path.join(tmp, "exempt.txt")
 with open(exempt, "w") as f:
     f.write("# comment line\n\nforge/owner/old keep   # trailing comment\nforge/owner/whole\n"
-            "forge/owner/stashy stash\nforge/owner/gone main\n")
+            "forge/owner/stashy stash\nforge/owner/gone main\nforge/owner/dirtyok dirty\n")
 rpo_repos = [old, young, whole, stashy]
 before.update({r: fingerprint(r) for r in rpo_repos})
 repos += rpo_repos
@@ -232,7 +252,10 @@ d = rpo_run("--exempt-file", exempt)
 rpo = d["rpo"]
 by = {r["repo"]: r for r in d["repos"]}
 ob = {b["name"]: b for b in by["forge/owner/old"]["branches"]}
-check(rpo["exemptFile"] == "ok" and rpo["exemptEntries"] == 4, f"exempt file read, 4 repos listed ({rpo})")
+check(rpo["exemptFile"] == "ok" and rpo["exemptEntries"] == 5, f"exempt file read, 5 repos listed ({rpo})")
+check(rpo["staleDirtyWorktrees"] == 2, f"stale dirty = dirtyold + lonely; dirtyok exempt, dirtynew young ({rpo})")
+check(rpo["staleNoRemoteRepos"] == 1, f"stale no-remote = lonely; young is young, whole is exempt ({rpo})")
+check(by["forge/owner/dirtynew"]["worktrees"][0]["dirty"]["oldestChangeAgeHours"] < 1, "dirtynew: its age is now")
 check(ob["main"]["stale"] and not ob["main"]["exempt"] and ob["main"]["oldestUnpushedAgeHours"] >= 47,
       f"old main: 48 h unpushed -> STALE ({ob['main']})")
 check(ob["keep"]["exempt"] and not ob["keep"]["stale"], f"old keep: exempt, not stale ({ob['keep']})")
@@ -248,7 +271,9 @@ check((rpo["staleItems"], rpo["staleBranches"], rpo["staleStashes"]) == (2, 1, 1
       f"stale = old main + old stash (got {rpo['staleItems']}, {rpo['staleBranches']}, {rpo['staleStashes']})")
 check(rpo["exemptItems"] == 4, f"exempt = old keep, whole main, whole stash, stashy stash (got {rpo['exemptItems']})")
 check(rpo["exemptUnmatched"] == 1, f"one exempt entry matches nothing (got {rpo['exemptUnmatched']})")
-check(all(k not in json.dumps(d) for k in ("oldestUnpushedAt", "stashTimes")), "no raw epoch in the output")
+check(all(k not in json.dumps(d) for k in ("oldestUnpushedAt", "stashTimes", "oldestChangeAt")),
+      "no raw epoch in the output")
+check("notes" not in json.dumps(d), "no file name in the output")
 txt = subprocess.run([TOOL, "--root", root, "--no-remote-check", "--exempt-file", exempt],
                      capture_output=True, text=True).stdout
 check("older than 24 h (RPO)" in txt and " STALE" in txt and " EXEMPT" in txt, "text output: the RPO line and verdicts")
@@ -257,6 +282,8 @@ check(SECRET_MSG not in txt + json.dumps(d), "no commit message in the RPO outpu
 a = rpo_run("--exempt-file", os.path.join(tmp, "absent.txt"))["rpo"]
 check(a["exemptFile"] == "absent" and a["staleItems"] == 6 and a["exemptItems"] == 0,
       f"absent exempt file: nothing exempt, all 6 old items stale ({a})")
+check((a["staleDirtyWorktrees"], a["staleNoRemoteRepos"]) == (3, 2),
+      f"absent exempt file: dirtyok joins the stale dirty, whole the stale no-remote ({a})")
 dangling = os.path.join(tmp, "dangling.txt")
 os.symlink(os.path.join(tmp, "no-such-target"), dangling)
 u = rpo_run("--exempt-file", dangling)["rpo"]
