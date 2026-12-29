@@ -175,6 +175,19 @@ jobs:
           # arming on its own PR.
           permission-contents: write
 
+      # A third-party pin bump is merged by a human, never auto-armed (global CLAUDE.md
+      # § Motto, look first). The operator-id gate alone let free-rag #7, a third-party
+      # action bump opened under the operator's account, merge itself. The shared
+      # kattakath/.github pin-guard (the same step its reusable auto-merge.yml runs)
+      # refuses a PR that changes a `uses:` ref or a flake.lock input outside the fleet
+      # owners, fails closed, and disarms a refused PR an earlier push armed.
+      - id: pin-guard
+        uses: kattakath/.github/actions/pin-guard@7b5d8eb5d7f7216bcb41b910e7a8ea327c373885 # v1.4.0
+        with:
+          pr-number: ${{ github.event.pull_request.number }}
+          disarm: "true"
+          token: ${{ steps.app-token.outputs.token }}
+
       # Idempotent — re-arming an already-armed PR is a no-op, which is what makes
       # the `synchronize` trigger safe: it RE-ARMS a PR that GitHub disarmed (a
       # conflict, or a failed required check) as soon as the fix is pushed.
@@ -182,6 +195,7 @@ jobs:
       # branch is mergeable again. Squash is the only merge method the `main`
       # ruleset allows.
       - name: Arm auto-merge
+        if: steps.pin-guard.outputs.allowed == 'true'
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           PR_URL: ${{ github.event.pull_request.html_url }}
