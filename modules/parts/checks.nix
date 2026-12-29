@@ -2623,6 +2623,33 @@ in
               ];
             };
 
+          # EXIT WATCHER for modules/darwin/nix.nix's `nix.package` override (Nix 2.36's
+          # root chmod fix). Its mkIf goes inert once pkgs.nix catches up, silently leaving a
+          # dead block; this goes RED on that bump instead. Compares the two versions, so the
+          # threshold lives only in nix.nix. Eval-only, on every system.
+          nix-package-override-exit =
+            let
+              mac = config.flake.darwinConfigurations.macos;
+              stock = mac.pkgs.nix.version;
+              running = mac.config.nix.package.version;
+            in
+            mkHostContract {
+              inherit pkgs;
+              name = "nix-package-override-exit";
+              subject = "macos: the nix.package override still runs a newer Nix than pkgs.nix";
+              expect = [
+                {
+                  name = "pkgs.nix ${stock} is older than macos's nix.package ${running}";
+                  ok = lib.versionOlder stock running;
+                }
+              ];
+              advice = [
+                "pkgs.nix caught up: the override is inert. Delete it:"
+                "  - modules/darwin/nix.nix: the nix.package mkIf block and its comment"
+                "  - this check"
+              ];
+            };
+
           heartbeat-workflow-parity =
             let
               dir = ../../.github/workflows;

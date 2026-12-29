@@ -68,7 +68,8 @@ in
     # Rejected: an App Management grant for nix-daemon (a TCC change, and the
     # adhoc-signed store binary changes identity on every Nix bump); deleting
     # the path by hand (the live tart is launched too, so it recurs).
-    # Retires itself once `pkgs.nix` reaches 2.36; then delete this block.
+    # Retires itself once `pkgs.nix` reaches 2.36; checks.<system>.nix-package-override-exit
+    # then goes RED: delete this block and that check.
     nix.package = lib.mkIf (lib.versionOlder pkgs.nix.version "2.36") pkgs.nixVersions.nix_2_36;
 
     # Virtualization.framework + Rosetta, boots on demand, stops after 10 idle
