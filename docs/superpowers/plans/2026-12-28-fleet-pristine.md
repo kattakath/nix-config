@@ -188,3 +188,29 @@ the residue is operator-accepted. **Hard cap: 4 iterations.**
 | B8 | plain shape / token | always-loaded context | ~105k real tokens at turn 1; static files 46,328 B (nix-config); visible proxy ~47–49k | sum gate 46,500 B, ratcheted (Q3) | no gate yet | gate holds 46,341 / 46,500 B; static −76 B; turn-1 tokens unmeasured | gate yes; token goal unmeasured |
 | B9 | staff work | incomplete work | 19 items | each done, retired or accepted at its home | no | 13 (8 persisting + 5 new) | no |
 | B10 | as-code | findings no rule catches | 88 distinct `NEW:` slugs (25 of 29 in D8/D10 alone) | each becomes a rule or check | no | 73 distinct open `NEW:` slugs; L10 triage 91: 32 built to a commit, 2 marked built but missing, 19 accept-candidates, 1 routed. Corrected at source 2026-12-28: the "37 to build" was overstated, because skills (8/8) and repo-kit (3/3) had already built theirs, and nix-config had built 20 of its 25. Of the 19, only the 10 the operator accepted live count as accepted; 9 were re-bucketed (3 resolved at source, 4 standing rules, 2 one-offs) | no |
+
+### Iteration 2 (subject a7de8ab5, scored 2026-12-29)
+
+Method: 6 diff-scoped agents, none nested (iteration 1: 10 lanes, 77 agents). 1.29M agent tokens.
+Iteration 1's open rows were rechecked at each repo's HEAD. A row whose files were all unchanged
+since b7c77220 carried over (31 rows). A pin counts as stale only once a newer tag is older than
+Dependabot's 7-day cooldown (`cooldown.default-days: 7`).
+
+| # | Iteration 2 | Pass? |
+|---|---|---|
+| B1 | fleet-doctor 2; hygiene not re-run (iteration 1's SARIF: 2) | no |
+| B2 | FD 9 new / 9 persisting / 6 resolved; 30 FD-D rows SKIPPED (instrument, not fixed); NH not run | no |
+| B3 | each named, none counted a pass: FD-D skipped; 8 heartbeats never pinged (first run 2027-01-04); gmail-filters has no login (d8-15, d4-078); agent-description cap and main-session turn 1 unmeasured; tofu drift summary from a6499b55; `unpushed-report` not run; FD-E8's Pi age reading suspect | yes |
+| B4 | of iteration 1's 186 D4 rows: 114 fixed, 57 persist, 8 changed, 6 history (operator pending), 1 accepted; +9 new AWAY in the 88 commits (4 confirmed). Leak gates clean over the range, 0 client-literal hits. Iteration 1's "42 at HEAD" used another judgement, so not like-for-like | no |
+| B5 | 62 open by iteration 1's own selector (110 by it at b7c77220) | no |
+| B6 | 0: both shims carry their upstream-search record (d7-03, d7-04 fixed); d7-01 accepted | yes |
+| B7 | 12: 8 persisting (d8-15, d8-17..23) + 4 new (nw-NEW-01, 06, 07, 08) | no |
+| B8 | gate 46,356 / 46,500 B; runtime load byte-identical; subagent turn 1 74,321 real tokens; main-session turn 1 unmeasured | gate yes; token goal unmeasured |
+| B9 | 12 (13) | no |
+| B10 | 59 distinct open `NEW:` slugs (73 by the same method) | no |
+
+- D5 shape: 131/152 like-for-like (iteration 1: 119). Not yet due: d5-15 (due 2026-12-29T20:39Z),
+  d5-47/48/50/52 (due 2027-01-04), rt2-NEW-01.
+- Correction: iteration 1's 7 "behind repo-kit v1.1.0" rows were scored against a tag cut 5 minutes
+  before b7c77220, so under the cooldown rule they were not due.
+- Stop rule: not met (rows fail, and 28 new findings), so iteration 3 runs (cap 4).
