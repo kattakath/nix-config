@@ -46,6 +46,12 @@
 #
 # First start downloads the ~200 MB Ubuntu guest image into $COLIMA_HOME; the
 # agent logs to $XDG_STATE_HOME/colima/default.log (module default, :155).
+#
+# RESTART through the agent: `launchctl kickstart -k gui/$UID/org.nix-community.home.colima-default`.
+# Never a bare `colima restart`: it stopped the VM, then refused to start it ("Resize
+# instance colima's disk from 20GiB to 0B … disk shrinking is not supported", measured
+# 2026-12-29), leaving colima down until a kickstart. Lima's `_config/override.yaml`
+# (below) is read only at VM start, so a change to it needs this restart.
 {
   config,
   lib,
