@@ -513,6 +513,8 @@ in the repo can catch that; see that fixture file's header for the measurement.
   (media/installers/archives allowlist — documents and directories stay for manual
   triage). Paired with `finder.FXRemoveOldTrashItems` so the Trash self-purges, and reading
   `local.folders.{desktop,downloads}` through `osConfig` rather than re-deriving a path.
+  Plus **`google-chat-hidden`** (2026-12-29): opens the Chat web app at login and hides
+  Chrome, replacing the app's own login item.
   **They were `modules/darwin/core.nix`'s `launchd.user.agents` until 2026-10-02** — the
   same move metube and yt-dlp-web-ui made, for the same self-heal. They were three of the
   last five units on the `selfHeals = false; domain = "gui"` row of

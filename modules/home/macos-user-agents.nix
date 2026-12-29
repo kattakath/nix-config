@@ -1,5 +1,5 @@
-# home-manager module: the two macos-only user agents — the inbox Trash sweeps.
-# (No login openers: see the note above `launchd.agents`.)
+# home-manager module: the macos-only user agents — the inbox Trash sweeps and Google Chat, hidden at login.
+# (One login opener only, by decision: see the note above `launchd.agents`.)
 #
 # WHY HOME MANAGER AND NOT nix-darwin's `launchd.user.agents` (moved 2026-10-02):
 # only Home Manager's lane re-bootstraps an unchanged-but-unloaded gui agent; which
@@ -147,7 +147,9 @@ in
   # login and left a dead menu-bar icon (2026-09-23). Maccy starts through its OWN
   # "Launch at login" (operator decision 2026-10-27; not declarable, see
   # docs/macos-settings-surface.md §5a). Do NOT add a nix opener back alongside an app's
-  # own toggle, absent a new decision.
+  # own toggle, absent a new decision. The one such decision is google-chat-hidden below
+  # (operator, 2026-12-29): it REPLACES the Chat web app's own login item, never runs
+  # beside it, and hides Chrome instead of trusting `open -g -j`.
   #
   # Host scope: both are **macos only**, gated on `osConfig` because
   # `local.operatorHost` is a nix-darwin option and this is a home-manager
@@ -257,6 +259,55 @@ in
         "*.7z"
         "*.rar"
       ];
+    };
+
+    # Google Chat (a Chrome web app) running but hidden after login. Its own login item
+    # opened a raised window: macOS ignores `hidden` on it, and `open -g -j` still brings
+    # Chrome forward, because the window belongs to the Google Chrome process (no shim
+    # process of its own). So: open it, wait (30 s cap) for that process, hide it.
+    # System Events only, process properties only: no Accessibility grant, one Automation
+    # prompt. Never `tell application "Google Chrome"`, which would launch it. Chrome
+    # already running means an activation re-ran this mid-session, not a login: skip.
+    # The app's own "Start app when you sign in" must stay off, or two launchers race.
+    google-chat-hidden = {
+      enable = true;
+      config = {
+        ProgramArguments = [
+          (lib.getExe (
+            pkgs.writeShellApplication {
+              name = "google-chat-hidden";
+              text = ''
+                chat=com.google.Chrome.app.pommaclcbfghclhalboakcipcmmndhcj
+                se() { /usr/bin/osascript -e 'tell application "System Events"' -e "$1" -e 'end tell'; }
+                if /usr/bin/pgrep -xq "Google Chrome"; then
+                  echo "$(date '+%F %T') Chrome already running: not a login, skipped"
+                  exit 0
+                fi
+                /usr/bin/open -g -j -b "$chat"
+                # 0.5 s ticks: up to 60 for the process to appear, then 16 more re-hiding
+                # whatever the late window (or a restored browser window) raises.
+                seen=0
+                for ((tick = 0; tick < 76; tick++)); do
+                  state=$(se 'if not (exists process "Google Chrome") then return "none"
+                return visible of process "Google Chrome"')
+                  if [ "$state" = none ]; then
+                    [ "$tick" -lt 60 ] || { echo "$(date '+%F %T') Chrome never started"; exit 1; }
+                  else
+                    [ "$seen" -gt 0 ] || seen=$tick
+                    [ "$state" = false ] || se 'set visible of process "Google Chrome" to false' >/dev/null
+                    [ "$tick" -lt $((seen + 16)) ] || break
+                  fi
+                  sleep 0.5
+                done
+                echo "$(date '+%F %T') Chat opened and hidden"
+              '';
+            }
+          ))
+        ];
+        RunAtLoad = true;
+        StandardOutPath = "${home}/Library/Logs/google-chat-hidden.log";
+        StandardErrorPath = "${home}/Library/Logs/google-chat-hidden.log";
+      };
     };
   };
 }
