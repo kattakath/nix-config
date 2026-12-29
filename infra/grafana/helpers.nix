@@ -28,16 +28,6 @@ rec {
   claudeArchiveCapGiB = 30;
   # A day's run plus a missed wake: no success for longer than this fires (study § 3).
   claudeArchiveStaleHours = 36;
-  # The drive-critical snapshot's POOL GUARD, in GiB (the drive-critical-pool rule). It sits
-  # in the iCloud FREE tier beside the phone and WhatsApp backups, which win (cloud-storage
-  # plan Step 2). Keep-2 is 2 x ~1.04 GB, and write-then-prune briefly holds 3 (3.1 GB);
-  # 3.5 GiB alerts once the set grows past that. Measured fallback: `brctl quota` cannot be
-  # read under launchd (BRCloudDocs 141, 2026-12-29), so this is the set's own bytes, not the
-  # account's free space (operator's decision).
-  driveCriticalCapGiB = 3.5;
-  # A copy a month, checked daily: no new copy for longer than this fires (a missed month
-  # plus a few days of a Mac that was away).
-  driveCriticalStaleDays = 35;
   # Where an alert mail links: Grafana adds a dashboard/panel link to a notification when the
   # rule's annotations carry __dashboardUid__ and __panelId__, which must be set together
   # (grafana/grafana pkg/services/ngalert/models/alert_rule.go DashboardUIDAnnotation,

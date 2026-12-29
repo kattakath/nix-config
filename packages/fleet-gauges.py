@@ -59,16 +59,13 @@ source that errors is skipped and counted in fleet_gauges_source_errors, never f
       replaced. kind = the process's accounting name (ps ucomm), never argv, which can
       carry paths. Zeros included for every kind. PPID 1 alone proves nothing: every
       launchd job has it, hence the PID cross-check.
-  unpushed_stale_items, unpushed_exempt_items, unpushed_stale_dirty_worktrees,
-  unpushed_stale_no_remote_repos
+  unpushed_stale_items, unpushed_exempt_items
       The RPO (~one day): `unpushed-report --json --no-remote-check` (UNPUSHED_REPORT,
       packages/unpushed-report.nix). Stale = local branches with a commit on no remote,
       and stashes, older than its --stale-hours and not in the hand-placed exempt file; exempt = the
       ones that file lists, any age. NO labels: a repo or branch name is data. A failed
       git read or an exempt file that exists but cannot be read is an `unpushed` source
-      error and no gauge, never a 0. Detached-HEAD commits are not items. Counted apart:
-      dirty worktrees whose oldest uncommitted change is past the RPO, and repos with NO
-      remote holding any stale work (unpushed-report's docstring).
+      error and no gauge, never a 0. Dirty files and detached-HEAD commits are not items.
   claude_state_archive_last_success_timestamp_seconds{profile}, claude_state_archive_total_bytes,
   claude_state_archive_on_disk_bytes
       The Claude state archive (packages/claude-state-archive.nix): when each profile last
@@ -90,13 +87,6 @@ source that errors is skipped and counted in fleet_gauges_source_errors, never f
       0/1/2 = clean/drift/error per terranix stack, read from the daily drift check's
       summary.json (packages/terranix-drift.nix). Read here rather than pushed by the
       drift check itself: one OTLP push path and one credential set, not two.
-  drive_critical_frozen, drive_critical_uploaded, drive_critical_integrity_ok,
-  drive_critical_dest_bytes, drive_critical_last_success_timestamp_seconds
-      The off-Google Drive snapshot (the snapshot kind of packages/claude-state-archive.nix):
-      1 = the damage guard froze it; 1 = its newest copy is confirmed uploaded to iCloud;
-      0 = a recorded copy is missing or fails its SHA-256; this set's own bytes in iCloud
-      (the pool guard). From its status.json (DRIVE_CRITICAL_STATUS); a set that never wrote
-      a copy is a `drive-critical` source error and no gauge.
   drive_organize_findings{rule}, drive_organize_status, drive_organize_last_run_timestamp_seconds
       The weekly Drive filing audit's counts per rule label (R1..Rn, never a name) and its
       0/1/2 = clean/findings/error class, from its summary.json
@@ -188,7 +178,7 @@ SD_RELEASE_REPO = os.environ.get("SD_RELEASE_REPO", "")
 ALERT_KINDS = ["dependabot", "code-scanning", "secret-scanning"]
 # Every source family fail() can name; each gets a fleet_gauges_source_errors point.
 SOURCES = ["grafana", "grafana-exposure", "cloudflare", "github", "time-machine", "terranix-drift", "healthchecks", "launchd-doctor", "doctors",
-           "orphans", "egress", "unpushed", "claude-archive", "drive-critical", "wg-egress", "agenix", "drive-organize", "brew", "activate"]
+           "orphans", "egress", "unpushed", "claude-archive", "wg-egress", "agenix", "drive-organize", "brew", "activate"]
 # brew's "no such name" errors (measured 2026-12-28, Homebrew 5): a cask says "No Cask with
 # this name exists" / "is unavailable", a formula "No available formula with the name".
 BREW_UNKNOWN = re.compile(r"No Cask with this name|is unavailable|No available formula")
@@ -655,9 +645,7 @@ def unpushed_points(report):
         raise RuntimeError("the RPO exempt file exists but cannot be read")
     if report["summary"]["gitErrors"]:
         raise RuntimeError(f"{report['summary']['gitErrors']} git read(s) failed")
-    return [("unpushed_stale_items", rpo["staleItems"]), ("unpushed_exempt_items", rpo["exemptItems"]),
-            ("unpushed_stale_dirty_worktrees", rpo["staleDirtyWorktrees"]),
-            ("unpushed_stale_no_remote_repos", rpo["staleNoRemoteRepos"])]
+    return [("unpushed_stale_items", rpo["staleItems"]), ("unpushed_exempt_items", rpo["exemptItems"])]
 
 
 def claude_archive_points(status):
@@ -689,38 +677,6 @@ def claude_archive():
             gauge(name, value, **attrs)
     except Exception as e:  # noqa: BLE001
         fail("claude-archive", e)
-
-
-def drive_critical_points(status):
-    """The drive-critical snapshot's status.json -> [(metric, value)], or raise.
-
-    A set that has never written a copy (no `uploaded` yet) is an error, not a missing
-    series: the 0/1 rules read NoData as OK, so silence would hide a set that never ran.
-    No label: the set has one destination, and a copy name is a date, not needed here."""
-    if status.get("uploaded") is None:
-        raise RuntimeError("drive-critical has never written a copy")
-    out = [("drive_critical_frozen", 1 if status.get("frozen") else 0),
-           ("drive_critical_uploaded", 1 if status["uploaded"] else 0),
-           ("drive_critical_integrity_ok", 0 if status.get("integrityOk") is False else 1),
-           ("drive_critical_dest_bytes", status.get("destBytes", 0))]
-    if status.get("lastSuccess"):
-        out.append(("drive_critical_last_success_timestamp_seconds", status["lastSuccess"]))
-    return out
-
-
-def drive_critical():
-    # Written by the drive-critical set (packages/claude-state-archive.py, snapshot kind)
-    # after every daily run; re-sent hourly. Unset = not enabled on this host.
-    path = os.environ.get("DRIVE_CRITICAL_STATUS", "")
-    if not path:
-        return
-    try:
-        with open(path) as f:
-            status = json.load(f)
-        for name, value in drive_critical_points(status):
-            gauge(name, value)
-    except Exception as e:  # noqa: BLE001
-        fail("drive-critical", e)
 
 
 def unpushed():
@@ -1153,7 +1109,6 @@ def main():
     orphans()
     unpushed()
     claude_archive()
-    drive_critical()
     wg_and_agenix()
     wg_lease()
     egress()

@@ -144,15 +144,8 @@ in
         (
           { loginName, ... }:
           {
-            home-manager.users.${loginName}.local = {
-              claudeStateArchive.recipients = (import ../../secrets/operator-recipients.nix).operatorKeys;
-              # The drive-critical set encrypts to the same recipients; its reader account and
-              # the Bootstrap kit's repo links come from config.fleet's one spelling.
-              driveCritical = {
-                serviceAccount = config.fleet.gcpDriveCriticalReader;
-                repo = "${orgName}/${repoName}";
-              };
-            };
+            home-manager.users.${loginName}.local.claudeStateArchive.recipients =
+              (import ../../secrets/operator-recipients.nix).operatorKeys;
           }
         )
         # What fleet-gauges probes: THIS operator's owners, repo, Grafana region and

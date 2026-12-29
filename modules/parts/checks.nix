@@ -2166,29 +2166,6 @@ in
                 cat "$out"
               '';
 
-          # ---- claude-state-archive's snapshot kind (drive-critical), on a local tree -------
-          #
-          # The same lsjson/copy/MD5 code the Mac runs against Drive, through rclone's local
-          # backend: include-set selection, keep-2 pruning, the damage guard's freeze and
-          # --accept, --verify on a truncated copy, the native-export checks (unit level).
-          claude-state-archive-snapshot-fixture =
-            pkgs.runCommand "claude-state-archive-snapshot-fixture"
-              {
-                nativeBuildInputs = [
-                  pkgs.python3
-                  pkgs.age
-                  pkgs.zstd
-                  pkgs.gnutar
-                  pkgs.rclone
-                ];
-              }
-              ''
-                python3 -I ${../../packages/claude-state-archive-snapshot-test.py} \
-                  ${lib.getExe self'.packages.claude-state-archive} \
-                  ${../../packages/claude-state-archive.py} > "$out" || { cat "$out"; exit 1; }
-                cat "$out"
-              '';
-
           # ---- drive-organize-audit, on synthetic Drive trees ------------------------------
           #
           # Runs the BUILT audit (real organize, `--no-ping`) against made-up trees and a
@@ -2719,8 +2696,6 @@ in
                 {
                   claude-state-archive = "${failRule}; fleet-claude-archive-stale also alerts on a stale archive";
                   colima-power = failRule;
-                  # The free plan's 20 checks were all taken (operator's decision 2026-12-29).
-                  drive-critical = "${failRule}; fleet-drive-critical-stale alerts on a missing monthly copy";
                   file-rotation-desktop = failRule;
                   file-rotation-downloads = failRule;
                   file-rotation-logs = failRule;
