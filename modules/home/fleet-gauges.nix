@@ -3,6 +3,10 @@
 # (modules/home/launchd-launcher.nix). It needs the login Keychain, so it is a USER
 # agent, and it runs only while the Mac is awake — the `fleet_gauges_last_run`
 # gauge makes a missed hour visible rather than silent.
+#
+# ✅ upstream option home-manager.launchd.agents exists → using it. Upstream searched
+# (pinned home-manager 3162f22b2dec, nix-darwin 2f904fcb274f): modules/ for
+# gauge|healthchecks|runitor — no service module owns the push.
 {
   config,
   lib,
