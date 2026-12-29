@@ -86,7 +86,12 @@ in
         # (flake-module.nix:57-64), which is what the old `…build.check self`
         # passed by hand.
         treefmt = {
-          imports = [ ../../treefmt.nix ];
+          # The fleet's three Nix formatters have one home, repo-kit's lib.treefmtBase (fleet
+          # audit d3a-13); ../../treefmt.nix adds only what is this repo's own.
+          imports = [
+            inputs.repo-kit.lib.treefmtBase
+            ../../treefmt.nix
+          ];
           # See the header: upstream would name this `checks.treefmt`; this repo's
           # gate is `checks.<system>.formatting` and stays that.
           flakeCheck = false;
