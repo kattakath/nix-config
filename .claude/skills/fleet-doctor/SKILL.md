@@ -206,7 +206,8 @@ reads null too: nix-config #1036, 2026-11-02.) How drafting interacts with armin
 gh run list --repo <owner>/<repo> --workflow arm-dependabot.yml --status completed --limit 1 --json createdAt,conclusion
 ```
 
-No such run yet: not a finding (it is waiting). A `failure` run after it: a finding — name
+No `arm-dependabot.yml` in the repo at all: `FD-B-unarmed` at once. The file exists but has
+no run yet: not a finding (it is waiting). A `failure` run after it: a finding — name
 that run. The title rule (`FD-B-title`) does not apply to a bot-authored PR either: its
 title is the bot's, and `pr-title.md` governs operator commits.
 
@@ -1034,12 +1035,17 @@ mem="$HOME/.claude/projects/$(printf %s "$root" | sed 's/[^A-Za-z0-9]/-/g')/memo
 The static files are only part of turn 1. The skill and agent listings, deferred tool names, MCP
 instructions and hook context load too, and only a transcript shows them. Read the newest main
 session's transcript in the same project dir (subagent and teammate transcripts load differently,
-so they are not comparable) and print each layer's bytes on the FYI line:
+so they are not comparable) and print each layer's bytes on the FYI line. A worktree session
+keeps its transcripts in its own project dir (`<proj>--claude-worktrees-<name>`), so glob those
+too, and print the transcript's date: an old one measures an old turn 1.
 
 ```bash
+root=$(dirname "$(git -C "$snap" rev-parse --path-format=absolute --git-common-dir)")
 proj="$HOME/.claude/projects/$(printf %s "$root" | sed 's/[^A-Za-z0-9]/-/g')"
-t=$(ls -t "$proj"/*.jsonl 2>/dev/null | head -1)
-[ -n "$t" ] && python3 -I "$snap/.claude/skills/fleet-doctor/turn1-layers.py" "$t" || echo "turn-1 layers: no transcript (VACUOUS)"
+t=$(ls -t "$proj"/*.jsonl "$proj"--claude-worktrees-*/*.jsonl 2>/dev/null | head -1)
+if [ -n "$t" ]; then echo "turn-1 transcript: $(date -r "$t" +%F)"
+  python3 -I "$snap/.claude/skills/fleet-doctor/turn1-layers.py" "$t"
+else echo "turn-1 layers: no transcript (VACUOUS)"; fi
 ```
 
 ### E21. Repo agent config across the fleet — `FD-E21-dead-permission`, `FD-E21-diverged-skill`
