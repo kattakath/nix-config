@@ -343,9 +343,11 @@ in
       lib.genAttrs
         (map (r: "${r}-update-flake-lock") [
           "agentic-ledger"
+          "agentic-nomad"
           "apify-structured-data"
           "design-system"
           "free-rag"
+          "jsonresume-connect"
           "nix-apify"
           "userscripts"
         ])
