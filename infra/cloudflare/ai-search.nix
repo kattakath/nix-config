@@ -21,7 +21,13 @@
 # 2026-11-17; billing starts 2026-12-01): every account gets 5 M ingestion tokens,
 # 10 GB-month, 1,000 semantic and 1,000 full-text queries a month; then $0.75 per 1,000
 # semantic queries. The corpus is ~5.85 M characters (~1.5 M tokens, measured).
+# The instance id and its five metadata fields live in ./ai-search-contract.json: the one
+# home for this stack AND for the item writers (free-rag's project gate reads the same file at
+# a pinned nix-config SHA), which used to re-type them (fleet audit d3c-22).
 { accountId, ... }:
+let
+  contract = builtins.fromJSON (builtins.readFile ./ai-search-contract.json);
+in
 {
   terraform.required_providers.cloudflare = {
     source = "cloudflare/cloudflare";
@@ -30,7 +36,7 @@
 
   resource.cloudflare_ai_search_instance.rag = {
     account_id = accountId;
-    id = "rag";
+    id = contract.instance;
     # Pinned instead of the default, so a default change upstream cannot silently
     # re-embed the corpus. 1024 dimensions (measured on the throwaway instance).
     embedding_model = "@cf/qwen/qwen3-embedding-0.6b";
@@ -42,19 +48,10 @@
     };
     # The five filterable fields (the API's maximum). Every item carries `corpus`
     # (ircc | ircc-live | repo | web | misc) so one corpus can be searched alone.
-    custom_metadata =
-      map
-        (f: {
-          field_name = f;
-          data_type = "text";
-        })
-        [
-          "corpus"
-          "source"
-          "url"
-          "repo"
-          "title"
-        ];
+    custom_metadata = map (f: {
+      field_name = f;
+      data_type = "text";
+    }) contract.fields;
     # OFF, and flipping `enabled` alone would expose search, chat AND the MCP endpoint at
     # once (their own flags default to on): turn each sub-endpoint off before ever doing so.
     public_endpoint_params.enabled = false;
