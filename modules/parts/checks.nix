@@ -2940,7 +2940,7 @@ in
           # missed `cf-ai-search`, hygiene NH-A-map-drift 2026-11-25).
           # The DS drift Worker's decision logic (infra/cloudflare/dnssec-ds-probe.js): a
           # mismatch, a missing or leftover DS must skip the ping, and only an all-OK run
-          # may ping. Synthetic names only (the repo carries no zone name).
+          # may ping. Synthetic names only (this probe carries no zone name).
           dnssec-ds-probe-test =
             pkgs.runCommand "dnssec-ds-probe-test"
               {
