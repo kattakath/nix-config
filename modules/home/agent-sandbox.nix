@@ -372,7 +372,20 @@ let
           case "$id" in *[!A-Za-z0-9._-]* | .* ) echo "asb-${name}: bad job id: $id" >&2; exit 64 ;; esac
           shift 2
           mkdir -p "$jobs"
-          find "$jobs" -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} +
+          # Prune a week-old job clone only when nothing in it can be lost: a clean tree, an
+          # upstream, and no commit ahead of it. Anything else (dirty, unpushed, or not a repo)
+          # is kept and named once (fleet audit d4-046, operator's choice 2026-12-28).
+          kept=""
+          while IFS= read -r old; do
+            if [ -z "$(git -C "$old" status --porcelain 2>/dev/null || echo dirty)" ] \
+              && git -C "$old" rev-parse --abbrev-ref '@{u}' >/dev/null 2>&1 \
+              && [ -z "$(git -C "$old" log --oneline '@{u}..' 2>/dev/null || echo ahead)" ]; then
+              rm -rf "$old"
+            else
+              kept="$kept $(basename "$old")"
+            fi
+          done < <(find "$jobs" -mindepth 1 -maxdepth 1 -type d -mtime +7)
+          [ -z "$kept" ] || echo "asb-${name}: kept week-old job clones with work not on a remote:$kept" >&2
           dir="$jobs/$id"
         fi
         ver=$(/usr/bin/sw_vers -productVersion)
