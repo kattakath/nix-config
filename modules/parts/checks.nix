@@ -5472,7 +5472,9 @@ in
               #
               # A RATCHET, operator decision Q3 of the fleet-pristine plan: lower
               # `sumLimit` as context cuts land; never raise it to admit growth.
-              sumLimit = 46500;
+              # 46,500 until 2026-12-29; ratcheted to the sum after the cuts + 1 KB, rounded down
+              # to 100 (operator, fleet-pristine iteration 4).
+              sumLimit = 46400;
               # { "<prefix>/<name>.md" = <path>; } for every *.md directly in `dir`.
               mdIn =
                 prefix: dir:

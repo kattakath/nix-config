@@ -49,11 +49,8 @@ onto him; it is a *failed* answer. The order is fixed:
    not lift a deny or block.
 
    **An `ask` rule is NOT a reason to hand over** — run it and let the prompt reach him. The
-   ask families (`permissions.ask`, same file): force-push — **bare `--force`/`-f` only;
-   `--force-with-lease` matches no rule and is expected**; the MCP config writers (`claude mcp
-   add*`, `Edit(~/.claude.json)`); edits to persistence and credential config
-   (`~/Library/LaunchAgents/**`, `~/.ssh/**`, shell rc files, `~/.config/git/**` — prefer the
-   Nix change); writing secrets to the cloud (`gcloud secrets` — prefer `secrets-push`).
+   ask families are `permissions.ask` in the same file; **`--force-with-lease` matches no rule
+   and is expected**.
 
    **Before telling him something is forbidden, open the mechanism and quote it** — a
    summary of categories (this one included) is a pointer, not the policy.
