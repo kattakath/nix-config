@@ -181,6 +181,12 @@ every recurring or uncaught finding becomes a rule or check → update § 8.
 **Stop** when every benchmark row passes at one SHA, or two passes in a row add 0 new findings and
 the residue is operator-accepted. **Hard cap: 4 iterations.**
 
+Instruments from iteration 3 on, so each row is scored like-for-like:
+- **Cohorts are files, not hand counts.** B5 and B7 score the ids the previous iteration
+  persisted (iteration 2: 62 and 12) and list new rows separately.
+- **D5 freshness reads each repo's cooldown.** A pin is stale only once a newer tag is older
+  than that repo's `cooldown.default-days` in `.github/dependabot.yml` (0 when absent).
+
 ## 8. Benchmark (baseline at 5ba88f5b)
 
 | # | Handle | Metric | Baseline | Target | Pass? | Iteration 1 (b7c77220) | Pass? |
