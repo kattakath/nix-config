@@ -124,8 +124,7 @@ intent-level text. It then scores the result: the repo's check (`AGENT_REPLAY_CH
 landed commit's own tests over the agent's tree (`AGENT_REPLAY_HIDDEN`), the diff size against
 the landed commit, guard hits, turns and wall time; `AGENT_REPLAY_SOURCE` points it at another
 repo. Its instruments live in `scripts/agent-replay/` and are gated by
-`checks.agent-replay-tools`: `clone.sh` (a clone ending at `<sha>^`, proven clean by blob),
-`audit.py` (every tool call in the run's stream transcript, resolved against its cwd, checked
+`checks.agent-replay-tools`: `audit.py` (every tool call in the run's stream transcript, resolved against its cwd, checked
 for a route to the fix), `similarity.py` (patch-vs-patch closeness and the judges'
 normalisation) and `judge.sh` (a fresh, blinded pairwise judge). Round 1 below predates them:
 it checked with `nix flake check --no-build`, which builds no check. Five landed commits were replayed, one of each kind: nix module, package, docs, bug
@@ -167,8 +166,9 @@ slower: its median wall time was 111 s against Claude's 70 s, and the nix-module
   forbids looking at history, but nothing enforces that. The bug-fix task came back
   byte-identical to the landed commit from both agents in round 1. Its commit body spells out
   the fix, so that is plausible without cheating, but it is not proven. What would settle it: a
-  replay in a fresh clone truncated at `<sha>^`. `scripts/agent-replay.sh` has that mode
-  (`AGENT_REPLAY_CLEAN_CLONE=<dir>`), but the run was **dropped** (operator, 2026-12-10): a
+  replay in a fresh clone truncated at `<sha>^`. That mode (`AGENT_REPLAY_CLEAN_CLONE` and
+  `scripts/agent-replay/clone.sh`) was removed unrun on 2026-12-29 (operator; restore it from
+  git history when task #3 runs), because the run was **dropped** (operator, 2026-12-10): a
   clone outside the trusted checkout has no folder trust, so Claude ignores the project allow
   list and Grok refuses to start. The caveat stays **UNRESOLVED** for round 1. The re-measure
   (task #3) places each clone under the source checkout's `.claude/worktrees/` and runs Grok
