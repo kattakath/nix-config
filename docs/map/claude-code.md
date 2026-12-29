@@ -120,9 +120,12 @@ copies of one command is a duplicate, not a fallback.
 
 ### `.claude/agents/`
 
-ONE project agent, `terranix-infra-reviewer`: reviews and PLANS changes under `infra/` (the
+Two project agents. `terranix-infra-reviewer` reviews and PLANS changes under `infra/` (the
 terranix stacks), never applies. Use it before any `*-apply` — CLAUDE.md § Using
-Subagents routes to it.
+Subagents routes to it. `audit-lane` is a read-only audit lane whose narrow `tools:` list drops
+the deferred tool names and the skill listing. Measured 2026-12-29 on one identical command:
+59,844 B of turn-1 layers and 38,527 tokens, against 127,018 B and 90,766 for `general-purpose`.
+Dispatch audit and recheck lanes as this type.
 
 ### `.claude/rules/`
 
