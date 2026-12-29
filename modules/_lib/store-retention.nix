@@ -35,6 +35,6 @@
   # when free store space drops below `minFree` DURING A BUILD, the daemon GCs
   # until `maxFree` is free. It stays on beside the timer: the timer bounds what
   # is RETAINED, this bounds a single large build from hitting ENOSPC.
-  minFree = 3 * 1024 * 1024 * 1024; # 3 GiB
-  maxFree = 10 * 1024 * 1024 * 1024; # 10 GiB
+  minFree = 3 * 1024 * 1024 * 1024;
+  maxFree = 10 * 1024 * 1024 * 1024;
 }

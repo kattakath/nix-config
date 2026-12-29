@@ -60,7 +60,7 @@ let
       umask 077
 
       # Slot-semaphore knobs for the nix-gitlab-tart-* shims (inherited by the
-      # custom-executor children); shared with the GitHub local.tart.githubRunners lane.
+      # custom-executor children).
       export TR_SLOTS_DIR=${lib.escapeShellArg "${tartCfg.runnerStateDir}/slots"}
       export TR_SLOTS_MAX=${toString tartCfg.runnerSlots}
       # The prepare shim refuses a job below this much free disk (packages/gitlab-tart.nix).

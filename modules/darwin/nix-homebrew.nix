@@ -5,8 +5,8 @@
 { loginName, ... }:
 {
   nix-homebrew = {
-    enable = true; # install/manage brew at the host's default (arch-correct) prefix
-    user = loginName; # account that owns the prefix directories
+    enable = true;
+    user = loginName;
     # This fleet's Mac needs no x86 brew, so Rosetta stays off.
     enableRosetta = false;
     # Safely adopts a pre-existing /opt/homebrew in place if one is already

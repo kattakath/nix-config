@@ -812,7 +812,7 @@ in
     ++ lib.optionals isMacosHost [
       gmail-filters # `gmail-filters <login|download|diff|test|apply>` — Gmail filters + labels as gmailctl Jsonnet in Drive, client from the Keychain, token 0600 under XDG state (packages/gmail-filters.nix, ADR-012 § 5 step 4)
     ]
-    # OPERATOR-ONLY: the tools the smtp-egress plugin (github:kattakath/skills) drives —
+    # OPERATOR-ONLY: the tools the mail-cloak plugin (github:kattakath/skills) drives —
     # SMTP through a local SOCKS5 proxy, so the Mac's own IP never lands in a Received:
     # header. Packages only, on purpose: HM's programs.msmtp would write the account (an
     # address) into this public repo, so the msmtprc and the plugin's

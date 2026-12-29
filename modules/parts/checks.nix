@@ -1304,8 +1304,8 @@ in
                         if h.get("failClosed") is not (ask_mode == "enforce"):
                             fail.append(f"ask hook {h.get('args')} failClosed is {h.get('failClosed')} but askMode is {ask_mode}")
                     verbs = json.load(open(ask_verbs))
-                    # 58 until 2026-12-22, when ffcd5f55 removed 28 reversible connector
-                    # asks (modules/_lib/connector-ask-relaxed.nix): 58 - 28 = 30.
+                    # The floor is what was left after ffcd5f55 (2026-12-22) moved the
+                    # reversible connector asks to modules/_lib/connector-ask-relaxed.nix.
                     if len(verbs) < 30:
                         fail.append(f"{len(verbs)} connector verbs parsed, floor 30")
                     if ("connector",) in groups:

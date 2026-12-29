@@ -156,7 +156,6 @@ let
     {
       # Display name (CFBundleName) — also the ~/Applications/<name>.app filename.
       name,
-      # Reverse-DNS bundle id.
       bundleId,
       # Substring (AppleScript `contains` is case-insensitive) matched against
       # System Events' application-process names to detect "already running".

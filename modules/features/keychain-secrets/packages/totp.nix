@@ -163,7 +163,6 @@ writeShellApplication {
 
     exists() { secret ls | grep -qxF "$1"; }
 
-    # Code from a seed on stdin, at time $1.
     gen_from_stdin() { oathtool --totp -b -N "@$1" -; }
 
     # Normalise a pasted setup key: otpauth:// URI or bare base32, any case,

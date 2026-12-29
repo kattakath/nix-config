@@ -365,7 +365,7 @@ let
             };
           }
         )
-        nix-homebrew.darwinModules.nix-homebrew # declaratively install brew (arch-correct prefix)
+        nix-homebrew.darwinModules.nix-homebrew # used by modules/darwin/nix-homebrew.nix (its header)
         # Provides `age.secrets.*` (host-decrypted agenix secrets, e.g.
         # hosts/macos.nix's GitLab runner token). Inert unless a host
         # declares `age.secrets.*`.

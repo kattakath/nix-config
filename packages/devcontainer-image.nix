@@ -373,7 +373,6 @@ dockerTools.streamLayeredImage {
       # Multi-user: clients talk to the root daemon over the socket.
       "NIX_REMOTE=daemon"
       "NIXPKGS_ALLOW_UNFREE=1"
-      # TLS trust for every https client baked in.
       "SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt"
       "GIT_SSL_CAINFO=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt"
       "LANG=C.UTF-8"

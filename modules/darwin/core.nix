@@ -113,7 +113,7 @@ in
     # local.operatorHost — the operator-only gate, false unless hosts/macos.nix sets it.
     ./operator-host.nix
     ./homebrew.nix
-    # Install Homebrew itself at the arch-correct prefix (nix-homebrew).
+    # nix-homebrew: what it owns vs ./homebrew.nix is its header.
     ./nix-homebrew.nix
     # macos: accept Xcode license (and pre-install Xcode.app) before brew bundle.
     ./xcode-license.nix

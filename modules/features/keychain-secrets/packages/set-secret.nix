@@ -328,7 +328,6 @@ writeShellApplication {
         ;;
     esac
 
-    # Store the secret encrypted. -U updates the item in place if it exists.
     kc_put "$key" "$value"
 
     # Register in the index, replacing any existing token for this SERVICE so a
