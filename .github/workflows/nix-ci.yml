@@ -264,7 +264,7 @@ jobs:
 
   # HEAVY: the secret scan and the .claude lint, CALLED so `gate` can need them (a
   # job can only need jobs of its own workflow). They report as
-  # `gitleaks / Scan for secrets` and `cclint / Lint .claude config`.
+  # `gitleaks / scan / Scan for secrets` and `cclint / Lint .claude config`.
   gitleaks:
     name: gitleaks
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || vars.QUEUE_ENABLED != 'true'
