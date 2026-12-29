@@ -44,12 +44,14 @@
   sniffnet,
   # Homebrew prefix, passed by modules/home/default.nix (nix-darwin's homebrew.prefix).
   brewPrefix,
+  # Home Manager's home.profileDirectory, passed by modules/home/default.nix: the one
+  # owner of where the per-user profile lives (it moves if useUserPackages changes).
+  profileDirectory,
 }:
 let
   # LaunchServices starts a bundle's launcher with a minimal PATH, so the
-  # launcher sets its own. `$(id -un)` is expanded at RUN time, so no /Users/<name> is
-  # hardcoded. The per-user profile is where `android-emu` lives.
-  launcherPath = "/etc/profiles/per-user/$(id -un)/bin:/run/current-system/sw/bin:${brewPrefix}/bin:/usr/bin:/bin:/usr/sbin:/sbin";
+  # launcher sets its own. The per-user profile is where `android-emu` lives.
+  launcherPath = "${profileDirectory}/bin:/run/current-system/sw/bin:${brewPrefix}/bin:/usr/bin:/bin:/usr/sbin:/sbin";
 
   # Simplified robot-head glyph on Android's brand green — evocative, not a
   # trace of the copyrighted "bugdroid" mascot artwork.

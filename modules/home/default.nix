@@ -265,6 +265,7 @@ let
   # (macos host only, below) — see packages/spotlight-launchers.nix.
   spotlightLaunchers = pkgs.callPackage ../../packages/spotlight-launchers.nix {
     inherit brewPrefix;
+    inherit (config.home) profileDirectory;
   };
 
 in
