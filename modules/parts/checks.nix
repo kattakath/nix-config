@@ -6352,6 +6352,227 @@ in
                 "modules/home/default.nix to plugin:kattakath-workspace:NEW-KEY in the same commit."
               ];
             };
+
+          # ---- cross-repo parity: facts both nix-config and kattakath/skills spell --------
+          #
+          # nix-config hosts the fleet's cross-repo parity checks (fleet audit d3a/d4): each
+          # one below reads a fact from the PINNED kattakath-skills tree and from this repo,
+          # and fails when the two copies disagree. Same cost as workspace-plugin-parity: a
+          # change over there turns RED at the next kattakath-skills bump, not sooner. Every
+          # extraction fails CLOSED (a missing anchor is its own red leg), so two empty
+          # strings never compare equal, and every leg fails at BUILD, not eval.
+
+          # home-path-regex-parity (d3a-01, d4-096): the ast-grep gate
+          # (ast-grep/rules/nix-hardcoded-home-path.yml) and nix-flake-kit's advisory hook
+          # (scripts/nix-home-path-lint.js `HOME_PATH`) must match the same paths.
+          #   * PATH SHAPE: the shared part is compared, not the whole regex, because the
+          #     leading guards differ in SHAPE on purpose: the hook uses a lookbehind
+          #     `(?<![a-zA-Z])` so the match index stays on the path, and ast-grep's Rust
+          #     `regex` crate has no lookbehind, so the rule consumes `(^|[^a-zA-Z])`. Both
+          #     mean "not preceded by a letter". The rest is compared after normalising JS
+          #     syntax (`\/` to `/`, `(?:` to `(`).
+          #   * EXEMPTIONS: the hook carries NO names at this pin (it reads them from
+          #     NIX_HOME_PATH_EXEMPT_USERS, which modules/home/default.nix derives from the
+          #     rule), so comparing names would be tautological. What can drift is the env
+          #     var's NAME and the exemption SHAPE: the hook's `EXEMPT_USER` template must
+          #     wrap the names in the rule's exemption prefix and terminator.
+          home-path-regex-parity =
+            let
+              hm = config.flake.darwinConfigurations.macos.config.home-manager.users.${loginName};
+              readLines = f: if builtins.pathExists f then lib.splitString "\n" (builtins.readFile f) else [ ];
+              firstMatch =
+                re: ls:
+                let
+                  ms = lib.concatMap (l: lib.defaultTo [ ] (builtins.match re l)) ls;
+                in
+                if ms == [ ] || builtins.head ms == null then null else builtins.head ms;
+              ruleLines = readLines ../../ast-grep/rules/nix-hardcoded-home-path.yml;
+              hookFile = "${inputs.kattakath-skills}/plugins/nix-flake-kit/scripts/nix-home-path-lint.js";
+              hookLines = readLines hookFile;
+              jsToRule = lib.replaceStrings [ "\\/" "(?:" ] [ "/" "(" ];
+              ruleGuard = "(^|[^a-zA-Z])";
+              hookGuard = "(?<![a-zA-Z])";
+              rulePath = firstMatch "  regex: '(.*)'" ruleLines;
+              hookPath = firstMatch "const HOME_PATH = /(.*)/g;" hookLines;
+              ruleCore =
+                if rulePath != null && lib.hasPrefix ruleGuard rulePath then
+                  lib.removePrefix ruleGuard rulePath
+                else
+                  null;
+              hookCore =
+                if hookPath != null && lib.hasPrefix hookGuard hookPath then
+                  jsToRule (lib.removePrefix hookGuard hookPath)
+                else
+                  null;
+              ruleExempt = firstMatch " *- regex: '(/\\(Users\\|home\\)/\\(.*)'" ruleLines;
+              # The template literal's source: `\\/` in the file is `\/` in the regex.
+              hookTpl = builtins.match " *`(.*)\\$\\{EXEMPT_NAMES[^}]*\\}(.*)`," (
+                lib.findFirst (lib.hasInfix "\${EXEMPT_NAMES") "" hookLines
+              );
+              unJs = s: jsToRule (lib.replaceStrings [ "\\\\" ] [ "\\" ] s);
+              exPre = if hookTpl == null then null else unJs (builtins.elemAt hookTpl 0);
+              exSuf = if hookTpl == null then null else unJs (builtins.elemAt hookTpl 1);
+              exNames =
+                if ruleExempt == null || exPre == null then
+                  null
+                else
+                  builtins.match "${lib.escapeRegex exPre}([a-z|]+)${lib.escapeRegex exSuf}" ruleExempt;
+              envVar = "NIX_HOME_PATH_EXEMPT_USERS";
+            in
+            mkHostContract {
+              inherit pkgs;
+              name = "home-path-regex-parity";
+              subject = "the ast-grep home-path rule and the pinned nix-flake-kit hook match the same paths";
+              expect = [
+                {
+                  name = "the rule's top-level regex opens with the not-a-letter guard";
+                  ok = ruleCore != null;
+                }
+                {
+                  name = "the pinned hook's HOME_PATH exists and opens with the not-a-letter lookbehind";
+                  ok = hookCore != null;
+                }
+                {
+                  name = "after the guard, HOME_PATH equals the rule's regex (user segment and terminator)";
+                  ok = ruleCore != null && hookCore == ruleCore;
+                }
+                {
+                  name = "the pinned hook builds EXEMPT_USER from an EXEMPT_NAMES template";
+                  ok = hookTpl != null;
+                }
+                {
+                  name = "the rule's exemption regex is that template's prefix, a name list and its terminator";
+                  ok = exNames != null;
+                }
+                {
+                  name = "the pinned hook reads process.env.${envVar}";
+                  ok = builtins.any (lib.hasInfix "process.env.${envVar}") hookLines;
+                }
+                {
+                  name = "macos sets ${envVar} in Claude Code's settings env (non-empty)";
+                  ok = (hm.programs.claude-code.settings.env.${envVar} or "") != "";
+                }
+              ];
+              advice = [
+                "Change the regex in BOTH places in one go: ast-grep/rules/nix-hardcoded-home-path.yml"
+                "here and plugins/nix-flake-kit/scripts/nix-home-path-lint.js in kattakath/skills,"
+                "then bump the kattakath-skills pin. A renamed env var: rename it in"
+                "modules/home/default.nix (programs.claude-code.settings.env) in the same commit."
+              ];
+            };
+
+          # mermaid-ascii-pin-parity (d4-078): the skills CI installs the renderer the fleet
+          # runs (validate.yml's "Install mermaid-ascii (pinned)" step, `v=`), so the
+          # brain-signals label-corruption case measures the same release. The fleet's copy
+          # is packages/mermaid-ascii.nix (not in nixpkgs). Eval-only: `.version` builds nothing.
+          mermaid-ascii-pin-parity =
+            let
+              wfFile = "${inputs.kattakath-skills}/.github/workflows/validate.yml";
+              wf = if builtins.pathExists wfFile then lib.splitString "\n" (builtins.readFile wfFile) else [ ];
+              at = lib.lists.findFirstIndex (lib.hasInfix "name: Install mermaid-ascii (pinned)") null wf;
+              step = if at == null then [ ] else lib.drop (at + 1) wf;
+              # The step's `run: |` body opens with the pin; look only at its first lines.
+              pins = lib.concatMap (l: lib.defaultTo [ ] (builtins.match " *v=([^ ]+)" l)) (lib.take 4 step);
+              pinned = if pins == [ ] then null else builtins.head pins;
+              ours = (pkgs.callPackage ../../packages/mermaid-ascii.nix { }).version;
+            in
+            mkHostContract {
+              inherit pkgs;
+              name = "mermaid-ascii-pin-parity";
+              subject = "the pinned skills CI installs the mermaid-ascii release packages/mermaid-ascii.nix builds";
+              expect = [
+                {
+                  name = "validate.yml's Install mermaid-ascii (pinned) step sets v= (found: ${toString pinned})";
+                  ok = pinned != null;
+                }
+                {
+                  name = "v=${toString pinned} equals packages/mermaid-ascii.nix version ${ours}";
+                  ok = pinned == ours;
+                }
+              ];
+              advice = [
+                "Bump the one that is behind: packages/mermaid-ascii.nix (version, src.hash, vendorHash)"
+                "here, or v= and its sha256 in kattakath/skills' validate.yml, then bump the pin."
+              ];
+            };
+
+          # markdownlint-cli2-parity (d4-079): the skills CI lints with the npm devDependency
+          # in package.json; the house-style plugin's doc gate runs nixpkgs' copy on macos
+          # (modules/home/house-style.nix). Two linters at different versions can pass and
+          # fail the same Markdown. EXACT equality, because the two match today; the stated
+          # cost is that a nixpkgs lock bump ALONE can turn this red (nixpkgs lags or leads
+          # npm). Then bump the npm pin to nixpkgs' version: relax to major.minor only if
+          # that pin cannot follow.
+          markdownlint-cli2-parity =
+            let
+              hm = config.flake.darwinConfigurations.macos.config.home-manager.users.${loginName};
+              pjFile = "${inputs.kattakath-skills}/package.json";
+              pj = if builtins.pathExists pjFile then builtins.fromJSON (builtins.readFile pjFile) else { };
+              npmPin = pj.devDependencies."markdownlint-cli2" or null;
+              installed = builtins.filter (p: (p.pname or "") == "markdownlint-cli2") hm.home.packages;
+              nixVer = if installed == [ ] then null else (builtins.head installed).version;
+            in
+            mkHostContract {
+              inherit pkgs;
+              name = "markdownlint-cli2-parity";
+              subject = "the pinned skills package.json pins the markdownlint-cli2 macos installs";
+              expect = [
+                {
+                  name = "package.json pins markdownlint-cli2 to an exact x.y.z (found: ${toString npmPin})";
+                  ok = npmPin != null && builtins.match "[0-9]+\\.[0-9]+\\.[0-9]+" npmPin != null;
+                }
+                {
+                  name = "markdownlint-cli2 is in macos home.packages (found: ${toString nixVer})";
+                  ok = nixVer != null;
+                }
+                {
+                  name = "npm ${toString npmPin} equals nixpkgs ${toString nixVer}";
+                  ok = npmPin != null && npmPin == nixVer;
+                }
+              ];
+              advice = [
+                "Set kattakath/skills' package.json devDependencies.markdownlint-cli2 to the nixpkgs"
+                "version (and its lockfile), push, then bump the kattakath-skills pin here."
+              ];
+            };
+
+          # android-phone-skill-parity (d4-074): the android-phone SKILL.md command table is
+          # what an agent reads to drive packages/android-phone.nix, so its rows must name
+          # exactly the subcommands `android-phone --help` lists. All systems: the script is
+          # platform-neutral (writeShellApplication over coreutils/grep/sed/awk/findutils;
+          # `--help` exits before adb is resolved), so it is called here even though
+          # packages.android-phone is exposed on darwin only. The help text's command column
+          # is the two-space-indented first word, read up to "Device names:" (the Examples
+          # below it share that indent).
+          android-phone-skill-parity =
+            let
+              skillFile = "${inputs.kattakath-skills}/plugins/android-phone/skills/android-phone/SKILL.md";
+              skillLines =
+                if builtins.pathExists skillFile then lib.splitString "\n" (builtins.readFile skillFile) else [ ];
+              rows = lib.naturalSort (
+                lib.unique (
+                  lib.concatMap (
+                    l: lib.defaultTo [ ] (builtins.match "\\| `android-phone ([a-z][a-z-]*)[ `].*" l)
+                  ) skillLines
+                )
+              );
+              cli = pkgs.callPackage ../../packages/android-phone.nix { };
+            in
+            pkgs.runCommand "android-phone-skill-parity" { } ''
+              ${cli}/bin/android-phone --help > help.txt 2>&1
+              awk '/^Device names:/ { exit } /^  [a-z]/ { print $1 }' help.txt | sort -u > cli.txt
+              printf '%s\n' ${lib.escapeShellArgs rows} | sed '/^$/d' | sort -u > skill.txt
+              [ -s cli.txt ] || { echo "android-phone --help listed no subcommands:" >&2; cat help.txt >&2; exit 1; }
+              [ -s skill.txt ] || { echo "the pinned android-phone SKILL.md has no android-phone command rows" >&2; exit 1; }
+              if ! diff cli.txt skill.txt > d.txt; then
+                echo "android-phone --help (<) and the pinned SKILL.md command table (>) disagree:" >&2
+                cat d.txt >&2
+                echo "Fix the side that is wrong: packages/android-phone.nix's usage, or the table in" >&2
+                echo "kattakath/skills plugins/android-phone/skills/android-phone/SKILL.md, then bump the pin." >&2
+                exit 1
+              fi
+              echo "android-phone: $(wc -l < cli.txt | tr -d ' ') subcommands, --help and SKILL.md agree" | tee "$out"
+            '';
         };
 
       # The writer for every generated span `hosts-documented` checks (see `generatedBlocks`).
