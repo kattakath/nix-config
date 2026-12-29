@@ -142,3 +142,9 @@ Task List: What the Fleet Requires and Why This Session Drifted".
 | Stop hook: warn or block | **Warn-only**; revisit after a week of warn logs | Replay over 40 transcripts: 0 warns while tasks were open; `*ledger*` also matches accounting files |
 | Restore a named per-repo list (§ 1 "Task list") | **No, keep 1.4.0** | A working named list existed for only ~2.6 h (1.3.1 to 1.4.0); it would persist a list, not make a session create one |
 | Does the SessionStart/PreCompact text add anything over the triggers | **A/B later** (10 runs, after the current re-measure) | § 6 measured standing lines failing (0/10) |
+
+**Progress lines (operator, 2026-11-28).** A project session sends its requester one line per
+finished step, because Claude Code has no task-list subscription and `claude agents --json` has
+no progress field. Considered as code: Claude Code's TaskCreated/TaskCompleted hooks
+(code.claude.com/docs/en/hooks). Rejected for now: a hook runs as a shell command in the worker
+session and cannot call SendMessage (INFERRED, not measured).

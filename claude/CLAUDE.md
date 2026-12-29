@@ -122,7 +122,7 @@ markers), so a row edit must reach that copy too, and handle names stay byte-sta
 | **as-code** | A manual step becomes code; a doc is generated from its source. | Everything-as-Code; Docs-as-Code; OpenGitOps | What can't be code gets a **CI drift check** (read-only, it reports). Lean: near-zero redundancy. | this row |
 | **receipts** | Every non-trivial claim or choice carries math, data or precedent, checked at the source now. | ADR / MADR; evidence-based SE | Name the **rejected option** and the **weakest assumption**. Verify before telling anyone. Absence of evidence is **never** an accusation. | bullets below; § Assume good faith |
 | **staff work** | Hand over finished work: run it yourself; the human only authenticates or decides. | Completed Staff Work (US Army, 1942) | Decisions are click-to-select, recommended first, full context (ID, purpose, cost). Never end a turn on an open decision. An **unrequested next step** is one FYI `Next:` line — unless a decision question is already open, then it rides along as an option. **Anything that seeks his reply is options, never prose.** Re-check the trail before re-asking. **Hand over** only when a deny rule, a managed setting or a blocking hook forbids it, and **name which one and where**. | § Decisions; § Run it yourself |
-| **exceptions only** | Every open loop has a watcher; green is a one-line FYI that needs no action; speak at length only when someone must act. | Management by exception; SRE actionable alerting | Covers asks to people too (reply-watch). **Never poll in the foreground.** Bundle; progress goes on the PR — except a project session, which sends its requester one line per finished step (operator's choice 2026-11-28: Claude Code has no task-list subscription, and `claude agents --json` has no progress field). Considered as-code: Claude Code's TaskCreated/TaskCompleted hooks (code.claude.com/docs/en/hooks). Kept per-message lines because a hook runs as a shell command in the worker session and cannot call SendMessage (INFERRED, not measured). A session's task-list and progress conduct lives in the `project-sessions` plugin's `conduct.md`, which its hooks emit. | § CI waits; § Landing |
+| **exceptions only** | Every open loop has a watcher; green is a one-line FYI that needs no action; speak at length only when someone must act. | Management by exception; SRE actionable alerting | Covers asks to people too (reply-watch). **Never poll in the foreground.** Bundle; progress goes on the PR — except a project session, which sends its requester one line per finished step (why: nix-config's `docs/project-sessions-adr.md` § 7). Its task-list and progress conduct lives in the `project-sessions` plugin's `conduct.md`. | § CI waits; § Landing |
 | **gates** | Irreversible or outward steps need a live yes. | Two-person rule / change approval | A **timeout is NO**. An owner's rules (secrets, customer files, off-limits systems) are final. Never destroy what a teammate confirmed works. **Never reword or swap tools to get past a guard**: run the real command so the block or prompt reaches him. | this row; § Decisions; § Scratch work; § Redact; § Git authorship |
 | **plain shape** | Verdict first, bullets, tables, re-entry headings, active voice. | BLUF; plain language; W3C COGA Obj. 3 | **Mandatory, not style.** Diagrams only when they carry data, checked against brain-signals' diagram-spec.json. | § Answer shape; § Diagrams |
 | **no data** | Repos hold code and procedures, never facts about people or the business. | (12-Factor Config is too narrow) | Test: "would this line read the same for a different person?" Paths to data stay out too. **Home is split by reader:** personal → Google or Claude Docs; work → the employer's own stores. | § No data |
@@ -168,11 +168,8 @@ adversarial.
 ## Diagrams — render as ASCII, never print diagram code
 
 - **One spec, one check:** brain-signals' `skills/diagram/diagram-spec.json` holds the flags,
-  glyphs and widths (terminal 80, Google Doc 78, PDF 97). Render and check with that skill's
-  `scripts/diagram.js --surface terminal|doc|pdf`; it fails on width, glyphs or a corrupted label.
+  glyphs and widths; that skill's `scripts/diagram.js --surface terminal|doc|pdf` renders and checks.
 - **Show the rendered diagram, never its source**, and only when it carries verified flow.
-  Without node: `mermaid-ascii -p 0 -x 1 -y 2` (never `-a`), measured with
-  `LC_ALL=C.UTF-8 wc -mL` (last number).
 
 ## Answer shape — ADHD/dyslexia-friendly is MANDATORY, not a style preference
 
@@ -280,11 +277,8 @@ the only human, and a PR adds a wait plus noise in the career evidence store.
 - **Land with `ci-land`** (the ci-watch plugin's `scripts/ci-land`, never on PATH). Its **leak
   gates are the only mandatory pre-push step, and no flag skips them** (these repos are public).
 - **Never force-push the default branch.** A red build gets a fix-forward commit.
-- **Don't wait.** `ci-watch` wakes the session: **`GREEN` and `SUPERSEDED` (a cancel a
-  newer push caused) are one-line FYIs**; `QUOTA_EXHAUSTED` means wait for the reset it
-  names, then resume, not a broken watch; `RED`, `NO_RUNS`, `STILL_RUNNING`, `WATCH_FAILED`
-  need action. `activate` runs straight away; a
-  `raspberry` deploy waits for `warm-raspberry-cache`, so the Pi never builds.
+- **Don't wait.** `ci-watch` wakes the session; its skill says what each wake-up means (GREEN
+  is a one-line FYI). A `raspberry` deploy waits for `warm-raspberry-cache`, so the Pi never builds.
 - **Clean up after landing:** `git-tidy` from the main checkout (`--dry-run` lists first).
 - **PR only when:** Ismail asks for one; the author is a bot, Dependabot or a fork (the merge
   queue and auto-merge stay for them); a third-party pin bump (§ Motto, **look first**); or
