@@ -116,6 +116,9 @@ side effect is that SendMessage is the only way in, and the model seldom chooses
   of a `--bg` job inherit its identity, and the daemon resumed a teammate's transcript as the job.
   **Reopen when** #110561 closes, or a probe shows in-process teammates avoid it. Even then, teams
   only parallelise work after the handover. They don't fix it.
+  **2026-12-30:** #110561 closed, but as NOT_PLANNED (a stale-bot close on `needs-info`), after
+  an Anthropic reply that 2.1.341 fixes it. The Mac runs 2.1.337, so the probe cannot pass yet:
+  teams stay rejected. Re-probe once claude-code reaches 2.1.341 (operator, 2026-12-30).
 - **Claude Projects.** The agent can't drive it (`/send-to-project` is user-only), it has no task
   list, its cloud threads skip repo hooks, and it is GitHub-only.
 
@@ -146,5 +149,40 @@ Task List: What the Fleet Requires and Why This Session Drifted".
 **Progress lines (operator, 2026-11-28).** A project session sends its requester one line per
 finished step, because Claude Code has no task-list subscription and `claude agents --json` has
 no progress field. Considered as code: Claude Code's TaskCreated/TaskCompleted hooks
-(code.claude.com/docs/en/hooks). Rejected for now: a hook runs as a shell command in the worker
+(code.claude.com/docs/en/hooks). Rejected for now: a hook runs as a shell command in the project
 session and cannot call SendMessage (INFERRED, not measured).
+
+## 8. The hub layer (operator sign-off 2026-12-30)
+
+**One name per role.** Before this section "worker" named both a project session and a
+sandboxed job; it now names only the second.
+
+| Role | What it is | Talks to |
+|---|---|---|
+| **Coordinator** | The attended main session: orders and dispatches cross-repo work, holds trust clicks | Hubs, by SendMessage |
+| **Hub** | A repo's project session (`<host>:<owner>/<repo>`), its ONE task list | Its requesters; its workers; the operator, by AskUserQuestion |
+| **Worker** | An `asb-<repo> --job <id> -p` run: sandboxed, one clone per job, no push | Its hub only, through its exit status and PR |
+
+**Routing.** By kind of work. Landing lanes per repo class are global `claude/CLAUDE.md`
+§ Landing on the fleet (the one table).
+
+| Kind of work | Who does it |
+|---|---|
+| Host change (activate, GC, the Pi, `sudo`) | The nix-config hub, on the host (pre-sudo rule: conduct.md) |
+| Trust clicks, prompts needing a visible terminal | The coordinator |
+| Small fix in one repo | That repo's hub |
+| Heavy work in one repo (unsure counts as heavy) | That repo's hub, through workers |
+| Work across repos | The coordinator orders it; the hubs land it |
+
+**The worker contract (after W1 and W4).** Code: `modules/home/agent-sandbox.nix`,
+`packages/asb-base-gate.sh`, `packages/asb-host.sh`.
+
+- **Before launch:** the host force-fetches the clone (a failed fetch is fatal) and refuses a
+  clone holding non-bot commits GitHub lacks (stale history, not a security boundary).
+- **Inside:** a READ-ONLY App token, and egress that allows GitHub reads only. A worker can
+  fetch, read, commit locally and write `.git/asb-pr.md`. It cannot push or write via the API.
+- **After a clean exit:** the host, in its own bare repo, requires every new commit to be
+  bot-authored and leak-gated (gitleaks, client literals, branch name and PR text). It pushes
+  the checked-out branch, if it moved, as `asb/<job id>`, never forced. It opens or finds the
+  PR and prints `asb-<name>: pr_url=<url>` on stderr.
+- **Merging** stays the operator's; a hub never runs `gh pr merge` (conduct.md).

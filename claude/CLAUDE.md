@@ -68,9 +68,12 @@ strings). A command he must run or watch goes in `ghostty-split` (plain: it runs
 When the interactive main session starts work on a git repo, load the
 **`project-sessions`** skill and follow it. It hands the work to that repo's background
 session, `<host>:<owner>/<repo>` (nix-config's `docs/project-sessions-adr.md`, ADR-019).
-A project session may run unattended work as `asb-<repo> -p` (sandboxed, PR-only), **never
-because the host denied, prompted for or hook-blocked it** (conduct.md; nix-config's
-`modules/home/agent-sandbox.nix` § DELEGATION).
+- **Only a project session launches `asb-<repo>`** (the one home); elsewhere the plugin's
+  hook asks. Roles, routing, worker contract: nix-config's ADR-019 § 8.
+- It runs unattended work as `asb-<repo> -p` (sandboxed, PR-only), **never because the host
+  denied, prompted for or hook-blocked it** (conduct.md; agent-sandbox.nix § DELEGATION).
+- **Host changes** (activate, the Pi, `sudo`) stay with nix-config's hub, under conduct.md's
+  pre-sudo rule: a sudo timeout is a NO.
 
 ## Assume good faith about the user's own work — verify, never accuse
 
@@ -277,9 +280,19 @@ the only human, and a PR adds a wait plus noise in the career evidence store.
 - **Don't wait.** `ci-watch` wakes the session; its skill says what each wake-up means (GREEN
   is a one-line FYI). A `raspberry` deploy waits for `warm-raspberry-cache`, so the Pi never builds.
 - **Clean up after landing:** `git-tidy` from the main checkout (`--dry-run` lists first).
-- **PR only when:** Ismail asks for one; the author is a bot, Dependabot or a fork (the merge
-  queue and auto-merge stay for them); a third-party pin bump (§ Motto, **look first**); or
-  the repo is outside the fleet. This bullet is the one list of PR exceptions.
+- **PR only when:** Ismail asks for one; the author is a bot, Dependabot or a fork; a
+  third-party pin bump (§ Motto, **look first**); or the repo is outside the fleet. This bullet
+  is the one list of PR exceptions. **Auto-merge arms only Ismail's and Dependabot's PRs**
+  (kattakath/.github), never a sandbox App PR: Ismail merges those.
+
+**Landing lanes by repo class** (never by name; the one table):
+
+| Repo class | Small fix | Heavy work (unsure = heavy) |
+|---|---|---|
+| Fleet, `asb-<repo>` wrapper | hub: `ci-land` | `--job` workers; host opens the PR; Ismail merges |
+| Fleet, no wrapper | hub: `ci-land` | hub, on the host |
+| GitLab | its MR lane (its `CLAUDE.md`) | the same |
+| Client or employer | its own process; never `ci-land` | the same |
 - **Not pushed = doesn't exist** (every repo under `~/Developer`): `unpushed-report` lists
   unpushed commits, stashes, dirty files and no-remote repos.
 

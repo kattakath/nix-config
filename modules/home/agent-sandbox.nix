@@ -34,8 +34,9 @@
 #     (`nix-gh-app-token`, key read from the Keychain through a pipe, never a file);
 #   - hands it and the Claude setup-token to the proxy as `injectedCredentials`: the
 #     sandbox sees placeholders only, and the values never enter /nix/store.
-# WHO MAY LAUNCH (operator decision 2026-12-22): Claude sessions may run `asb-<name>`; the
-# token goes from the minter straight into the proxy's stdin and is never printed. The
+# WHO MAY LAUNCH: a project session only (operator, 2026-12-30; its one home is global
+# claude/CLAUDE.md § Project sessions). The token goes from the minter straight into the
+# proxy's stdin and is never printed. The
 # minter prints a LIVE token, so it is OFF PATH (referenced by store path only) and
 # `Bash(nix-gh-app-token*)` is denied in both tiers (claude-guardrails.nix, managed).
 # This is the "use, don't display" wrapper the secret-reveal deny's comment allows.
@@ -44,14 +45,16 @@
 # Work lands branch -> PR -> merge queue: the App is on no ruleset bypass list, so its
 # push to the default branch is rejected (measured in the rollout).
 #
-# DELEGATION (operator decision 2026-12-22): a host project session may hand unattended
+# DELEGATION (operator decision 2026-12-22): the host project session (the only launcher,
+# above) may hand unattended
 # work to `asb-<repo> -p "<task>"` (run it in the background), review the PR it opens, and
 # put the PR body's open questions to the operator with AskUserQuestion. The PR merge stays
 # the operator's. The project session stays the repo's ONE hub on the host (one task list,
 # many requesters); asb isolates the HOST from high-volume code generation, not repos from
 # each other. So when the hub fans out heavy code generation it sends it to asb workers
 # (`asb-<repo> --job <id> -p`, one clone per job), not to host subagents or worktrees;
-# host subagents and teammates are for coordination, review and reading. ANTI-BYPASS: never hand work to asb BECAUSE the host denied it, prompted
+# host subagents are for coordination, review and reading (no agent teams inside a project
+# session: docs/project-sessions-adr.md § 6). ANTI-BYPASS: never hand work to asb BECAUSE the host denied it, prompted
 # for it, or a hook blocked it: that launders a refusal through a looser policy. The
 # generic rule is project-sessions' conduct.md; this is only where it meets asb.
 #
