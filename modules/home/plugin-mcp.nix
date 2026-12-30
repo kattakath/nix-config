@@ -216,27 +216,28 @@ in
       # regular file after each activation (2026-12-29 drift audit: 1 of 190 HM links).
       # The path cannot move: dist/config.js hard-codes `~/.claude-server-commander` with
       # no env override (0.3.9). So Nix re-asserts its keys over the live file at each
-      # activation and leaves the tool's own keys alone. The pattern is
-      # claude-code-settings.nix's merge. Precedence: declared keys win (`live * declared`).
-      # A leftover HM link from the old shape is removed first, so jq never reads the store.
+      # activation and leaves the tool's own keys alone. The merge is upstream's own,
+      # lib.hm.generators.mkImpureConfigMerger (pinned home-manager modules/lib/generators.nix),
+      # as in opera.nix and claude-code-settings.nix. Precedence: declared keys win
+      # (`$dynamic * $static`). An unparseable live file now fails the switch loudly
+      # instead of being read as `{}`. Two steps stay ours because the merger refuses them:
+      # creating the directory, and removing a leftover HM link from the old shape (the
+      # merger will not write through a path that resolves into the store).
       home.activation.desktopCommanderConfig = lib.mkIf (import ../_lib/is-macos-host.nix osConfig) (
         lib.hm.dag.entryAfter [ "linkGeneration" ] ''
           dc_dir="${homeDirectory}/.claude-server-commander"
-          dc_file="$dc_dir/config.json"
           run mkdir -p "$dc_dir"
-          if [ -L "$dc_file" ]; then
-            run rm -f "$dc_file"
+          if [ -L "$dc_dir/config.json" ]; then
+            run rm -f "$dc_dir/config.json"
           fi
-          dc_live='{}'
-          if [ -s "$dc_file" ] && ${lib.getExe pkgs.jq} -e 'type == "object"' "$dc_file" > /dev/null 2>&1; then
-            dc_live=$(cat "$dc_file")
-          fi
-          if [ -z "''${DRY_RUN:-}" ]; then
-            dc_tmp=$(mktemp "$dc_dir/.config.json.nix.XXXXXX")
-            printf '%s' "$dc_live" \
-              | ${lib.getExe pkgs.jq} --slurpfile d ${desktopCommanderConfig} '. * $d[0]' > "$dc_tmp"
-            mv -f "$dc_tmp" "$dc_file"
-          fi
+          ${lib.hm.generators.mkImpureConfigMerger {
+            inherit pkgs;
+            format = "json";
+            empty = "{}";
+            path = "${homeDirectory}/.claude-server-commander/config.json";
+            jqOperation = "$dynamic * $static";
+            staticSettings = desktopCommanderConfig;
+          }}
         ''
       );
     })
