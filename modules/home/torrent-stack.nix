@@ -132,7 +132,11 @@ in
       }
     ];
 
-    home.packages = [ pkgs.qbittorrent-nox ];
+    # torrent-leak-proof is on PATH so fleet-doctor and the torrent-ops plugin call ONE copy.
+    home.packages = [
+      pkgs.qbittorrent-nox
+      (pkgs.callPackage ../../packages/torrent-leak-proof.nix { })
+    ];
 
     launchd.agents.qbittorrent-nox = {
       enable = true;

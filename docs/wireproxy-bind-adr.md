@@ -95,6 +95,8 @@ the VPN. Every `udp://` tracker read "Permission denied", which is libtorrent 2.
 | lane booted out about 28 s, 75 s window | **0** non-loopback packets, any interface | MEASURED |
 | app startup (capture started before launch), 100 s | **0** non-loopback packets, any interface | MEASURED |
 
+- **Packaged 2026-12-30** as `torrent-leak-proof` (`packages/torrent-leak-proof.py`): PID-tree
+  scoped, credits `proc` and `eproc`, with a positive control. Re-run the proof with it.
 - **Instrument trap:** pktap's `proc=` matches the 16-character kernel name (`.qbittorrent-wra`,
   the Nix wrapper). A shorter name matched a few hundred packets and hid the DHT traffic, and an
   empty `pgrep` makes `lsof -p ""` list every process. Check the name with `ps -o ucomm=`.
