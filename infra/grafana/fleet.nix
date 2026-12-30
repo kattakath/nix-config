@@ -799,15 +799,17 @@ in
             severity = "warning";
           };
         })
-        # The orphan_processes{kind="wireproxy"} count (G4): a wireproxy whose parent is
-        # launchd but which is no launchd job carries traffic nobody supervises. Same
-        # two-run streak as the probe (orphan_processes_streak, runs in a row with one).
+        # The orphan_processes count for the lane engines (G4): a wireproxy, or the sing-box
+        # of a socks5-udp lane, whose parent is launchd but which is no launchd job carries
+        # traffic nobody supervises. Same two-run streak as the probe
+        # (orphan_processes_streak, runs in a row with one). The uid predates sing-box and
+        # stays, so the rule is updated in place.
         (mkRule {
           uid = "fleet-egress-wireproxy-orphan";
-          name = "Unsupervised wireproxy running";
-          summary = "A wireproxy has run under no launchd job for {{ $values.A }} fleet-gauges runs in a row";
-          description = "From orphan_processes{kind=\"wireproxy\"} and its streak (fleet-gauges). Find it with ps -axo pid,ppid,ucomm | grep wireproxy, and compare with launchctl print gui/$UID. Stop it, or make it a local.wgEgress consumer.";
-          expr = ''max(last_over_time(orphan_processes_streak{kind="wireproxy"}[${h.macHold}]))'';
+          name = "Unsupervised egress engine running";
+          summary = "A wireproxy or sing-box has run under no launchd job for {{ $values.A }} fleet-gauges runs in a row";
+          description = "From orphan_processes{kind=~\"wireproxy|sing-box\"} and its streak (fleet-gauges). Find it with ps -axo pid,ppid,ucomm | grep -E 'wireproxy|sing-box', and compare with launchctl print gui/$UID. Stop it, or make it a local.wgEgress consumer.";
+          expr = ''max(last_over_time(orphan_processes_streak{kind=~"wireproxy|sing-box"}[${h.macHold}]))'';
           op = "gt";
           threshold = 1;
           for = "0s";
