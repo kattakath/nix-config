@@ -293,6 +293,7 @@ in
     ./claude-state-archive.nix # daily age-encrypted Claude state archive to Drive (macos only, hosts/macos.nix)
     ./jobseek-weekly.nix # agentic-jobseek's weekly job-strategy run (macos only)
     ./jobseek-career-sites.nix # agentic-jobseek's weekly career-site pull (macos only)
+    ./jobseek-posting-watch.nix # agentic-jobseek's daily posting watch (macos only)
     ./drive-organize-audit.nix # weekly report-only Drive filing audit, organize sim (macos only)
     ./pinned-chrome.nix # pinned Chrome for Testing + the page-tools browser-rail launchers (macos only)
     ./claude-otel.nix # local OTel Collector for Claude Code's routing-decision telemetry (macos only)
@@ -454,6 +455,7 @@ in
   local.terranixDrift.enable = isMacosHost;
   local.jobseekWeekly.enable = isMacosHost;
   local.jobseekCareerSites.enable = isMacosHost;
+  local.jobseekPostingWatch.enable = isMacosHost;
   local.driveOrganizeAudit.enable = isMacosHost;
 
   # puppeteer's browser: Chrome for Testing pinned by nixpkgs, never the daily Chrome.

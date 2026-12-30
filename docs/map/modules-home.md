@@ -337,6 +337,9 @@ in the repo can catch that; see that fixture file's header for the measurement.
   agentic-jobseek's `.envrc.local`.
 - **`jobseek-career-sites.nix`** — `local.jobseekCareerSites`: `nix-jobseek-career-sites`,
   Thursday 07:00, heartbeat `jobseek-career-sites`; no Claude token.
+- **`jobseek-posting-watch.nix`** — `local.jobseekPostingWatch`: `nix-jobseek-posting-watch`,
+  daily 09:00, no heartbeat (the free plan's 20 are used; Grafana's agent-failed alert);
+  Claude token via `secret exec`.
 - **`drive-organize-audit.nix`** — `local.driveOrganizeAudit`: the `nix-drive-organize-audit`
   user agent, Monday 08:00, no RunAtLoad, pinging heartbeat `nix-config-drive-organize-audit`.
 - **`claude-bedrock-gate.nix`** — **Bedrock routing's governance**: a `nix-bedrock-gate` shell

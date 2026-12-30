@@ -2751,8 +2751,7 @@ in
                 # the launchd agent nix-jobseek-weekly; its module binds the slug
                 jobseek-weekly = ../../modules/home/jobseek-weekly.nix;
                 # the launchd agent nix-jobseek-career-sites; its module binds the slug
-                jobseek-career-sites = ../../modules/home/jobseek-career-sites.nix;
-                # the launchd agent nix-drive-organize-audit; its package holds the slug default
+                jobseek-career-sites = ../../modules/home/jobseek-career-sites.nix; # the launchd agent nix-drive-organize-audit; its package holds the slug default
                 nix-config-drive-organize-audit = ../../packages/drive-organize-audit.nix;
               };
               hb = config.fleet.heartbeats;
@@ -2778,6 +2777,8 @@ in
                   file-rotation-downloads = failRule;
                   file-rotation-logs = failRule;
                   fleet-gauges = "${failRule}; fleet_gauges_last_run makes a missed hour visible";
+                  # A 21st heartbeat would pass the free plan's 20 (operator, 2026-12-30).
+                  jobseek-posting-watch = failRule;
                   media-queue-power = failRule;
                   opera-cdp-idle = failRule;
                   tart-base-images = failRule;
