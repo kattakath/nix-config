@@ -221,6 +221,14 @@ in
 
       trackpad.Clicking = true;
 
+      # Window tiling: drag to the top edge to fill the screen, with gaps
+      # between tiled windows. Upstream documents both keys as default-on, but
+      # this Mac read 0 for each (2026-12-29), so both are declared explicitly.
+      WindowManager = {
+        EnableTopTilingByEdgeDrag = true;
+        EnableTiledWindowMargins = true;
+      };
+
       # Screen-lock password grace: deliberately NOT declared here. nix-darwin's
       # `screensaver.askForPassword` / `askForPasswordDelay` write the legacy
       # com.apple.screensaver keys, which current macOS ignores (measured
