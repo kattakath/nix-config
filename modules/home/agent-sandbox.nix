@@ -381,6 +381,7 @@ let
         pkgs.findutils
         pkgs.gawk
         pkgs.coreutils
+        pkgs.jq
       ];
       # `asb-<name> [claude args]` works in the repo's one interactive checkout.
       # `asb-<name> --job <id> [claude args]` works in its own clone, so a hub can fan out
@@ -444,6 +445,24 @@ let
         fi
         ${lib.getExe asbBaseGate} "$dir" ${lib.escapeShellArg botEmail}
         touch "$dir"
+        # Mark this clone trusted in the SANDBOX's own .claude.json, so Claude Code stops
+        # logging "Ignoring N permissions.allow entries … has not been trusted" on every
+        # fresh job clone. It grants nothing: --permission-mode bypassPermissions already
+        # governs the worker. Trust is per exact path: measured 2026-12-30, trusting the
+        # parent work/<repo>.jobs left the line in place, and the exact path removed it.
+        cj=${lib.escapeShellArg "${claudeDir}/.claude.json"}
+        if ! jq -e --arg d "$dir" '.projects[$d].hasTrustDialogAccepted == true' "$cj" >/dev/null 2>&1; then
+          src=$cj
+          [ -s "$src" ] || src=/dev/null
+          t=$(mktemp "$cj.XXXXXX")
+          # `jq -n 'input? // {}'` reads an empty or missing file as {}.
+          if jq -n --arg d "$dir" '(input? // {}) | .projects[$d] = ((.projects[$d] // {}) + {hasTrustDialogAccepted: true})' "$src" >"$t"; then
+            chmod 600 "$t"
+            mv "$t" "$cj"
+          else
+            rm -f "$t"
+          fi
+        fi
         cd "$dir"
         # asb-host supervises the sandbox (TERM/HUP forwarded to launch.sh, whose EXIT trap
         # stops the proxy; measured 2026-12-22 that a bare run-and-wait orphaned both),
