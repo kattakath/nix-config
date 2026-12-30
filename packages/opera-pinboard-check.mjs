@@ -146,7 +146,7 @@ const PAGE = (sheetText) => `(() => {
 // in force (the candidate's, under --preview). In-page probes are plain functions, serialised with their arguments.
 const call = (ev, fn, ...args) => ev(`(${fn.toString()})(...${JSON.stringify(args)})`);
 const BENCH_WIDTHS = [1452, 1000];
-const COLUMN_WIDTHS = [1452, 1000, 800, 560]; // >= 600: 2 (the cap, operator 2026-12-30); below 600: 1
+const COLUMN_WIDTHS = [1452, 1000, 800, 560]; // board: 3 from 900, 2 from 600, else 1; overview (--list): 2 from 600, else 1 (operator, 2026-12-30)
 const BOARD_SCOPE = ["main.default-layout", ":has(.MuiCardMedia-root)"]; // where Share, Add tabs and the card menu may hide
 // One source for every hook (hygiene NH-C-fact-twice, 2026-12-22): the icon paths the sheet hides (Share, Add tabs)
 // are read from the sheet itself, and the floating buttons (Back, then Layout) from OPERA_PINBOARDS_THUMB_HIDE, which
@@ -262,7 +262,7 @@ async function bench(ev, sessionId, rows) {
   for (const w of COLUMN_WIDTHS) { await width(w); const p = await call(ev, probePage, CARD, LIST, FAB_SELECTORS);
     if (!LIST) { const fi = p.fabIns; // operator, 2026-12-22: the same top/side space for both buttons, on every screen
       row("button insets equal", w, !!fi && fi.every((v) => v === fi[0]), fi ? `left button top/left ${fi[0]}/${fi[1]}px, right button top/right ${fi[2]}/${fi[3]}px` : "buttons missing"); }
-    const want = w >= 600 ? 2 : 1; row("columns", w, p.columns === want, `${p.columns} (want ${want})`); }
+    const want = !LIST && w >= 900 ? 3 : w >= 600 ? 2 : 1; row("columns", w, p.columns === want, `${p.columns} (want ${want})`); }
   // the tab can leave the board mid-run (seen 2 of 14 runs, both within minutes of an Opera relaunch; cause not
   // found): every later row would measure another page, so they report WAIT instead of FAIL
   const left = () => LIST ? false : call(ev, (p, c) => location.pathname !== p || !document.querySelector(c), startPath, CARD);
