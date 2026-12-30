@@ -663,6 +663,12 @@ in
       # Adobe Acrobat Reader — holds the operator's saved signature and initials
       # (synced via his Adobe ID); used to export a signature image for forms
       # such as the OCI application (2026-10-27). Proprietary; not in nixpkgs.
+      # NOT drift: Adobe's own updater converts the cask's "Adobe Acrobat Reader.app"
+      # into the unified "Adobe Acrobat DC/Adobe Acrobat.app" (com.adobe.Acrobat.Pro,
+      # same version; the com.adobe.acrobat.DC.reader.* receipts stay). Its per-user
+      # update agent com.adobe.ARMDCHelper.* exiting 111 at login is its own status.
+      # Measured 2026-12-29. Never drop this cask casually: cleanup = "zap" would
+      # trash ~/Library/Application Support/Adobe/Acrobat, which the unified app uses.
       "adobe-acrobat-reader"
       # Affinity — the fleet's image/vector/layout editor, one app since v3
       # (Designer + Photo + Publisher merged). Free for individuals and
