@@ -232,12 +232,20 @@ in
 
     home.packages = [ router ];
 
-    # LaunchServices must know the bundle before duti can claim for it: register the linked
-    # copy (HM's apps symlink lands in linkGeneration), claim by bundle id, then verify.
-    # All three warn and move on: never fail a rebuild over which app opens a link.
+    # LaunchServices keeps every store copy of the bundle it ever saw, and opens one of them
+    # by bundle id, measured: it picked an OLD copy whose dispatcher path was broken. So
+    # unregister every other `*-url-router-*` store copy, register the current one, claim
+    # by bundle id, then verify. All warn and move on: never fail a rebuild over a link.
     home.activation.urlRouter = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
-      run /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f \
-        ${lib.escapeShellArg "${home}/Applications/Home Manager Apps/${appName}.app"} \
+      lsr=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+      cur=${lib.escapeShellArg "${router}/Applications/${appName}.app"}
+      "$lsr" -dump 2>/dev/null \
+        | /usr/bin/sed -n 's|^path: *\(/nix/store/[a-z0-9]*-url-router-[^/]*/Applications/${appName}\.app\) (0x[0-9a-f]*)$|\1|p' \
+        | /usr/bin/sort -u \
+        | while IFS= read -r p; do
+            [ "$p" = "$cur" ] || run "$lsr" -u "$p" || true
+          done
+      run "$lsr" -f "$cur" \
         || echo "warning: url-router: lsregister failed; claims retried next activation"
       ${lib.concatMapStrings (s: ''
         run ${lib.getExe pkgs.duti} -s ${router.bundleId} ${lib.escapeShellArg s} || true
