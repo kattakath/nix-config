@@ -30,6 +30,7 @@ let
     {
       http = "http://127.0.0.1:${toString c.listener.port}";
       socks5 = "socks5h://127.0.0.1:${toString c.listener.port}";
+      socks5-udp = "socks5h://127.0.0.1:${toString c.listener.port}";
     }
     .${c.listener.kind} or null;
   # agenix's generation link: present when the host decrypts anything at all.

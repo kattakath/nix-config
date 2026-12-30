@@ -13,6 +13,7 @@
 #   * `wireproxy -n` is classified by exit code alone; its output goes to /dev/null,
 #     because its key-decode error quotes the key (`encodeBase64ToHex`, pinned wireproxy
 #     config.go).
+#   * `sing-box check` (the socks5-udp kind) likewise: exit code only, output to /dev/null.
 #   * Every failure writes a status class to ~/.local/state/wg-egress/status/<consumer>
 #     (non-secret by construction) and exits 78 (EX_CONFIG). Nothing ever runs `set -x`.
 #
@@ -25,6 +26,7 @@
   writeShellApplication,
   coreutils,
   wireproxy,
+  sing-box,
 }:
 {
   # Strict mode (pairSharing = false) turns on A8: two labels on one host fail the render.
@@ -60,6 +62,7 @@ writeShellApplication {
   runtimeInputs = [
     coreutils
     wireproxy
+    sing-box
   ];
   text = ''
     umask 077
@@ -134,13 +137,15 @@ writeShellApplication {
     n_key=0
     n_addr=0
     n_other=0
+    sec_pk=""
+    sec_addr=""
     while IFS= read -r sec_line || [ -n "$sec_line" ]; do
       [[ "$sec_line" =~ ^[[:space:]]*$ ]] && continue
       sec_key=''${sec_line%%=*}
       sec_key=''${sec_key//[[:space:]]/}
       case "$sec_key" in
-        PrivateKey) n_key=$((n_key + 1)) ;;
-        Address) n_addr=$((n_addr + 1)) ;;
+        PrivateKey) n_key=$((n_key + 1)); sec_pk=''${sec_line#*=} ;;
+        Address) n_addr=$((n_addr + 1)); sec_addr=''${sec_line#*=} ;;
         *) n_other=$((n_other + 1)) ;;
       esac
     done < "$role_file"
@@ -207,6 +212,64 @@ writeShellApplication {
     if [ "$socks_target" = 1 ]; then
       [ -n "$sec_socks" ] || fail socks-missing
     fi
+
+    # 4b. socks5-udp: sing-box instead of wireproxy, whose SOCKS5 is CONNECT-only. The values
+    #     are checked against a strict alphabet first, so nothing in them can break the JSON;
+    #     then the same `sec_*` builtins-only rule writes them file-to-file (printf is a builtin).
+    if [ "$kind" = socks5-udp ]; then
+      conf="$render_dir/sing-box.json"
+      sec_pk=''${sec_pk//[[:space:]]/}
+      sec_addr=''${sec_addr//[[:space:]]/}
+      [[ "$sec_pk" =~ ^[A-Za-z0-9+/]{43}=$ ]] || fail role-values
+      [[ "$sec_addr" =~ ^[0-9a-fA-F:./,]+$ ]] || fail role-values
+      ${
+        if peerPublicKey == null then
+          ''[[ "$sec_pub" =~ ^[A-Za-z0-9+/]{43}=$ ]] || fail endpoints-syntax''
+        else
+          "sec_pub=${q peerPublicKey}"
+      }
+      sec_host=''${sec_ep%:*}
+      sec_host=''${sec_host#[}
+      sec_host=''${sec_host%]}
+      sec_port=''${sec_ep##*:}
+      [[ "$sec_host" =~ ^[A-Za-z0-9.:-]+$ ]] || fail endpoints-syntax
+      # No IPv6 tunnel address: resolve A records only, or a dual-stack name dials a dead family.
+      strategy=prefer_ipv4
+      [[ "$sec_addr" == *:* ]] || strategy=ipv4_only
+      {
+        printf '{"log":{"level":"warn"},\n'
+        printf '"dns":{"servers":[{"type":"local","tag":"local"},{"type":"udp","tag":"tunnel","server":"%s","detour":"wg"}],"final":"tunnel","strategy":"%s"},\n' ${q (lib.head dns)} "$strategy"
+        printf '"inbounds":[{"type":"socks","tag":"in","listen":"127.0.0.1","listen_port":%s}],\n' "$port"
+        printf '"endpoints":[{"type":"wireguard","tag":"wg","system":false,"domain_resolver":"local",'
+        printf '"address":["%s"],' "''${sec_addr//,/\",\"}"
+        printf '"private_key":"%s",' "$sec_pk"
+        printf '"peers":[{"address":"%s","port":%s,"public_key":"%s",' "$sec_host" "$sec_port" "$sec_pub"
+        printf '"allowed_ips":["0.0.0.0/0","::/0"],"persistent_keepalive_interval":25}]}],\n'
+        printf '"route":{"rules":[{"action":"resolve","server":"tunnel"}],"final":"wg","default_domain_resolver":"tunnel"}}\n'
+      } > "$conf"
+      sec_pk=""
+      sec_addr=""
+      sec_ep=""
+      sec_host=""
+      sec_port=""
+      sec_pub=""
+      sec_socks=""
+
+      # sing-box's own parser, classified by exit code; its output is never shown.
+      sing-box check -c "$conf" > /dev/null 2>&1 || fail sing-box-check
+      gen=$(readlink ${q secretsDir} 2> /dev/null || echo none)
+      write_status ok "gen=$gen"
+      if [ "$check" = 1 ]; then
+        rm -f "$conf"
+        classified=1
+        exit 0
+      fi
+      classified=1
+      trap - EXIT
+      exec sing-box run -c "$conf"
+    fi
+    sec_pk=""
+    sec_addr=""
 
     # 4. Render ONE file, secret bytes file-to-file. The role file may lack a final newline,
     #    so a newline always follows it.

@@ -121,7 +121,7 @@ writeShellApplication {
     proxy_url() {
       case "$kind" in
         http) echo "http://127.0.0.1:$port" ;;
-        socks5) echo "socks5h://127.0.0.1:$port" ;;
+        socks5 | socks5-udp) echo "socks5h://127.0.0.1:$port" ;;
         *) echo "" ;;
       esac
     }

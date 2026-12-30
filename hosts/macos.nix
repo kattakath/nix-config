@@ -214,14 +214,15 @@ in
           port = 25346;
         };
       };
-      # qBittorrent's lane (decision D-B, option B): wireproxy SOCKS5 inside WireGuard, no
-      # provider proxy credential. CONNECT-only, so DHT/uTP/UDP trackers do not work (and do
-      # not leak). qBittorrent points at 127.0.0.1:25348; fleet-doctor E15 checks it.
+      # qBittorrent's lane (decision D-B, option B; UDP reopen 2026-12-30): sing-box SOCKS5
+      # inside WireGuard, no provider proxy credential. UDP ASSOCIATE relays on loopback, so
+      # DHT, PeX and UDP trackers stay in the tunnel; libtorrent drops UDP while no
+      # association is up. qBittorrent points at 127.0.0.1:25348; fleet-doctor E15 checks it.
       torrent = {
         role = "torrent";
         server = "s5";
         listener = {
-          kind = "socks5";
+          kind = "socks5-udp";
           port = 25348;
         };
       };

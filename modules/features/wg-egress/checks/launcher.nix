@@ -42,6 +42,15 @@ let
         socksTarget = true;
       };
     };
+    c-udp = {
+      rolePath = "@FIX@/role";
+      server = "s2";
+      listener = {
+        kind = "socks5-udp";
+        port = 18105;
+        socksTarget = false;
+      };
+    };
     c-miss = {
       rolePath = "@FIX@/role";
       server = "s9";
@@ -109,7 +118,7 @@ pkgs.runCommand "wg-egress-launcher"
     script=${perLabel}/bin/wg-egress-run
     if grep -nE 'set -[a-z]*x|xtrace' "$script"; then fail "the launcher turns on xtrace"; fi
     if grep -nE 'sec_' "$script" \
-      | grep -E '(^|[^a-z_])(echo|cat|rm|mkdir|mv|date|readlink|wireproxy|chmod|export|env|logger)([^a-z_]|$)|>&2'; then
+      | grep -E '(^|[^a-z_])(echo|cat|rm|mkdir|mv|date|readlink|wireproxy|sing-box|chmod|export|env|logger)([^a-z_]|$)|>&2'; then
       fail "a sec_* variable reaches an external command or stderr"
     fi
 
@@ -152,6 +161,20 @@ pkgs.runCommand "wg-egress-launcher"
     grep -q ' gen=none$' "$HOME/.local/state/wg-egress/status/c-http" || fail "status lacks gen="
     case_ socks-ok perLabel c-socks 0 ok
     case_ tcp-forward-ok perLabel c-fwd 0 ok
+    # socks5-udp: the sing-box render, through the real `sing-box check`, both peer-key shapes.
+    case_ socks5-udp-ok perLabel c-udp 0 ok
+    printf 'PrivateKey = %s\nAddress = 10.66.0.2/32, fd00:66::2/128\n' "$priv" > "$fx/role"
+    case_ socks5-udp-dual-stack perLabel c-udp 0 ok
+    printf 'PrivateKey = GARBAGEKEYMARKER\nAddress = 10.66.0.2/32\n' > "$fx/role"
+    case_ socks5-udp-garbage-key perLabel c-udp 78 render-invalid:role-values
+    printf 'PrivateKey = %s\nAddress = 10.66.0.2/32"}\n' "$priv" > "$fx/role"
+    case_ socks5-udp-json-break perLabel c-udp 78 render-invalid:role-values
+    good_role
+    endpoints "s2 = 192.0.2.2:51820"
+    case_ socks5-udp-nix-pub nixPub c-udp 0 ok
+    endpoints 's2 = bad"host:51820 pub='"$pub"
+    case_ socks5-udp-bad-host perLabel c-udp 78 render-invalid:endpoints-syntax
+    std_endpoints
 
     # Role files: no final newline and blank lines are fine; key NAMES are checked.
     printf 'PrivateKey = %s\nAddress = 10.66.0.2/32' "$priv" > "$fx/role"

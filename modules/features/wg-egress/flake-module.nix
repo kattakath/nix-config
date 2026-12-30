@@ -10,7 +10,7 @@
 # (modules/parts/capsules.nix § The RAW module seam).
 #
 # Checks run on BOTH systems: the module evaluates against stubs and the launcher's tools
-# (wireproxy, wireguard-tools) are Linux-clean, so the push-to-main linux leg gates them.
+# (wireproxy, sing-box, wireguard-tools) are Linux-clean, so the push-to-main linux leg gates them.
 { lib, ... }:
 {
   capsules = [ "wg-egress" ];
@@ -26,7 +26,12 @@
       };
       mkLauncher = import ./packages/wg-egress-run.nix {
         inherit lib;
-        inherit (pkgs) writeShellApplication coreutils wireproxy;
+        inherit (pkgs)
+          writeShellApplication
+          coreutils
+          wireproxy
+          sing-box
+          ;
       };
       mkLease = import ./packages/wg-lease.nix {
         inherit lib;

@@ -13,6 +13,9 @@
 # UPSTREAM FIRST:
 #   * grepped pinned nixpkgs, home-manager and nix-darwin modules/ for `wireproxy`:
 #     no module (the retired local.wireproxyAgents module recorded the same, 2026-12-03) → custom.
+#   * grepped the same three for `sing-box` (2026-12-30): only nixpkgs' NixOS
+#     services.sing-box (systemd, one system-wide instance), nothing for darwin or
+#     home-manager → the socks5-udp kind runs it from this launcher, one process per lane.
 #   * upstream option home-manager launchd.agents.<name>.restartTriggers exists (pinned
 #     modules/launchd/default.nix `restartTriggers`) → using it for the `.age` paths.
 #   * upstream option launchd.agents.<name>.config.KeepAlive.PathState exists → the
@@ -71,7 +74,12 @@ let
     import ./packages/wg-egress-run.nix
       {
         inherit lib;
-        inherit (pkgs) writeShellApplication coreutils wireproxy;
+        inherit (pkgs)
+          writeShellApplication
+          coreutils
+          wireproxy
+          sing-box
+          ;
       }
       {
         inherit strict;
@@ -156,9 +164,10 @@ let
           type = types.enum [
             "http"
             "socks5"
+            "socks5-udp"
             "tcp-forward"
           ];
-          description = "The loopback listener wireproxy exposes (always 127.0.0.1).";
+          description = "The loopback listener (always 127.0.0.1). socks5-udp runs sing-box instead of wireproxy, for SOCKS5 UDP ASSOCIATE inside the tunnel.";
         };
         port = mkOption {
           type = types.port;
