@@ -103,6 +103,11 @@ in
       launchd.daemons.nh-clean.launcher.name = lib.mkIf config.programs.nh.clean.enable "nix-nh-clean";
       launchd.daemons.linux-builder.launcher.name =
         lib.mkIf config.nix.linux-builder.enable "nix-linux-builder";
+      # "nix-daemon", not "nix-nix-daemon": the binary's own name already carries the
+      # prefix. Its reload paths (`launchctl kill HUP` / `kickstart` on the label in
+      # pinned nix-darwin modules/nix/default.nix) are unaffected: the launcher execs,
+      # so the label's PID is nix-daemon itself.
+      launchd.daemons.nix-daemon.launcher.name = lib.mkIf config.nix.enable "nix-daemon";
     }
     (lib.mkIf (named != { }) {
       assertions =
