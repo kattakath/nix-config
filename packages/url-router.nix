@@ -27,7 +27,8 @@ let
     CFBundleShortVersionString = "1";
     LSMinimumSystemVersion = "13.0";
     LSUIElement = true;
-    URLRouterDispatcher = "${dispatcher}";
+    # The EXECUTABLE, not the derivation's directory: posix_spawn of a directory is EACCES.
+    URLRouterDispatcher = lib.getExe dispatcher;
     CFBundleURLTypes = [
       {
         CFBundleURLName = bundleId;
