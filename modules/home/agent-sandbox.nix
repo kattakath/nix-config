@@ -45,18 +45,12 @@
 # Work lands branch -> PR -> merge queue: the App is on no ruleset bypass list, so its
 # push to the default branch is rejected (measured in the rollout).
 #
-# DELEGATION (operator decision 2026-12-22): the host project session (the only launcher,
-# above) may hand unattended
-# work to `asb-<repo> -p "<task>"` (run it in the background), review the PR it opens, and
-# put the PR body's open questions to the operator with AskUserQuestion. The PR merge stays
-# the operator's. The project session stays the repo's ONE hub on the host (one task list,
-# many requesters); asb isolates the HOST from high-volume code generation, not repos from
-# each other. So when the hub fans out heavy code generation it sends it to asb workers
-# (`asb-<repo> --job <id> -p`, one clone per job), not to host subagents or worktrees;
-# host subagents are for coordination, review and reading (no agent teams inside a project
-# session: docs/project-sessions-adr.md § 6). ANTI-BYPASS: never hand work to asb BECAUSE the host denied it, prompted
-# for it, or a hook blocked it: that launders a refusal through a looser policy. The
-# generic rule is project-sessions' conduct.md; this is only where it meets asb.
+# DELEGATION: the rule (heavy vs small, the anti-bypass, no-report, who merges, pre-sudo)
+# is project-sessions' conduct.md § delegation and § hub, fed this runner by the settings
+# env below. Only the asb specifics live here: a hub runs one worker per task as
+# `asb-<repo> --job <id> -p --output-format json --json-schema '<{status, pr_url,
+# questions[]}>'` (one clone per job; the plain form shares the interactive clone and is
+# retired for hubs), and reads the result object, whose pr_url the host fills in.
 #
 # TOKEN LIFETIME: the proxy reads credentials once at start (agent-sandbox.nix
 # src/proxy/main.go `readCredentials(os.Stdin)`), so the App token dies after 1 h.
@@ -527,6 +521,17 @@ in
       }
     ];
     home.packages = lib.mapAttrsToList mkRepoSandbox cfg.repos;
+    # project-sessions' runner contract (W2, plugin 2.2.0; names defined by skills). In the
+    # settings `env`, not a shell profile: hub sessions are --bg and see the daemon's env.
+    # RUNNER fills conduct.md's hub-section runner words and arms its launch guard (the A1
+    # ask; unset, the guard does nothing). SANDBOX_ROOTS covers every clone and job clone:
+    # under it `status` prints "sandbox <name>", `ensure` exits 7 and the hooks start no
+    # project session (G13: a host session there opened a stray trust prompt).
+    programs.claude-code.settings.env = {
+      PROJECT_SESSIONS_RUNNER = "asb-";
+      PROJECT_SESSIONS_RUNNER_BRANCH_PREFIX = "asb/";
+      PROJECT_SESSIONS_SANDBOX_ROOTS = "${stateDir}/work";
+    };
     # Bypass mode inside the sandbox only: this settings file lives in each sandbox's own
     # CLAUDE_CONFIG_DIR, never the host's. The host keeps its ask rules and every deny.
     # Upstream searched (pinned home-manager): programs.claude-code.configDir is one str,

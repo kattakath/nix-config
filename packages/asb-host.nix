@@ -9,6 +9,7 @@
   gh,
   gitleaks,
   gawk,
+  jq,
   gnugrep,
   gnused,
   coreutils,
@@ -25,6 +26,7 @@ writeShellApplication {
     gnused
     coreutils
     findutils
+    jq
   ];
   runtimeEnv = {
     CI_GATES = "${ciWatchScripts}/ci-gates";

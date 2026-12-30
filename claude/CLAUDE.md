@@ -70,8 +70,8 @@ When the interactive main session starts work on a git repo, load the
 session, `<host>:<owner>/<repo>` (nix-config's `docs/project-sessions-adr.md`, ADR-019).
 - **Only a project session launches `asb-<repo>`** (the one home); elsewhere the plugin's
   hook asks. Roles, routing, worker contract: nix-config's ADR-019 § 8.
-- It runs unattended work as `asb-<repo> -p` (sandboxed, PR-only), **never because the host
-  denied, prompted for or hook-blocked it** (conduct.md; agent-sandbox.nix § DELEGATION).
+- A hub runs workers as `asb-<repo> --job <id> -p` (sandboxed, PR-only; plain `-p` is
+  retired), **never because the host denied, prompted for or hook-blocked it** (conduct.md).
 - **Host changes** (activate, the Pi, `sudo`) stay with nix-config's hub, under conduct.md's
   pre-sudo rule: a sudo timeout is a NO.
 

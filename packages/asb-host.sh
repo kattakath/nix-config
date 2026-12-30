@@ -38,7 +38,8 @@
 #    - a plain push of that exact sha to refs/heads/$ASB_BRANCH. A non-fast-forward is
 #      REFUSED and named, never forced (operator's pick).
 #    Then the PR is found (`gh pr list --head`) or opened, and one stderr line
-#    `asb-<name>: pr_url=<url>` reports it. Stdout stays the worker's own.
+#    `asb-<name>: pr_url=<url>` reports it. Stdout stays the worker's own, except under
+#    --json-schema, where the host fills `pr_url` into its one result object (step 2).
 # Exit: the worker's status when non-zero (nothing pushed); else 0, 65 a gate refused,
 # 66 a fetch, push or PR step failed.
 set -euo pipefail
@@ -92,11 +93,39 @@ snap=$(wg for-each-ref --format='%(objectname) %(refname)' refs/heads)
 # --- 2. supervise ----------------------------------------------------------------------
 marker=$(mktemp)
 started=$(date +%s)
+# W2 result contract: a hub runs the worker with `--output-format json --json-schema
+# {status, pr_url, questions[]}`. Claude prints ONE object whose schema answer is
+# `.structured_output` (measured 2.1.337). The worker cannot know its PR (the host opens
+# it), so in that mode its stdout is held here and printed at exit with `pr_url` filled
+# in, and `status` set to token_expired on a token death. Anything that is not one JSON
+# object passes through untouched; a worker killed before printing leaves stdout empty,
+# which the hub reads as no-report (conduct.md). The stderr pr_url line stays.
+json_mode=0
+for a in "$@"; do case $a in --json-schema | --json-schema=*) json_mode=1 ;; esac; done
+out_pr="" out_status=""
+exec 3>&1
+if [ "$json_mode" = 1 ]; then
+  cap=$(mktemp)
+  exec 3>"$cap"
+  # shellcheck disable=SC2329 # invoked by the EXIT trap below
+  emit() {
+    if jq -e 'type == "object"' "$cap" >/dev/null 2>&1; then
+      jq -c --arg u "$out_pr" --arg s "$out_status" \
+        '(if $u != "" then .structured_output.pr_url = $u else . end)
+         | (if $s != "" then .structured_output.status = $s else . end)' "$cap"
+    else
+      cat "$cap"
+    fi
+    rm -f "$cap"
+  }
+  trap emit EXIT
+fi
 (
   trap - INT QUIT
   exec "$ASB_INNER" "$@"
-) <&0 &
+) <&0 >&3 &
 child=$!
+exec 3>&- # only the worker writes the capture; nothing the host runs inherits it
 trap 'kill -TERM "$child" 2>/dev/null || true' TERM
 trap 'kill -HUP "$child" 2>/dev/null || true' HUP
 trap '' INT QUIT # a tty's ^C reaches the child's process group directly
@@ -130,6 +159,7 @@ if [ "$rc" != 0 ]; then
   # transient death as a real failure. 55 min leaves the mint and the boot their margin.
   if [ $(($(date +%s) - started)) -ge "${ASB_TOKEN_TTL_S:-3300}" ]; then
     say "status=token_expired: the run outlived its 1 h token (exit $rc); nothing pushed. Resume once: asb-$ASB_NAME --job <id> --continue"
+    out_status=token_expired
     exit 75
   fi
   say "FYI nothing pushed: the session exited $rc"
@@ -172,7 +202,8 @@ if [ -n "$foreign" ]; then
 fi
 
 cfg=$(mktemp)
-trap 'rm -f "$cfg" "$pat" "$prfile"' EXIT
+# Replaces step 2's EXIT trap, so it keeps the JSON emit.
+trap 'rm -f "$cfg" "$pat" "$prfile"; [ "$json_mode" = 0 ] || emit' EXIT
 pat=$(mktemp) prfile=$(mktemp)
 if hg cat-file -e "refs/remotes/origin/$def:.gitleaks.toml" 2>/dev/null; then
   hg show "refs/remotes/origin/$def:.gitleaks.toml" >"$cfg"
@@ -223,4 +254,5 @@ if [ -z "$pr" ]; then
   rm -f "$prfile.body"
 fi
 say "pr_url=$pr"
+out_pr=$pr
 exit "$rc"

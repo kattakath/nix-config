@@ -32,6 +32,7 @@ set -eu
 export GIT_AUTHOR_NAME='asb[bot]' GIT_AUTHOR_EMAIL="$BOT" GIT_COMMITTER_NAME='asb[bot]' GIT_COMMITTER_EMAIL="$BOT"
 echo $$ >"$T/inner.pid"
 trap -p INT >"$T/inner.int"
+[ -z "${JSON-}" ] || printf '%s\n' "$JSON"
 case "$FAKE" in
   commit) echo "${CONTENT:-clean}" >>"$W/f"; git -C "$W" add f; git -C "$W" commit -q -m "${MSG:-work}" ;;
   amend) echo amended >>"$W/f"; git -C "$W" add f; git -C "$W" commit -q --amend -m rewritten ;;
@@ -132,6 +133,26 @@ wait "$hp" || got=$?
 check "TERM to the launcher reaches the sandbox" '[ "$(cat "$T/inner.sig" 2>/dev/null)" = TERM ]'
 check "  ...the launcher exits with its status (143)" '[ "$got" = 143 ]'
 check "  ...and no sandbox process survives" '! kill -0 "$(cat "$T/inner.pid")" 2>/dev/null'
+
+# W2 result contract: under --json-schema the host fills pr_url into the worker's one object.
+jrun() { # branch fake json -> stdout in $T/jout, exit in $jrc
+  jrc=0
+  env FAKE="$2" JSON="$3" ASB_NAME=t ASB_INNER="$T/bin/inner" ASB_DIR="$W" ASB_REPO=o/r ASB_BOT="$BOT" \
+    ASB_BRANCH="$1" ASB_STATE="$T/state" ASB_TOKEN_CMD="$T/bin/token" ASB_GITHUB_URL="$T/up.git" \
+    ASB_GH="$T/bin/gh" ${4:+ASB_TOKEN_TTL_S=$4} "$host" run -p x --output-format json --json-schema '{}' \
+    </dev/null >"$T/jout" 2>"$T/err" || jrc=$?
+}
+res='{"type":"result","structured_output":{"status":"done","questions":[]}}'
+jrun asb/j9 commit "$res"
+check "json: a pushed run's object gains pr_url" '[ "$jrc" = 0 ] && jq -e ".structured_output.pr_url | startswith(\"https://\")" "$T/jout" >/dev/null'
+check "json: the worker's own fields survive" 'jq -e ".structured_output.status == \"done\" and .type == \"result\"" "$T/jout" >/dev/null'
+check "json: the stderr pr_url line stays" 'grep -q "pr_url=" "$T/err"'
+jrun asb/j10 fail "$res" 0
+check "json: a token death sets status=token_expired (exit 75)" '[ "$jrc" = 75 ] && jq -e ".structured_output.status == \"token_expired\" and (.structured_output.pr_url == null)" "$T/jout" >/dev/null'
+jrun asb/j11 fail "not json"
+check "json: non-JSON output passes through untouched" '[ "$jrc" = 3 ] && [ "$(cat "$T/jout")" = "not json" ]'
+jrun asb/j12 fail ""
+check "json: a worker that printed nothing leaves stdout empty (no-report)" '[ ! -s "$T/jout" ]'
 
 # Pruning week-old job clones (asb-host prune).
 J="$T/jobs"

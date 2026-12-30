@@ -2179,16 +2179,24 @@ in
           # nothing pushed; an unmoved branch, a non-fast-forward (never forced) and a failed
           # session push nothing; TERM reaches the sandbox and none of it survives; stdin and
           # a default INT reach it. All systems, for the push lane.
-          asb-host-fixture = pkgs.runCommand "asb-host-fixture" { nativeBuildInputs = [ pkgs.git ]; } ''
-            bash ${../../packages/asb-host-test.sh} ${
-              lib.getExe (
-                pkgs.callPackage ../../packages/asb-host.nix {
-                  ciWatchScripts = "${inputs.kattakath-skills}/plugins/ci-watch/scripts";
-                }
-              )
-            } > "$out" || { cat "$out"; exit 1; }
-            cat "$out"
-          '';
+          asb-host-fixture =
+            pkgs.runCommand "asb-host-fixture"
+              {
+                nativeBuildInputs = [
+                  pkgs.git
+                  pkgs.jq
+                ];
+              }
+              ''
+                bash ${../../packages/asb-host-test.sh} ${
+                  lib.getExe (
+                    pkgs.callPackage ../../packages/asb-host.nix {
+                      ciWatchScripts = "${inputs.kattakath-skills}/plugins/ci-watch/scripts";
+                    }
+                  )
+                } > "$out" || { cat "$out"; exit 1; }
+                cat "$out"
+              '';
 
           # ---- claude-state-archive, on synthetic Claude trees -----------------------------
           #
