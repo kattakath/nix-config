@@ -101,6 +101,8 @@ in
     # which reads launchd.daemons and would recurse.
     {
       launchd.daemons.nh-clean.launcher.name = lib.mkIf config.programs.nh.clean.enable "nix-nh-clean";
+      launchd.daemons.linux-builder.launcher.name =
+        lib.mkIf config.nix.linux-builder.enable "nix-linux-builder";
     }
     (lib.mkIf (named != { }) {
       assertions =
