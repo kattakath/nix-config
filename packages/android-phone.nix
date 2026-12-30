@@ -428,8 +428,18 @@ writeShellApplication {
         serial)
           addr=$(mdns_raw | awk -v p="adb-$want-" '$2 ~ /_adb-tls-connect\._tcp/ && index($1, p) == 1 { print $NF; exit }')
           [ -n "$addr" ] || die "$name is not advertising Wireless debugging on this network — turn Wireless debugging on (and pair once: android-phone pair …)"
-          "$ADB" connect "$addr" >/dev/null
+          # `adb connect` exits 0 even when it fails ("failed to connect …"), and a
+          # phone that revoked pairing trust still advertises and accepts TCP, so the
+          # serial read comes back EMPTY. Empty is "could not talk to it", never a
+          # mismatch (measured 2026-12-30; android-phone issues.md C3).
+          "$ADB" connect "$addr" >/dev/null 2>&1 || true
           got=$("$ADB" -s "$addr" shell getprop ro.serialno 2>/dev/null | tr -d '\r') || true
+          if [ -z "$got" ]; then
+            local paddr
+            "$ADB" disconnect "$addr" >/dev/null 2>&1 || true
+            paddr=$(mdns_raw | awk -v p="adb-$want-" '$2 ~ /_adb-tls-pairing\._tcp/ && index($1, p) == 1 { print $NF; exit }')
+            die "$name is advertising at $addr but adb could not connect — pairing trust was likely revoked: on the phone open Wireless debugging → Pair device with pairing code, then run android-phone pair ''${paddr:-<pairing ip:port>}"
+          fi
           if [ "$got" != "$want" ]; then
             "$ADB" disconnect "$addr" >/dev/null 2>&1 || true
             die "the device at $addr is not $name (serial mismatch) — disconnected it"
