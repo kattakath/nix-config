@@ -297,6 +297,7 @@ in
     # legibility is lost (it shows as `sh`).
     # Do NOT "restore" ProgramArguments to make BTM prettier — it re-breaks boot.
     launchd.daemons.file-rotation-logs-system = {
+      launcher.name = "nix-file-rotation-logs-system"; # BTM name; modules/darwin/launchd-daemon-launchers.nix
       command = lib.getExe daemonTick;
       serviceConfig = {
         StartInterval = 3600;

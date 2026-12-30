@@ -265,6 +265,7 @@ in
     '';
 
     launchd.daemons.ollama = {
+      launcher.name = "nix-ollama"; # BTM name; modules/darwin/launchd-daemon-launchers.nix
       # `command`, NOT `ProgramArguments`: the boot-ordering exception in
       # .claude/rules/launchd-naming.md (the measurements live there), not a
       # style choice. It runs as root against /var/lib/ollama and reads no
@@ -309,6 +310,7 @@ in
     # for this, and the body is a bounded tail+grep — cheap enough that 5
     # minutes costs nothing and bounds the window spent on CPU.
     launchd.daemons.ollama-metal-guard = lib.mkIf tun.metalGuard {
+      launcher.name = "nix-ollama-metal-guard"; # BTM name; modules/darwin/launchd-daemon-launchers.nix
       # `command` for the same boot-ordering reason the daemon above documents:
       # a store-path arg0 with RunAtLoad loses the /nix mount race and NEVER
       # self-heals. After exec the process is `nix-ollama-metal-guard`, which is
@@ -330,6 +332,7 @@ in
     # launchd never runs two instances of one job, so a multi-GB pull cannot overlap
     # the next tick. `command` for the boot-ordering reason the daemon above states.
     launchd.daemons.ollama-pull = lib.mkIf (cfg.pullMissing && cfg.models != [ ]) {
+      launcher.name = "nix-ollama-pull"; # BTM name; modules/darwin/launchd-daemon-launchers.nix
       command = "${pullScript}/bin/nix-ollama-pull";
       serviceConfig = {
         RunAtLoad = true;

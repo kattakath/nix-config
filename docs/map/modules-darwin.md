@@ -2,7 +2,7 @@ Part of the [repo map](../repo-map.md) — the full fleet architecture.
 
 ## `modules/darwin/`
 
-`modules/darwin/{core.nix,user-folders.nix,homebrew.nix,nix-homebrew.nix,xcode-license.nix,launchd-reconcile.nix,logging.nix,ollama-daemon.nix,clat-guard.nix,chrome-enterprise.nix,encrypted-dns.nix,claude-managed-settings.nix,launchd-sources.nix,operator-host.nix,nix.nix}`
+`modules/darwin/{core.nix,user-folders.nix,homebrew.nix,nix-homebrew.nix,xcode-license.nix,launchd-daemon-launchers.nix,launchd-reconcile.nix,logging.nix,ollama-daemon.nix,clat-guard.nix,chrome-enterprise.nix,encrypted-dns.nix,claude-managed-settings.nix,launchd-sources.nix,operator-host.nix,nix.nix}`
 
 
 - **`nix.nix`** — nix-darwin's own Nix services, usable since ADR-018 moved every host to upstream
@@ -43,6 +43,9 @@ Part of the [repo map](../repo-map.md) — the full fleet architecture.
   that switch `cleanup = "uninstall"` removed the leftover formula keg and the cask's `vercel`
   binary went missing from PATH with it. One `brew reinstall --cask vercel` relinked it; check the
   binary after any such move.
+- **`launchd-daemon-launchers.nix`** — adds `launchd.daemons.<name>.launcher.name`: a `command`
+  daemon runs through a root-volume `/usr/local/libexec/nix-launchd/nix-<name>` that keeps
+  `wait4path`, so BTM lists it by name, not `sh`. Retire when nix-darwin ships one (#1219/#1678).
 - **`launchd-reconcile.nix`** — option-free. Brings back a `launchd.daemons` unit that has left
   the system domain, at the next activation **and** the next boot. Exists because nix-darwin's
   launchd activation is **diff-gated** (`modules/system/launchd.nix:19`): an unchanged plist means

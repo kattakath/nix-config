@@ -17,7 +17,8 @@ paths:
 - **Hand-written units** (nix-darwin `launchd.user.agents` / `launchd.daemons`): point arg0 at a
   `writeShellScriptBin`/`writeShellApplication` named `nix-<activity>`. No `wait4path` inside it.
 - **Boot-ordering exception:** a `launchd.daemons` unit that must start at boot from `/nix` uses
-  nix-darwin's `.command` (`/bin/sh -c 'wait4path …'`), justified at the unit.
+  nix-darwin's `.command` plus `launcher.name = "nix-<name>"`
+  (`modules/darwin/launchd-daemon-launchers.nix`: a root-volume launcher that keeps `wait4path`).
 - **Not ours, leave as `sh`:** `org.nixos.{activate-system,activate-agenix,nix-daemon,linux-builder,nh-clean,darwin-store}`.
 
 ## Audit

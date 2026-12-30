@@ -114,7 +114,11 @@ So the executable must exist when launchd *first* tries, which means `arg0` has 
 be a path **outside** `/nix`. Use nix-darwin's own
 `launchd.daemons.<name>.command` (`modules/launchd/default.nix:90-94`), which
 emits `/bin/sh -c '/bin/wait4path /nix/store && exec <command>'` — the same shape
-`activate-system` and `activate-agenix` use, for the same reason.
+`activate-system` and `activate-agenix` use, for the same reason. **Then set
+`launcher.name = "nix-<name>"`** (`modules/darwin/launchd-daemon-launchers.nix`, 2026-12-30):
+it swaps that `/bin/sh -c` for a root-volume launcher at
+`/usr/local/libexec/nix-launchd/nix-<name>` that keeps the `wait4path`, so BTM lists the
+daemon by name instead of `sh`.
 
 **Scope this narrowly.** It applies ONLY to a `launchd.daemons` unit that must run
 at boot from a store path. It does NOT apply to user agents of either layer (they start
@@ -125,7 +129,7 @@ a nix-darwin `launchd.user.agents` entry must spell out by hand.
 **Why the cost is acceptable here:** this rule's load-bearing half is TCC — an
 adhoc-signed `/nix/store` `arg0` keeps read access to `~/Desktop`, `~/Documents`
 and `~/Downloads`. The ollama daemon touches only `/var/lib`; it reads none of those. Only BTM
-legibility is lost. (The first unit to take this exception, the bare-metal GitHub runner,
+legibility was lost, and `launcher.name` now restores it. (The first unit to take this exception, the bare-metal GitHub runner,
 retired 2026-12-10.)
 
 Live example: `local.ollamaDaemon` in `modules/darwin/ollama-daemon.nix`.
@@ -199,7 +203,7 @@ units drifted twice (ollama-metal-guard, clat-guard), so the evaluated config en
 | `org.nixos.activate-agenix` | upstream agenix (§ Known upstream exceptions) |
 | `org.nixos.nix-daemon`, `org.nixos.linux-builder`, `org.nixos.nh-clean` | upstream nix-darwin (§ Known upstream exceptions) |
 | `org.nixos.darwin-store` | the Nix installer (§ Known upstream exceptions) |
-| any other `org.nixos.<name>` | **ours, and deliberate** when `<name>` is a `launchd.daemons` unit in `modules/darwin/` that sets `.command`: the boot-ordering exception above, justified at the unit. List them (the upstream rows above show up too): `nix eval --json .#darwinConfigurations.macos.config.launchd.daemons --apply 'ds: builtins.filter (n: ds.${n}.command != "") (builtins.attrNames ds)'` |
+| any other `org.nixos.<name>` | **a finding**: a `launchd.daemons` unit in `modules/darwin/` that sets `.command` must also set `launcher.name` (the boot-ordering exception above). Ours print no line: their arg0 is `/usr/local/libexec/nix-launchd/nix-<name>`. List the unnamed ones (only the upstream rows above should remain): `nix eval --json .#darwinConfigurations.macos.config.launchd.daemons --apply 'ds: builtins.filter (n: ds.${n}.command != "" && ds.${n}.launcher.name == null) (builtins.attrNames ds)'` |
 
 ## `arg0` carries the GROUPING, because the Label does not
 

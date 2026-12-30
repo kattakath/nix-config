@@ -93,6 +93,7 @@ in
 
   config = lib.mkIf (cfg.enable && pkgs.stdenv.hostPlatform.isDarwin) {
     launchd.daemons.clat-guard = {
+      launcher.name = "nix-clat-guard"; # BTM name; modules/darwin/launchd-daemon-launchers.nix
       # `command` with a store path that execs the named binary, same boot-ordering
       # reason as ./ollama-daemon.nix's metal guard.
       command = "${guard}/bin/nix-clat-guard";

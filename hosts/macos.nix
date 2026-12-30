@@ -32,6 +32,7 @@ in
     ../modules/darwin/claude-managed-settings.nix
     ../modules/darwin/core.nix
     ../modules/darwin/grok-managed-config.nix
+    ../modules/darwin/launchd-daemon-launchers.nix
     ../modules/darwin/launchd-reconcile.nix
     ../modules/darwin/logging.nix
     ../modules/darwin/ollama-daemon.nix
