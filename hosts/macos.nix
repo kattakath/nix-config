@@ -407,6 +407,11 @@ in
     # and download client are app state in its database (modules/home/torrent-stack.nix).
     local.torrentStack.enable = true;
 
+    # Click a link -> run a script (2026-12-30, operator's targets): magnet + .torrent ->
+    # qbittorrent-nox, mailto -> Gmail web compose, tel/sms -> the Android phone. FaceTime
+    # and http/https are left alone (modules/home/url-router.nix).
+    local.urlRouter.enable = true;
+
     # Per-user container runtime (Colima via home-manager's services.colima),
     # replacing the docker-desktop cask whose privileged helper was bound to
     # one username. Why/cost/migration: modules/home/containers.nix.

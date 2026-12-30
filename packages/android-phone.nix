@@ -163,6 +163,11 @@ writeShellApplication {
                               is brought forward, not doubled. Exits 0 only once
                               the device shows the app on the new display
       apps <device>           list the device's launchable apps (name, package)
+      dial [device] <number>  open the dialer with <number> filled in (you press
+                              Call); sms opens a new SMS to it (you type and send).
+      sms [device] <number>   Without a device: the sole name in the devices file.
+                              <number> is + and digits after dropping spaces,
+                              dots, dashes and parentheses; anything else exits 2
 
     Device names: every [serial] above also takes a NAME (and disconnect does too),
     resolved at call time to the live adb id; an unknown or disconnected name exits 1.
@@ -772,6 +777,33 @@ writeShellApplication {
       resolve_device "$1"
     }
 
+    # dial/sms: `adb shell` hands its words to the DEVICE's shell, which re-parses them, so
+    # safe host argv is no protection. The allowlist is: + then 2-20 digits, nothing else.
+    cmd_intent() { # $1 dial|sms, then [device] number
+      require_adb
+      local verb="$1" dev num id action uri
+      shift
+      case $# in
+        1) dev=$(awk 'NF >= 3 && $1 !~ /^#/ { print $1 }' "$DEVICES_FILE" 2>/dev/null | sort -u)
+           [ "$(printf '%s\n' "$dev" | grep -c .)" -eq 1 ] \
+             || die "android-phone $verb: name a device (names: $(device_names))"
+           num="$1" ;;
+        2) dev="$1"; num="$2" ;;
+        *) die "usage: android-phone $verb [device] <number>" ;;
+      esac
+      num=$(printf '%s' "$num" | tr -d ' .()-')
+      if ! printf '%s' "$num" | grep -Eqx '\+?[0-9]{2,20}'; then
+        echo "android-phone $verb: not a phone number" >&2
+        exit 2
+      fi
+      id=$(app_device_id "$dev")
+      case "$verb" in
+        dial) action=android.intent.action.DIAL; uri="tel:$num" ;;
+        sms) action=android.intent.action.SENDTO; uri="smsto:$num" ;;
+      esac
+      "$ADB" -s "$id" shell am start -a "$action" -d "$uri" >/dev/null
+    }
+
     cmd_apps() {
       require_adb
       require_scrcpy
@@ -894,6 +926,7 @@ writeShellApplication {
       kdeconnect-grants) cmd_kdeconnect_grants "$@" ;;
       app) cmd_app "$@" ;;
       apps) cmd_apps "$@" ;;
+      dial | sms) cmd_intent "$cmd" "$@" ;;
       resolve)
         require_adb
         [ $# -eq 1 ] || die "usage: android-phone resolve <name|adb-id>"

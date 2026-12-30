@@ -2,7 +2,7 @@ Part of the [repo map](../repo-map.md) — the full fleet architecture.
 
 ## `modules/home/`
 
-`modules/home/{default.nix,agent-sandbox.nix,plugin-mcp.nix,pinned-chrome.nix,default-browser.nix,kdeconnect.nix,opera.nix,opera-bookmarks.nix,terminal-theme.nix,house-style.nix,terminal-app.nix,launchd-launcher.nix,containers.nix,beancount.nix,metube.nix,yt-dlp-web-ui.nix,torrent-stack.nix,macos-user-agents.nix,claude-otel.nix,fleet-gauges.nix,terranix-drift.nix,jobseek-weekly.nix,jobseek-career-sites.nix,drive-organize-audit.nix,claude-bedrock-gate.nix,claude-brain.nix,claude-code-settings.nix,grok-sandbox.nix,claude-plugins.nix,claude-guardrails.nix,claude-profiles.nix,tor-browser-backup-exclusion.nix}`
+`modules/home/{default.nix,agent-sandbox.nix,plugin-mcp.nix,pinned-chrome.nix,default-browser.nix,kdeconnect.nix,opera.nix,opera-bookmarks.nix,terminal-theme.nix,house-style.nix,terminal-app.nix,launchd-launcher.nix,containers.nix,beancount.nix,metube.nix,yt-dlp-web-ui.nix,torrent-stack.nix,url-router.nix,macos-user-agents.nix,claude-otel.nix,fleet-gauges.nix,terranix-drift.nix,jobseek-weekly.nix,jobseek-career-sites.nix,drive-organize-audit.nix,claude-bedrock-gate.nix,claude-brain.nix,claude-code-settings.nix,grok-sandbox.nix,claude-plugins.nix,claude-guardrails.nix,claude-profiles.nix,tor-browser-backup-exclusion.nix}`
 — the Home Manager profile loaded on every host, and **nothing else**: it is the `.nix` files,
 all home-manager, since `nix-cache.nix` and `nix-ld-libraries.nix` left on 2026-10-02
 (ADR-009 §9b) and `macos-user-agents.nix` arrived from `modules/darwin/core.nix` the
@@ -571,6 +571,11 @@ in the repo can catch that; see that fixture file's header for the measurement.
   (127.0.0.1:8080) and Prowlarr (127.0.0.1:9696) as `KeepAlive` agents, both egressing through
   the wg-egress `torrent` lane, whose port it reads from the roster. Asserts the lane is
   `socks5-udp`. The egress layers and auth: the module header. Watched by fleet-doctor § E15.
+
+- **`url-router.nix`** (macos only, since 2026-12-30) — `local.urlRouter`: a scheme/extension
+  → handler map. A Nix-built background `.app` (`packages/url-router.nix`) ferries each URL to
+  a dispatcher that matches it against the scheme's allowlist before exec; `programs.infat`
+  claims the schemes, and the app's `--check` verifies them on activation.
 
 - **`beancount.nix`** (macos only, since 2026-11-01) — `local.beancount`: ONE
   `python3.withPackages` env (members and measured versions: the module header)
