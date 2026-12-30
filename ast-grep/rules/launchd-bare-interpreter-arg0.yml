@@ -11,10 +11,11 @@
 # mkAgentProgram, which builds `nix-<name>-run` for ProgramArguments).
 #
 # Scope note: this catches launchd units THIS repo authors in Nix. It cannot see
-# the three known upstream `/bin/sh` daemons (org.nixos.activate-system,
-# org.nixos.activate-agenix, the Determinate installer hook) — those are emitted
-# by nix-darwin/agenix/the installer, live in no .nix file here, and must NOT be
-# renamed. See the "Known upstream exceptions" section of the rule doc.
+# units nix-darwin or agenix emit (activate-system, activate-agenix, nix-daemon,
+# linux-builder, nh-clean): those get their names from launcher.name in
+# modules/darwin/launchd-daemon-launchers.nix instead. The installer's
+# org.nixos.darwin-store is the one `sh` left. See the "Known upstream exceptions"
+# section of the rule doc.
 id: launchd-bare-interpreter-arg0
 language: nix
 severity: error

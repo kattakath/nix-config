@@ -19,7 +19,9 @@ paths:
 - **Boot-ordering exception:** a `launchd.daemons` unit that must start at boot from `/nix` uses
   nix-darwin's `.command` plus `launcher.name = "nix-<name>"`
   (`modules/darwin/launchd-daemon-launchers.nix`: a root-volume launcher that keeps `wait4path`).
-- **Not ours, leave as `sh`:** `org.nixos.{activate-system,activate-agenix,nix-daemon,linux-builder,nh-clean,darwin-store}`.
+- **Upstream units are named too** (phase 2, same module): `activate-system`, `activate-agenix`,
+  `nix-daemon`, `linux-builder`, `nh-clean`. **Only `org.nixos.darwin-store` stays `sh`**
+  (installer-placed, not Nix-managed).
 
 ## Audit
 

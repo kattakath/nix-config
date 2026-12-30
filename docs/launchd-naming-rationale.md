@@ -126,6 +126,14 @@ started through their `nix-*` launchers with `runs ≥ 1` and no `last exit code
 served 0.40.21; BTM listed each by name as **allowed**, and fleet-doctor E22 found 0
 disallowed. The launcher wins the `/nix` mount race the same way upstream's `sh -c` does.
 
+**Phase 2, boot-verified 2026-12-29** — upstream's own units, each named in the same module and
+gated on its upstream enable flag. **2a** (`nh-clean`, `linux-builder`, `nix-daemon`,
+`activate-agenix`; main at `9328fddb`, boot 22:30:35): every unit ran from its launcher,
+`nix store ping --store daemon` answered `Trusted: 1`, `activate-agenix` exited 0. **2b**
+(`activate-system` alone; `94c516be`, boot 22:39:13): it exited 0 and `/run/current-system`
+was re-set at 22:39:30, so the boot script ran, `launchd-reconcile.nix`'s boot half included.
+Both boots: BTM listed every unit by name as allowed, and E22 found 0 disallowed.
+
 **Scope this narrowly.** It applies ONLY to a `launchd.daemons` unit that must run
 at boot from a store path. It does NOT apply to user agents of either layer (they start
 after login, long after `/nix` is mounted) — those keep the `nix-*` wrapper, which
@@ -163,29 +171,20 @@ adding a second wait-for-file guard to the daemon command — a `runs = 2,
 last exit code = 1` on these daemons is expected after a reboot and is **not** the boot
 race. The one to alarm on is `runs = 1, last exit code = 78`.
 
-## Known upstream exceptions — do NOT rename (they are not ours)
+## Known upstream exceptions — only `darwin-store` stays `sh`
 
-These system `LaunchDaemons` run `/bin/sh` and are **outside this repo's control**. They are
-**expected** and must be left alone:
+Since phase 2 (2026-12-29) nix-darwin's and agenix's own daemons — `activate-system`,
+`activate-agenix`, `nix-daemon`, `linux-builder`, `nh-clean` — run through named launchers
+too, set in `modules/darwin/launchd-daemon-launchers.nix` and gated on each upstream enable
+flag. Only the arg0 changes; the labels, and every `launchctl` path that targets them
+(nix-darwin's `kill HUP` / `kickstart` of nix-daemon, the Grafana alert on
+`activate-agenix`'s exit), are untouched.
 
-- **`org.nixos.activate-system`** — nix-darwin core's boot-time activation daemon
-  (`/bin/sh -c 'wait4path /nix/store && exec …activate-system-start'`). Emitted by
-  nix-darwin itself; renaming it fights nix-darwin internals and can break `darwin-rebuild`
-  activation.
-- **`org.nixos.activate-agenix`** — the `agenix` flake input's own activation daemon (same
-  `/bin/sh -c 'wait4path ... && exec ...'` shape as `activate-system`). Emitted entirely by
-  agenix's nix-darwin module — grep this repo's `.nix` files for `activate-agenix` and you
-  get zero hits. Same rationale as `activate-system`: not ours to rename.
-- **`org.nixos.nix-daemon`, `org.nixos.linux-builder`, `org.nixos.nh-clean`** — emitted by
-  the pinned nix-darwin's own modules (`services/nix-daemon.nix`, `nix/linux-builder.nix`,
-  `programs/nh.nix`); this repo only enables them (`modules/darwin/nix.nix`).
 - **`org.nixos.darwin-store`** — the Nix installer's `/nix` volume unlock + mount
   (`/bin/sh -c '… diskutil apfs unlockVolume …'`). Placed by the installer, **not**
-  Nix-managed; nix-darwin's tree has no such label.
+  Nix-managed; nix-darwin's tree has no such label, so no option can name it.
 
-Seeing these as `sh` in BTM is **not** a rule violation — the rule governs agents this
-repo defines, and all of those must be `nix-*`. Do not "fix" these; do not report them as
-violations.
+Seeing `darwin-store` as `sh` in BTM is **not** a rule violation. Any OTHER `sh` is.
 
 ## Quick audit
 
@@ -205,11 +204,8 @@ units drifted twice (ollama-metal-guard, clat-guard), so the evaluated config en
 
 | Label | Why it is `/bin/sh` |
 |---|---|
-| `org.nixos.activate-system` | upstream nix-darwin (§ Known upstream exceptions) |
-| `org.nixos.activate-agenix` | upstream agenix (§ Known upstream exceptions) |
-| `org.nixos.nix-daemon`, `org.nixos.linux-builder`, `org.nixos.nh-clean` | upstream nix-darwin (§ Known upstream exceptions) |
 | `org.nixos.darwin-store` | the Nix installer (§ Known upstream exceptions) |
-| any other `org.nixos.<name>` | **a finding**: a `launchd.daemons` unit in `modules/darwin/` that sets `.command` must also set `launcher.name` (the boot-ordering exception above). Ours print no line: their arg0 is `/usr/local/libexec/nix-launchd/nix-<name>`. List the unnamed ones (only the upstream rows above should remain): `nix eval --json .#darwinConfigurations.macos.config.launchd.daemons --apply 'ds: builtins.filter (n: ds.${n}.command != "" && ds.${n}.launcher.name == null) (builtins.attrNames ds)'` |
+| any other `org.nixos.<name>` | **a finding**: a `launchd.daemons` unit in `modules/darwin/` that sets `.command` must also set `launcher.name` (the boot-ordering exception above). Ours print no line: their arg0 is `/usr/local/libexec/nix-launchd/nix-<name>`. List the unnamed ones (expect an empty list): `nix eval --json .#darwinConfigurations.macos.config.launchd.daemons --apply 'ds: builtins.filter (n: ds.${n}.command != "" && ds.${n}.launcher.name == null) (builtins.attrNames ds)'` |
 
 ## `arg0` carries the GROUPING, because the Label does not
 
