@@ -38,6 +38,10 @@ let
   # `casks` coerced to submodules carrying `name`): the declared names, never a hand list.
   hb = osConfig.homebrew or null;
   hbOn = hb != null && hb.enable;
+  # A second instantiation beside modules/parts/packages.nix's `fleet-gauges`, on purpose:
+  # this one carries the host-only arguments below, that one only builds and lints. Home
+  # modules have no seam to flake packages (fleet-pristine decision d2-04, as for
+  # drive-organize-audit); the shared inputs come from modules/_lib.
   pkg = pkgs.callPackage ../../packages/fleet-gauges.nix {
     homeProfileDir = config.home.profileDirectory;
     items = import ../_lib/keychain-items.nix;

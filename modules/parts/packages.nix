@@ -306,7 +306,8 @@ in
           # `fleet-gauges` (macOS only: credentials come from the login Keychain) — the
           # hourly Grafana gauges push. The live copy is the launchd agent's
           # (modules/home/fleet-gauges.nix); this one exists so `nix flake check` BUILDS the
-          # Python (writePython3Bin's flake8) and shellchecks the wrapper.
+          # Python (writePython3Bin's flake8) and shellchecks the wrapper. Not a duplicate to
+          # merge: home modules have no seam to flake packages (decision d2-04).
           fleet-gauges = pkgs.callPackage ../../packages/fleet-gauges.nix {
             items = import ../_lib/keychain-items.nix;
             inherit (import ../_lib/terranix-stacks.nix) driftStateDirName doctorStateDirName;
