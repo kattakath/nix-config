@@ -147,6 +147,7 @@ const PAGE = (sheetText) => `(() => {
 const call = (ev, fn, ...args) => ev(`(${fn.toString()})(...${JSON.stringify(args)})`);
 const BENCH_WIDTHS = [1452, 1000];
 const COLUMN_WIDTHS = [1452, 1000, 800, 560]; // board: 3 from 900, 2 from 600, else 1; overview (--list): 2 from 600, else 1 (operator, 2026-12-30)
+const DELETE_TRACE = process.env.PB_TRACE === "1"; // PB_TRACE=1 also prints the Delete probe's raw states
 const BOARD_SCOPE = ["main.default-layout", ":has(.MuiCardMedia-root)"]; // where Share, Add tabs and the card menu may hide
 // One source for every hook (hygiene NH-C-fact-twice, 2026-12-22): the icon paths the sheet hides (Share, Add tabs)
 // are read from the sheet itself, and the floating buttons (Back, then Layout) from OPERA_PINBOARDS_THUMB_HIDE, which
@@ -155,6 +156,25 @@ const HIDDEN_HOOKS = Object.fromEntries([...new Set([...css.matchAll(/path\[d\^=
   .map((hook) => [`icon ${hook.slice(9, 17)}`, hook]).concat([["card menu", ".pinboard-menu-btn"]]));
 const FAB_SELECTORS = (process.env.OPERA_PINBOARDS_THUMB_HIDE ?? "").split(/,\s*/).filter(Boolean);
 if (!LIST && FAB_SELECTORS.length !== 2) { console.error("opera-pinboard-check: OPERA_PINBOARDS_THUMB_HIDE must list Back and Layout (the wrapper sets it)"); process.exit(1); }
+
+// The Default board's Delete icon (operator, 2026-12-30): the page's ONE shared hover toolbar, shown on the hovered
+// card. Never clicked (a delete is outward): its box, whether it sits in the card's top-right corner, what a pointer
+// at its centre hits, and the toolbar's ancestry (stable classes and position only, no text), for a diagnosis.
+function probeDelete(i) {
+  const card = document.querySelectorAll("main.default-layout .pinboard-item")[i];
+  const btn = document.querySelector("main.default-layout .remove-item-btn");
+  const edit = document.querySelector("main.default-layout .edit-item-btn");
+  const box = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); };
+  const shown = (e) => { if (!e) return false; const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false;
+    for (let a = e; a; a = a.parentElement) { const c = getComputedStyle(a); if (c.visibility === "hidden" || +c.opacity === 0 || c.display === "none") return false; } return true; };
+  const stable = (e) => [...e.classList].map((c) => (c.match(/Mui[A-Za-z]+-[a-zA-Z]+|pinboard-[a-z-]+|[a-z]+-item(-[a-z]+)?/) ?? [""])[0]).filter(Boolean).join(".");
+  const chain = []; for (let a = btn, n = 0; a && n < 6; a = a.parentElement, n++) chain.push(a.tagName.toLowerCase() + (stable(a) ? "." + stable(a) : "") + "{" + getComputedStyle(a).position + "}");
+  if (!btn || !card) return { btn: !!btn, card: !!card, chain };
+  const b = box(btn), c = box(card), cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, hit = document.elementFromPoint(cx, cy);
+  return { b, c, size: [b[2] - b[0], b[3] - b[1]], inset: [b[1] - c[1], c[2] - b[2]], inside: b[0] >= c[0] && b[1] >= c[1] && b[2] <= c[2] && b[3] <= c[3],
+    hit: !!hit && btn.contains(hit), hitAt: hit ? hit.tagName.toLowerCase() + (stable(hit) ? "." + stable(hit) : "") : null, shown: shown(btn), editShown: shown(edit),
+    inCard: card.parentElement?.parentElement?.contains(btn) ?? false, owner: (() => { let w = btn; for (let n = 0; n < 4 && w; n++) w = w.parentElement; return [...document.querySelectorAll("main.default-layout .pinboard-item")].findIndex((x) => w?.contains(x)); })(), label: btn.getAttribute("aria-label") ?? btn.getAttribute("title"), chain };
+}
 
 // Every element whose box must not move: the cards, then the controls a pointer or the Tab key reaches.
 function probeTargets(card) {
@@ -281,6 +301,23 @@ async function bench(ev, sessionId, rows) {
     await mouse(1, 1); await sleep(250); await mark(`${w} after the hover pass`);
     if (await left()) { row("the board stayed open", w, "wait", "the tab left the board during the hover pass: re-run"); break; }
     row("layout shift on hover", w, Number.isNaN(hover) ? "wait" : hover === 0, Number.isNaN(hover) ? "the board changed during the pass: re-run" : `${targets.length} targets, a real pointer on each: ${Math.round(hover)}px`);
+    if (!LIST) {
+      // Delete on the hovered card: pointer on the card's centre, then on the icon itself (a toolbar that leaves on
+      // the card's mouseleave would vanish there), then away. The app's own hover logic decides; never clicked.
+      const c0 = await call(ev, () => { const r = document.querySelector("main.default-layout .pinboard-item").getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+      // the app shows and hides the toolbar after a delay: poll (100 ms steps, 2 s cap) and keep how long it took
+      const settle = async (want) => { let s; for (let t = 0; t <= 2000; t += 100) { s = await call(ev, probeDelete, 0); if (!!s.shown === want) return { ...s, ms: t }; await sleep(100); } return { ...s, ms: null }; };
+      await mouse(c0[0], c0[1]); const onCard = await settle(true);
+      if (onCard.b) await mouse((onCard.b[0] + onCard.b[2]) / 2, (onCard.b[1] + onCard.b[3]) / 2);
+      if (DELETE_TRACE) { const tl = []; for (let t = 0; t <= 1500; t += 100) { const s = await call(ev, probeDelete, 0); tl.push(`${t}:${s.shown ? "card" + s.owner + "@" + (s.b ? s.b[1] : "?") : "-"}`); await sleep(100); } console.log(`TIMELINE ${w} ${tl.join(" ")}`); }
+      await sleep(600); const onIcon = await call(ev, probeDelete, 0); await mouse(1, 1); const away = await settle(false);
+      if (DELETE_TRACE) console.log(`DELETE ${w} ${JSON.stringify({ onCard, onIcon, away })}`);
+      // judged on the hovered card; a synthetic hover in a background tab does not always start the app's timer
+      // (measured 2026-12-30: the same run showed it once and not at all the next), so no toolbar is a WAIT.
+      // Whether it stays with the pointer on the icon, and hides at rest, is reported, not failed.
+      const d = onCard; const minSide = d.size ? Math.min(...d.size) : 0;
+      row("delete icon on hover", w, !d.shown ? "wait" : d.owner === 0 && d.hit && d.inside && minSide >= 24 && !d.editShown,
+        !d.shown ? `the app showed no toolbar within 2 s of a hover: re-run` : `card ${d.owner} after ${d.ms} ms, ${d.size.join("x")}px, top/right inset ${d.inset.join("/")}px, inside ${d.inside}, hit ${d.hit ? "the button" : d.hitAt}, Edit shown ${d.editShown}; pointer on the icon: ${onIcon.shown ? "card " + onIcon.owner : "gone"}; at rest: ${away.shown ? "still shown" : "hidden after " + away.ms + " ms"}`); }
     const named = Object.entries(p.reach); row("function reachable", w, named.every(([, v]) => v), named.map(([k, v]) => `${k} ${v ? "ok" : "MISSING"}`).join(", "));
     if (!LIST) {
       // the buttons float over the wall's top corners (operator, 2026-12-22: no side rails), so overlap is reported,

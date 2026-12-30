@@ -313,10 +313,58 @@ main.default-layout {
     }
   }
 
-  /* view-only wall: the page's Edit / Remove hover toolbar is hidden (edit in Dense or Spacious).
-     The selector is the toolbar's own Paper card, which holds the buttons; a pin card does not. */
-  [class*="MuiPaper-root"]:has(.edit-item-btn, .remove-item-btn) {
+  /* the page's hover toolbar keeps Delete only, as an icon in the hovered card's top-right corner (operator,
+     2026-12-30); Edit stays hidden (edit in Dense or Spacious). The app mounts the toolbar into the hovered
+     card's wrapper (~1.2 s after the pointer arrives) and removes it after the pointer leaves, so its own hover
+     timing decides when Delete shows; only the toolbar's box and look change. Natively it sits above the card. */
+  div:has(> [class*="MuiPaper-root"] .remove-item-btn) {
+    inset: var(--tw-chrome-pad) var(--tw-chrome-pad) auto auto !important;
+    transform: none !important;
+    z-index: calc(var(--tw-label-z) + 2) !important;
+  }
+  [class*="MuiPaper-root"]:has(.remove-item-btn) {
+    background: transparent !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+
+    & > div {
+      margin: 0 !important;
+      padding: 0 !important;
+    }
+  }
+  .edit-item-btn {
     display: none !important;
+  }
+  /* icon only: the label is a bare text node beside the startIcon span, so font-size 0 hides the text, keeps the
+     svg and the accessible name. A translucent round backing in the label's shade keeps the white icon legible
+     on a light thumbnail and a dark one. */
+  .remove-item-btn[class*="MuiButton-root"] {
+    min-width: 0 !important;
+    width: var(--tw-hit) !important;
+    height: var(--tw-hit) !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border-radius: 50% !important;
+    color: var(--tw-text) !important;
+    background: rgb(from var(--pb-bg) r g b / var(--tw-shade-mid)) !important;
+
+    &:hover {
+      background: rgb(
+        from var(--pb-bg) r g b / var(--tw-shade-strong)
+      ) !important;
+    }
+    &:focus-visible {
+      outline: var(--tw-focus) !important;
+      outline-offset: calc(-1 * var(--tw-ring-w)) !important;
+    }
+    [class*="MuiButton-label"] {
+      font-size: 0 !important;
+      line-height: 0 !important;
+    }
+    [class*="MuiButton-startIcon"] {
+      margin: 0 !important;
+    }
   }
 
   .pinboard-item {
