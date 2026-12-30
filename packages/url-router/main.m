@@ -2,9 +2,9 @@
 // Each URL (a file arrives as its path) is passed as ONE argv entry to the dispatcher named
 // by Info.plist's URLRouterDispatcher, via posix_spawn: no shell ever parses it. The
 // dispatcher validates and routes; this binary only ferries the string. It quits 3 s after
-// the last open. Default-handler claims are not made here: Home Manager's programs.infat.
+// the last open. Default-handler claims are not made here (duti, modules/home/url-router.nix).
 // `--check` is read-only: it prints every declared scheme/type this bundle does NOT own
-// and exits 1 if there is any (infat's --robust exits 0 even when every claim fails).
+// and exits 1 if there is any (duti exits 0 even when a UTI claim does not take).
 #import <AppKit/AppKit.h>
 #import <CoreServices/CoreServices.h>
 #include <spawn.h>

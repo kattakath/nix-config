@@ -7,16 +7,18 @@
 # re-parse. Each handler validates again for its own target.
 #
 # ---- upstream-first --------------------------------------------------------
-# Claims: home-manager `programs.infat` exists -> using it (modules/programs/infat.nix: TOML
-# schemes/extensions, applied by an activation step). infat looks apps up by NAME in the
-# standard dirs and follows ~/Applications/Home Manager Apps (measured 2026-12-30). Its
-# upstream default `--robust` exits 0 even when every claim fails, and `infat info` panics
-# (3.1.2, "class NSWorkspace could not be found"), so the router's own read-only `--check`
-# verifies the live handlers after it and warns on any it does not own.
+# Claims: home-manager `programs.infat` exists -> NOT used, because it fails here (measured
+# 2026-12-30, infat 3.1.2): it LSRegisterURL()s the app's path, and with linkApps that path is
+# a store symlink, so every claim fails with -10811 (kLSNotAnApplicationErr) and `--robust`
+# still exits 0; `infat info` panics too. Retire this choice if the fleet moves to copyApps.
+# duti (nixpkgs) claims by BUNDLE ID instead, and works (measured). default-browser.nix passes
+# duti over only because browser schemes re-ask consent; these schemes ask nothing (status 0,
+# no dialog). duti exits 0 even when a claim does not take, so the router's read-only
+# `--check` reads the live handlers after it and warns on any it does not own.
 # Router: grepped home-manager/modules and nix-darwin/modules for CFBundleURLTypes /
 # url scheme / LSSetDefault -- only infat and Firefox's in-browser handlers.json; nothing
 # runs a script for a scheme -> custom. Tool axis: Platypus (cask, GUI-authored) and
-# SwiftDefaultApps (GUI, picks apps only) lose; duti is superseded by infat.
+# SwiftDefaultApps (GUI, picks apps only) lose.
 #
 # Measured 2026-12-30: macOS honours a third-party claim on tel and sms (no consent
 # dialog, status 0); facetime is left to FaceTime by the operator's choice. http/https are
@@ -230,27 +232,21 @@ in
 
     home.packages = [ router ];
 
-    # LaunchServices must know the bundle before infat can claim for it: register the
-    # linked copy (HM's apps symlink lands in linkGeneration), then verify after infat.
-    # Both warn and move on: never fail a rebuild over which app opens a link.
-    home.activation = {
-      urlRouterRegister = lib.hm.dag.entryBetween [ "infat" ] [ "linkGeneration" ] ''
-        run /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f \
-          ${lib.escapeShellArg "${home}/Applications/Home Manager Apps/${appName}.app"} \
-          || echo "warning: url-router: lsregister failed; claims retried next activation"
-      '';
-      urlRouterCheck = lib.hm.dag.entryAfter [ "infat" ] ''
-        ${lib.escapeShellArg "${router}/Applications/${appName}.app/Contents/MacOS/url-router"} --check \
-          || echo "warning: url-router does not own the handlers listed above; re-run activate"
-      '';
-    };
-
-    programs.infat = {
-      enable = true;
-      settings = {
-        schemes = lib.genAttrs (lib.attrNames cfg.handlers) (_: appName);
-        extensions = lib.genAttrs (lib.attrNames cfg.files) (_: appName);
-      };
-    };
+    # LaunchServices must know the bundle before duti can claim for it: register the linked
+    # copy (HM's apps symlink lands in linkGeneration), claim by bundle id, then verify.
+    # All three warn and move on: never fail a rebuild over which app opens a link.
+    home.activation.urlRouter = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+      run /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f \
+        ${lib.escapeShellArg "${home}/Applications/Home Manager Apps/${appName}.app"} \
+        || echo "warning: url-router: lsregister failed; claims retried next activation"
+      ${lib.concatMapStrings (s: ''
+        run ${lib.getExe pkgs.duti} -s ${router.bundleId} ${lib.escapeShellArg s} || true
+      '') (lib.attrNames cfg.handlers)}
+      ${lib.concatMapStrings (f: ''
+        run ${lib.getExe pkgs.duti} -s ${router.bundleId} ${lib.escapeShellArg f.uti} all || true
+      '') (lib.attrValues cfg.files)}
+      ${lib.escapeShellArg "${router}/Applications/${appName}.app/Contents/MacOS/url-router"} --check \
+        || echo "warning: url-router does not own the handlers listed above; re-run activate"
+    '';
   };
 }

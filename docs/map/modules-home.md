@@ -574,8 +574,8 @@ in the repo can catch that; see that fixture file's header for the measurement.
 
 - **`url-router.nix`** (macos only, since 2026-12-30) — `local.urlRouter`: a scheme/extension
   → handler map. A Nix-built background `.app` (`packages/url-router.nix`) ferries each URL to
-  a dispatcher that matches it against the scheme's allowlist before exec; `programs.infat`
-  claims the schemes, and the app's `--check` verifies them on activation.
+  a dispatcher that matches it against the scheme's allowlist before exec; `duti` claims the
+  schemes by bundle id (`programs.infat` fails on linkApps symlinks), and `--check` verifies.
 
 - **`beancount.nix`** (macos only, since 2026-11-01) — `local.beancount`: ONE
   `python3.withPackages` env (members and measured versions: the module header)
