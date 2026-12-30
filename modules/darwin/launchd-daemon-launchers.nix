@@ -124,9 +124,10 @@ in
 
     # Prune AFTER the launchd step has unloaded any retired plist.
     system.activationScripts.postActivation.text = lib.mkAfter ''
+      keep=" ${toString names} "
       for f in ${dir}/*; do
         [ -f "$f" ] || continue
-        case " ${toString names} " in
+        case "$keep" in
           *" $(/usr/bin/basename "$f") "*) ;;
           *) echo "removing retired launchd launcher $f" >&2; /bin/rm -f "$f" ;;
         esac
