@@ -166,7 +166,9 @@ in the repo can catch that; see that fixture file's header for the measurement.
   `--continue`. Its config dir gets the host's global `CLAUDE.md` and `rules/` (same source),
   a sandbox addendum rule, and four plugins via `--plugin-dir` from pinned store paths.
   Egress beyond GitHub + Anthropic is the per-repo `registries` groups of Claude Code's cloud
-  preset (generated `modules/_lib/claude-cloud-preset.json`). Each run ends with one stderr FYI
+  preset (generated `modules/_lib/claude-cloud-preset.json`). Before exec, `asb-base-gate`
+  force-fetches (a failed fetch is fatal) and refuses a clone holding non-bot commits GitHub
+  lacks (stale pre-rewrite history; not a security boundary). Each run ends with one stderr FYI
   line listing what the proxy blocked, and prints nothing when clean.
 - **`kdeconnect.nix`** — `local.kdeConnect`, macOS-only. It merges the declared keys into
   the `kde-connect` cask's INI files under `~/Library/Preferences/kdeconnect`, one key at a

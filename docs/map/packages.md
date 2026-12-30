@@ -192,6 +192,8 @@ Smaller, single-purpose CLIs:
   [`workspace-runbook.md`](../workspace-runbook.md) § 7.
 - **`mermaid-ascii.nix`** — packages `AlexanderGrooff/mermaid-ascii`, not in nixpkgs, for the
   diagrams-as-ASCII convention.
+- **`asb-base-gate.nix`** (+ `.sh`, `-test.sh`) — `asb-base-gate <checkout> <bot-email>`, the
+  `asb-<name>` launcher's pre-exec gate (header of the `.sh`); `checks.<system>.asb-base-gate-fixture`.
 - **`git-tidy.nix`** — `git-tidy [gh-poi flags]`: refuses a dirty tree, switches to the
   default branch, fast-forwards it (never resets a diverged one), then runs nixpkgs `gh-poi`,
   which deletes branches whose GitHub PR MERGED — squash merges included — plus their clean,

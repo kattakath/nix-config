@@ -2153,6 +2153,24 @@ in
                 cat "$out"
               '';
 
+          # ---- asb-base-gate, on local bare "GitHub" repos -------------------------------
+          #
+          # Runs the BUILT gate the asb-<name> launcher execs against clones shaped like the
+          # ones W1 retired (2026-12-30): stale local commits (work/skills; 3,000 of them, so a
+          # long list still exits 65, not SIGPIPE's 141), a tracking ref older than an upstream
+          # rewrite (work/nix-config), a local tag on rewritten history and a failed fetch are
+          # refused; a resumed job of bot commits and a release tag upstream has pass.
+          # All systems, for the push lane.
+          asb-base-gate-fixture =
+            pkgs.runCommand "asb-base-gate-fixture" { nativeBuildInputs = [ pkgs.git ]; }
+              ''
+                bash ${../../packages/asb-base-gate-test.sh} \
+                  ${
+                    lib.getExe (pkgs.callPackage ../../packages/asb-base-gate.nix { })
+                  } > "$out" || { cat "$out"; exit 1; }
+                cat "$out"
+              '';
+
           # ---- claude-state-archive, on synthetic Claude trees -----------------------------
           #
           # Runs the BUILT tool against fixture profiles with a throwaway age identity made in

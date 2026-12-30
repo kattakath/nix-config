@@ -65,6 +65,7 @@ let
   sbx = import "${agent-sandbox}" { inherit pkgs; };
   # The same derivation default.nix installs on the host (same file, same inputs).
   mermaidAscii = pkgs.callPackage ../../packages/mermaid-ascii.nix { };
+  asbBaseGate = pkgs.callPackage ../../packages/asb-base-gate.nix { };
   stateDir = "${config.xdg.stateHome}/agent-sandbox";
 
   # Egress beyond GitHub + Anthropic: Claude Code's cloud "Limited" preset (operator's pick
@@ -414,12 +415,15 @@ let
         mkdir -p ${lib.escapeShellArg claudeDir}
         # A reused checkout is FETCHED, never reset: the previous run's branch and work
         # survive, and the session starts from a current origin/<default> (sandboxAddendum).
+        # The gate force-fetches (a failed fetch is FATAL, plain and --job alike) and
+        # refuses a clone holding non-bot commits GitHub lacks: stale pre-rewrite history,
+        # 2,280 commits in work/nix-config on 2026-12-30. Not a security boundary (the
+        # session can set its own author): packages/asb-base-gate.sh says why and how a
+        # resumed job on a rewritten base recovers.
         if [ ! -d "$dir/.git" ]; then
           git clone --filter=blob:none https://github.com/${r.repo}.git "$dir"
-        else
-          git -C "$dir" fetch --quiet origin 2>/dev/null ||
-            echo "asb-${name}: FYI fetch failed, working from a stale base" >&2
         fi
+        ${lib.getExe asbBaseGate} "$dir" ${lib.escapeShellArg botEmail}
         touch "$dir"
         cd "$dir"
         # Still exec: a TERM to this pid must reach upstream launch.sh, whose EXIT trap stops
