@@ -106,6 +106,7 @@ in
     };
 
     background = lib.mkOption {
+      readOnly = true;
       type = hexColour;
       default = "#300A24";
       description = ''
@@ -116,6 +117,7 @@ in
     };
 
     foreground = lib.mkOption {
+      readOnly = true;
       type = hexColour;
       default = "#FFFFFF";
       description = ''
@@ -125,6 +127,7 @@ in
     };
 
     cursor = lib.mkOption {
+      readOnly = true;
       type = hexColour;
       default = cfg.foreground;
       defaultText = lib.literalExpression "config.local.terminalTheme.foreground";
@@ -132,6 +135,7 @@ in
     };
 
     ansi = lib.mkOption {
+      readOnly = true;
       type = ansiRing;
       description = ''
         The 16-slot ANSI ring, list index == slot number. This is the single
@@ -204,12 +208,14 @@ in
 
     font = {
       face = lib.mkOption {
+        readOnly = true;
         type = lib.types.str;
         default = "UbuntuMono Nerd Font";
         description = "Display family name, as a terminal emulator asks for it.";
       };
 
       postScriptName = lib.mkOption {
+        readOnly = true;
         type = lib.types.str;
         default = "UbuntuMonoNF";
         description = ''
@@ -226,6 +232,7 @@ in
 
       sizes = {
         ghostty = lib.mkOption {
+          readOnly = true;
           type = lib.types.ints.positive;
           default = 18;
           description = ''
@@ -236,12 +243,14 @@ in
         };
 
         vscodeTerminal = lib.mkOption {
+          readOnly = true;
           type = lib.types.ints.positive;
           default = 16;
           description = "VS Code's integrated terminal. See `ghostty` for why these differ.";
         };
 
         terminalApp = lib.mkOption {
+          readOnly = true;
           type = lib.types.ints.positive;
           default = 16;
           description = ''

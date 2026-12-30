@@ -42,6 +42,7 @@ in
     enable = lib.mkEnableOption "local OTel Collector receiving Claude Code's routing-decision telemetry";
 
     otlpEndpoint = lib.mkOption {
+      readOnly = true;
       type = lib.types.str;
       default = "http://127.0.0.1:4317";
       description = ''

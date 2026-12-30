@@ -25,6 +25,7 @@
     '';
 
     baseUrl = lib.mkOption {
+      readOnly = true;
       type = lib.types.str;
       default = "https://hc-ping.com";
       description = "Ping endpoint, without a trailing slash. healthchecks.io's hosted ping host.";

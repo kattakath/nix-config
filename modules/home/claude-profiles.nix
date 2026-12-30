@@ -177,6 +177,7 @@ in
       description = "Install `claude` (personal) and `claude-work`: Claude Code under one CLAUDE_CONFIG_DIR per account.";
     };
     configDir = lib.mkOption {
+      readOnly = true;
       type = lib.types.str;
       default = "${config.home.homeDirectory}/.claude-work";
       description = "The work profile's CLAUDE_CONFIG_DIR. Read by claude-code-settings.nix, which merges the settings floor into it.";

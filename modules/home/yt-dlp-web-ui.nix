@@ -53,6 +53,7 @@ in
     enable = lib.mkEnableOption "yt-dlp-web-ui on 127.0.0.1, started at login";
 
     port = lib.mkOption {
+      readOnly = true;
       type = lib.types.port;
       default = 3033;
       description = "Loopback port for the UI and /api/v1.";

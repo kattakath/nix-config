@@ -81,6 +81,7 @@ in
     enable = lib.mkEnableOption "MeTube on 127.0.0.1, started at login";
 
     port = lib.mkOption {
+      readOnly = true;
       type = lib.types.port;
       default = 8081;
       description = "Loopback port. The Chrome extension is pointed at this.";

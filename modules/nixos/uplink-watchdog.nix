@@ -552,12 +552,14 @@ in
     enable = lib.mkEnableOption "probe the uplink and fail over when the router stops reaching the internet";
 
     wiredInterface = lib.mkOption {
+      readOnly = true;
       type = lib.types.str;
       default = "end0";
       description = "Wired interface whose default route is demoted first.";
     };
 
     wpaRuntimeConf = lib.mkOption {
+      readOnly = true;
       type = lib.types.path;
       default = "/run/wpa_supplicant-firmware.conf";
       description = ''
@@ -570,18 +572,21 @@ in
     };
 
     wpaSourceConf = lib.mkOption {
+      readOnly = true;
       type = lib.types.path;
       default = "/boot/firmware/wpa_supplicant.conf";
       description = "The card's copy — source of truth, read-only to this module.";
     };
 
     supplicantUnit = lib.mkOption {
+      readOnly = true;
       type = lib.types.str;
       default = "supplicant-wlan0.service";
       description = "Unit the watchdog restarts when it fails over or recovers.";
     };
 
     wifiInterface = lib.mkOption {
+      readOnly = true;
       type = lib.types.str;
       default = "wlan0";
       description = "Wireless interface the self-heal watches for carrier.";

@@ -34,6 +34,7 @@ in
 {
   options.local.folders = {
     desktop = lib.mkOption {
+      readOnly = true;
       type = lib.types.path;
       default = "${home}/Desktop";
       defaultText = lib.literalExpression ''"''${home}/Desktop"'';
@@ -44,6 +45,7 @@ in
       '';
     };
     downloads = lib.mkOption {
+      readOnly = true;
       type = lib.types.path;
       default = "${home}/Downloads";
       defaultText = lib.literalExpression ''"''${home}/Downloads"'';

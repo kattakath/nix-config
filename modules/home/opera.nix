@@ -261,6 +261,7 @@ in
     remoteDebugging = {
       enable = lib.mkEnableOption "`opera-cdp`: Opera's CDP port on 127.0.0.1, open only while leased; see the header";
       port = lib.mkOption {
+        readOnly = true;
         type = lib.types.port;
         default = 9222;
         description = "CDP port, bound to 127.0.0.1 only. `opera-cdp exec` exports it to its child as OPERA_CDP_PORT / OPERA_CDP_URL.";

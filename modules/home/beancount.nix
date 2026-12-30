@@ -59,6 +59,7 @@ in
     enable = lib.mkEnableOption "the Beancount toolchain, Fava and the Beancount language server";
 
     smartImporter = lib.mkOption {
+      readOnly = true;
       type = lib.types.bool;
       default = false;
       description = ''

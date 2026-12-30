@@ -108,6 +108,7 @@ in
         };
 
         heartbeatChannels = mkOption {
+          readOnly = true;
           type = types.listOf types.str;
           default = [ ];
           description = ''

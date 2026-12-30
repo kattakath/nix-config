@@ -211,6 +211,7 @@ in
     };
 
     interval = lib.mkOption {
+      readOnly = true;
       type = lib.types.str;
       default = "5min";
       description = ''

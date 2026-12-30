@@ -158,6 +158,7 @@ in
     '';
 
     host = lib.mkOption {
+      readOnly = true;
       type = lib.types.str;
       default = "127.0.0.1";
       description = ''
@@ -169,6 +170,7 @@ in
     };
 
     port = lib.mkOption {
+      readOnly = true;
       type = lib.types.port;
       default = 11434;
       description = ''
@@ -204,6 +206,7 @@ in
     };
 
     environmentVariables = lib.mkOption {
+      readOnly = true;
       type = lib.types.attrsOf lib.types.str;
       default = {
         # THE POWER BUDGET, and it is measured, not guessed. This Mac charges at
