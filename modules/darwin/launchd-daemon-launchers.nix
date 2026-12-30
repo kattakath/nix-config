@@ -111,6 +111,9 @@ in
       # On darwin this daemon is the ONLY thing that fills /run/agenix (pinned agenix
       # modules/age.nix: no activation-script path), at boot and on every plist reload.
       launchd.daemons.activate-agenix.launcher.name = lib.mkIf config.age.enable "nix-activate-agenix";
+      # Always present (pinned nix-darwin modules/services/activate-system). At boot it
+      # sets /run/current-system and runs ./launchd-reconcile.nix's boot half.
+      launchd.daemons.activate-system.launcher.name = "nix-activate-system";
     }
     (lib.mkIf (named != { }) {
       assertions =

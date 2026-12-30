@@ -29,9 +29,10 @@
 #                     `script`), so a postActivation-only fix leaves the next reboot
 #                     broken. `script` is types.lines (modules/launchd/default.nix),
 #                     so mkAfter merges into upstream's own RunAtLoad daemon
-#                     instead of adding one of ours — and that daemon's arg0 is
-#                     already the sanctioned `/bin/sh -c wait4path` shape, so the
-#                     boot half is mount-protected for free.
+#                     instead of adding one of ours — and that daemon starts
+#                     through ./launchd-daemon-launchers.nix's root-volume
+#                     launcher, which keeps upstream's wait4path, so the boot half
+#                     is mount-protected for free.
 #
 # NOT A SUPERVISOR. Two launchctl verbs in an idempotent probe, reusing the
 # `enable` + `bootstrap` idiom nix-darwin already ships in
