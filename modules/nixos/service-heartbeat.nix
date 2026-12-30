@@ -46,6 +46,11 @@
 }:
 let
   cfg = config.local.serviceHeartbeat;
+  tun = {
+    # Timeout in seconds for the self-test's loopback HTTP probe. The pings are
+    # runitor's, on its own `-api-timeout` (5 s, 2 retries — runitor's defaults).
+    probeTimeout = 10;
+  };
   hb = config.local.heartbeat;
 
   # toString: null only when the assertions below already fail; keeps eval reaching them.
@@ -74,7 +79,7 @@ let
       # up, listening and serving; asserting a particular status would make this fire
       # on a content change, which is the over-strict failure named in the header.
       # Only curl's own failure (connection refused, timeout -> code 000) means dead.
-      code=$(curl -s --max-time ${toString cfg.probeTimeout} \
+      code=$(curl -s --max-time ${toString tun.probeTimeout} \
                   -o /dev/null -w '%{http_code}' \
                   "http://127.0.0.1:${toString cfg.httpPort}/" || true)
       case "$code" in
@@ -230,15 +235,6 @@ in
 
         Empty by default: a host that names nothing gets the Caddy and rootfs tests
         only.
-      '';
-    };
-
-    probeTimeout = lib.mkOption {
-      type = lib.types.int;
-      default = 10;
-      description = ''
-        Timeout in seconds for the self-test's loopback HTTP probe. The pings are
-        runitor's, on its own `-api-timeout` (5 s, 2 retries — runitor's defaults).
       '';
     };
   };

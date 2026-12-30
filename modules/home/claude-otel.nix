@@ -18,14 +18,23 @@
 }:
 let
   cfg = config.local.claudeOtel;
+  tun = {
+    # Rotating JSONL file the collector's file exporter writes claude_code.*
+    # events to (rotated at 50 MiB, 5 backups kept). Read by /routing-review.
+    eventsFile = "${config.home.homeDirectory}/.local/state/claude-otel/events.jsonl";
+    # Folder of the tool's `*.log.jsonl` run logs — a symlink the operator creates to
+    # where the tool writes them. The real location is personal data (it carries an
+    # account address), so it never appears in this repo. A missing folder ships nothing.
+    liRuns.runsDir = "${config.home.homeDirectory}/.local/state/li/runs";
+  };
   # Item NAMES, not values: endpoint, instance id and token are all read from the
   # login Keychain at agent start (`secret exec`), so no per-person value sits in
   # the store or the repo. Missing items fall back to the local-only config.
   otlpItems = (import ../_lib/keychain-items.nix).grafana.otlp;
   # The li run-metadata pipeline: shared DATA, also run by checks.<system>.li-runs-allowlist.
   liRuns = import ../_lib/li-runs-pipeline.nix {
-    inherit (cfg.liRuns) runsDir;
-    storageDir = "${builtins.dirOf cfg.eventsFile}/li-runs-storage";
+    inherit (tun.liRuns) runsDir;
+    storageDir = "${builtins.dirOf tun.eventsFile}/li-runs-storage";
   };
 in
 {
@@ -41,15 +50,6 @@ in
       '';
     };
 
-    eventsFile = lib.mkOption {
-      type = lib.types.str;
-      default = "${config.home.homeDirectory}/.local/state/claude-otel/events.jsonl";
-      description = ''
-        Rotating JSONL file the collector's file exporter writes claude_code.*
-        events to (rotated at 50 MiB, 5 backups kept). Read by /routing-review.
-      '';
-    };
-
     grafana.enable = lib.mkEnableOption "a metrics pipeline exporting Claude Code's native metrics to Grafana Cloud over OTLP/HTTP";
 
     # ADR-011 § 4 exception: allowlisted run METADATA from an operator tool (ids, counts,
@@ -57,15 +57,6 @@ in
     # false + activate removes the pipeline; revoking the token stops it at once.
     liRuns = {
       enable = lib.mkEnableOption "shipping the li tool's allowlisted run metadata to Grafana Cloud Loki (needs grafana.enable)";
-      runsDir = lib.mkOption {
-        type = lib.types.str;
-        default = "${config.home.homeDirectory}/.local/state/li/runs";
-        description = ''
-          Folder of the tool's `*.log.jsonl` run logs — a symlink the operator creates to
-          where the tool writes them. The real location is personal data (it carries an
-          account address), so it never appears in this repo. A missing folder ships nothing.
-        '';
-      };
     };
   };
 
@@ -87,7 +78,7 @@ in
         http.endpoint = "127.0.0.1:4318";
       };
       fileExporter = {
-        path = cfg.eventsFile;
+        path = tun.eventsFile;
         rotation = {
           max_megabytes = 50;
           max_backups = 5;
@@ -315,7 +306,7 @@ in
       # its own defaults are only fallbacks, so a changed option reaches it here.
       home.sessionVariables = {
         CLAUDE_OTEL_OTLP_HOST_PORT = grpcHostPort;
-        CLAUDE_OTEL_EVENTS_FILE = cfg.eventsFile;
+        CLAUDE_OTEL_EVENTS_FILE = tun.eventsFile;
       };
 
       # The file exporter does not create its parent directory — ensure it
@@ -325,7 +316,7 @@ in
       # linked); there is no option that declares an empty directory. One mkdir
       # is the smallest thing that closes the gap.
       home.activation.claudeOtelStateDir = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-        /bin/mkdir -p ${lib.escapeShellArg (builtins.dirOf cfg.eventsFile)}
+        /bin/mkdir -p ${lib.escapeShellArg (builtins.dirOf tun.eventsFile)}
       '';
 
       # upstream-first: `launchd.agents` IS the upstream option — the same 0-module grep

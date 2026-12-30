@@ -23,6 +23,10 @@
 }:
 let
   cfg = config.local.jobseekCareerSites;
+  tun = {
+    # The checkout's career-sites-pull.py. A runtime path: the run uses that repo's own .envrc.local.
+    script = "${agent.checkout}/scripts/career-sites-pull.py";
+  };
   items = import ../_lib/keychain-items.nix;
   home = config.home.homeDirectory;
   agent = import ../_lib/jobseek-agent.nix {
@@ -38,7 +42,7 @@ let
   pulls = pkgs.writeShellApplication {
     name = "jobseek-career-sites-pulls";
     text = ''
-      script=${lib.escapeShellArg cfg.script}
+      script=${lib.escapeShellArg tun.script}
       rc=0
       "$script" "$@" || rc=$?
       "$script" --source ats-jobs-index "$@" || { s=$?; [ "$rc" -ne 0 ] || rc=$s; }
@@ -64,11 +68,6 @@ in
 {
   options.local.jobseekCareerSites = {
     enable = lib.mkEnableOption "agentic-jobseek's weekly career-site pull (Thursday 07:00 local)";
-    script = lib.mkOption {
-      type = lib.types.str;
-      default = "${agent.checkout}/scripts/career-sites-pull.py";
-      description = "The checkout's career-sites-pull.py. A runtime path: the run uses that repo's own .envrc.local.";
-    };
   };
 
   config = lib.mkIf cfg.enable {

@@ -37,6 +37,10 @@
 }:
 let
   cfg = config.local.clatGuard;
+  tun = {
+    # Network service name whose IPv6 is toggled (as `networksetup -listallnetworkservices` prints it).
+    service = "Wi-Fi";
+  };
   # Minimum seconds between two toggles, so a network where CLAT re-asserts at
   # once cannot make it flap. A constant: nothing ever set the option it was.
   cooldownSeconds = 600;
@@ -49,7 +53,7 @@ let
       pkgs.gnugrep
     ];
     text = ''
-      SVC=${lib.escapeShellArg cfg.service}
+      SVC=${lib.escapeShellArg tun.service}
       STAMP=/var/db/nix-clat-guard.stamp
       COOLDOWN=${toString cooldownSeconds}
       log() { echo "$(date -u +%FT%TZ) nix-clat-guard: $*"; }
@@ -85,11 +89,6 @@ in
 {
   options.local.clatGuard = {
     enable = lib.mkEnableOption "the CLAT46 guard (undo spurious 464XLAT on dual-stack Wi-Fi)";
-    service = lib.mkOption {
-      type = lib.types.str;
-      default = "Wi-Fi";
-      description = "Network service name whose IPv6 is toggled (as `networksetup -listallnetworkservices` prints it).";
-    };
   };
 
   config = lib.mkIf (cfg.enable && pkgs.stdenv.hostPlatform.isDarwin) {

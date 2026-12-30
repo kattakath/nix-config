@@ -26,6 +26,33 @@
 }:
 let
   cfg = config.local.ollamaDaemon;
+  tun = {
+    # Where the daemon's stdout/stderr land. Named because `metalGuard` reads
+    # it: the CPU-fallback it heals is visible ONLY in this log.
+    logPath = "/var/log/ollama-daemon.log";
+    # Watch for ollama's transient GPU-discovery timeout and restart the
+    # daemon once when it lands on CPU. The fallback is silent — one WARN,
+    # then an 8x smaller context and CPU inference for the life of the
+    # process — so without this the only symptom is "generation feels slow".
+    # Set false to observe the raw behaviour.
+    metalGuard = true;
+    # Shared model store, outside any user's home — that is the whole point.
+    # /var/lib, the system-daemon state convention.
+    #
+    # Moving an existing store here is a RENAME, not a copy: /Users and
+    # /private/var are firmlinked onto the same APFS data volume, so 31 GB
+    # relocates instantly.
+    modelsPath = "/var/lib/ollama/models";
+    # Set `OLLAMA_NO_CLOUD=1` ("Disable Ollama cloud features (remote inference and
+    # web search)", `ollama serve --help` at 0.40.15). Local models keep working;
+    # a `:cloud` tag stops working, and no consumer here uses one (grepped
+    # 2026-12-09). Forced like OLLAMA_HOST, so an `environmentVariables`
+    # override cannot drop it by accident. Ollama itself documents no usage
+    # telemetry; this closes the cloud half.
+    noCloud = true;
+    # The ollama build the daemon serves from.
+    package = pkgs.ollama;
+  };
 
   # Ollama's GPU probe is a ~30s watchdog around a `llama-server` discovery
   # subprocess. When it times out, ollama does not fail and does not retry — it
@@ -46,8 +73,8 @@ let
   metalGuard = pkgs.writeShellApplication {
     name = "nix-ollama-metal-guard";
     text = ''
-      LOG=${lib.escapeShellArg cfg.logPath}
-      STAMP=${lib.escapeShellArg (builtins.dirOf cfg.modelsPath + "/.metal-guard-stamp")}
+      LOG=${lib.escapeShellArg tun.logPath}
+      STAMP=${lib.escapeShellArg (builtins.dirOf tun.modelsPath + "/.metal-guard-stamp")}
       COOLDOWN=1800
 
       [ -r "$LOG" ] || exit 0
@@ -87,13 +114,13 @@ let
   # ":" is Ollama's ":latest".
   pullScript = pkgs.writeShellApplication {
     name = "nix-ollama-pull";
-    runtimeInputs = [ cfg.package ];
+    runtimeInputs = [ tun.package ];
     text = ''
       export OLLAMA_HOST=${lib.escapeShellArg "${cfg.host}:${toString cfg.port}"}
       # launchd gives a daemon NO $HOME, and the ollama CLIENT panics without one
       # ("panic: $HOME is not defined", exit 2; measured 2026-12-09, and this job
       # pulled nothing until it was set). Same home as the daemon's own HOME.
-      export HOME=${lib.escapeShellArg (dirOf cfg.modelsPath)}
+      export HOME=${lib.escapeShellArg (dirOf tun.modelsPath)}
       for _ in $(seq 1 60); do ollama list >/dev/null 2>&1 && break; sleep 2; done
       if ! have="$(ollama list 2>&1)"; then
         echo "nix-ollama-pull: 'ollama list' failed on $OLLAMA_HOST (next run retries): $have" >&2
@@ -176,39 +203,6 @@ in
       '';
     };
 
-    modelsPath = lib.mkOption {
-      type = lib.types.str;
-      default = "/var/lib/ollama/models";
-      description = ''
-        Shared model store, outside any user's home — that is the whole point.
-        /var/lib, the system-daemon state convention.
-
-        Moving an existing store here is a RENAME, not a copy: /Users and
-        /private/var are firmlinked onto the same APFS data volume, so 31 GB
-        relocates instantly.
-      '';
-    };
-
-    noCloud = lib.mkOption {
-      type = lib.types.bool;
-      default = true;
-      description = ''
-        Set `OLLAMA_NO_CLOUD=1` ("Disable Ollama cloud features (remote inference and
-        web search)", `ollama serve --help` at 0.40.15). Local models keep working;
-        a `:cloud` tag stops working, and no consumer here uses one (grepped
-        2026-12-09). Forced like OLLAMA_HOST, so an `environmentVariables`
-        override cannot drop it by accident. Ollama itself documents no usage
-        telemetry; this closes the cloud half.
-      '';
-    };
-
-    package = lib.mkOption {
-      type = lib.types.package;
-      default = pkgs.ollama;
-      defaultText = lib.literalExpression "pkgs.ollama";
-      description = "The ollama build the daemon serves from.";
-    };
-
     environmentVariables = lib.mkOption {
       type = lib.types.attrsOf lib.types.str;
       default = {
@@ -249,27 +243,6 @@ in
         is for tuning only.
       '';
     };
-
-    logPath = lib.mkOption {
-      type = lib.types.str;
-      default = "/var/log/ollama-daemon.log";
-      description = ''
-        Where the daemon's stdout/stderr land. Named because `metalGuard` reads
-        it: the CPU-fallback it heals is visible ONLY in this log.
-      '';
-    };
-
-    metalGuard = lib.mkOption {
-      type = lib.types.bool;
-      default = true;
-      description = ''
-        Watch for ollama's transient GPU-discovery timeout and restart the
-        daemon once when it lands on CPU. The fallback is silent — one WARN,
-        then an 8x smaller context and CPU inference for the life of the
-        process — so without this the only symptom is "generation feels slow".
-        Set false to observe the raw behaviour.
-      '';
-    };
   };
 
   config = lib.mkIf (cfg.enable && pkgs.stdenv.hostPlatform.isDarwin) {
@@ -285,7 +258,7 @@ in
     # directory-creation option; home-manager's services.ollama is a per-user
     # launchd.agents with no models-path option, and this is a root daemon.
     system.activationScripts.preActivation.text = lib.mkBefore ''
-      mkdir -p ${lib.escapeShellArg cfg.modelsPath}
+      mkdir -p ${lib.escapeShellArg tun.modelsPath}
     '';
 
     launchd.daemons.ollama = {
@@ -294,7 +267,7 @@ in
       # style choice. It runs as root against /var/lib/ollama and reads no
       # TCC-gated folder, so only BTM legibility is lost. The process after exec
       # is upstream `ollama` itself, not a nix-* wrapper.
-      command = "${cfg.package}/bin/ollama serve";
+      command = "${tun.package}/bin/ollama serve";
       serviceConfig = {
         RunAtLoad = true;
         KeepAlive = true;
@@ -311,19 +284,19 @@ in
           cfg.environmentVariables
           // {
             OLLAMA_HOST = "${cfg.host}:${toString cfg.port}";
-            OLLAMA_MODELS = cfg.modelsPath;
+            OLLAMA_MODELS = tun.modelsPath;
           }
-          // lib.optionalAttrs cfg.noCloud {
+          // lib.optionalAttrs tun.noCloud {
             OLLAMA_NO_CLOUD = "1";
           }
           // {
             # ollama writes non-model state (history, keys) next to HOME. Without
             # this it would land in /var/root, which is both wrong and invisible.
-            HOME = builtins.dirOf cfg.modelsPath;
+            HOME = builtins.dirOf tun.modelsPath;
           };
 
-        StandardOutPath = cfg.logPath;
-        StandardErrorPath = cfg.logPath;
+        StandardOutPath = tun.logPath;
+        StandardErrorPath = tun.logPath;
       };
     };
 
@@ -332,7 +305,7 @@ in
     # StartInterval (not a hand-rolled sleep loop) is launchd's own primitive
     # for this, and the body is a bounded tail+grep — cheap enough that 5
     # minutes costs nothing and bounds the window spent on CPU.
-    launchd.daemons.ollama-metal-guard = lib.mkIf cfg.metalGuard {
+    launchd.daemons.ollama-metal-guard = lib.mkIf tun.metalGuard {
       # `command` for the same boot-ordering reason the daemon above documents:
       # a store-path arg0 with RunAtLoad loses the /nix mount race and NEVER
       # self-heals. After exec the process is `nix-ollama-metal-guard`, which is
@@ -343,8 +316,8 @@ in
         StartInterval = 300;
         # Explicitly NOT KeepAlive: this is a periodic one-shot that exits 0.
         ProcessType = "Background";
-        StandardOutPath = cfg.logPath;
-        StandardErrorPath = cfg.logPath;
+        StandardOutPath = tun.logPath;
+        StandardErrorPath = tun.logPath;
       };
     };
 
@@ -359,13 +332,13 @@ in
         RunAtLoad = true;
         StartInterval = 3600;
         ProcessType = "Background";
-        StandardOutPath = cfg.logPath;
-        StandardErrorPath = cfg.logPath;
+        StandardOutPath = tun.logPath;
+        StandardErrorPath = tun.logPath;
       };
     };
 
     # The CLI, so `ollama list|run|pull` talk to this daemon (default host matches).
-    environment.systemPackages = [ cfg.package ];
+    environment.systemPackages = [ tun.package ];
 
     assertions = [
       {

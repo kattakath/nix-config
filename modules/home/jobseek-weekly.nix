@@ -23,6 +23,10 @@
 }:
 let
   cfg = config.local.jobseekWeekly;
+  tun = {
+    # The checkout's weekly-strategy.sh. A runtime path: the run uses that repo's own .envrc.local.
+    script = "${agent.checkout}/scripts/weekly-strategy.sh";
+  };
   items = import ../_lib/keychain-items.nix;
   home = config.home.homeDirectory;
   agent = import ../_lib/jobseek-agent.nix {
@@ -38,7 +42,7 @@ let
     text = ''
       # --no-ping: run without touching the heartbeat (a manual check). Any other
       # arguments go to the script, e.g. `jobseek-weekly --no-ping --dry-run`.
-      script=${lib.escapeShellArg cfg.script}
+      script=${lib.escapeShellArg tun.script}
       if [ "''${1:-}" = "--no-ping" ]; then
         shift
         exec "$script" "$@"
@@ -55,11 +59,6 @@ in
 {
   options.local.jobseekWeekly = {
     enable = lib.mkEnableOption "agentic-jobseek's weekly job-strategy run (Monday 07:00 local)";
-    script = lib.mkOption {
-      type = lib.types.str;
-      default = "${agent.checkout}/scripts/weekly-strategy.sh";
-      description = "The checkout's weekly-strategy.sh. A runtime path: the run uses that repo's own .envrc.local.";
-    };
   };
 
   config = lib.mkIf cfg.enable {

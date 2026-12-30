@@ -61,6 +61,16 @@
 }:
 let
   cfg = config.local.encryptedDns;
+  tun = {
+    # Network services (as `networksetup -listallnetworkservices` prints them) whose
+    # per-service DNS activation resets to DHCP (`empty`). This way no static resolver,
+    # such as the old 127.0.0.1, outranks the DoH profile. Leave VPN services out, so they
+    # keep the DNS their tunnel pushes.
+    networkServices = [
+      "Wi-Fi"
+      "Thunderbolt Bridge"
+    ];
+  };
 
   # Reverse-DNS from the fleet's one domain (kattakath.com → com.kattakath), so the
   # identity lives once (modules/parts/identity.nix).
@@ -116,23 +126,10 @@ in
 {
   options.local.encryptedDns = {
     enable = lib.mkEnableOption "system-wide encrypted DNS (a native macOS DoH profile for Quad9)";
-    networkServices = lib.mkOption {
-      type = lib.types.listOf lib.types.str;
-      default = [
-        "Wi-Fi"
-        "Thunderbolt Bridge"
-      ];
-      description = ''
-        Network services (as `networksetup -listallnetworkservices` prints them) whose
-        per-service DNS activation resets to DHCP (`empty`). This way no static resolver,
-        such as the old 127.0.0.1, outranks the DoH profile. Leave VPN services out, so they
-        keep the DNS their tunnel pushes.
-      '';
-    };
   };
 
   config = lib.mkMerge [
-    { networking.knownNetworkServices = cfg.networkServices; }
+    { networking.knownNetworkServices = tun.networkServices; }
 
     (lib.mkIf cfg.enable {
       environment.etc."encrypted-dns/quad9-doh.mobileconfig".source = profile;

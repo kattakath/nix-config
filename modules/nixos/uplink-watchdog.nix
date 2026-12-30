@@ -45,6 +45,39 @@
 }:
 let
   cfg = config.local.uplinkWatchdog;
+  tun = {
+    # Metric the wired default route is raised to while demoted. Must be HIGHER than
+    # the wireless leg's metric or the demotion changes nothing — dhcpcd gives the
+    # wireless leg `1000 + if_nametoindex + 100`, observed as 3003 on this host, so
+    # 4000 clears it with room to spare.
+    #
+    # This REPLACED a `wiredGatewayHint` holding a hardcoded "10.0.0.1". That option
+    # existed only because the old code DELETED the route, leaving nothing to read a
+    # gateway from; demoting by metric keeps a route present, so the gateway is read
+    # live at the moment of use and the hardcoded value — wrong in the hotspot subnet,
+    # where the host was seen at 10.57.169.163 — is gone rather than corrected.
+    demotedMetric = 4000;
+    # Seconds without carrier on wifiInterface (while the Wi-Fi conf exists) before the
+    # watchdog restarts the supplicant. After a heal it waits wifiHealBackoff before the next.
+    wifiHealAfter = 300;
+    # Minimum seconds between two self-heal restarts; also the reject bounce's backoff cap.
+    wifiHealBackoff = 1800;
+    # Seconds after the first bounce before another; doubles per bounce up to wifiHealBackoff.
+    wifiRejectBounce.minGap = 60;
+    # Seconds a CONNECTED must last before the bounce backoff resets.
+    wifiRejectBounce.holdAfter = 300;
+    # The supplicant's control socket directory. wpa_cli binds its client socket in
+    # `<ctrlDir>/client`, which must exist (hosts/raspberry.nix creates it).
+    wifiRejectBounce.ctrlDir = "/run/wpa_supplicant";
+    # Per-target probe timeout in seconds.
+    probeTimeout = 6;
+    # How often to probe.
+    interval = "60s";
+    # Consecutive failures before the ladder starts. Three at a 60s interval
+    # means a real outage acts within ~3 minutes while a single bad probe — a
+    # reboot of something upstream, a transient loss — never touches routing.
+    failuresBeforeAction = 3;
+  };
   # Addresses (not names — DNS may be the thing that is broken) probed over HTTPS
   # as `https://<target>/`, so an IPv6 literal carries its brackets. ANY target
   # answering means healthy. Both families are listed because the tunnel connects
@@ -76,7 +109,7 @@ let
       # Quoted per target: an IPv6 literal's brackets are a glob character class in an
       # unquoted `for` list (shellcheck SC2102 caught it at build time).
       for t in ${lib.concatMapStringsSep " " lib.escapeShellArg probeTargets}; do
-        code=$(curl -sk --max-time ${toString cfg.probeTimeout} -o /dev/null -w '%{http_code}' "https://$t/" || true)
+        code=$(curl -sk --max-time ${toString tun.probeTimeout} -o /dev/null -w '%{http_code}' "https://$t/" || true)
         case "$code" in
           2* | 3*) exit 0 ;;
         esac
@@ -191,7 +224,7 @@ let
         rmet=$(cat "$PREVMETRIC" 2>/dev/null || echo 1002)
         if [ -n "$rgw" ]; then
           if ip route add default via "$rgw" dev ${cfg.wiredInterface} metric "$rmet" 2>/dev/null; then
-            ip route del default via "$rgw" dev ${cfg.wiredInterface} metric ${toString cfg.demotedMetric} 2>/dev/null || true
+            ip route del default via "$rgw" dev ${cfg.wiredInterface} metric ${toString tun.demotedMetric} 2>/dev/null || true
           fi
         fi
         # WHY THE GUARD — and what the unguarded form costs.
@@ -262,7 +295,7 @@ let
         [ -e "$NOCARRIER" ] || printf '%s' "$now" > "$NOCARRIER"
         since=$(cat "$NOCARRIER")
         last=$(cat "$LASTHEAL" 2>/dev/null || echo 0)
-        if [ $(( now - since )) -ge ${toString cfg.wifiHealAfter} ] && [ $(( now - last )) -ge ${toString cfg.wifiHealBackoff} ]; then
+        if [ $(( now - since )) -ge ${toString tun.wifiHealAfter} ] && [ $(( now - last )) -ge ${toString tun.wifiHealBackoff} ]; then
           ${announce}/bin/uplink-watchdog-announce heal || true
           echo "uplink-watchdog: ${cfg.wifiInterface} without carrier for $(( now - since )) s — restarting ${cfg.supplicantUnit}"
           systemctl restart ${cfg.supplicantUnit} || true
@@ -290,8 +323,8 @@ let
       fi
 
       n=$(bump)
-      if [ "$n" -lt ${toString cfg.failuresBeforeAction} ]; then
-        echo "uplink-watchdog: probe failed ($n/${toString cfg.failuresBeforeAction}) — not acting yet"
+      if [ "$n" -lt ${toString tun.failuresBeforeAction} ]; then
+        echo "uplink-watchdog: probe failed ($n/${toString tun.failuresBeforeAction}) — not acting yet"
         exit 0
       fi
 
@@ -361,7 +394,7 @@ let
             # /dev/null. Separately, a `metric 1001002` route left by restore() was
             # still present on 10-17 (PREVMETRIC held the same value), so the
             # demote/restore pair can leave residue. The next run will say why.
-            if err=$(ip route add default via "$dgw" dev ${cfg.wiredInterface} metric ${toString cfg.demotedMetric} 2>&1); then
+            if err=$(ip route add default via "$dgw" dev ${cfg.wiredInterface} metric ${toString tun.demotedMetric} 2>&1); then
               ip route del default via "$dgw" dev ${cfg.wiredInterface} metric "''${dmet:-1002}" 2>/dev/null || true
             else
               echo "uplink-watchdog: could not add the demoted route (''${err:-no error text}); leaving the wired leg preferred" >&2
@@ -424,9 +457,9 @@ let
       LAST=$STATE_DIR/uplink-watchdog.wifi-bounce-last
       GAP=$STATE_DIR/uplink-watchdog.wifi-bounce-gap
       UPSINCE=$STATE_DIR/uplink-watchdog.wifi-connected-since
-      MIN=${toString cfg.wifiRejectBounce.minGap}
-      MAX=${toString cfg.wifiHealBackoff}
-      HOLD=${toString cfg.wifiRejectBounce.holdAfter}
+      MIN=${toString tun.wifiRejectBounce.minGap}
+      MAX=${toString tun.wifiHealBackoff}
+      HOLD=${toString tun.wifiRejectBounce.holdAfter}
       IFACE=${cfg.wifiInterface}
 
       event=
@@ -507,9 +540,9 @@ let
     "--"
     "${pkgs.wpa_supplicant}/bin/wpa_cli"
     "-p"
-    cfg.wifiRejectBounce.ctrlDir
+    tun.wifiRejectBounce.ctrlDir
     "-s"
-    "${cfg.wifiRejectBounce.ctrlDir}/client"
+    "${tun.wifiRejectBounce.ctrlDir}/client"
     "-i"
     cfg.wifiInterface
   ];
@@ -522,23 +555,6 @@ in
       type = lib.types.str;
       default = "end0";
       description = "Wired interface whose default route is demoted first.";
-    };
-
-    demotedMetric = lib.mkOption {
-      type = lib.types.int;
-      default = 4000;
-      description = ''
-        Metric the wired default route is raised to while demoted. Must be HIGHER than
-        the wireless leg's metric or the demotion changes nothing — dhcpcd gives the
-        wireless leg `1000 + if_nametoindex + 100`, observed as 3003 on this host, so
-        4000 clears it with room to spare.
-
-        This REPLACED a `wiredGatewayHint` holding a hardcoded "10.0.0.1". That option
-        existed only because the old code DELETED the route, leaving nothing to read a
-        gateway from; demoting by metric keeps a route present, so the gateway is read
-        live at the moment of use and the hardcoded value — wrong in the hotspot subnet,
-        where the host was seen at 10.57.169.163 — is gone rather than corrected.
-      '';
     };
 
     wpaRuntimeConf = lib.mkOption {
@@ -571,21 +587,6 @@ in
       description = "Wireless interface the self-heal watches for carrier.";
     };
 
-    wifiHealAfter = lib.mkOption {
-      type = lib.types.int;
-      default = 300;
-      description = ''
-        Seconds without carrier on wifiInterface (while the Wi-Fi conf exists) before the
-        watchdog restarts the supplicant. After a heal it waits wifiHealBackoff before the next.
-      '';
-    };
-
-    wifiHealBackoff = lib.mkOption {
-      type = lib.types.int;
-      default = 1800;
-      description = "Minimum seconds between two self-heal restarts; also the reject bounce's backoff cap.";
-    };
-
     wifiRejectBounce = {
       enable = lib.mkOption {
         type = lib.types.bool;
@@ -595,27 +596,6 @@ in
           On `CTRL-EVENT-ASSOC-REJECT ... status_code=16` on wifiInterface, send the
           supplicant `disconnect` then `reconnect` at once, rate-limited with exponential
           backoff. The carrier-loss self-heal stays as the backstop.
-        '';
-      };
-
-      minGap = lib.mkOption {
-        type = lib.types.ints.positive;
-        default = 60;
-        description = "Seconds after the first bounce before another; doubles per bounce up to wifiHealBackoff.";
-      };
-
-      holdAfter = lib.mkOption {
-        type = lib.types.ints.positive;
-        default = 300;
-        description = "Seconds a CONNECTED must last before the bounce backoff resets.";
-      };
-
-      ctrlDir = lib.mkOption {
-        type = lib.types.str;
-        default = "/run/wpa_supplicant";
-        description = ''
-          The supplicant's control socket directory. wpa_cli binds its client socket in
-          `<ctrlDir>/client`, which must exist (hosts/raspberry.nix creates it).
         '';
       };
 
@@ -634,28 +614,6 @@ in
       internal = true;
       default = announce;
       description = "The state-change announcer, exposed so checks test the deployed derivation.";
-    };
-
-    probeTimeout = lib.mkOption {
-      type = lib.types.int;
-      default = 6;
-      description = "Per-target probe timeout in seconds.";
-    };
-
-    interval = lib.mkOption {
-      type = lib.types.str;
-      default = "60s";
-      description = "How often to probe.";
-    };
-
-    failuresBeforeAction = lib.mkOption {
-      type = lib.types.int;
-      default = 3;
-      description = ''
-        Consecutive failures before the ladder starts. Three at a 60s interval
-        means a real outage acts within ~3 minutes while a single bad probe — a
-        reboot of something upstream, a transient loss — never touches routing.
-      '';
     };
   };
 
@@ -720,7 +678,7 @@ in
       wantedBy = [ "timers.target" ];
       timerConfig = {
         OnBootSec = "3min";
-        OnUnitActiveSec = cfg.interval;
+        OnUnitActiveSec = tun.interval;
         AccuracySec = "10s";
       };
     };

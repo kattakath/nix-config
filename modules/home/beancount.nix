@@ -28,6 +28,12 @@
 }:
 let
   cfg = config.local.beancount;
+  tun = {
+    # The journal the plugin builds and Fava shows, exported as BEANCOUNT_JOURNAL. The default
+    # is a path under a symlink the operator creates to the data folder, so no data path is
+    # written into this repo.
+    journal = "${config.home.homeDirectory}/.local/share/ledger/main.beancount";
+  };
   env = pkgs.python3.withPackages (
     ps:
     [
@@ -52,16 +58,6 @@ in
   options.local.beancount = {
     enable = lib.mkEnableOption "the Beancount toolchain, Fava and the Beancount language server";
 
-    journal = lib.mkOption {
-      type = lib.types.str;
-      default = "${config.home.homeDirectory}/.local/share/ledger/main.beancount";
-      description = ''
-        The journal the plugin builds and Fava shows, exported as BEANCOUNT_JOURNAL. The default
-        is a path under a symlink the operator creates to the data folder, so no data path is
-        written into this repo.
-      '';
-    };
-
     smartImporter = lib.mkOption {
       type = lib.types.bool;
       default = false;
@@ -83,7 +79,7 @@ in
     ];
     home.sessionVariables = {
       BEANCOUNT_PYTHON = "${env}/bin/python3";
-      BEANCOUNT_JOURNAL = cfg.journal;
+      BEANCOUNT_JOURNAL = tun.journal;
     };
   };
 }

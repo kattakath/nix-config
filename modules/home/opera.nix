@@ -43,6 +43,15 @@
 }:
 let
   cfg = config.local.opera;
+  tun = {
+    # Minutes of port non-use AND user idleness before auto-close.
+    remoteDebugging.autoClose.idleMinutes = 15;
+    # Close the port (relaunch Opera without CDP) the moment the last `opera-cdp exec`
+    # lease ends. Off by default (operator decision 2026-12-09): back-to-back runs would
+    # each cost a relaunch, so the port stays open after the last lease and `autoClose`
+    # closes it once nothing has used it and the user has been idle.
+    remoteDebugging.closeOnLastLease = false;
+  };
   profile = "${config.home.homeDirectory}/Library/Application Support/com.operasoftware.Opera/Default";
   static = (pkgs.formats.json { }).generate "opera-preferences.json" cfg.preferences;
 
@@ -160,8 +169,9 @@ let
 
   rd = cfg.remoteDebugging;
   opera-cdp = pkgs.callPackage ../../packages/opera-cdp.nix {
-    inherit (rd) port closeOnLastLease;
-    inherit (rd.autoClose) idleMinutes;
+    inherit (rd) port;
+    inherit (tun.remoteDebugging) closeOnLastLease;
+    inherit (tun.remoteDebugging.autoClose) idleMinutes;
     prefsFile = "${profile}/Preferences";
   };
 
@@ -255,26 +265,11 @@ in
         default = 9222;
         description = "CDP port, bound to 127.0.0.1 only. `opera-cdp exec` exports it to its child as OPERA_CDP_PORT / OPERA_CDP_URL.";
       };
-      closeOnLastLease = lib.mkOption {
-        type = lib.types.bool;
-        default = false;
-        description = ''
-          Close the port (relaunch Opera without CDP) the moment the last `opera-cdp exec`
-          lease ends. Off by default (operator decision 2026-12-09): back-to-back runs would
-          each cost a relaunch, so the port stays open after the last lease and `autoClose`
-          closes it once nothing has used it and the user has been idle.
-        '';
-      };
       autoClose = {
         enable = lib.mkEnableOption ''
           a launchd tick (every 5 min) that closes a port opened by hand with `opera-cdp on`,
           only when NO lease is live, the port has gone unused for `idleMinutes`, and the
           user has been idle (HIDIdleTime) that long'';
-        idleMinutes = lib.mkOption {
-          type = lib.types.ints.positive;
-          default = 15;
-          description = "Minutes of port non-use AND user idleness before auto-close.";
-        };
       };
     };
   };

@@ -9,7 +9,7 @@ Run the deterministic-routing betterment loop over Claude Code's own OpenTelemet
 
 ## 1. Load the log
 
-Read `~/.local/state/claude-otel/events.jsonl` (path from `local.claudeOtel.eventsFile`, default shown). If it is missing or empty, report **"no telemetry events yet"** and suggest running `nix run .#claude-otel-doctor` to confirm the collector is actually receiving from Claude Code — then stop.
+Read `~/.local/state/claude-otel/events.jsonl` (path from `tun.eventsFile` in `modules/home/claude-otel.nix`). If it is missing or empty, report **"no telemetry events yet"** and suggest running `nix run .#claude-otel-doctor` to confirm the collector is actually receiving from Claude Code — then stop.
 
 ## 2. Parse and correlate
 
