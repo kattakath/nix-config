@@ -585,7 +585,7 @@ def launchd_doctor():
 
 # Fleet daemon binaries (ps ucomm) that should only ever run as a launchd job. A short
 # allowlist, not "every process with PPID 1": most of macOS is that.
-ORPHAN_KINDS = ["wireproxy", "ollama", "cloudflared", "gitlab-runner", "tart", "Runner.Listener"]
+ORPHAN_KINDS = ["wireproxy", "sing-box", "ollama", "cloudflared", "gitlab-runner", "tart", "Runner.Listener"]
 
 
 def parse_ps(text):

@@ -1,6 +1,6 @@
 # ADR-023: `wg-egress` — Nix-declared roster, agenix role keys, render at start, flock leases
 
-**Status: ACCEPTED 2026-12-10.** The first consumers landed and were verified that day: all five
+**Status: ACCEPTED 2026-12-10; amended 2026-12-30 (§ UDP reopen).** The first consumers landed and were verified that day: all five
 lanes (`scrape-a`, `scrape-b`, `scrape-c`, `mail`, `torrent`) run from the roster with pid
 identity and egress checked, and the legacy `local.wireproxyAgents` module is removed.
 (Proposed 2026-12-10.) Agent rule: [`.claude/rules/wg-egress.md`](../.claude/rules/wg-egress.md).
@@ -62,15 +62,46 @@ A capsule, `modules/features/wg-egress/`, declares the whole egress roster under
 | Render at start | A launcher renders one conf file-to-file under the denied render directory, validates it with `wireproxy -n` (classified by **exit code only**), writes a non-secret status class, then `exec`s wireproxy. It fails closed with exit 78. Secret bytes never reach argv or the environment |
 | Leases | On-demand consumers share `S_od = maxSessions − reserve − headroom − always-on − external` slots, through `wg-lease` on util-linux `flock`. The kernel frees a lock on any exit. `cooldownSeconds = 180` until gate M-DEV measures the provider's linger. **Built 2026-12-10, no on-demand consumer yet** (mail stays always-on until its plugin calls `wg-lease`). The strict pair lock is on `<role>@<sN>`, not a host hash: A8 already makes a label the one name of its host |
 | `pairSharing` | **`false`** (strict, from T5): one live peer per (role, server). It is one boolean; flipping it to `true` relaxes only the pair assertions |
-| qBittorrent | **Option B, implemented 2026-12-10:** a roster `socks5` listener on role `torrent`; the app's proxy is 127.0.0.1 on that port, auth off. No provider proxy credential, so no ini credential writer and no credential drift checker. The old credential is gone: the login Keychain holds no `qbittorrent:*` item (checked by name 2026-12-29); revoking the provider-side proxy login is the operator's. fleet-doctor § E15 watches the settings against the roster's port |
+| qBittorrent | **Option B, implemented 2026-12-10; engine swapped to sing-box 2026-12-30** (§ UDP reopen): a roster `socks5-udp` listener on role `torrent`; the app's proxy is 127.0.0.1 on that port, auth off. No provider proxy credential, so no ini credential writer and no credential drift checker. The old credential is gone: the login Keychain holds no `qbittorrent:*` item (checked by name 2026-12-29); revoking the provider-side proxy login is the operator's. fleet-doctor § E15 watches the settings against the roster's port |
 
 - **Flip criterion for `pairSharing`:** gate M-T5b. Re-run T5 with at least 10 rounds and
   reach parity with the control arm. Nothing else flips it.
-- **qBittorrent and UDP:** wireproxy's SOCKS5 is CONNECT-only (UDP is on its upstream TODO),
-  so option B carries TCP only. DHT, uTP and UDP trackers are lost. Option A (the provider's
-  SOCKS5 relay through a tunnelled TCP forward) would not do better: libtorrent sends proxied
-  UDP from the host's own socket, outside the tunnel. So DHT, PeX and LSD are off. Residual:
-  the app keeps one UDP listen socket open, which E15 does not check.
+- **qBittorrent and UDP (2026-12-10):** wireproxy's SOCKS5 is CONNECT-only (UDP is on its
+  upstream TODO), so option B carried TCP only, and DHT, uTP and UDP trackers were lost. Option A
+  (the provider's SOCKS5 relay through a tunnelled TCP forward) would not do better: the relay
+  is remote, so the proxied UDP leaves the host's own socket outside the tunnel.
+
+## UDP reopen (2026-12-30): the `socks5-udp` kind
+
+The reopen trigger in § Rejected fired: the operator wanted UDP trackers, DHT and PeX behind
+the VPN. Every `udp://` tracker read "Permission denied", which is libtorrent 2.1.3's
+`permission_denied` from `udp_socket::send` while no SOCKS5 UDP association is up.
+
+- **Decision:** a new listener kind, `socks5-udp`. The same launcher renders a sing-box JSON
+  (userspace WireGuard, gVisor; no utun, no root), checks it with `sing-box check` (exit code
+  only) and execs `sing-box run`. The relay is on **loopback**, so the datagrams enter the
+  tunnel; this is what option A lacked. The torrent consumer keeps its role, server and port,
+  so the budget, the pair assertions and the app's proxy settings did not change.
+- **Fail-closed is libtorrent's** (source-read, `udp_socket.cpp` v2.1.3): with a proxy set, a
+  datagram is wrapped or refused, never sent direct, and unwrapped inbound is dropped while
+  peers and trackers are both proxied.
+
+| Test (qBittorrent 5.3.1, pid-scoped pktap capture) | Result | Tag |
+|---|---|---|
+| sing-box 1.14.8 UDP ASSOCIATE, loopback echo | relay on loopback, round trip ok | MEASURED |
+| STUN through the lane, 3 rounds | UDP exit = TCP exit, both ≠ direct exit, 3/3 | MEASURED |
+| DHT and PeX on, 90 s | en0 **0** packets; loopback 357,232 (356,663 UDP) | MEASURED |
+| lane booted out about 28 s, 75 s window | **0** non-loopback packets, any interface | MEASURED |
+| app startup (capture started before launch), 100 s | **0** non-loopback packets, any interface | MEASURED |
+
+- **Instrument trap:** pktap's `proc=` matches the 16-character kernel name (`.qbittorrent-wra`,
+  the Nix wrapper). A shorter name matched a few hundred packets and hid the DHT traffic, and an
+  empty `pgrep` makes `lsof -p ""` list every process. Check the name with `ps -o ucomm=`.
+- **Rejected at the reopen:** WireGuard.app plus interface binding (a whole-Mac tunnel against
+  the no-`wg` posture, a Linux-builder blackhole, an unstable utunN); onetun (fixed forwards
+  only, so no DHT); mihomo (sing-box passed first, and runs one process per lane).
+- **Still off:** LSD (LAN multicast, which no proxy carries) and port mapping. fleet-doctor § E15
+  allows DHT and PeX only while the torrent kind is `socks5-udp`.
 - **Accepted risk:** the loopback listeners are unauthenticated. Any process of the same user
   can use them. That matches the threat model of a single-user Mac.
 
@@ -84,8 +115,8 @@ A capsule, `modules/features/wg-egress/`, declares the whole egress roster under
 | `PrivateKey` from an environment variable | `ps eww` shows it to any same-user process (MEASURED) |
 | a whole-conf `.age` | it hides DNS and the endpoint from eval |
 | a sharing mode with a peers-per-pair cap | T5 refuted it |
-| mihomo (nixpkgs 1.19.34) now | one process for every lane loses per-consumer crash release, and the key sits in YAML. **Reopen** at the first need for UDP in the tunnel, or above about 6 concurrent consumers |
-| sing-box (nixpkgs 1.14.5), onetun (nixpkgs 0.3.10) | **Unexamined.** Same reopen trigger as mihomo |
+| mihomo (nixpkgs 1.19.34) now | one process for every lane loses per-consumer crash release, and the key sits in YAML. **Reopen** above about 6 concurrent consumers (the UDP trigger fired 2026-12-30 and chose sing-box) |
+| sing-box for every lane; onetun (nixpkgs 0.3.10) | sing-box is **adopted for `socks5-udp` only** (§ UDP reopen); the TCP lanes keep wireproxy, which is measured. onetun forwards fixed ports only |
 | nix-darwin `services.wg-quick` | whole-Mac interfaces through the `wg` CLI, against `hosts/macos.nix`'s no-`wg` posture |
 | vopono | Linux-only (`meta.platforms`) |
 | consul, Vault, Kubernetes leases | a server for a one-host problem |

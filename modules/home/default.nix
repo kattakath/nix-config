@@ -705,9 +705,10 @@ in
   # (decision D-B, option B, ADR-023 in docs/wireproxy-bind-adr.md): the wg-egress
   # roster's `torrent` consumer, a loopback SOCKS5 listener inside WireGuard, with no
   # credential (auth off). Set in the app's own ini, which the app rewrites, so it is
-  # not declared here. The lane is CONNECT-only (wireproxy has no SOCKS5 UDP), so DHT,
-  # PeX and LSD are off and every proxy profile is on. Watched against the roster's
-  # port by /fleet-doctor § E15 (FD-E15-qbittorrent-unproxied).
+  # not declared here. The lane is `socks5-udp` (sing-box: UDP ASSOCIATE in the tunnel),
+  # so DHT and PeX are on, LSD and port mapping are off, every proxy profile is on and
+  # trackers come from AdditionalTrackersURL. Watched against the roster's port and
+  # kind by /fleet-doctor § E15 (FD-E15-qbittorrent-unproxied).
   # From nixpkgs, NOT the cask: Homebrew DISABLED `qbittorrent` on 2026-09-01
   # (fails Gatekeeper), so `brew bundle` errors on it. Planted like the bundle
   # above rather than via home.packages, because linkApps' "Home Manager Apps"

@@ -26,7 +26,8 @@ Scope: modules/features/wg-egress/**, secrets/wg-*.age, hosts/macos.nix local.wg
   second launcher: out-of-band spawns bypass the session budget.
 - Budgets and `pairSharing` are evidence-backed: change maxSessions, maxKeys or reserve
   only with a dated source, and flip `pairSharing` only on a re-run T5.
-- qBittorrent's roster lane is option B: a `socks5` listener on role `torrent`. Never
-  store the provider's proxy credential, nor build an ini writer or drift checker for it.
+- qBittorrent's roster lane is option B: a `socks5-udp` listener (sing-box) on role
+  `torrent`. Never store the provider's proxy credential, nor build an ini writer or drift
+  checker for it. `sing-box check`, like `wireproxy -n`, is classified by exit code only.
 
 Why: docs/wireproxy-bind-adr.md (ADR-023).

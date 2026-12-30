@@ -773,9 +773,11 @@ the temp dir, Spotlight's index, or Drive's version history).
 ### E15. qBittorrent not on the torrent lane (macos) — `FD-E15-qbittorrent-unproxied`
 
 Decision D-B, option B (ADR-023, `docs/wireproxy-bind-adr.md`): qBittorrent's only egress is the
-wg-egress roster's `torrent` consumer, a loopback `socks5` listener inside WireGuard. No
-provider proxy credential exists anywhere (`.claude/rules/wg-egress.md`). wireproxy's SOCKS5 is
-CONNECT-only, so DHT, PeX and LSD are off: they would go out direct or not at all. The settings
+wg-egress roster's `torrent` consumer, a loopback SOCKS5 listener inside WireGuard. No
+provider proxy credential exists anywhere (`.claude/rules/wg-egress.md`). DHT and PeX are
+allowed only while that listener's kind is `socks5-udp` (sing-box: UDP ASSOCIATE in the tunnel);
+on a CONNECT-only `socks5` lane they would go out direct or not at all. LSD is always off: it is
+LAN multicast, which no proxy carries. The settings
 live in the app's own ini, which the app rewrites, so Nix cannot own them
 (`modules/home/default.nix`, beside the qBittorrent entry); this step watches them. Key names are
 qBittorrent 5.3.1's own (`proxyconfigurationmanager.cpp`, `preferences.cpp`, `sessionimpl.cpp`,
@@ -790,9 +792,11 @@ ini=${QBITTORRENT_INI:-$HOME/.config/qBittorrent/qBittorrent.ini}
 [ -r "$ini" ] || { echo "skipped: no qBittorrent.ini"; exit 0; }
 # The roster's torrent port, narrowed at eval: one int, never the attrset.
 if [ -n "${WG_ROSTER_JSON:-}" ]; then
-  want=$(printf '%s' "$WG_ROSTER_JSON" | jq -r '.consumers.torrent.port // empty'); src=WG_ROSTER_JSON
+  want=$(printf '%s' "$WG_ROSTER_JSON" | jq -r '.consumers.torrent.port // empty')
+  kind=$(printf '%s' "$WG_ROSTER_JSON" | jq -r '.consumers.torrent.kind // empty'); src=WG_ROSTER_JSON
 else
   want=$(nix eval "$snap#darwinConfigurations.macos.config.local.wgEgress.consumers.torrent.listener.port" 2>/dev/null) || want=""
+  kind=$(nix eval --raw "$snap#darwinConfigurations.macos.config.local.wgEgress.consumers.torrent.listener.kind" 2>/dev/null) || kind=""
   src="the macos roster"
 fi
 # One section's key; the names hold a literal backslash, so the key goes in through ENVIRON.
@@ -815,8 +819,11 @@ esac
 [ "$(kv BitTorrent 'Session\ProxyPeerConnections')" = true ] || echo "PEERS-NOT-PROXIED"
 [ "$(kv Network 'Proxy\HostnameLookupEnabled')" = true ]     || echo "LOCAL-DNS"
 [ "$(kv Network 'PortForwardingEnabled')" = false ]          || echo "PORT-MAPPING-ON"
-[ "$(kv BitTorrent 'Session\DHTEnabled')" = false ]          || echo "DHT-ON"
-[ "$(kv BitTorrent 'Session\PeXEnabled')" = false ]          || echo "PEX-ON"
+echo "torrent lane kind: ${kind:-unread} (from $src)"
+if [ "$kind" != socks5-udp ]; then   # unread counts as CONNECT-only: fail safe
+  [ "$(kv BitTorrent 'Session\DHTEnabled')" = false ]        || echo "DHT-ON"
+  [ "$(kv BitTorrent 'Session\PeXEnabled')" = false ]        || echo "PEX-ON"
+fi
 [ "$(kv BitTorrent 'Session\LSDEnabled')" = false ]          || echo "LSD-ON"
 [ "$(kv BitTorrent 'Session\AnonymousModeEnabled')" = true ] || echo "ANONYMOUS-MODE-OFF"
 for k in 'Proxy\Username' 'Proxy\Password'; do
@@ -834,14 +841,16 @@ consumer). No finding line is a pass. Each class is a finding:
 | `BT-`, `MISC-`, `RSS-NOT-PROXIED`, `PEERS-NOT-PROXIED` | that traffic class bypasses the proxy, from the home IP |
 | `LOCAL-DNS` | hostnames resolve locally, leaking the names looked up |
 | `PORT-MAPPING-ON` | UPnP/NAT-PMP asks the home router to open a port (absent defaults to on) |
-| `DHT-ON`, `PEX-ON`, `LSD-ON` | UDP or LAN discovery the CONNECT-only lane cannot carry (absent defaults to on) |
+| `DHT-ON`, `PEX-ON` | UDP discovery on a lane that cannot carry it: the torrent kind is not `socks5-udp`, or did not evaluate (absent defaults to on) |
+| `LSD-ON` | LAN multicast discovery, which no proxy carries (absent defaults to on) |
 | `ANONYMOUS-MODE-OFF` | the client advertises its identity to peers and trackers |
 | `AUTH-ON`, `CREDENTIAL-KEY-PRESENT` | option B has no credential; a stored username or password key is one at rest |
 
 The remedy is the operator's, in the app (Settings → Connection and BitTorrent), never a hand
 edit of the ini while the app runs: it rewrites the file on exit. **Scope:** whether the
 settings are set, not whether the lane answers (E19's `PORT-DOWN` covers the listener), and
-not the app's own UDP listen socket, which stays open with DHT, PeX and LSD off.
+not the app's own UDP listen socket. libtorrent 2.1.3 drops unwrapped datagrams on it while every
+class is proxied, and refuses to send UDP while no SOCKS5 association is up (`udp_socket.cpp`).
 
 ### E16. AirPlay listener and screen-lock grace (macos) — `FD-E16-airplay-listener`, `FD-E16-screenlock-grace`
 
@@ -940,12 +949,13 @@ else
 fi
 budget=$(printf '%s' "$r" | jq '.account.maxSessions - .account.reserve')
 echo "budget: $budget (maxSessions - reserve, from $src)"
-# Sessions: every live wireproxy, plus WireGuard.app's CONNECTED tunnels. Supervised means
+# Sessions: every live lane engine (wireproxy, or sing-box for socks5-udp), plus
+# WireGuard.app's CONNECTED tunnels. Supervised means
 # launchd holds the pid (a pid in `launchctl list`, so a `nohup` orphan re-parented to
 # launchd still fails) or a wg-lease process is its parent.
 lpids=$(launchctl list | awk 'NR > 1 && $1 ~ /^[0-9]+$/ { print $1 }')
 [ -n "$lpids" ] || { echo "skipped: launchctl list read no pid"; exit 0; }
-wp=$(ps -axo pid=,ppid=,comm= | awk '$3 ~ /(^|\/)wireproxy$/ { print $1, $2 }')
+wp=$(ps -axo pid=,ppid=,comm= | awk '$3 ~ /(^|\/)(wireproxy|sing-box)$/ { print $1, $2 }')
 agents=0 leased=0 loose=0
 while read -r pid ppid; do
   [ -n "$pid" ] || continue
@@ -967,10 +977,10 @@ if [ -d "$sd" ]; then
   echo "state dirs: $(find "$sd" -type d | grep -c '')"
   find "$sd" -type d ! -perm 700 -exec /usr/bin/stat -f 'DIR-MODE %Lp: %N' {} \; | sed "s#$HOME#~#"   # BSD stat
 else echo "state dirs: 0 (absent)"; fi
-# Ports: roster listener ports against wireproxy's own TCP listeners (port numbers only).
+# Ports: roster listener ports against the engines' own TCP listeners (port numbers only).
 if [ "$(printf '%s' "$r" | jq .enable)" = true ]; then
   want=$(printf '%s' "$r" | jq -r '.consumers | to_entries[] | "\(.value.port) \(.key) \(.value.mode)"')
-  have=$(/usr/sbin/lsof -nP -a -c wireproxy -iTCP -sTCP:LISTEN -Fn 2>/dev/null \
+  have=$(/usr/sbin/lsof -nP -a -c wireproxy -c sing-box -iTCP -sTCP:LISTEN -Fn 2>/dev/null \
     | sed -n 's/^n.*:\([0-9][0-9]*\)$/\1/p' | sort -u)
   echo "roster listeners: $(printf '%s\n' "$want" | grep -c .)"
   printf '%s\n' "$want" | grep . | while read -r port name mode; do
