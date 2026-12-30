@@ -38,6 +38,12 @@
 #
 # ROLLBACK: set `launcher.name = null` (the default) and the daemon goes back to
 # upstream's `sh -c` shape. Stale launcher files are pruned on the next activation.
+#
+# SINGLE POINT OF FAILURE. Only activation writes /usr/local/libexec/nix-launchd; boot never
+# reinstalls it.
+# Once nix-daemon and activate-system run through it (phase 2), losing that directory
+# means no Nix daemon and no /run/current-system after the next boot. Recovery runs
+# without either: `sudo /nix/var/nix/profiles/system/activate` reinstalls it.
 {
   config,
   lib,
@@ -87,51 +93,61 @@ in
     );
   };
 
-  config = lib.mkIf (named != { }) {
-    assertions =
-      lib.mapAttrsToList (n: d: {
-        assertion = d.command != "";
-        message = "launchd.daemons.${n}.launcher.name is set but the daemon has no `command`; the launcher only wraps `command`.";
-      }) named
-      ++ lib.mapAttrsToList (n: d: {
-        assertion = lib.head d.serviceConfig.ProgramArguments == "${dir}/${d.launcher.name}";
-        message = "launchd.daemons.${n}: ProgramArguments[0] is not its launcher; something else overrides it.";
-      }) named
-      ++ [
-        {
-          assertion = lib.length names == lib.length (lib.unique names);
-          message = "launchd.daemons: two daemons share a launcher.name (${toString names}).";
-        }
-      ];
+  config = lib.mkMerge [
+    # UPSTREAM UNITS (phase 2). Each name is gated on upstream's own enable flag:
+    # an ungated `launcher.name` would create a command-less daemon where upstream
+    # left it out. Set here, not in modules/darwin/nix.nix, because only a host that
+    # imports this module has the option. Kept OUT of the `named != { }` mkIf below,
+    # which reads launchd.daemons and would recurse.
+    {
+      launchd.daemons.nh-clean.launcher.name = lib.mkIf config.programs.nh.clean.enable "nix-nh-clean";
+    }
+    (lib.mkIf (named != { }) {
+      assertions =
+        lib.mapAttrsToList (n: d: {
+          assertion = d.command != "";
+          message = "launchd.daemons.${n}.launcher.name is set but the daemon has no `command`; the launcher only wraps `command`.";
+        }) named
+        ++ lib.mapAttrsToList (n: d: {
+          assertion = lib.head d.serviceConfig.ProgramArguments == "${dir}/${d.launcher.name}";
+          message = "launchd.daemons.${n}: ProgramArguments[0] is not its launcher; something else overrides it.";
+        }) named
+        ++ [
+          {
+            assertion = lib.length names == lib.length (lib.unique names);
+            message = "launchd.daemons: two daemons share a launcher.name (${toString names}).";
+          }
+        ];
 
-    # extraActivation runs BEFORE the launchd step (pinned nix-darwin
-    # modules/system/activation-scripts.nix), so a launcher exists before its plist
-    # loads. Atomic: write .new, then rename over the old file.
-    system.activationScripts.extraActivation.text = lib.mkAfter ''
-      echo "installing named launchd launchers in ${dir}..." >&2
-      /usr/bin/install -d -m 0755 -o root -g wheel ${dir}
-      for n in ${lib.escapeShellArgs names}; do
-        /bin/cp ${trampoline} "${dir}/.$n.new"
-        /usr/sbin/chown root:wheel "${dir}/.$n.new"
-        /bin/chmod 0555 "${dir}/.$n.new"
-        /bin/mv -f "${dir}/.$n.new" "${dir}/$n"
-        if [ ! -x "${dir}/$n" ]; then
-          echo "error: launcher ${dir}/$n is missing or not executable" >&2
-          exit 1
-        fi
-      done
-    '';
+      # extraActivation runs BEFORE the launchd step (pinned nix-darwin
+      # modules/system/activation-scripts.nix), so a launcher exists before its plist
+      # loads. Atomic: write .new, then rename over the old file.
+      system.activationScripts.extraActivation.text = lib.mkAfter ''
+        echo "installing named launchd launchers in ${dir}..." >&2
+        /usr/bin/install -d -m 0755 -o root -g wheel ${dir}
+        for n in ${lib.escapeShellArgs names}; do
+          /bin/cp ${trampoline} "${dir}/.$n.new"
+          /usr/sbin/chown root:wheel "${dir}/.$n.new"
+          /bin/chmod 0555 "${dir}/.$n.new"
+          /bin/mv -f "${dir}/.$n.new" "${dir}/$n"
+          if [ ! -x "${dir}/$n" ]; then
+            echo "error: launcher ${dir}/$n is missing or not executable" >&2
+            exit 1
+          fi
+        done
+      '';
 
-    # Prune AFTER the launchd step has unloaded any retired plist.
-    system.activationScripts.postActivation.text = lib.mkAfter ''
-      keep=" ${toString names} "
-      for f in ${dir}/*; do
-        [ -f "$f" ] || continue
-        case "$keep" in
-          *" $(/usr/bin/basename "$f") "*) ;;
-          *) echo "removing retired launchd launcher $f" >&2; /bin/rm -f "$f" ;;
-        esac
-      done
-    '';
-  };
+      # Prune AFTER the launchd step has unloaded any retired plist.
+      system.activationScripts.postActivation.text = lib.mkAfter ''
+        keep=" ${toString names} "
+        for f in ${dir}/*; do
+          [ -f "$f" ] || continue
+          case "$keep" in
+            *" $(/usr/bin/basename "$f") "*) ;;
+            *) echo "removing retired launchd launcher $f" >&2; /bin/rm -f "$f" ;;
+          esac
+        done
+      '';
+    })
+  ];
 }
