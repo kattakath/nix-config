@@ -47,14 +47,26 @@ let
 
   qbtAdd = "http://127.0.0.1:${toString config.local.torrentStack.webuiPort}/api/v2/torrents/add";
 
+  # qbittorrent-nox 5.3.1 answers torrents/add with JSON ({"success_count":1,...}, measured);
+  # older releases answer "Ok.". Either counts; anything else is a refusal.
+  qbtAdded = ''
+    added() {
+      case "$1" in
+        Ok. | *'"success_count":'[1-9]* | *'"pending_count":'[1-9]*) return 0 ;;
+      esac
+      return 1
+    }
+  '';
+
   magnetHandler = pkgs.writeShellApplication {
     name = "url-router-magnet";
     runtimeInputs = [ pkgs.curl ];
     text = ''
+      ${qbtAdded}
       # --data-urlencode carries the URL as one form field; qbittorrent-nox is loopback
       # with localhost auth bypass (modules/home/torrent-stack.nix).
       resp=$(curl --noproxy '*' -fsS --max-time 20 --data-urlencode "urls=$1" ${qbtAdd}) || resp=""
-      if [ "$resp" = "Ok." ]; then ${lib.getExe notify} "Magnet added to qBittorrent"; else ${lib.getExe notify} "qBittorrent refused the magnet link"; exit 1; fi
+      if added "$resp"; then ${lib.getExe notify} "Magnet added to qBittorrent"; else ${lib.getExe notify} "qBittorrent refused the magnet link"; exit 1; fi
     '';
   };
 
@@ -62,9 +74,10 @@ let
     name = "url-router-torrent-file";
     runtimeInputs = [ pkgs.curl ];
     text = ''
+      ${qbtAdded}
       # The bytes go on stdin: a path given to -F is parsed for ';' and ','.
       resp=$(curl --noproxy '*' -fsS --max-time 30 -F 'torrents=@-;filename=upload.torrent' ${qbtAdd} < "$1") || resp=""
-      if [ "$resp" = "Ok." ]; then ${lib.getExe notify} "Torrent file added to qBittorrent"; else ${lib.getExe notify} "qBittorrent refused the torrent file"; exit 1; fi
+      if added "$resp"; then ${lib.getExe notify} "Torrent file added to qBittorrent"; else ${lib.getExe notify} "qBittorrent refused the torrent file"; exit 1; fi
     '';
   };
 
@@ -111,7 +124,7 @@ let
   fileCase = lib.concatStrings (
     lib.mapAttrsToList (ext: f: ''
       ${ext})
-        [ -f "$arg" ] && [ "$(stat -f %z "$arg")" -le ${toString f.maxBytes} ] || refuse "$ext" "not a regular file under ${toString f.maxBytes} bytes"
+        [ -f "$arg" ] && [ "$(stat -c %s -- "$arg")" -le ${toString f.maxBytes} ] || refuse "$ext" "not a regular file under ${toString f.maxBytes} bytes"
         log "$ext" dispatched
         exec ${f.command} "$arg"
         ;;
@@ -120,6 +133,12 @@ let
 
   dispatcher = pkgs.writeShellApplication {
     name = "url-router-dispatch";
+    # Pinned, not inherited: launchd's PATH puts the Nix profile first, so `stat` was GNU
+    # and BSD `stat -f %z` failed (measured: every .torrent refused).
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.gnugrep
+    ];
     text = ''
       arg=''${1:-}
       log() { printf '%s %s %s\n' "$(date '+%F %T')" "$1" "$2" >> ${lib.escapeShellArg logFile}; }
