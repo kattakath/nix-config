@@ -196,7 +196,13 @@ Smaller, single-purpose CLIs:
   `asb-<name>` launcher's pre-exec gate (header of the `.sh`); `checks.<system>.asb-base-gate-fixture`.
 - **`asb-host.nix`** (+ `.sh`, `-test.sh`) — `asb-host run`, the launcher's host side: supervises
   the sandbox, then leak-gates and pushes the worker's branch as `asb/<job id>` and opens its PR
-  (W4 Route B; header of the `.sh`); `checks.<system>.asb-host-fixture`.
+  (W4 Route B; header of the `.sh`); `checks.<system>.asb-host-fixture`. Exit 65 = a gate
+  refused, 66 = a fetch/push/PR step failed, **75 = `token_expired`** (a failed run that outlived
+  the 1 h App token; the hub resumes once with `--job <id> --continue`). Under `--json-schema`
+  the host holds the worker's stdout and fills `.structured_output.pr_url` (and `status`) into
+  its one result object. `asb-host prune <jobs-dir> <github-url> [days]` deletes a job clone
+  untouched for `days` (default 7) only when its tree is clean and every commit is on a remote
+  ref or under GitHub's `asb/<job id>` tip.
 - **`git-tidy.nix`** — `git-tidy [gh-poi flags]`: refuses a dirty tree, switches to the
   default branch, fast-forwards it (never resets a diverged one), then runs nixpkgs `gh-poi`,
   which deletes branches whose GitHub PR MERGED — squash merges included — plus their clean,
