@@ -8,12 +8,11 @@ name: update-flake-lock
 #
 # EXCEPT the third-party pins (every root `marketplace-*` and `agent-skills-*` input, and
 # every non-fleet input pinned to a ref such as a release tag, found by `scan`). The motto pins a third-party ref "reviewed, bumped by PR", so those get their
-# OWN bump PR from the `marketplaces` job, which calls DeterminateSystems/update-flake-lock
-# directly (its action pins are this file's own, not the reusable's) and has NO land step.
-# Nothing else arms it either: auto-merge.yml arms only the operator's PRs, and this one
-# is the CI App's. It waits for a human merge. The reusable at the ref `lockfile` pins
-# cannot do this itself: it has no include list and its land step has no off switch, so
-# `lockfile` excludes the same list instead.
+# OWN bump PR from the `marketplaces` job: a second call to the same reusable at the same
+# ref (so the action pins live once, there), with `inputs-include` = that list, its own
+# branch, and `land: false`. Nothing else arms it either: auto-merge.yml arms only the
+# operator's PRs, and this one is the CI App's. It waits for a human merge. `lockfile`
+# excludes the same list. `inputs-include` EMPTY means every input, hence the `if:`.
 
 on:
   schedule:
@@ -61,41 +60,17 @@ jobs:
   marketplaces:
     needs: scan
     if: needs.scan.outputs.marketplaces != ''
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      # The App token, so nix-ci (and its `gate`) runs on the PR; GITHUB_TOKEN would not.
-      # create-github-app-token >= v3.5.0 makes private-key optional and falls back to OIDC
-      # when it is empty; a job granting id-token: write would then mint a token with no key.
-      - name: Fail closed on a missing App key
-        env:
-          KEY: ${{ secrets.CI_BOT_APP_PRIVATE_KEY }}
-        run: test -n "$KEY" || { echo "::error::CI_BOT_APP_PRIVATE_KEY is empty"; exit 1; }
-      - id: app-token
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          client-id: ${{ vars.CI_BOT_CLIENT_ID }}
-          private-key: ${{ secrets.CI_BOT_APP_PRIVATE_KEY }}
-          permission-contents: write
-          permission-pull-requests: write
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          token: ${{ steps.app-token.outputs.token }}
-          persist-credentials: false
-      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
-        with:
-          extra_nix_config: |
-            experimental-features = nix-command flakes
-            access-tokens = github.com=${{ steps.app-token.outputs.token }}
+    uses: kattakath/.github/.github/workflows/update-flake-lock.yml@5c5b7368944b39c33eca0ef16773f1cb453f3927 # v1.5.0
+    with:
+      client-id: ${{ vars.CI_BOT_CLIENT_ID }}
+      inputs-include: "${{ needs.scan.outputs.marketplaces }}"
       # Its own branch: the default one is the `lockfile` job's PR.
-      - uses: DeterminateSystems/update-flake-lock@da03c0f078bc4b2c37ee4f7e072d34bf8f188bb3 # v29
-        with:
-          inputs: ${{ needs.scan.outputs.marketplaces }}
-          token: ${{ steps.app-token.outputs.token }}
-          branch: update-flake-lock-marketplaces
-          pr-title: "darwinConfigurations: bump third-party marketplace pins (human review, not auto-merged)"
-          commit-msg: "darwinConfigurations: bump third-party marketplace pins"
-          pr-labels: dependencies
+      branch: update-flake-lock-marketplaces
+      land: false
+      pr-title: "darwinConfigurations: bump third-party marketplace pins (human review, not auto-merged)"
+      commit-msg: "darwinConfigurations: bump third-party marketplace pins"
+    secrets:
+      app-private-key: ${{ secrets.CI_BOT_APP_PRIVATE_KEY }}
 
   # grok's vendor drift, REPORT ONLY. The weekly bump cannot move grok past what nixpkgs
   # ships, and xAI's stable channel (https://x.ai/cli/stable, the endpoint nixpkgs' own
@@ -200,7 +175,7 @@ jobs:
 
   lockfile:
     needs: scan
-    uses: kattakath/.github/.github/workflows/update-flake-lock.yml@7a1872e4b244b0b47fbe032c89cdef7536e5d203 # v1.4.2
+    uses: kattakath/.github/.github/workflows/update-flake-lock.yml@5c5b7368944b39c33eca0ef16773f1cb453f3927 # v1.5.0
     with:
       client-id: ${{ vars.CI_BOT_CLIENT_ID }}
       # Held back: scan's list (the `marketplaces` job's human-review PR). nixos-hardware
