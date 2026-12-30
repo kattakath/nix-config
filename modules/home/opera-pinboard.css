@@ -70,20 +70,15 @@ html {
   --pb-btn-gap: var(--tw-chrome-pad);
   --pb-thumb-aspect: 582 / 341; /* a board thumbnail as the service stores it (all five measured 582x341, 2026-12-22) */
 }
-/* at most 3 columns on both pages (operator, 2026-12-22: bigger tiles over sharper ones): 3 from 900px, 2 from
-   600px, 1 below. At a 1452px window (DPR 2) that is ~1.4x upscale for a median 640x360 pin thumbnail and ~1.6x
-   for a 582x341 board thumbnail (4 columns were ~1.1x and ~1.2x). */
+/* at most 2 columns on both pages (operator, 2026-12-30: bigger cards): 2 from 600px, 1 below. Derived for a 1452px
+   window (DPR 2): ~2.1x upscale for a median 640x360 pin thumbnail (a board's 1342px wall / 2) and ~2.4x for a
+   582x341 board thumbnail (3 columns were ~1.4x and ~1.6x; 4 were ~1.1x and ~1.2x). */
 html {
   --tw-cols: 1;
 }
 @media (min-width: 600px) {
   html {
     --tw-cols: 2;
-  }
-}
-@media (min-width: 900px) {
-  html {
-    --tw-cols: 3;
   }
 }
 
