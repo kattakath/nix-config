@@ -278,11 +278,11 @@
     "marketplace-context7": {
       "flake": false,
       "locked": {
-        "lastModified": 1798468498,
-        "narHash": "sha256-TYta0R9PkLW68vhl0dx+bnUCAaMltd4DD44wwfkgwmQ=",
+        "lastModified": 1798537543,
+        "narHash": "sha256-SvXMA6U1bScqwt/O8kNcz6n0OvnZaJ8b3oL63KRpY3s=",
         "owner": "upstash",
         "repo": "context7",
-        "rev": "b7915d6cb5a7862d889c4b28b25bc2051ad3ea83",
+        "rev": "65ac339ddf799c02914a36870121e204a86fdd76",
         "type": "github"
       },
       "original": {
