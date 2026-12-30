@@ -80,5 +80,5 @@ their own top-level section below:
 - **`modules/features/<name>/`** — the CAPSULES (absorbed satellite flakes plus in-tree-born
   ones; the list lives in engine.md). A capsule
   is entered **only** through its `flake-module.nix` and **may not reach outside its own
-  directory**. → [§ `modules/features/`](map/engine.md#modulesfeatures--the-seven-capsules)
+  directory**. → [§ `modules/features/`](map/engine.md#modulesfeatures--the-eight-capsules)
 

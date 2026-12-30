@@ -277,7 +277,7 @@ Smaller, single-purpose CLIs:
 - **Documented with their consumer, not here:** `keychain-mcp.nix` (the MCP launcher factory — [`modules-home.md`](modules-home.md)
   § `plugin-mcp.nix`); and `rogers-gw.nix` (the
   inspection-only gateway CLI) and `launchd-doctor.nix` (the launchd runtime health check),
-  both in [`modules-darwin.md`](modules-darwin.md); and `macos-drift.nix` (fleet-doctor
+  both in [`modules-darwin.md`](modules-darwin.md); and `macos-drift.nix` (`nix run .#macos-drift`: fleet-doctor
   E23/E24's no-privilege checks, also run by fleet-gauges; its docstring), in the fleet-doctor
   skill § E22–E24; and `doctor-report.nix` (the doctors'
   output validator, and `weekly`, a report-only diff of both doctors' latest runs, [`engine.md`](engine.md) § `doctors.nix`;

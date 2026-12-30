@@ -65,8 +65,8 @@ Three facts, each already true in this tree, set the problem:
    `identity.nix` in Phase 3, with the single-lever offboarding property written down in
    `docs/identity-and-offboarding.md` (shipped in Phase 1).
 7. **The engine/operator seam is made visible, not enforced:** a grep-able
-   `# OPERATOR-ONLY …` marker on every operator-specific block (28 markers across 8 files,
-   Phase 1).
+   `# OPERATOR-ONLY …` marker on every operator-specific block (Phase 1;
+   `git grep -n '# OPERATOR-ONLY'` lists them).
 
 ## 3. Consequences
 
