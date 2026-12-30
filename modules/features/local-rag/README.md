@@ -49,11 +49,12 @@ imports it **unconditionally** and enables the postgres half on `macos` only:
 local.rag.pgvector.enable = isMacosHost;
 ```
 
-`local.rag.ollama.enable` (the per-user pull agent) stays off on `macos`: the
-machine-wide `local.ollamaDaemon.pullMissing` pulls the embed model there, and
-`modules/home/default.nix` asserts the daemon's `models` list carries it.
+`local.rag.ollama` is options only (the embed model's name and dimension): the
+machine-wide `local.ollamaDaemon.pullMissing` pulls the embed model, and
+`modules/home/default.nix` asserts the daemon's `models` list carries it. Its old
+per-user pull agent retired 2026-12-30.
 
-Both modules gate their own `config` on `enable && isDarwin`, so the import is a
+`local.rag.pgvector` gates its `config` on `enable && isDarwin`, so the import is a
 clean no-op on `raspberry`/`nixos`. Separately, `checks.<system>.local-rag-inert`
 proves an unset switch is inert, `home.packages` included. There is
 deliberately **no** third `programs.localRag.enable` wrapping them (ADR-002 §4:

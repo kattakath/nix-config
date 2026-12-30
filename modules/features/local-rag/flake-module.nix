@@ -24,10 +24,10 @@
 # so no `-packages` check is invented to look symmetrical (ADR-002 §7.4).
 #
 # NO `programs.localRag.enable`. ADR-002 §4 names a wrapping third switch as
-# "the two-switch regression the brief forbids": `local.rag.ollama.enable` and
-# `local.rag.pgvector.enable` each gate their own config, and a consumer that wants only
-# the embedding half must keep being able to say so. `./checks/…`'s `inert` check keeps
-# that design honest.
+# "the two-switch regression the brief forbids". `local.rag.pgvector.enable` gates its own
+# config; `local.rag.ollama` is options only since its pull agent retired (2026-12-30), so a
+# consumer wanting only the embedding data still just imports it. `./checks/…`'s `inert`
+# check keeps that design honest.
 #
 # ---- WHY THE RAW SEAM AND NOT `flake.modules.homeManager.local-rag` ---------
 # `flake.modules`' `deferredModule` wraps each definition in `imports`, which for

@@ -36,11 +36,10 @@ let
       ++ modules;
     };
 
-  # Both services ON — the satellite's own fixture.
+  # The postgres half ON (the embedding half has no switch) — the satellite's own fixture.
   hm = mkHm [
     module
     {
-      local.rag.ollama.enable = true;
       local.rag.pgvector.enable = true;
     }
   ];
@@ -57,9 +56,9 @@ let
   pkgNames = c: pkgs.lib.concatStringsSep " " (map (p: p.name or "?") c.config.home.packages);
 in
 {
-  # A throwaway macOS home-manager config with BOTH services enabled, asserting
-  # the options single-source correctly and the two launchd agents
-  # materialise — without forcing a build of the (large) postgres / ollama
+  # A throwaway macOS home-manager config with the postgres half enabled, asserting
+  # the options single-source correctly and its launchd agent
+  # materialises — without forcing a build of the (large) postgres / ollama
   # package closures themselves.
   #
   # TWO ASSERTIONS CARRY MORE WEIGHT THAN THE REST, and are why this is not
@@ -98,7 +97,6 @@ in
       test "${toString local.rag.ollama.embedDim}" = "768"
       test "${local.rag.pgvector.databaseUri}" = "postgresql://mcp@127.0.0.1:5433/ragdb"
       test "${home.sessionVariables.RAGDB_URI}" = "postgresql://mcp@127.0.0.1:5433/ragdb"
-      test "${pkgs.lib.boolToString launchd.agents.ollama-local-pull.enable}" = "true"
       test "${pkgs.lib.boolToString launchd.agents.postgres-pgvector.enable}" = "true"
       echo ok > "$out"
     '';
@@ -122,9 +120,7 @@ in
     pkgs.runCommand "local-rag-inert" { } ''
       fail() { echo "local-rag-inert: $*" >&2; exit 1; }
       test "${pkgs.lib.boolToString c.services.ollama.enable}" = "false" \
-        || fail "services.ollama.enable is true with local.rag.ollama.enable unset"
-      test "${bool (c.launchd.agents ? ollama-local-pull)}" = no \
-        || fail "launchd.agents.ollama-local-pull exists with local.rag.ollama.enable unset"
+        || fail "services.ollama.enable is true with the capsule imported"
       test "${bool (c.launchd.agents ? postgres-pgvector)}" = no \
         || fail "launchd.agents.postgres-pgvector exists with local.rag.pgvector.enable unset"
       # ABSENT, not empty. A shell consumer guards with `: "''${RAGDB_URI:?…}"`,

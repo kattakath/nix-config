@@ -83,7 +83,7 @@ let
   # at a time, and nothing once all are present, so the hourly run costs a single
   # `ollama list`. Match on the captured list, not `ollama list | grep -q`: grep's
   # early exit SIGPIPEs `ollama list` (141), which reads as "absent" and re-pulls
-  # every run (the trap local-rag's ollama-local-pull documents). A tag without
+  # every run under writeShellApplication's pipefail. A tag without
   # ":" is Ollama's ":latest".
   pullScript = pkgs.writeShellApplication {
     name = "nix-ollama-pull";
