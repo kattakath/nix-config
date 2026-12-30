@@ -2171,6 +2171,25 @@ in
                 cat "$out"
               '';
 
+          # ---- asb-host, with a fake sandbox, a bare "GitHub" and a DUMMY literal ----------
+          #
+          # Runs the BUILT host side (W4, Route B): a clean bot branch is pushed as asb/<job>
+          # and its pr_url reported; a dummy literal in an added line, a commit message, the PR
+          # text or the branch name, a non-bot commit and the default branch are refused with
+          # nothing pushed; an unmoved branch, a non-fast-forward (never forced) and a failed
+          # session push nothing; TERM reaches the sandbox and none of it survives; stdin and
+          # a default INT reach it. All systems, for the push lane.
+          asb-host-fixture = pkgs.runCommand "asb-host-fixture" { nativeBuildInputs = [ pkgs.git ]; } ''
+            bash ${../../packages/asb-host-test.sh} ${
+              lib.getExe (
+                pkgs.callPackage ../../packages/asb-host.nix {
+                  ciWatchScripts = "${inputs.kattakath-skills}/plugins/ci-watch/scripts";
+                }
+              )
+            } > "$out" || { cat "$out"; exit 1; }
+            cat "$out"
+          '';
+
           # ---- claude-state-archive, on synthetic Claude trees -----------------------------
           #
           # Runs the BUILT tool against fixture profiles with a throwaway age identity made in

@@ -194,6 +194,9 @@ Smaller, single-purpose CLIs:
   diagrams-as-ASCII convention.
 - **`asb-base-gate.nix`** (+ `.sh`, `-test.sh`) — `asb-base-gate <checkout> <bot-email>`, the
   `asb-<name>` launcher's pre-exec gate (header of the `.sh`); `checks.<system>.asb-base-gate-fixture`.
+- **`asb-host.nix`** (+ `.sh`, `-test.sh`) — `asb-host run`, the launcher's host side: supervises
+  the sandbox, then leak-gates and pushes the worker's branch as `asb/<job id>` and opens its PR
+  (W4 Route B; header of the `.sh`); `checks.<system>.asb-host-fixture`.
 - **`git-tidy.nix`** — `git-tidy [gh-poi flags]`: refuses a dirty tree, switches to the
   default branch, fast-forwards it (never resets a diverged one), then runs nixpkgs `gh-poi`,
   which deletes branches whose GitHub PR MERGED — squash merges included — plus their clean,

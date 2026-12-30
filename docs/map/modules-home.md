@@ -168,7 +168,10 @@ in the repo can catch that; see that fixture file's header for the measurement.
   Egress beyond GitHub + Anthropic is the per-repo `registries` groups of Claude Code's cloud
   preset (generated `modules/_lib/claude-cloud-preset.json`). Before exec, `asb-base-gate`
   force-fetches (a failed fetch is fatal) and refuses a clone holding non-bot commits GitHub
-  lacks (stale pre-rewrite history; not a security boundary). Each run ends with one stderr FYI
+  lacks (stale pre-rewrite history; not a security boundary). The worker CANNOT push: its token
+  is read-only and egress allows fetches only; after a clean exit `asb-host` runs the leak gates
+  and pushes `asb/<job id>` with a host-minted write token (GitHub custom-pattern push
+  protection needs a paid plan). Each run ends with one stderr FYI
   line listing what the proxy blocked, and prints nothing when clean.
 - **`kdeconnect.nix`** — `local.kdeConnect`, macOS-only. It merges the declared keys into
   the `kde-connect` cask's INI files under `~/Library/Preferences/kdeconnect`, one key at a

@@ -20,7 +20,13 @@ set -euo pipefail
 
 dir=${1:?usage: asb-base-gate <checkout> <bot-email>}
 bot=${2:?usage: asb-base-gate <checkout> <bot-email>}
-g() { git -C "$dir" "$@"; }
+# The checkout's .git/config belongs to a bypass-mode session, and this runs on the HOST:
+# deny it every key that names a program (hooks, fsmonitor, ssh command, credential
+# helpers) and every transport that can exec one. Command-line -c beats repo config.
+g() {
+  git -C "$dir" -c core.hooksPath=/dev/null -c core.fsmonitor=false -c core.sshCommand=false \
+    -c credential.helper= -c protocol.ssh.allow=never -c protocol.ext.allow=never "$@"
+}
 
 if ! g fetch --quiet --force --prune --no-tags origin \
   '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/asb/origin-tags/*'; then

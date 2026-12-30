@@ -66,6 +66,9 @@ let
   # The same derivation default.nix installs on the host (same file, same inputs).
   mermaidAscii = pkgs.callPackage ../../packages/mermaid-ascii.nix { };
   asbBaseGate = pkgs.callPackage ../../packages/asb-base-gate.nix { };
+  asbHost = pkgs.callPackage ../../packages/asb-host.nix {
+    ciWatchScripts = "${kattakath-skills}/plugins/ci-watch/scripts";
+  };
   stateDir = "${config.xdg.stateHome}/agent-sandbox";
 
   # Egress beyond GitHub + Anthropic: Claude Code's cloud "Limited" preset (operator's pick
@@ -105,7 +108,7 @@ let
     builtins.attrNames (presetDomains (builtins.attrNames registryGroups))
   );
 
-  # Host-side minter. Usage: nix-gh-app-token jwt|token <app-id> <keychain-service> [owner/repo]
+  # Host-side minter. Usage: nix-gh-app-token jwt|token <app-id> <keychain-service> [owner/repo [read|write]]
   # Off the shelf, searched 2026-12-28 (fleet audit d4-048):
   # - The gh extension Link-/gh-token takes the key as a file or as --base64-key on argv,
   #   where ps can read it. This one reads it from the Keychain inside the process.
@@ -124,7 +127,7 @@ let
     ];
     # `secret` is the fleet's Keychain CLI, from the user PATH (modules/home/default.nix).
     text = ''
-      mode=$1 app=$2 svc=$3
+      mode=$1 app=$2 svc=$3 access=''${5:-write}
       b64url() { base64 -w0 | tr '+/' '-_' | tr -d '='; }
       now=$(date +%s)
       hdr=$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)
@@ -138,12 +141,13 @@ let
       token)
         repo=$4
         inst=$(api "https://api.github.com/repos/$repo/installation" | jq -r .id)
-        api -X POST -d "$(jq -n --arg r "''${repo#*/}" \
-          '{repositories: [$r], permissions: {contents: "write", pull_requests: "write"}}')" \
+        case "$access" in read | write) ;; *) echo "access must be read or write" >&2; exit 64 ;; esac
+        api -X POST -d "$(jq -n --arg r "''${repo#*/}" --arg a "$access" \
+          '{repositories: [$r], permissions: {contents: $a, pull_requests: $a}}')" \
           "https://api.github.com/app/installations/$inst/access_tokens" | jq -r .token
         ;;
       *)
-        echo "usage: nix-gh-app-token jwt|token <app-id> <keychain-service> [owner/repo]" >&2
+        echo "usage: nix-gh-app-token jwt|token <app-id> <keychain-service> [owner/repo [read|write]]" >&2
         exit 64
         ;;
       esac
@@ -188,9 +192,14 @@ let
 
     - **No Google / Kattakath Workspace, no claude.ai connectors, no Claude in Chrome.**
     - **No Keychain `secret`, no `ghostty-split`, no project-sessions, no `activate`.**
-    - **Landing:** the token cannot push to the default branch (ruleset). Push a branch and
-      open a PR; `ci-land` is refused. ci-watch still reports the branch's CI.
-    - **Decisions:** no operator is attached. Put open questions in the PR body.
+    - **Landing: you cannot push or open a PR.** The token is read-only and egress allows
+      only fetches; `ci-land` is refused. Commit your work on one branch and leave it
+      checked out. When you exit 0, the host runs the fleet's leak gates on it, pushes it as
+      `asb/<job id>` (plain runs: `asb/interactive/<branch>`) and opens the PR. A refusal
+      pushes nothing. ci-watch cannot report here: the push happens after you exit.
+    - **PR text:** write the PR title (first line) and body to `.git/asb-pr.md`; it is
+      scanned too. Without it, the tip commit's message is used.
+    - **Decisions:** no operator is attached. Put open questions in the PR text.
     - **Base:** the checkout may be reused from an earlier run. Branch new work from
       `origin/<default branch>` (fetched at launch), not from the local branch.
   '';
@@ -257,6 +266,10 @@ let
     let
       work = "${stateDir}/work/${name}";
       claudeDir = "${stateDir}/claude/${name}";
+      # The host's WRITE token for this repo, minted only after the worker exits (asb-host).
+      writeToken = pkgs.writeShellScriptBin "asb-${name}-write-token" ''
+        exec ${lib.getExe ghAppToken} token ${toString cfg.app.id} ${cfg.app.keychainService} ${r.repo} write
+      '';
       inner = sbx.mkSandbox {
         pkg = claudeWithPlugins;
         binName = "claude";
@@ -299,7 +312,10 @@ let
             hosts."api.anthropic.com".scheme = "bearer";
           };
           GH_TOKEN = {
-            secret = "$(${lib.getExe ghAppToken} token ${toString cfg.app.id} ${cfg.app.keychainService} ${r.repo})";
+            # READ-ONLY (W4): the worker cannot push or write through any endpoint, GraphQL
+            # mutations included, which egress rules cannot tell from queries. The host
+            # mints the write token after exit (asb-host).
+            secret = "$(${lib.getExe ghAppToken} token ${toString cfg.app.id} ${cfg.app.keychainService} ${r.repo} read)";
             placeholder = "ghs_placeholder";
             hosts = {
               "api.github.com".scheme = "bearer";
@@ -332,12 +348,19 @@ let
               "GET"
               "HEAD"
             ];
+            # Reads only (W4): the token above is read-only too, so this is the second layer.
+            # GraphQL stays POST (gh's reads use it); mutations fail on the token. Git: ref
+            # discovery and upload-pack (fetch) only. The proxy matches the longest path
+            # prefix and ignores the query (pinned agent-sandbox src/proxy/main.go
+            # lookupPolicy), so `info/refs?service=git-receive-pack` still answers, but the
+            # push itself, POST git-receive-pack, is refused.
             "api.github.com/graphql" = [ "POST" ];
-            "api.github.com/repos/${r.repo}" = "*";
-            "github.com/${r.repo}.git" = [
+            "api.github.com/repos/${r.repo}" = [
               "GET"
-              "POST"
+              "HEAD"
             ];
+            "github.com/${r.repo}.git/info/refs" = [ "GET" ];
+            "github.com/${r.repo}.git/git-upload-pack" = [ "POST" ];
           };
       };
     in
@@ -354,25 +377,7 @@ let
       # concurrent `-p` jobs on one repo; re-running the same id resumes it (--continue).
       # Job clones untouched for 7 days are pruned on the next launch.
       text = ''
-        # Denial digest (operator's pick 2026-12-22: one FYI line per run, nothing when
-        # clean, never a prompt). This run's session is the agent-sandbox session dir made
-        # after $1 whose launch.pid is $2: upstream launch.sh writes its own $$ there, and
-        # the exec below keeps this pid, so concurrent `--job` runs of one repo never read
-        # each other's log. Its proxy.log lines read
-        # "<time> blocked: <METHOD> <host[/path]> (<reason>)" (upstream src/proxy/main.go).
-        # Grepped the pinned agent-sandbox src/nix and default.nix for an exit or deny-
-        # report hook: none, so the digest lives here. On stderr: `-p` callers parse stdout.
-        digest() {
-          local s blocked=""
-          while IFS= read -r s; do
-            if [ "$(cat "$s/launch.pid" 2>/dev/null)" = "$2" ]; then
-              blocked=$(awk '$2 == "blocked:" { sub(/\?.*/, "", $4); print $4 }' "$s/proxy.log" 2>/dev/null |
-                sort | uniq -c | awk '{ printf "%s%s%s", (NR > 1 ? ", " : ""), $2, ($1 > 1 ? " x" $1 : "") }')
-              [ -n "$blocked" ] && echo "asb-${name}: FYI the sandbox blocked: $blocked ($s/proxy.log)" >&2
-            fi
-          done < <(find ${lib.escapeShellArg stateDir} -mindepth 1 -maxdepth 1 -type d \
-            -name '*-asb-${name}-inner' -newer "$1")
-        }
+        branch=asb/interactive/
         jobs=${lib.escapeShellArg "${work}.jobs"}
         dir=${lib.escapeShellArg work}
         if [ "''${1-}" = --job ]; then
@@ -385,7 +390,8 @@ let
           # is kept and named once (fleet audit d4-046, operator's choice 2026-12-28).
           kept=""
           while IFS= read -r old; do
-            if [ -z "$(git -C "$old" status --porcelain 2>/dev/null || echo dirty)" ] \
+            # The worker owns this .git/config: never let it pick a program the host runs.
+            if [ -z "$(git -C "$old" -c core.fsmonitor=false -c core.hooksPath=/dev/null status --porcelain 2>/dev/null || echo dirty)" ] \
               && git -C "$old" rev-parse --abbrev-ref '@{u}' >/dev/null 2>&1 \
               && [ -z "$(git -C "$old" log --oneline '@{u}..' 2>/dev/null || echo ahead)" ]; then
               rm -rf "$old"
@@ -426,18 +432,15 @@ let
         ${lib.getExe asbBaseGate} "$dir" ${lib.escapeShellArg botEmail}
         touch "$dir"
         cd "$dir"
-        # Still exec: a TERM to this pid must reach upstream launch.sh, whose EXIT trap stops
-        # the proxy. Measured 2026-12-22: run-and-wait instead orphaned launch.sh and the
-        # proxy, so a killed session kept its egress. A detached watcher prints the digest
-        # once this pid has exited; the exit status is the inner's own.
-        marker=$(mktemp)
-        (
-          trap "" INT
-          while kill -0 $$ 2>/dev/null; do sleep 1; done
-          digest "$marker" $$ || true
-          rm -f "$marker"
-        ) </dev/null >/dev/null &
-        exec ${lib.getExe' inner "asb-${name}-inner"} "$@"
+        # asb-host supervises the sandbox (TERM/HUP forwarded to launch.sh, whose EXIT trap
+        # stops the proxy; measured 2026-12-22 that a bare run-and-wait orphaned both),
+        # prints the denial digest, then scans and pushes the worker's branch with a write
+        # token the worker never held (W4): packages/asb-host.sh.
+        [ -z "''${id-}" ] || branch="asb/$id"
+        ASB_NAME=${lib.escapeShellArg name} ASB_INNER=${lib.getExe' inner "asb-${name}-inner"} \
+          ASB_DIR="$dir" ASB_REPO=${lib.escapeShellArg r.repo} ASB_BOT=${lib.escapeShellArg botEmail} \
+          ASB_BRANCH="$branch" ASB_STATE=${lib.escapeShellArg stateDir} ASB_TOKEN_CMD=${lib.getExe writeToken} \
+          exec ${lib.getExe asbHost} run "$@"
       '';
     };
 in

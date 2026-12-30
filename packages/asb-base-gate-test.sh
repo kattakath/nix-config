@@ -55,7 +55,13 @@ git clone -q "$T/c.git" "$T/c"
 git -C "$T/c" checkout -q -b job
 bot -C "$T/c" commit -q --allow-empty -m "job 1"
 bot -C "$T/c" commit -q --allow-empty -m "job 2"
+printf '#!/bin/sh\ntouch "%s/hook-ran"\n' "$T" >"$T/c/.git/hooks/reference-transaction"
+chmod +x "$T/c/.git/hooks/reference-transaction"
+git -C "$T/c" config core.fsmonitor "$T/c/.git/hooks/reference-transaction"
 expect "passes a resumed job with its own bot commits ahead" 0 "$T/c"
+if [ -e "$T/hook-ran" ]; then echo "FAIL a hook the worker planted ran on the host"; fail=1; else
+  echo "ok   a hook or fsmonitor the worker planted never runs on the host"; fi
+rm -f "$T/c/.git/hooks/reference-transaction"
 
 # 4. A release tag on a commit off main that upstream also has (design-system shape).
 upstream d
