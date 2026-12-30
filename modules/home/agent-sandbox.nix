@@ -291,6 +291,12 @@ let
         # rules or hooks, so bypass mode is unchanged (operator decision 2026-12-22). The
         # path is Claude Code's fixed macOS location, written by modules/darwin.
         roDirs = [ "/Library/Application Support/ClaudeCode" ];
+        # The launcher's "flake.nix and flake.lock are writable inside the sandbox" WARN is
+        # benign HERE (operator's pick 2026-12-30): it guards sandboxes built from the
+        # workspace's own flake, which the agent could rewrite for its next launch. These are
+        # built from this file and reach the Mac only via a PR plus `activate`. Binding them
+        # read-only would stop a worker bumping a pin, and a missing roFiles path refuses the
+        # launch (pinned agent-sandbox launch_checks.py: "declared as … but does not exist").
         env = {
           CLAUDE_CONFIG_DIR = claudeDir;
           ENABLE_CLAUDEAI_MCP_SERVERS = "false";
@@ -385,21 +391,10 @@ let
           case "$id" in *[!A-Za-z0-9._-]* | .* ) echo "asb-${name}: bad job id: $id" >&2; exit 64 ;; esac
           shift 2
           mkdir -p "$jobs"
-          # Prune a week-old job clone only when nothing in it can be lost: a clean tree, an
-          # upstream, and no commit ahead of it. Anything else (dirty, unpushed, or not a repo)
-          # is kept and named once (fleet audit d4-046, operator's choice 2026-12-28).
-          kept=""
-          while IFS= read -r old; do
-            # The worker owns this .git/config: never let it pick a program the host runs.
-            if [ -z "$(git -C "$old" -c core.fsmonitor=false -c core.hooksPath=/dev/null status --porcelain 2>/dev/null || echo dirty)" ] \
-              && git -C "$old" rev-parse --abbrev-ref '@{u}' >/dev/null 2>&1 \
-              && [ -z "$(git -C "$old" log --oneline '@{u}..' 2>/dev/null || echo ahead)" ]; then
-              rm -rf "$old"
-            else
-              kept="$kept $(basename "$old")"
-            fi
-          done < <(find "$jobs" -mindepth 1 -maxdepth 1 -type d -mtime +7)
-          [ -z "$kept" ] || echo "asb-${name}: kept week-old job clones with work not on a remote:$kept" >&2
+          # Prune a week-old job clone only when nothing in it can be lost: a clean tree, and
+          # every commit on a remote or under GitHub's asb/<job id>. Anything else is kept and
+          # named once (fleet audit d4-046, operator's choice 2026-12-28; packages/asb-host.sh).
+          ASB_NAME=${lib.escapeShellArg name} ${lib.getExe asbHost} prune "$jobs" https://github.com/${r.repo}.git
           dir="$jobs/$id"
         fi
         ver=$(/usr/bin/sw_vers -productVersion)

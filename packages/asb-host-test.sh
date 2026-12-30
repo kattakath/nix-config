@@ -130,5 +130,28 @@ check "TERM to the launcher reaches the sandbox" '[ "$(cat "$T/inner.sig" 2>/dev
 check "  ...the launcher exits with its status (143)" '[ "$got" = 143 ]'
 check "  ...and no sandbox process survives" '! kill -0 "$(cat "$T/inner.pid")" 2>/dev/null'
 
+# Pruning week-old job clones (asb-host prune).
+J="$T/jobs"
+mkdir -p "$J"
+mkjob() { git clone -q "$T/up.git" "$J/$1"; git -C "$J/$1" checkout -q -b "asb-$1"; }
+botc() { GIT_AUTHOR_NAME=b GIT_AUTHOR_EMAIL="$BOT" GIT_COMMITTER_NAME=b GIT_COMMITTER_EMAIL="$BOT" \
+  git -C "$J/$1" commit -q --allow-empty -m "$2"; }
+mkjob landed # clean, nothing GitHub lacks
+mkjob pushed && botc pushed "host-pushed" && git -C "$J/pushed" push -q "$T/up.git" HEAD:refs/heads/asb/pushed
+mkjob unpushed && botc unpushed "never pushed"
+mkjob dirty && echo x >"$J/dirty/untracked"
+mkjob fresh && botc fresh "recent work"
+printf '#!%s\ntouch "%s/prune-hook-ran"\n' "$SH" "$T" >"$J/pushed/.git/fsmon" && chmod +x "$J/pushed/.git/fsmon"
+git -C "$J/pushed" config core.fsmonitor "$J/pushed/.git/fsmon"
+for d in landed pushed unpushed dirty; do touch -t 202001010000 "$J/$d"; done
+"$host" prune "$J" "$T/up.git" 2>"$T/err" || true
+check "prune: deletes a clean job with nothing GitHub lacks" '[ ! -e "$J/landed" ]'
+check "prune: deletes a clean job whose tip GitHub holds as asb/<id>" '[ ! -e "$J/pushed" ]'
+check "prune: keeps a job with commits GitHub lacks" '[ -d "$J/unpushed" ]'
+check "prune: keeps a dirty job" '[ -d "$J/dirty" ]'
+check "prune: leaves a recent job alone" '[ -d "$J/fresh" ]'
+check "prune: names what it kept" 'grep -q "kept week-old job clones with work not on GitHub: *.*unpushed" "$T/err"'
+check "prune: a worker-set fsmonitor never runs on the host" '[ ! -e "$T/prune-hook-ran" ]'
+
 [ "$fail" = 0 ] && echo "asb-host: all cases passed"
 exit "$fail"

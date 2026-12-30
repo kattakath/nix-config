@@ -43,21 +43,50 @@
 # 66 a fetch, push or PR step failed.
 set -euo pipefail
 
+# Host git in a clone the worker owns: deny its .git/config every key that names a program.
+safe_git() {
+  local d=$1
+  shift
+  git -C "$d" -c core.hooksPath=/dev/null -c core.fsmonitor=false -c core.sshCommand=false \
+    -c credential.helper= -c protocol.ssh.allow=never -c protocol.ext.allow=never "$@"
+}
+
+# asb-host prune <jobs-dir> <github-url> [days]: delete a job clone untouched for <days>
+# (default 7) only when nothing in it can be lost: a clean tree, and every local commit
+# either on one of its remote refs or under the tip GitHub holds as asb/<job id> (the host
+# pushed it; the worker's clone never learns that). GitHub unreachable or anything else:
+# kept, and named once. Replaces the @{u} test, which a host-pushed job never passes.
+if [ "${1-}" = prune ]; then
+  jobs=${2:?usage: asb-host prune <jobs-dir> <github-url> [days]} gh_url=${3:?usage: asb-host prune <jobs-dir> <github-url> [days]}
+  days=${4:-7} kept=""
+  while IFS= read -r old; do
+    id=$(basename "$old") ok=0
+    if [ -z "$(safe_git "$old" status --porcelain 2>/dev/null || echo dirty)" ]; then
+      if [ -z "$(safe_git "$old" rev-list --max-count=1 --branches --not --remotes 2>/dev/null || echo err)" ]; then
+        ok=1
+      elif tip=$(safe_git "$old" rev-parse --verify --quiet 'HEAD^{commit}') &&
+        [ "$(git ls-remote "$gh_url" "refs/heads/asb/$id" 2>/dev/null | cut -f1)" = "$tip" ] &&
+        [ -z "$(safe_git "$old" rev-list --max-count=1 --branches --not --remotes "$tip" 2>/dev/null || echo err)" ]; then
+        ok=1
+      fi
+    fi
+    if [ "$ok" = 1 ]; then rm -rf "$old"; else kept="$kept $id"; fi
+  done < <(find "$jobs" -mindepth 1 -maxdepth 1 -type d -mtime "+$days")
+  [ -z "$kept" ] || echo "asb-${ASB_NAME:-host}: kept week-old job clones with work not on GitHub:$kept" >&2
+  exit 0
+fi
+
 : "${ASB_NAME:?}" "${ASB_INNER:?}" "${ASB_DIR:?}" "${ASB_REPO:?}" "${ASB_BOT:?}" "${ASB_BRANCH:?}" "${ASB_STATE:?}"
 : "${ASB_TOKEN_CMD:?}" "${CI_GATES:?}" "${LIT_SCAN:?}"
 url=${ASB_GITHUB_URL:-https://github.com/$ASB_REPO.git}
 gh_bin=${ASB_GH:-gh}
 say() { echo "asb-$ASB_NAME: $*" >&2; }
 
-[ "${1-}" = run ] || { echo "usage: asb-host run [claude args]" >&2; exit 64; }
+[ "${1-}" = run ] || { echo "usage: asb-host run [claude args] | asb-host prune <jobs-dir> <github-url> [days]" >&2; exit 64; }
 shift
 
 # --- 1. snapshot -----------------------------------------------------------------------
-# The worker owns its .git/config, and this is the HOST: deny it every program-naming key.
-wg() {
-  git -C "$ASB_DIR" -c core.hooksPath=/dev/null -c core.fsmonitor=false -c core.sshCommand=false \
-    -c credential.helper= -c protocol.ssh.allow=never -c protocol.ext.allow=never "$@"
-}
+wg() { safe_git "$ASB_DIR" "$@"; }
 snap=$(wg for-each-ref --format='%(objectname) %(refname)' refs/heads)
 
 # --- 2. supervise ----------------------------------------------------------------------
