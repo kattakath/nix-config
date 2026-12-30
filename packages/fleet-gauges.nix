@@ -50,6 +50,8 @@
   # a wg-egress consumer (the URL comes from the roster), and mail-cloak's own config
   # path. Empty / null = not probed (the flake-check build).
   egressWireproxy ? { },
+  # local.torrentStack's loopback health URLs, service -> URL; empty = not probed.
+  torrentStack ? { },
   mailCloakConfig ? null,
   # The SOCKS port mail-cloak's probe uses when its config sets none: the wg-egress `mail`
   # consumer's listener port, from the calling module (one source); null = none.
@@ -140,6 +142,7 @@ writeShellApplication {
     ''}
     export CURL=${curl}/bin/curl
     export EGRESS_WIREPROXY=${lib.escapeShellArg (builtins.toJSON egressWireproxy)}
+    export TORRENT_STACK=${lib.escapeShellArg (builtins.toJSON torrentStack)}
     export WG_EGRESS=${lib.escapeShellArg (builtins.toJSON wgEgressConsumers)}
     ${optEnv "WG_LEASE_SLOTS" (if wgLeaseSlots == null then null else toString wgLeaseSlots)}
     ${optEnv "AGENIX_SECRETS_DIR" (

@@ -799,6 +799,26 @@ in
             severity = "warning";
           };
         })
+        # The torrent stack's two loopback daemons (local.torrentStack): Prowlarr's /ping and
+        # qbittorrent-nox's app/version must answer 200 (fleet-gauges torrent_stack()). The
+        # same two-run streak and macHold lookback as the egress probe above, for the same
+        # reasons. A service absent from the module sends no sample, so no host fires on it.
+        (mkRule {
+          uid = "fleet-torrent-stack-down";
+          name = "Torrent stack service down";
+          summary = "{{ $labels.service }} on loopback failed its last {{ $values.A }} health probes in a row";
+          description = "The loopback health endpoint did not answer 200 twice in a row. Check `launchctl print gui/$(id -u)/org.nix-community.home.<service>` and ~/Library/Logs/<service>.log. If the torrent lane is down too, the egress-proxy alert fires beside this one.";
+          expr = "max by (service) (last_over_time(torrent_stack_down_streak[${h.macHold}]))";
+          op = "gt";
+          threshold = 1;
+          for = "0s";
+          labels = {
+            area = "services";
+            domain = "infra";
+            host = "macos";
+            severity = "warning";
+          };
+        })
         # The orphan_processes count for the lane engines (G4): a wireproxy, or the sing-box
         # of a socks5-udp lane, whose parent is launchd but which is no launchd job carries
         # traffic nobody supervises. Same two-run streak as the probe

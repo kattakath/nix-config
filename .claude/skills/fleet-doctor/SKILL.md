@@ -830,8 +830,10 @@ for k in 'Proxy\Username' 'Proxy\Password'; do
   ! has Network "$k" || echo "CREDENTIAL-KEY-PRESENT: $k"
 done
 # qbittorrent-nox's Web UI (local.torrentStack): loopback only, and a hash set (presence only).
-[ "$(kv Preferences 'WebUI\Address')" = 127.0.0.1 ]          || echo "WEBUI-NOT-LOOPBACK"
-has Preferences 'WebUI\Password_PBKDF2'                      || echo "WEBUI-TEMP-PASSWORD"
+# 5.3.1 reads top-level `WebUI/*` (preferences.cpp), i.e. section [WebUI]; a [Preferences]
+# WebUI\* key is ignored.
+[ "$(kv WebUI Address)" = 127.0.0.1 ]                        || echo "WEBUI-NOT-LOOPBACK"
+has WebUI Password_PBKDF2                                    || echo "WEBUI-TEMP-PASSWORD"
 # Prowlarr's database proxy, through its loopback API. The key goes from config.xml to curl's
 # header on stdin (`-H @-`), never argv; only booleans and ports are printed.
 px=${PROWLARR_CONFIG:-$HOME/.local/state/prowlarr/config.xml}

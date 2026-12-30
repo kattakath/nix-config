@@ -75,6 +75,16 @@ let
       url = wgUrl c;
     }) (lib.filterAttrs (_: c: wgUrl c != null) wgConsumers);
     wgEgressConsumers = lib.mapAttrs (_: c: c.mode) wgConsumers;
+    # The torrent stack's two loopback daemons, by their keyless health endpoints; ports from
+    # the module (one source). Absent where the stack is off, so no host reports a 0 for it.
+    torrentStack =
+      let
+        ts = config.local.torrentStack;
+      in
+      lib.optionalAttrs (ts.enable && pkgs.stdenv.hostPlatform.isDarwin) {
+        prowlarr = "http://127.0.0.1:${toString ts.prowlarrPort}/ping";
+        qbittorrent-nox = "http://127.0.0.1:${toString ts.webuiPort}/api/v2/app/version";
+      };
     # mail-cloak's listener IS the wg-egress `mail` consumer's (hosts/macos.nix), so its
     # port is the probe's default when the plugin config names none.
     mailCloakDefaultPort = wgConsumers.mail.listener.port or null;

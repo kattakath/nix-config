@@ -218,6 +218,50 @@ with tempfile.TemporaryDirectory() as d:
           not any(k.startswith("egress:e-lease") for k in fg.errors))
     check("egress is a declared error family", "egress" in fg.SOURCES)
 
+# ---- torrent_stack_up / torrent_stack_down_streak --------------------------------
+import http.server  # noqa: E402
+import socket  # noqa: E402
+import threading  # noqa: E402
+
+
+class _Ok(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):  # noqa: N802
+        self.send_response(200 if self.path == "/ping" else 503)
+        self.end_headers()
+
+    def log_message(self, format, *args):  # noqa: A002 — the base class's own name
+        pass
+
+
+srv = http.server.HTTPServer(("127.0.0.1", 0), _Ok)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+with socket.socket() as s:  # a port nothing listens on
+    s.bind(("127.0.0.1", 0))
+    dead = s.getsockname()[1]
+up_port = srv.server_address[1]
+os.environ["TORRENT_STACK"] = json.dumps({
+    "a-up": f"http://127.0.0.1:{up_port}/ping",
+    "b-503": f"http://127.0.0.1:{up_port}/other",
+    "c-refused": f"http://127.0.0.1:{dead}/ping",
+})
+os.environ["HTTP_PROXY"] = "http://127.0.0.1:1"  # must be ignored: loopback never proxied
+fg.points.clear(); fg.errors.clear(); fg.streaks = {}
+fg.torrent_stack()
+T = {(n, a["service"]): v for n, v, a in fg.points}
+check("torrent stack: 200 -> up 1; 503 and refused -> 0",
+      (T[("torrent_stack_up", "a-up")], T[("torrent_stack_up", "b-503")],
+       T[("torrent_stack_up", "c-refused")]) == (1, 0, 0))
+check("torrent stack: down streak counts the failures only",
+      T[("torrent_stack_down_streak", "a-up")] == 0 and T[("torrent_stack_down_streak", "c-refused")] == 1)
+check("torrent stack: a down service is a 0, not an error", not fg.errors)
+os.environ["TORRENT_STACK"] = "{not json"
+fg.torrent_stack()
+check("torrent stack: bad config is an error, never a 0",
+      fg.errors_by_family(fg.errors) == {"torrent-stack": 1})
+check("torrent-stack is a declared error family", "torrent-stack" in fg.SOURCES)
+del os.environ["HTTP_PROXY"], os.environ["TORRENT_STACK"]
+srv.shutdown()
+
 # ---- wg_render_failed / wg_stale_generation / agenix_link_present ----------------
 # Status lines in the launcher's own format (write_status in wg-egress-run.nix).
 GEN = "/synthetic/agenix.d/7"

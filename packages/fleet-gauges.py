@@ -105,6 +105,10 @@ source that errors is skipped and counted in fleet_gauges_source_errors, never f
       listener port, filled in at build time (none = an error). An instance
       whose config is missing or names no listener is an `egress` source error, never
       a 0. The egress IP is never requested, so it can be neither logged nor exported.
+  torrent_stack_up{service}, torrent_stack_down_streak{service}
+      local.torrentStack's loopback daemons (TORRENT_STACK, service -> health URL, from the
+      module; unset/empty = not probed): Prowlarr's /ping and qbittorrent-nox's app/version,
+      both keyless. 1 only on HTTP 200, fetched with no proxy handler.
   wg_render_failed{consumer}, wg_stale_generation{consumer}
       From each wg-egress consumer's launcher status file (WG_EGRESS, name -> mode;
       WG_STATUS_DIR/<consumer>, non-secret by construction): render_failed is 1 when the
@@ -187,7 +191,7 @@ SD_RELEASE_REPO = os.environ.get("SD_RELEASE_REPO", "")
 ALERT_KINDS = ["dependabot", "code-scanning", "secret-scanning"]
 # Every source family fail() can name; each gets a fleet_gauges_source_errors point.
 SOURCES = ["grafana", "grafana-exposure", "cloudflare", "github", "time-machine", "terranix-drift", "healthchecks", "launchd-doctor", "doctors",
-           "orphans", "egress", "unpushed", "claude-archive", "wg-egress", "agenix", "drive-organize", "brew", "activate", "macos-drift"]
+           "orphans", "egress", "unpushed", "claude-archive", "wg-egress", "agenix", "drive-organize", "brew", "activate", "macos-drift", "torrent-stack"]
 # brew's "no such name" errors (measured 2026-12-28, Homebrew 5): a cask says "No Cask with
 # this name exists" / "is unavailable", a formula "No available formula with the name".
 BREW_UNKNOWN = re.compile(r"No Cask with this name|is unavailable|No available formula")
@@ -799,6 +803,25 @@ def egress():
             gauge("egress_proxy_probe_seconds", seconds, instance=name)
 
 
+def torrent_stack():
+    """local.torrentStack's loopback daemons (TORRENT_STACK, service -> health URL). Up only on
+    HTTP 200. No proxy handler: loopback must never be sent into a tunnel."""
+    try:
+        targets = json.loads(os.environ.get("TORRENT_STACK") or "{}")
+    except ValueError as e:
+        fail("torrent-stack:config", e)
+        return
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    for name, url in sorted(targets.items()):
+        try:
+            with opener.open(url, timeout=10) as resp:
+                up = 1 if resp.status == 200 else 0
+        except (urllib.error.URLError, OSError, ValueError):
+            up = 0
+        gauge("torrent_stack_up", up, service=name)
+        gauge("torrent_stack_down_streak", streak(f"torrent-stack:{name}", not up), service=name)
+
+
 # The launcher's status dir: wg-egress-run's write_status (modules/features/wg-egress/
 # packages/wg-egress-run.nix) writes $HOME/.local/state/wg-egress/status/<consumer>.
 WG_STATUS_DIR = os.path.join(os.path.expanduser("~"), ".local", "state", "wg-egress", "status")
@@ -1176,6 +1199,7 @@ def main():
     wg_and_agenix()
     wg_lease()
     egress()
+    torrent_stack()
     brew_existence()
     brew_outdated()
     macos_generation()

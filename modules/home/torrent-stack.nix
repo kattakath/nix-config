@@ -21,8 +21,8 @@
 # (PROWLARR__SECTION__KEY), as nixpkgs' servarr/settings-options.nix generates, plus its
 # commonDotnetEnvVars (DOTNET_EnableDiagnostics=0: no debug socket).
 #
-# AUTH: the qBittorrent Web UI skips auth for localhost (WebUI\LocalHostAuth=false in its
-# ini), so Prowlarr's download client stores no password. A random WebUI password hash is
+# AUTH: the qBittorrent Web UI skips auth for localhost ([WebUI] LocalHostAuth=false in its
+# ini; 5.3.1 reads top-level WebUI/* keys and ignores [Preferences] WebUI\*), so Prowlarr's download client stores no password. A random WebUI password hash is
 # still set in the ini: without one, qbittorrent-nox prints a temporary password into its
 # log on every start (application.cpp § WebUI). Prowlarr's UI is DisabledForLocalAddresses;
 # its API needs the API key, which Prowlarr generates into its own config.xml under
@@ -50,6 +50,9 @@ let
   prowlarrEnv = {
     PROWLARR__SERVER__BINDADDRESS = "127.0.0.1";
     PROWLARR__SERVER__PORT = toString cfg.prowlarrPort;
+    # Host-header allowlist (DNS-rebinding guard). Prowlarr refuses to save host settings
+    # without it while auth is not fully Enabled.
+    PROWLARR__SERVER__ALLOWEDHOSTS = "localhost,127.0.0.1";
     PROWLARR__AUTH__METHOD = "External";
     PROWLARR__AUTH__REQUIRED = "DisabledForLocalAddresses";
     PROWLARR__UPDATE__MECHANISM = "external";
@@ -90,7 +93,7 @@ in
       readOnly = true;
       type = lib.types.port;
       default = 8080;
-      description = "qbittorrent-nox Web UI/API port (bound to 127.0.0.1 by WebUI\\Address in its ini).";
+      description = "qbittorrent-nox Web UI/API port (bound to 127.0.0.1 by [WebUI] Address in its ini; the default is all interfaces).";
     };
     prowlarrPort = lib.mkOption {
       readOnly = true;
