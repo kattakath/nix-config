@@ -12,8 +12,11 @@
 #     covers whatever the database does not: Prowlarr builds its SocketsHttpHandler with no
 #     Proxy when none is configured (ManagedHttpDispatcher.cs § CreateHttpClient), and .NET's
 #     default proxy on macOS reads ALL_PROXY/HTTPS_PROXY/HTTP_PROXY first. Both layers reach
-#     the same .NET SOCKS5 client (ManagedWebProxyFactory.cs § GetProxyUri). fleet-doctor
-#     § E15 checks the database copy against the roster's port.
+#     the same .NET SOCKS5 client (ManagedWebProxyFactory.cs § GetProxyUri), which sends the
+#     hostname to the proxy (ATYP 0x03), so names resolve inside the tunnel. fleet-doctor
+#     § E15 checks the database copy against the roster's port. Measured 2026-12-30: each
+#     layer alone sent 0 packets off loopback; with the lane down, Prowlarr retried the
+#     listener and never went direct (ADR-023 § UDP reopen).
 #
 # UPSTREAM FIRST: grepped pinned nixpkgs nixos/modules, home-manager and nix-darwin modules/
 # for `prowlarr` (2026-12-30): only NixOS services.prowlarr (systemd) exists → custom
@@ -21,12 +24,15 @@
 # (PROWLARR__SECTION__KEY), as nixpkgs' servarr/settings-options.nix generates, plus its
 # commonDotnetEnvVars (DOTNET_EnableDiagnostics=0: no debug socket).
 #
-# AUTH: the qBittorrent Web UI skips auth for localhost ([WebUI] LocalHostAuth=false in its
-# ini; 5.3.1 reads top-level WebUI/* keys and ignores [Preferences] WebUI\*), so Prowlarr's download client stores no password. A random WebUI password hash is
-# still set in the ini: without one, qbittorrent-nox prints a temporary password into its
-# log on every start (application.cpp § WebUI). Prowlarr's UI is DisabledForLocalAddresses;
-# its API needs the API key, which Prowlarr generates into its own config.xml under
-# dataDir (0700) and which nothing copies.
+# AUTH: the boundary is the loopback bind, not a credential. Any local process can drive
+# both daemons, the same trade ADR-023's unauthenticated loopback listeners make.
+#   * qBittorrent skips auth for localhost ([WebUI] LocalHostAuth=false in its ini; 5.3.1
+#     reads top-level WebUI/* keys and ignores [Preferences] WebUI\*), so Prowlarr's
+#     download client stores no password. A random password hash is still set: without one,
+#     qbittorrent-nox logs a temporary password on every start (application.cpp § WebUI).
+#   * Prowlarr's UI is DisabledForLocalAddresses, so its /initialize.json serves the API
+#     key to any local caller (measured); the key in config.xml (dataDir, 0700) is no
+#     barrier on this Mac, and nothing copies it.
 {
   config,
   lib,
