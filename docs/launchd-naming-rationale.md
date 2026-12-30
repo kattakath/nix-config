@@ -120,6 +120,12 @@ it swaps that `/bin/sh -c` for a root-volume launcher at
 `/usr/local/libexec/nix-launchd/nix-<name>` that keeps the `wait4path`, so BTM lists the
 daemon by name instead of `sh`.
 
+**Boot-verified 2026-12-29 22:06** (reboot after `29e902d6`): all five phase-1 daemons
+(`ollama`, `ollama-metal-guard`, `ollama-pull`, `clat-guard`, `file-rotation-logs-system`)
+started through their `nix-*` launchers with `runs ≥ 1` and no `last exit code = 78`; ollama
+served 0.40.21; BTM listed each by name as **allowed**, and fleet-doctor E22 found 0
+disallowed. The launcher wins the `/nix` mount race the same way upstream's `sh -c` does.
+
 **Scope this narrowly.** It applies ONLY to a `launchd.daemons` unit that must run
 at boot from a store path. It does NOT apply to user agents of either layer (they start
 after login, long after `/nix` is mounted) — those keep the `nix-*` wrapper, which
