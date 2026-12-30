@@ -84,7 +84,6 @@ let
       lib.optionalAttrs (ts.enable && pkgs.stdenv.hostPlatform.isDarwin) {
         prowlarr = "http://127.0.0.1:${toString ts.prowlarrPort}/ping";
         qbittorrent-nox = "http://127.0.0.1:${toString ts.webuiPort}/api/v2/app/version";
-        flaresolverr = "http://127.0.0.1:${toString ts.flaresolverrPort}/health";
       };
     # mail-cloak's listener IS the wg-egress `mail` consumer's (hosts/macos.nix), so its
     # port is the probe's default when the plugin config names none.

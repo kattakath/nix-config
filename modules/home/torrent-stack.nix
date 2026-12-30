@@ -33,6 +33,11 @@
 #   * Prowlarr's UI is DisabledForLocalAddresses, so its /initialize.json serves the API
 #     key to any local caller (measured); the key in config.xml (dataDir, 0700) is no
 #     barrier on this Mac, and nothing copies it.
+#
+# No FlareSolverr (tried and removed 2026-12-30): on the Homebrew Chrome the enrolled
+# browser's RemoteDebuggingAllowed=false (infra/google-workspace/chrome.nix) kills its
+# DevTools session; on the pinned Chrome for Testing, Turnstile never passed (headless or
+# visible, through the lane). Cloudflare-fronted indexers stay off.
 {
   config,
   lib,
@@ -83,60 +88,6 @@ let
     '';
   };
 
-  # FlareSolverr (Prowlarr's indexer proxy for Cloudflare-fronted indexers). nixpkgs'
-  # flaresolverr 3.5.2 does not evaluate on darwin: it hard-wires nixpkgs `chromium`, which
-  # refuses the platform. Two overrides, both measured 2026-12-30:
-  #   * `chromium` -> the Homebrew Google Chrome (the only darwin Chrome here). The wrapper
-  #     pins the lane on EVERY launch: FlareSolverr's startup user-agent probe starts Chrome
-  #     with no proxy (utils.py § get_webdriver), so PROXY_URL alone would leave that Chrome's
-  #     background traffic direct. MAP * ~NOTFOUND fails any local lookup (the SOCKS5 proxy
-  #     resolves names itself), and background networking is off.
-  #   * undetected-chromedriver re-signed ad hoc: its binary patch voids the signature and
-  #     Apple Silicon SIGKILLs it on exec (exit 137). Its buildCommand runs no phases, so a
-  #     fixup hook never fires; codesign is explicit.
-  chromeApp = "/Applications/Google Chrome.app";
-  flareChrome = pkgs.writeShellScriptBin "chromium" ''
-    exec ${lib.escapeShellArg "${chromeApp}/Contents/MacOS/Google Chrome"} "$@" \
-      --proxy-server=${proxyUrl} \
-      --host-resolver-rules="MAP * ~NOTFOUND , EXCLUDE 127.0.0.1" \
-      --disable-background-networking --disable-component-update --disable-sync \
-      --disable-domain-reliability --no-pings --no-first-run
-  '';
-  flareDriver = pkgs.undetected-chromedriver.overrideAttrs (o: {
-    buildCommand = o.buildCommand + ''
-      ${pkgs.darwin.sigtool}/bin/codesign -f -s - $out/bin/undetected-chromedriver
-    '';
-  });
-  flaresolverr = pkgs.flaresolverr.override {
-    chromium = flareChrome;
-    undetected-chromedriver = flareDriver;
-  };
-  flareState = "${home}/.local/state/flaresolverr";
-  driverMajor = lib.versions.major flareDriver.version;
-  # The version guard: chromedriver only drives the Chrome major it was built for. On skew it
-  # writes the class to the status file (fleet-doctor § E15 reads it) and exits 78; it never
-  # starts FlareSolverr against a mismatched Chrome.
-  flareRun = pkgs.writeShellApplication {
-    name = "flaresolverr-run";
-    text = ''
-      mkdir -p ${lib.escapeShellArg flareState}
-      status=${lib.escapeShellArg "${flareState}/status"}
-      plist=${lib.escapeShellArg "${chromeApp}/Contents/Info.plist"}
-      chrome=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$plist" 2>/dev/null || true)
-      major=''${chrome%%.*}
-      if [ -z "$major" ]; then
-        echo "chrome-missing $(date +%s)" > "$status"; exit 78
-      elif [ "$major" != ${driverMajor} ]; then
-        echo "version-skew chrome=$major driver=${driverMajor} $(date +%s)" > "$status"; exit 78
-      fi
-      echo "ok chrome=$major driver=${driverMajor} $(date +%s)" > "$status"
-      export HOST=127.0.0.1 PORT=${toString cfg.flaresolverrPort} HEADLESS=true LOG_LEVEL=info
-      export PROXY_URL=${proxyUrl}
-      unset PROXY_USERNAME PROXY_PASSWORD
-      exec ${lib.getExe flaresolverr}
-    '';
-  };
-
   noxRun = pkgs.writeShellApplication {
     name = "qbittorrent-nox-run";
     text = ''
@@ -160,12 +111,6 @@ in
       type = lib.types.port;
       default = 9696;
       description = "Prowlarr UI/API port, bound to 127.0.0.1.";
-    };
-    flaresolverrPort = lib.mkOption {
-      readOnly = true;
-      type = lib.types.port;
-      default = 8191;
-      description = "FlareSolverr's API port, bound to 127.0.0.1 (Prowlarr's indexer proxy).";
     };
     lanePort = lib.mkOption {
       readOnly = true;
@@ -210,19 +155,6 @@ in
         ThrottleInterval = 30;
         StandardOutPath = "${logDir}/prowlarr.log";
         StandardErrorPath = "${logDir}/prowlarr.log";
-      };
-    };
-
-    launchd.agents.flaresolverr = {
-      enable = true;
-      config = {
-        ProgramArguments = [ (lib.getExe flareRun) ];
-        RunAtLoad = true;
-        KeepAlive = true;
-        # A version skew exits 78 until Chrome or nixpkgs catches up; retry rarely.
-        ThrottleInterval = 600;
-        StandardOutPath = "${logDir}/flaresolverr.log";
-        StandardErrorPath = "${logDir}/flaresolverr.log";
       };
     };
   };
