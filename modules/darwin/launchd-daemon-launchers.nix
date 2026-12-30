@@ -108,6 +108,9 @@ in
       # pinned nix-darwin modules/nix/default.nix) are unaffected: the launcher execs,
       # so the label's PID is nix-daemon itself.
       launchd.daemons.nix-daemon.launcher.name = lib.mkIf config.nix.enable "nix-daemon";
+      # On darwin this daemon is the ONLY thing that fills /run/agenix (pinned agenix
+      # modules/age.nix: no activation-script path), at boot and on every plist reload.
+      launchd.daemons.activate-agenix.launcher.name = lib.mkIf config.age.enable "nix-activate-agenix";
     }
     (lib.mkIf (named != { }) {
       assertions =
