@@ -70,6 +70,7 @@ run() { # name want-exit branch [env...]
     [ ! -f "$T/state/host/t.gates.log" ] || tail -5 "$T/state/host/t.gates.log" | sed 's/^/     gates| /'
     fail=1; fi
 }
+# shellcheck disable=SC2329 # only called from check()'s eval'd condition strings
 on_up() { git -C "$T/up.git" rev-parse -q --verify "refs/heads/$1" >/dev/null; }
 check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; sed 's/^/     /' "$T/err"; fail=1; fi; }
 
