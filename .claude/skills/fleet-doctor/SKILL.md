@@ -852,6 +852,17 @@ if [ -r "$px" ]; then
     [ "$(pj .analyticsEnabled)" = false ]          || echo "PROWLARR-ANALYTICS-ON"
   fi
 else echo "skipped: no Prowlarr config.xml"; fi
+# FlareSolverr (Prowlarr's indexer proxy): the launcher's version guard writes its class.
+fst=${FLARESOLVERR_STATUS:-$HOME/.local/state/flaresolverr/status}
+if [ -r "$fst" ]; then
+  case $(cut -d' ' -f1 "$fst") in
+    ok) curl -fsS --max-time 10 -o /dev/null http://127.0.0.1:8191/health 2>/dev/null || echo "FLARESOLVERR-DOWN" ;;
+    version-skew) echo "FLARESOLVERR-VERSION-SKEW: $(cut -d' ' -f2-3 "$fst")" ;;
+    *) echo "FLARESOLVERR-NO-CHROME" ;;
+  esac
+  lsof -nP -iTCP:8191 -sTCP:LISTEN 2>/dev/null | awk 'NR>1 && $9 !~ /^127\.0\.0\.1:/{f=1} END{exit !f}' \
+    && echo "FLARESOLVERR-NOT-LOOPBACK"
+else echo "skipped: no FlareSolverr status"; fi
 ```
 
 `skipped: no qBittorrent.ini` is VACUOUS, not clean (nothing was read); `skipped: no torrent
@@ -874,6 +885,8 @@ consumer). No finding line is a pass. Each class is a finding:
 | `PROWLARR-NO-PROXY`, `-NOT-SOCKS5`, `-NOT-LOOPBACK-PROXY`, `-PORT-DRIFT` | Prowlarr's database proxy is not the torrent listener; only the environment layer is left (`modules/home/torrent-stack.nix`) |
 | `PROWLARR-LOCAL-VIA-PROXY` | the call to qbittorrent-nox on 127.0.0.1 goes into the tunnel and fails |
 | `PROWLARR-NOT-LOOPBACK`, `PROWLARR-ANALYTICS-ON` | the UI/API listens beyond loopback, or Prowlarr reports usage home |
+| `FLARESOLVERR-VERSION-SKEW`, `FLARESOLVERR-NO-CHROME` | the Homebrew Chrome's major is not chromedriver's (or Chrome is gone), so the launcher refuses to start: Cloudflare-fronted indexers fail until the two match |
+| `FLARESOLVERR-DOWN`, `FLARESOLVERR-NOT-LOOPBACK` | the guard passed but the API does not answer, or it listens beyond loopback |
 
 The remedy is the operator's, in the app (Settings → Connection and BitTorrent), never a hand
 edit of the ini while the app runs: it rewrites the file on exit. **Scope:** whether the
