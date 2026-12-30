@@ -312,6 +312,7 @@ in
     # agent that left its launchd domain and the system tier does not (see either header).
     ./metube.nix # local.meTube — MeTube on 127.0.0.1 (local.meTube.port) for the Chrome extension
     ./yt-dlp-web-ui.nix # local.ytDlpWebUi — yt-dlp-web-ui on 127.0.0.1 (local.ytDlpWebUi.port)
+    ./torrent-stack.nix # local.torrentStack — qbittorrent-nox + Prowlarr on 127.0.0.1, behind the wg-egress torrent lane
     # The two inbox Trash sweeps; their Labels are pinned to the live ones (BTM toggle
     # state is keyed to the Label). macos-gated internally, on osConfig.
     ./macos-user-agents.nix
@@ -701,25 +702,10 @@ in
     recursive = true;
   };
 
-  # qBittorrent — FOSS torrent client with built-in search and RSS rules. Its egress
-  # (decision D-B, option B, ADR-023 in docs/wireproxy-bind-adr.md): the wg-egress
-  # roster's `torrent` consumer, a loopback SOCKS5 listener inside WireGuard, with no
-  # credential (auth off). Set in the app's own ini, which the app rewrites, so it is
-  # not declared here. The lane is `socks5-udp` (sing-box: UDP ASSOCIATE in the tunnel),
-  # so DHT and PeX are on, LSD and port mapping are off, every proxy profile is on and
-  # trackers come from AdditionalTrackersURL. Watched against the roster's port and
-  # kind by /fleet-doctor § E15 (FD-E15-qbittorrent-unproxied).
-  # From nixpkgs, NOT the cask: Homebrew DISABLED `qbittorrent` on 2026-09-01
-  # (fails Gatekeeper), so `brew bundle` errors on it. Planted like the bundle
-  # above rather than via home.packages, because linkApps' "Home Manager Apps"
-  # is a symlink into /nix/store that Spotlight does not index. Not
-  # `targets.darwin.copyApps` either: its default needs stateVersion >= 25.11
-  # (this profile is 24.05), it nests bundles in a subfolder, and it needs an
-  # App Management TCC grant — a click per Mac.
-  home.file."Applications/qBittorrent.app" = lib.mkIf isMacosHost {
-    source = "${pkgs.qbittorrent}/Applications/qbittorrent.app";
-    recursive = true;
-  };
+  # qBittorrent runs headless since 2026-12-30 (operator decision): qbittorrent-nox in
+  # ./torrent-stack.nix, on the same profile the GUI app used. The GUI bundle is no longer
+  # planted: both builds share one single-instance lock, so a GUI launch would only hand
+  # its arguments to the daemon.
 
   # HM fontconfig is OFF on every host. Linux hosts get no HM fonts at all
   # (`wantsFonts` is darwin-only), and an explicit `false` is needed there:

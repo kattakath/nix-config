@@ -2,7 +2,7 @@ Part of the [repo map](../repo-map.md) — the full fleet architecture.
 
 ## `modules/home/`
 
-`modules/home/{default.nix,agent-sandbox.nix,plugin-mcp.nix,pinned-chrome.nix,default-browser.nix,kdeconnect.nix,opera.nix,opera-bookmarks.nix,terminal-theme.nix,house-style.nix,terminal-app.nix,launchd-launcher.nix,containers.nix,beancount.nix,metube.nix,yt-dlp-web-ui.nix,macos-user-agents.nix,claude-otel.nix,fleet-gauges.nix,terranix-drift.nix,jobseek-weekly.nix,jobseek-career-sites.nix,drive-organize-audit.nix,claude-bedrock-gate.nix,claude-brain.nix,claude-code-settings.nix,grok-sandbox.nix,claude-plugins.nix,claude-guardrails.nix,claude-profiles.nix,tor-browser-backup-exclusion.nix}`
+`modules/home/{default.nix,agent-sandbox.nix,plugin-mcp.nix,pinned-chrome.nix,default-browser.nix,kdeconnect.nix,opera.nix,opera-bookmarks.nix,terminal-theme.nix,house-style.nix,terminal-app.nix,launchd-launcher.nix,containers.nix,beancount.nix,metube.nix,yt-dlp-web-ui.nix,torrent-stack.nix,macos-user-agents.nix,claude-otel.nix,fleet-gauges.nix,terranix-drift.nix,jobseek-weekly.nix,jobseek-career-sites.nix,drive-organize-audit.nix,claude-bedrock-gate.nix,claude-brain.nix,claude-code-settings.nix,grok-sandbox.nix,claude-plugins.nix,claude-guardrails.nix,claude-profiles.nix,tor-browser-backup-exclusion.nix}`
 — the Home Manager profile loaded on every host, and **nothing else**: it is the `.nix` files,
 all home-manager, since `nix-cache.nix` and `nix-ld-libraries.nix` left on 2026-10-02
 (ADR-009 §9b) and `macos-user-agents.nix` arrived from `modules/darwin/core.nix` the
@@ -32,10 +32,8 @@ in the repo can catch that; see that fixture file's header for the measurement.
   markdown deps of the document skills; LibreOffice (`soffice`) is no longer installed
   (operator, 2026-12-11), so those skills' office-format conversions are unavailable. Also declares a Spotlight-visible, focus-or-launch `.app` bundle for the Android
   emulator (`home.file."Applications/Android Emulator.app"`, backed by
-  `packages/spotlight-launchers.nix`, macos-only). **qBittorrent** is planted the
-  same `recursive = true` way (`home.file."Applications/qBittorrent.app"`, from nixpkgs): NOT the
-  Homebrew cask, which Homebrew DISABLED on 2026-09-01 for failing Gatekeeper, and NOT
-  `home.packages`, whose `Home Manager Apps` symlink Spotlight does not index.
+  `packages/spotlight-launchers.nix`, macos-only). **qBittorrent** runs headless since
+  2026-12-30 (`torrent-stack.nix`); the GUI bundle is no longer planted.
   **Claude Code AGENT TEAMS is enabled here, in two halves that must both be set** —
   `teammateMode = "tmux"` in the settings block (a real top-level settings key, so it goes
   through `claude-code-settings.nix`'s layering like any other) and
@@ -568,6 +566,11 @@ in the repo can catch that; see that fixture file's header for the measurement.
   The inner wrapper dropped its `nix-` prefix (`metube-run`, not `nix-metube`):
   `launchd-launcher.nix` already renames arg0 to `nix-<agent>`, so the old spelling produced
   two store paths with one name.
+
+- **`torrent-stack.nix`** (macos only, since 2026-12-30) — `local.torrentStack`: qbittorrent-nox
+  (127.0.0.1:8080) and Prowlarr (127.0.0.1:9696) as `KeepAlive` agents, both egressing through
+  the wg-egress `torrent` lane, whose port it reads from the roster. Asserts the lane is
+  `socks5-udp`. The egress layers and auth: the module header. Watched by fleet-doctor § E15.
 
 - **`beancount.nix`** (macos only, since 2026-11-01) — `local.beancount`: ONE
   `python3.withPackages` env (members and measured versions: the module header)

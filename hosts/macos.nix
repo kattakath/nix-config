@@ -402,6 +402,11 @@ in
     # options still need the address typed once: http://127.0.0.1:<local.meTube.port>
     local.meTube.enable = true;
 
+    # Headless torrenting (2026-12-30): qbittorrent-nox (Web UI/API on 127.0.0.1:8080) and
+    # Prowlarr (127.0.0.1:9696), both through the wg-egress torrent lane. Prowlarr's indexers
+    # and download client are app state in its database (modules/home/torrent-stack.nix).
+    local.torrentStack.enable = true;
+
     # Per-user container runtime (Colima via home-manager's services.colima),
     # replacing the docker-desktop cask whose privileged helper was bound to
     # one username. Why/cost/migration: modules/home/containers.nix.

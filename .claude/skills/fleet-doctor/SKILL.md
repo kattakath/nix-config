@@ -770,7 +770,7 @@ current, by a count or a hash, never by viewing the line. A current key means it
 **Scope:** WireGuard key shape only, Claude Code's own stores only (not the session scratchpad in
 the temp dir, Spotlight's index, or Drive's version history).
 
-### E15. qBittorrent not on the torrent lane (macos) — `FD-E15-qbittorrent-unproxied`
+### E15. qBittorrent or Prowlarr not on the torrent lane (macos) — `FD-E15-qbittorrent-unproxied`
 
 Decision D-B, option B (ADR-023, `docs/wireproxy-bind-adr.md`): qBittorrent's only egress is the
 wg-egress roster's `torrent` consumer, a loopback SOCKS5 listener inside WireGuard. No
@@ -829,6 +829,27 @@ fi
 for k in 'Proxy\Username' 'Proxy\Password'; do
   ! has Network "$k" || echo "CREDENTIAL-KEY-PRESENT: $k"
 done
+# qbittorrent-nox's Web UI (local.torrentStack): loopback only, and a hash set (presence only).
+[ "$(kv Preferences 'WebUI\Address')" = 127.0.0.1 ]          || echo "WEBUI-NOT-LOOPBACK"
+has Preferences 'WebUI\Password_PBKDF2'                      || echo "WEBUI-TEMP-PASSWORD"
+# Prowlarr's database proxy, through its loopback API. The key goes from config.xml to curl's
+# header on stdin (`-H @-`), never argv; only booleans and ports are printed.
+px=${PROWLARR_CONFIG:-$HOME/.local/state/prowlarr/config.xml}
+if [ -r "$px" ]; then
+  hc=$(sed -n 's:.*<ApiKey>\(.*\)</ApiKey>.*:X-Api-Key\: \1:p' "$px" \
+    | curl -fsS --max-time 10 -H @- http://127.0.0.1:9696/api/v1/config/host 2>/dev/null) || hc=""
+  if [ -z "$hc" ]; then echo "PROWLARR-API-DOWN"
+  else
+    pj() { printf '%s' "$hc" | jq -r "$1"; }
+    [ "$(pj .proxyEnabled)" = true ]               || echo "PROWLARR-NO-PROXY"
+    [ "$(pj .proxyType)" = socks5 ]                || echo "PROWLARR-NOT-SOCKS5"
+    [ "$(pj .proxyHostname)" = 127.0.0.1 ]         || echo "PROWLARR-NOT-LOOPBACK-PROXY"
+    case $want in ''|*[!0-9]*) ;; *) [ "$(pj .proxyPort)" = "$want" ] || echo "PROWLARR-PORT-DRIFT: db :$(pj .proxyPort | tr -cd 0-9), roster :$want" ;; esac
+    [ "$(pj .proxyBypassLocalAddresses)" = true ]  || echo "PROWLARR-LOCAL-VIA-PROXY"
+    [ "$(pj .bindAddress)" = 127.0.0.1 ]           || echo "PROWLARR-NOT-LOOPBACK"
+    [ "$(pj .analyticsEnabled)" = false ]          || echo "PROWLARR-ANALYTICS-ON"
+  fi
+else echo "skipped: no Prowlarr config.xml"; fi
 ```
 
 `skipped: no qBittorrent.ini` is VACUOUS, not clean (nothing was read); `skipped: no torrent
@@ -845,6 +866,12 @@ consumer). No finding line is a pass. Each class is a finding:
 | `LSD-ON` | LAN multicast discovery, which no proxy carries (absent defaults to on) |
 | `ANONYMOUS-MODE-OFF` | the client advertises its identity to peers and trackers |
 | `AUTH-ON`, `CREDENTIAL-KEY-PRESENT` | option B has no credential; a stored username or password key is one at rest |
+| `WEBUI-NOT-LOOPBACK` | qbittorrent-nox's Web UI/API listens beyond loopback (absent defaults to `*`) |
+| `WEBUI-TEMP-PASSWORD` | no Web UI password hash, so qbittorrent-nox logs a temporary password on every start |
+| `PROWLARR-API-DOWN` | Prowlarr's loopback API did not answer with its own key |
+| `PROWLARR-NO-PROXY`, `-NOT-SOCKS5`, `-NOT-LOOPBACK-PROXY`, `-PORT-DRIFT` | Prowlarr's database proxy is not the torrent listener; only the environment layer is left (`modules/home/torrent-stack.nix`) |
+| `PROWLARR-LOCAL-VIA-PROXY` | the call to qbittorrent-nox on 127.0.0.1 goes into the tunnel and fails |
+| `PROWLARR-NOT-LOOPBACK`, `PROWLARR-ANALYTICS-ON` | the UI/API listens beyond loopback, or Prowlarr reports usage home |
 
 The remedy is the operator's, in the app (Settings → Connection and BitTorrent), never a hand
 edit of the ini while the app runs: it rewrites the file on exit. **Scope:** whether the
