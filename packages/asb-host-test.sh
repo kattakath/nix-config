@@ -109,6 +109,9 @@ run "a trailing / pushes under the local branch name" 0 asb/interactive/ FAKE=co
 check "  ...as asb/interactive/job" 'on_up asb/interactive/job'
 run "pushes nothing after a failed session" 3 asb/j6 FAKE=fail
 check "  ...nothing pushed" '! on_up asb/j6'
+run "a failed run past the token lifetime reports token_expired (75)" 75 asb/j6e FAKE=fail ASB_TOKEN_TTL_S=0
+check "  ...names it and the one resume" 'grep -q "status=token_expired.*--job <id> --continue" "$T/err"'
+check "  ...nothing pushed" '! on_up asb/j6e'
 
 # Supervision: stdin reaches the sandbox, INT is not ignored in it, TERM is forwarded.
 got=0

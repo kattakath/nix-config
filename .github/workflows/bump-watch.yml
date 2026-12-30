@@ -25,10 +25,8 @@ on:
     - cron: "41 * * * *" # hourly, off the hour: GitHub delays and may drop runs queued at :00
   workflow_dispatch:
 
-permissions:
-  contents: read
-  issues: write
-  pull-requests: read
+# Per job: two jobs need different writes (issues here, actions in skills-pin).
+permissions: {}
 
 concurrency:
   group: bump-watch
@@ -38,6 +36,10 @@ jobs:
   watch:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -89,3 +91,38 @@ jobs:
           suffix=""
           [ "$JOB_STATUS" = "success" ] || suffix="/fail"
           curl -fsS -m 10 --retry 3 -o /dev/null "https://hc-ping.com/${PING_KEY}/nix-config-bump-watch${suffix}"
+
+  # Pin cadence, part 2 (operator, 2026-12-30): the weekly bump, PLUS one whenever skills
+  # lands a change to a plugin the asb sandbox loads (modules/home/agent-sandbox.nix holds
+  # the list). Decides in scripts/bump-watch/skills-pin.sh (tested by checks.bump-watch),
+  # then dispatches the existing update-flake-lock run: no new cron, no new token.
+  # GITHUB_TOKEN may trigger workflow_dispatch (GitHub's documented exception to its
+  # no-recursive-runs rule); the bump PR itself is still opened with the CI App token.
+  skills-pin:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Did skills change a sandbox plugin since the pin?
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash scripts/bump-watch/skills-pin.sh
+
+      - name: Dispatch update-flake-lock
+        if: steps.decide.outputs.dispatch == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REASON: ${{ steps.decide.outputs.reason }}
+        run: |
+          echo "::notice::$REASON"
+          gh workflow run update-flake-lock.yml --ref main

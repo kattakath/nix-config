@@ -62,7 +62,14 @@
 # src/proxy/main.go `readCredentials(os.Stdin)`), so the App token dies after 1 h.
 # Relaunch (`asb-<name> --continue` resumes the conversation) mints a fresh one: that is
 # the supported path. An in-session refresh (upstream PR #273) was withdrawn 2026-12-22 as
-# unnecessary.
+# unnecessary. A failed run that outlived the token exits 75 with `status=token_expired`
+# (packages/asb-host.sh); the hub resumes it ONCE with `--job <id> --continue`.
+#
+# STATE (~/.local/state/agent-sandbox/): `work/<repo>` and `work/<repo>.jobs/<id>` are the
+# LOCAL AGENT CLONES a history scrub must also clean (history-scrub's generic row), plus
+# `host/<name>.git`, the host's bare push repos. Run dirs `<time>-<pid>-asb-*-inner` need no
+# pruner here: the pinned launcher keeps the newest 25 and every live one
+# (src/launcher/lib/session_state.py `_prune_sessions_root`, SESSION_RETENTION).
 let
   cfg = config.local.agentSandbox;
   sbx = import "${agent-sandbox}" { inherit pkgs; };
@@ -383,9 +390,23 @@ let
       ];
       # `asb-<name> [claude args]` works in the repo's one interactive checkout.
       # `asb-<name> --job <id> [claude args]` works in its own clone, so a hub can fan out
-      # concurrent `-p` jobs on one repo; re-running the same id resumes it (--continue).
+      # concurrent `-p` jobs on one repo. Re-running the same id reuses that clone; the
+      # CALLER passes `--continue` to resume the conversation (the wrapper never adds it).
       # Job clones untouched for 7 days are pruned on the next launch.
       text = ''
+        case "''${1-}" in
+          -h | --help)
+            cat <<'USAGE'
+        usage: asb-${name} [claude args]                 the repo's one interactive clone
+               asb-${name} --job <id> [claude args]      its own clone per job id (hubs)
+        A clean exit pushes the branch checked out at exit, if it moved, as asb/<job id>
+        (plain form: asb/interactive/<branch>) and prints `asb-${name}: pr_url=<url>` on stderr.
+        Exit 75 with `status=token_expired`: the 1 h token ran out; resume once with
+        `asb-${name} --job <id> --continue -p "<task>"`. Sandbox: ${r.repo} only.
+        USAGE
+            exit 0
+            ;;
+        esac
         branch=asb/interactive/
         jobs=${lib.escapeShellArg "${work}.jobs"}
         dir=${lib.escapeShellArg work}

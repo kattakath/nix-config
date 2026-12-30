@@ -91,6 +91,7 @@ snap=$(wg for-each-ref --format='%(objectname) %(refname)' refs/heads)
 
 # --- 2. supervise ----------------------------------------------------------------------
 marker=$(mktemp)
+started=$(date +%s)
 (
   trap - INT QUIT
   exec "$ASB_INNER" "$@"
@@ -123,6 +124,14 @@ rm -f "$marker"
 # Only a clean exit ships: a killed or failed run's work stays in the clone, and re-running
 # the same job id resumes it.
 if [ "$rc" != 0 ]; then
+  # The App token is minted once and dies at 1 h (header of agent-sandbox.nix § TOKEN
+  # LIFETIME). A failed run that outlived it reports token_expired so the hub resumes it
+  # ONCE with `--job <id> --continue` (operator, 2026-12-30), instead of reading a
+  # transient death as a real failure. 55 min leaves the mint and the boot their margin.
+  if [ $(($(date +%s) - started)) -ge "${ASB_TOKEN_TTL_S:-3300}" ]; then
+    say "status=token_expired: the run outlived its 1 h token (exit $rc); nothing pushed. Resume once: asb-$ASB_NAME --job <id> --continue"
+    exit 75
+  fi
   say "FYI nothing pushed: the session exited $rc"
   exit "$rc"
 fi

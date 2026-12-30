@@ -3549,6 +3549,11 @@ in
                 cp -r ${../../scripts/bump-watch} bw
                 set -o pipefail
                 bash bw/test.sh | tee "$out"
+                # skills-pin.sh reads the sandbox plugin list from agent-sandbox.nix, two up.
+                mkdir -p r/scripts r/modules/home
+                cp -r bw r/scripts/bump-watch
+                cp ${../../modules/home/agent-sandbox.nix} r/modules/home/agent-sandbox.nix
+                bash r/scripts/bump-watch/skills-pin-test.sh | tee -a "$out"
               '';
 
           # The agent-replay measuring instruments (ADR-024; task #3's amendments): the
