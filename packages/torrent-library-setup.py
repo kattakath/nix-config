@@ -355,10 +355,11 @@ def sonarr(ctx, args, key):
     auto = auto_add_value(args, existing)
     if auto is not None:
         top["enableAutomaticAdd"] = auto
-    # The ~60-day air-date window is not set here: its field name is not one this tool can
-    # rely on, so the operator sets it in Sonarr's UI when signing in to TMDb (ruling R9).
+    # The vote minimums are textbox fields: Sonarr answers HTTP 500 to a number there
+    # (measured 2026-12-31). airDateMinimumDays -60 is the ~60-day window of new series.
     sync_collection(ctx, c, "/api/v3/importlist", "list-discover", existing, None, top,
-                    {"originalLanguage": 102, "voteCountMinimum": 1, "voteAverageMinimum": 0},
+                    {"originalLanguage": 102, "voteCountMinimum": "1", "voteAverageMinimum": "0",
+                     "airDateMinimumDays": -60},
                     required=("originalLanguage",))
 
 

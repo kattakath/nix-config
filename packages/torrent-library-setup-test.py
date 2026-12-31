@@ -346,9 +346,15 @@ def test_lists_set_original_language_ml():
         "id": 5, "implementation": "TmdbDiscoverImport", "name": "x", "enabled": False,
         "enableAutomaticAdd": True, "rootFolderPath": "/elsewhere", "qualityProfileId": 1,
         "shouldMonitor": "future",
-        "fields": [fld("originalLanguage", 0), fld("authToken", "********")]})
+        "fields": [fld("originalLanguage", 0), fld("authToken", "********"),
+                   fld("voteCountMinimum", None), fld("voteAverageMinimum", None),
+                   fld("airDateMinimumDays", None)]})
     rc, out, err = w.run()
     item = w.sonarr[0].coll["/api/v3/importlist"][0]
+    # Sonarr answers HTTP 500 to a number in these textbox fields (measured live 2026-12-31).
+    check("sonarr list: vote minimums are strings, air date window -60 days",
+          field_value(item, "voteCountMinimum") == "1" and field_value(item, "voteAverageMinimum") == "0"
+          and field_value(item, "airDateMinimumDays") == -60)
     check("sonarr list: language 102, root, profile, monitor all, auto-add left as it was, token as read",
           rc == 0 and field_value(item, "originalLanguage") == 102 and item["rootFolderPath"] == SERIES
           and item["qualityProfileId"] == 7 and item["shouldMonitor"] == "all"
