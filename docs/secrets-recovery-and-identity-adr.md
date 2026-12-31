@@ -29,7 +29,8 @@ came from.
 Three facts, each already true in this tree, set the problem:
 
 1. **Secrets have no durable source of truth.** The login Keychain is authoritative for every
-   personal token (`local.keychainSecrets`), and it is the ONLY copy. A wiped Mac loses every
+   personal token (`local.keychainSecrets`; 2026-12-31: renamed `programs.secrets`, with a rename
+   shim in `modules/home/secrets-shim.nix`, lego-flakes Phase 1 T9), and it is the ONLY copy. A wiped Mac loses every
    value; `bootstrap.sh` says so and calls the loss acceptable because vendors re-issue. That was
    the right call for a keypair. It is a poor one for ~20 API tokens whose re-issue is twenty
    dashboard visits.

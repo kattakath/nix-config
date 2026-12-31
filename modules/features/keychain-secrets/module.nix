@@ -1,4 +1,4 @@
-# home-manager module: local.keychainSecrets
+# home-manager module: programs.secrets
 #
 # A macOS login-Keychain secret store exposed as a noun-verb CLI plus a loader
 # that exports your registered secrets into EVERY shell — login, non-login,
@@ -44,7 +44,7 @@
   ...
 }:
 let
-  cfg = config.local.keychainSecrets;
+  cfg = config.programs.secrets;
   # The index item's Keychain service name — one binding for the whole capsule
   # (./index-service.nix), passed to every package that touches the index.
   indexService = import ./index-service.nix;
@@ -372,7 +372,7 @@ let
   sourceLoader = ''[ -r "${loaderPath}" ] && . "${loaderPath}" || true'';
 in
 {
-  options.local.keychainSecrets = {
+  options.programs.secrets = {
     enable = lib.mkEnableOption "macOS login-Keychain secret store + every-shell loader (secret/set-secret)";
     loaderRelPath = lib.mkOption {
       type = lib.types.str;

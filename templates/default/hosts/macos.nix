@@ -14,11 +14,11 @@
     # ---- Cloud CLIs and secrets recovery — both OFF until you flip them ---------
     # `local.cloudCli.aws.enable` installs the AWS CLI + aws-sso-util and writes
     # ~/.aws/config.example (placeholders only; the real ~/.aws/config is yours).
-    # `local.keychainSecrets.backend.type = "gcp"` makes GCP Secret Manager the
+    # `programs.secrets.backend.type = "gcp"` makes GCP Secret Manager the
     # durable copy of your Keychain secrets: `gcloud auth login` then
     # `secrets-rehydrate` on a fresh Mac. README § Your secrets on a new machine.
     # local.cloudCli.aws.enable = true;
-    # local.keychainSecrets.backend.type = "gcp";
+    # programs.secrets.backend.type = "gcp";
   };
 
   # Homebrew apps for THIS Mac. Nix lists merge: the fleet's homebrew module

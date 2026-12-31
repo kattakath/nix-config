@@ -378,8 +378,8 @@ the 7 rows above (two are submodules whose nested sub-option is also undocumente
    absent key, so the obvious `opt ? description` audit returns **zero missing** and is wrong.
    That false negative was hit while producing the table above.
 2. **It cannot see most of this repo's options.** `home-manager.users` renders as **one opaque
-   row** in a darwin option tree, so `local.mediaCli`, `local.keychainSecrets`,
-   `local.terminalTheme`, `local.rag.ollama` / `local.rag.pgvector` and
+   row** in a darwin option tree, so `local.mediaCli`, `local.keychainSecrets` (2026-12-31: renamed
+   `programs.secrets`, lego-flakes Phase 1 T9), `local.terminalTheme`, `local.rag.ollama` / `local.rag.pgvector` and
    `local.ungoogledChromium` — five of the seven capsules' public surface — are **not covered
    at all**. The generator does not solve the nominated problem, which is the same measured
    verdict §3 reached for flake-parts `partitions`.

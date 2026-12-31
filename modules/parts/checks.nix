@@ -458,7 +458,7 @@ in
           bedrock-gate-after-loader =
             let
               hm = config.flake.darwinConfigurations.macos.config.home-manager.users.${loginName};
-              loaderMark = hm.local.keychainSecrets.loaderRelPath;
+              loaderMark = hm.programs.secrets.loaderRelPath;
               # From claude-bedrock-gate.nix's `gateShell`. A shell variable
               # PRIVATE to that snippet, so it marks the gate without pinning the
               # test's shape: it used to be `CLAUDE_CODE_USE_BEDROCK+x` (a
@@ -1441,9 +1441,7 @@ in
                 # activation stopped on a usage error).
                 sandboxActivation = hm.home.activation.grokSandbox.data;
                 # The secrets loader as rendered, so the env policy's sentinel is the loader's own.
-                loader =
-                  pkgs.writeText "secrets-loader.sh"
-                    hm.home.file.${hm.local.keychainSecrets.loaderRelPath}.text;
+                loader = pkgs.writeText "secrets-loader.sh" hm.home.file.${hm.programs.secrets.loaderRelPath}.text;
                 # Phase 3: the requirements file AS /etc RECEIVES IT (environment.etc, not only the
                 # system.build copy), the version it must pin, and the allowlist's one source.
                 requirementsEtc = (mac.environment.etc."grok/requirements.toml" or { }).source or "";

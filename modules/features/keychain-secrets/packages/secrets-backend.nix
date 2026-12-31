@@ -13,7 +13,7 @@
 # CONFIG IS READ AT RUNTIME, NOT BAKED. These derivations carry no project id, prefix or
 # names, so the flake's perSystem `packages` and the home-manager module install the SAME
 # drvs (the capsule's standing rule, see flake-module.nix). The loader exports the knobs
-# when `local.keychainSecrets.backend.type != "none"`:
+# when `programs.secrets.backend.type != "none"`:
 #     SECRETS_BACKEND          none|gcp            (unset ⇒ none: every command is offline)
 #     SECRETS_BACKEND_PROJECT  GCP project id      (unset ⇒ `gcloud config get-value project`)
 #     SECRETS_BACKEND_PREFIX   secret-id prefix    (unset ⇒ fleet-)

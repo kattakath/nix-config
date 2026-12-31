@@ -5,7 +5,7 @@
 # Personal token VALUES are intentionally NOT managed here. On macOS they live
 # in the login Keychain (encrypted at rest) — stored/registered by `secret set`
 # and exported into EVERY shell (not just login ones) by the darwin-only loader
-# from the keychain-secrets capsule (local.keychainSecrets), which loads once per
+# from the keychain-secrets capsule (programs.secrets), which loads once per
 # process tree and lets descendants inherit. Nothing plaintext is written to disk.
 # The Keychain is macOS-only, so the Linux hosts get no personal-token mechanism
 # here (use one-time CLI logins: gh/hf/docker, and claude/claude-work).
@@ -328,6 +328,9 @@ in
     # capsule (modules/features/keychain-secrets/), enabled below.
     # Internally darwin-gated, so it's a clean no-op on the NixOS hosts.
     keychainSecretsModule
+    # The rename shim to `programs.secrets` (the capsule's old local.* name), beside the
+    # module it aliases, so an out-of-tree setter keeps working with one warning.
+    ./secrets-shim.nix
     # Gate CLAUDE_CODE_USE_BEDROCK on an AWS identity resolving (see its header). Public
     # repo on purpose: a gate shipped from an overlay is dropped by the activation it defends.
     ./claude-bedrock-gate.nix
@@ -347,7 +350,7 @@ in
 
   # Enable the keychain-secrets capsule's module (installs the secret/set-secret
   # CLIs + the ~/.config/secrets/loader.sh every-shell loader).
-  local.keychainSecrets.enable = true;
+  programs.secrets.enable = true;
 
   # The ONE claude-code derivation: the profile wrappers (./claude-profiles.nix) exec it
   # by store path, and claude-plugins.nix runs `plugin marketplace add` with it.
@@ -760,7 +763,7 @@ in
       nerd-fonts.ubuntu-mono # "UbuntuMono Nerd Font" — VS Code terminal font (matches the devcontainer)
       inter # "Inter" — proportional UI font; no Nerd Font variant exists (NF only patches monospace fonts), so this is the plain upstream package
     ]
-    # secret/set-secret now come from local.keychainSecrets
+    # secret/set-secret now come from programs.secrets
     # (the keychain-secrets capsule's HM module), not this list.
     ++ lib.optionals stdenv.hostPlatform.isDarwin [
       darwinActivate # `activate [extra darwin-rebuild args]` — `darwin-rebuild switch` that re-execs under sudo, so a forgotten `sudo` becomes the Touch ID sheet instead of exit 1; names the flake + branch/rev it is about to activate first (packages/activate.nix)
@@ -897,7 +900,7 @@ in
     RCLIP_USE_ONNX_ON_MACOS = "1";
 
     # BASH_ENV (the secret loader) + the loader file itself are now set by
-    # local.keychainSecrets (the keychain-secrets capsule's HM module).
+    # programs.secrets (the keychain-secrets capsule's HM module).
 
     # The JSON Resume CLIs (jsonresume.org, npm globals: `resumed` — the maintained
     # tool this repo prefers — and legacy `resume-cli`) render PDFs via puppeteer,
@@ -1355,7 +1358,7 @@ in
     bash = {
       enable = true;
       # macOS Keychain secret loader is wired into bash's profileExtra/bashrcExtra
-      # by local.keychainSecrets (the keychain-secrets capsule's HM module).
+      # by programs.secrets (the keychain-secrets capsule's HM module).
 
       # fnm hook + ssh-agent load (interactiveShellInit); darwin-only.
       initExtra = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin (interactiveShellInit "bash");

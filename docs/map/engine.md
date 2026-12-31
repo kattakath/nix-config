@@ -150,11 +150,11 @@ Capsule README (the why; `ls` the directory for its files): [`modules/features/f
 Capsule README (the why; `ls` the directory for its files): [`modules/features/keychain-secrets/README.md`](../../modules/features/keychain-secrets/README.md).
 `index-service.nix` is the ONE binding of the secret index's Keychain service name.
 
-- **Owns:** `local.keychainSecrets` — the `secret set/reveal/rm/ls/exec/copy/fp/bind/unbind/adopt/load`
+- **Owns:** `programs.secrets` — the `secret set/reveal/rm/ls/exec/copy/fp/bind/unbind/adopt/load`
   CLI over the macOS login Keychain, plus a home-manager loader that exports registered secrets
   into **every** shell, including the non-login bash an AI coding agent spawns for its tools.
   Nothing secret — **not even the key names** — reaches the store or git.
-- **ADR-004 (2026-09-20), additive:** `local.keychainSecrets.backend.*` (options: `module.nix`) +
+- **ADR-004 (2026-09-20), additive:** `programs.secrets.backend.*` (options: `module.nix`) +
   `refsRelPath`, four new packages (`secrets-status`, `secrets-rehydrate`, `secrets-push`,
   `secrets-resolve` — `modules/features/keychain-secrets/packages/secrets-backend.nix`, config read at RUNTIME so the perSystem
   packages and the module install the same drvs) and one new check
@@ -171,7 +171,7 @@ Capsule README (the why; `ls` the directory for its files): [`modules/features/k
   repo's darwin CI leg builds none of its packages, so dropping them would have been ADR-002
   §7.4's "highest-cost silent loss").
 - **Two cross-file contracts, now GATED rather than trusted** — this is a security surface:
-  - `local.keychainSecrets.loaderRelPath` is preserved **byte-identical** (name, type,
+  - `programs.secrets.loaderRelPath` is preserved **byte-identical** (name, type,
     default), because `modules/darwin/core.nix` derives `launchd.user.envVariables.BASH_ENV` from
     it **by reference** — the only thing covering a bash spawned by a GUI app or a launchd job.
     The eval check pins that default as a **LITERAL** rather than reading the option back, so the

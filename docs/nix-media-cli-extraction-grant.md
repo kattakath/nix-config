@@ -189,7 +189,8 @@ top-level contents — `.github/`, `.gitignore`, `CODE_OF_CONDUCT.md`,
 same files as above, plus `modules/keychain-secrets.nix` — a home-manager module
 exposing `local.keychainSecrets` (camelCase option name), gated
 `stdenv.isDarwin` internally so it's a clean no-op on non-Darwin hosts in a mixed
-fleet, exported as `homeManagerModules.default`.
+fleet, exported as `homeManagerModules.default`. (2026-12-31: the option is now
+`programs.secrets`, with a rename shim in `modules/home/secrets-shim.nix`; lego-flakes Phase 1, T9.)
 
 **Common `flake.nix` shape** (from `nix-vast-provision`, read in full):
 

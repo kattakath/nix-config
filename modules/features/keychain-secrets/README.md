@@ -26,7 +26,7 @@ root) and exports each value to every descendant.
 ## How it is wired here
 
 `modules/home/default.nix` imports this capsule's `module.nix` and sets
-`local.keychainSecrets.enable = true`; it is darwin-gated internally, so it is a clean
+`programs.secrets.enable = true`; it is darwin-gated internally, so it is a clean
 no-op on `raspberry`/`nixos`. The module reaches the consumer through
 `modules/parts/compose.nix` as the `keychainSecretsModule` specialArg — **not** through
 `flake.modules`, for a measured reason recorded in `modules/parts/capsules.nix` § The RAW
@@ -35,7 +35,7 @@ module seam.
 Two things outside this directory depend on it and must not drift:
 
 - **`modules/darwin/core.nix`** derives `launchd.user.envVariables.BASH_ENV` from
-  `local.keychainSecrets.loaderRelPath` **by reference**. That is what closes the
+  `programs.secrets.loaderRelPath` **by reference**. That is what closes the
   `$BASH_ENV` gap for a bash spawned by a GUI app or a launchd job, which descends from no
   shell at all. `checks/module-evaluates.nix` pins the option's default as a literal so a
   silent rename cannot move one half without the other.
@@ -164,13 +164,13 @@ and `-clis` (builds every CLI, which is what runs shellcheck over them).
 ## Backend — Secret Manager as the source of truth (ADR-004, off by default)
 
 The Keychain is a **fast local cache**; GCP Secret Manager is the **durable copy** — when you
-turn it on. `local.keychainSecrets.backend.type` defaults to `"none"`, and with `"none"`
+turn it on. `programs.secrets.backend.type` defaults to `"none"`, and with `"none"`
 **nothing changes**: the loader, `home.activation` and the host's drv are byte-identical to the
 pre-ADR-004 tree and the four CLIs below are not even installed
 (`checks.aarch64-darwin.keychain-secrets-backend-inert` proves both halves).
 
 ```nix
-local.keychainSecrets.backend.type = "gcp";   # in your USER's home-manager block, not a profile
+programs.secrets.backend.type = "gcp";   # in your USER's home-manager block, not a profile
 # backend.project stays null in a public repo — the CLIs read `gcloud config get-value project`
 # backend.prefix defaults to "fleet-" (Secret Manager ids allow only [A-Za-z0-9_-])
 ```

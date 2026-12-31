@@ -12,7 +12,7 @@
 #     secret set CLAUDE_CODE_USE_BEDROCK 1   # enable
 #     secret set CLAUDE_CODE_USE_BEDROCK 0   # disable (`secret rm … --force` also works: this file names it, so the reader scan refuses a bare rm)
 # `0` is a real off-switch since Claude Code 1.0.124 (anthropics/claude-code#8063), and
-# keeps the handle visible in `secret ls`. (`secret` comes from `local.keychainSecrets`,
+# keeps the handle visible in `secret ls`. (`secret` comes from `programs.secrets`,
 # wired in modules/home/default.nix.)
 #
 # THE TRAP this gate closes: the Keychain flag survives every activation and reboot, the

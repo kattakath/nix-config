@@ -7,7 +7,7 @@
 # THIS ONE IS A SECURITY SURFACE: it owns the login-Keychain `secret` CLI and the loader
 # that exports every registered secret into EVERY shell. Two things are load-bearing:
 #
-#   * `local.keychainSecrets.loaderRelPath` is preserved BYTE-IDENTICAL
+#   * `programs.secrets.loaderRelPath` is preserved BYTE-IDENTICAL
 #     (option name, type and default). modules/darwin/core.nix derives
 #     `launchd.user.envVariables.BASH_ENV` from it BY REFERENCE, which is the
 #     only thing closing the $BASH_ENV gap for a GUI/launchd-spawned bash. A
@@ -232,7 +232,7 @@
                     home.username = "tester";
                     home.homeDirectory = "/home/tester";
                     home.stateVersion = "24.05";
-                    local.keychainSecrets.enable = true;
+                    programs.secrets.enable = true;
                   }
                 ];
               }).config.home.file.".config/secrets/loader.sh".text;

@@ -43,7 +43,7 @@ modules, the shared Home Manager profile and its capsules, **nothing operator-sp
 no CI runners, no Homebrew cask list of someone else's.
 Your `hosts/macos.nix` merges on top: add to lists, flip a `local.*` switch, or
 `lib.mkForce` to replace an engine value. Browse the engine's `modules/` to see what
-there is; most capsules are off until you enable them (`local.keychainSecrets` is on).
+there is; most capsules are off until you enable them (`programs.secrets` is on).
 
 ## Your secrets on a new machine
 
@@ -53,7 +53,7 @@ has a Google Workspace identity, so recovery is gated on that one login:
 
 1. Install Nix, `git init && git add -A`, `nix run .#macos` (the steps above).
 2. In `hosts/macos.nix`, set
-   `home-manager.users.<login>.local.keychainSecrets.backend.type = "gcp";` and re-activate.
+   `home-manager.users.<login>.programs.secrets.backend.type = "gcp";` and re-activate.
    The project id is **not** written here — the commands read `gcloud config get-value project`.
 3. `gcloud auth login` (your Workspace account), and enable the Secret Manager API on the
    project once.

@@ -368,7 +368,7 @@ in
     # config `nix develop` uses, where the canonical googleAccount is active. The
     # global gcloud config may hold a client identity; never push under it.
     # The API itself is enabled by infra/gcp/foundation.nix.
-    local.keychainSecrets.backend.type = "gcp";
+    programs.secrets.backend.type = "gcp";
 
     # gpg-agent: the GUI pinentry, and NO "Save in Keychain". Written the way
     # home-manager's own services.gpg-agent writes it (its gpg-agent.conf home.file

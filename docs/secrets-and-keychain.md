@@ -14,7 +14,7 @@ Not one model with exceptions: three, each owning a different place a secret has
 |---|---|---|---|
 | **agenix** (`secrets/*.age`) | host-bound material a NixOS or macOS *system* needs at activation — runner App keys, the GitLab token | an SSH host key (+ the operator key) | re-issue from the vendor; re-encrypt |
 | **Firmware-partition planting** (`local.firmwareProvisioning`) | what `raspberry` needs *before* it has a host key at all — the tunnel token, Wi-Fi | the SD card's FAT `FIRMWARE` partition | `raspberry-flash` / `raspberry-provision` plant it again |
-| **Secret Manager → login Keychain** (`local.keychainSecrets.backend`, ADR-004) | the operator's *personal* tokens, injected into every shell | the operator's Google identity; the Keychain is a fast local cache | `gcloud auth login` → `secrets-rehydrate` — off by default (`backend.type = "none"`); **`macos` runs `"gcp"` since 2026-10-17** (#826) |
+| **Secret Manager → login Keychain** (`programs.secrets.backend`, ADR-004) | the operator's *personal* tokens, injected into every shell | the operator's Google identity; the Keychain is a fast local cache | `gcloud auth login` → `secrets-rehydrate` — off by default (`backend.type = "none"`); **`macos` runs `"gcp"` since 2026-10-17** (#826) |
 
 The first two are unchanged by ADR-004 and never will be touched by `secrets-*`: agenix stays
 the Pi/firmware side's owner. Only the third gains a durable source of truth, and only on a
@@ -164,7 +164,7 @@ Personal tokens live in the macOS **login Keychain** (the single source of truth
 one-time CLI logins (`gh`/`hf`/`docker`/`claude`). Never literals in `.nix`.
 
 A darwin-only loader (from the `modules/features/keychain-secrets/` capsule via
-`local.keychainSecrets`, installed to `~/.config/secrets/loader.sh` — the path
+`programs.secrets`, installed to `~/.config/secrets/loader.sh` — the path
 `modules/darwin/core.nix` derives `launchd.user.envVariables.BASH_ENV` from, by reference, so
 the two halves cannot drift) exports every registered secret into **every**
 shell — sourced from zsh's `.zshenv` (via `envExtra`) and bash's profile + `.bashrc` +

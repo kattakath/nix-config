@@ -33,14 +33,14 @@ let
           home.username = "tester";
           home.homeDirectory = homeDir;
           home.stateVersion = "24.05";
-          local.keychainSecrets.enable = true;
+          programs.secrets.enable = true;
         }
         extra
       ];
     }).config;
   plain = mkHm { };
-  none = mkHm { local.keychainSecrets.backend.type = "none"; };
-  gcp = mkHm { local.keychainSecrets.backend.type = "gcp"; };
+  none = mkHm { programs.secrets.backend.type = "none"; };
+  gcp = mkHm { programs.secrets.backend.type = "gcp"; };
 
   loaderOf = c: c.home.file.".config/secrets/loader.sh".text;
   activationText =

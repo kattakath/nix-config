@@ -610,7 +610,7 @@ behind **one** `enable` — all of them in-tree capsules under `modules/features
 
 - **`modules/features/keychain-secrets/`** (an IN-TREE CAPSULE — it was extracted from this
   repo into the standalone MIT `nix-keychain-secrets` flake, then absorbed back by ADR-002
-  wave 4) — `local.keychainSecrets`: the macOS login-Keychain `secret` CLI
+  wave 4) — `programs.secrets`: the macOS login-Keychain `secret` CLI
   (`secret`/`set-secret`/`totp`/`pb-conceal`) plus `~/.config/secrets/loader.sh`, a
   loader wired into **all four** shell entry points so even the non-interactive bash an agent
   spawns gets the operator's tokens. Darwin-gated internally, a clean no-op on the NixOS
@@ -619,7 +619,7 @@ behind **one** `enable` — all of them in-tree capsules under `modules/features
 
   **It is a security surface, so two cross-file contracts are gated rather than trusted.**
   (1) `modules/darwin/core.nix` derives `launchd.user.envVariables.BASH_ENV` from
-  `local.keychainSecrets.loaderRelPath` **by reference** — that is the only thing covering
+  `programs.secrets.loaderRelPath` **by reference** — that is the only thing covering
   a bash spawned by a GUI app or a launchd job, which descends from no shell at all; the
   capsule's `checks/module-evaluates.nix` pins that option's DEFAULT as a literal, so a
   rename cannot move one half without the other. (2) `modules/home/claude-bedrock-gate.nix`

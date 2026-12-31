@@ -8,7 +8,12 @@
 #
 # Own file, not checks.nix: the shims and their checks are retired together at G4's
 # removal date, and keeping them apart keeps that a one-file delete.
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  inputs,
+  ...
+}:
 let
   # The option half of the darwin surface the wg-egress module writes to (as its own
   # capsule checks stub it), plus `warnings`, which mkRenamedOptionModule writes.
@@ -69,8 +74,37 @@ in
         egress.config.services.egress.server.dns == [ "10.0.0.9" ]
         && egress.config.local.wgEgress.dns == [ "10.0.0.9" ]
         && lib.length egressWarnings == 1;
+
+      # The keychain-secrets home-manager module through the real home-manager (its options
+      # are HM-level), set by the OLD name. The loader path is the one value readers pin.
+      secrets =
+        (inputs.home-manager.lib.homeManagerConfiguration {
+          inherit pkgs;
+          modules = [
+            config.capsuleModules.homeManager.keychain-secrets
+            ../home/secrets-shim.nix
+            {
+              home.username = "tester";
+              home.homeDirectory = "/Users/tester";
+              home.stateVersion = "24.05";
+              local.keychainSecrets.enable = true;
+            }
+          ];
+        }).config;
+      secretsWarnings = lib.filter (w: lib.hasInfix "local.keychainSecrets" w) secrets.warnings;
+      secretsOk =
+        secrets.programs.secrets.enable
+        && secrets.local.keychainSecrets.enable
+        && secrets.programs.secrets.loaderRelPath == ".config/secrets/loader.sh"
+        && lib.length secretsWarnings == 1;
     in
     {
+      checks.secrets-shim-admission =
+        assert lib.assertMsg secretsOk
+          "secrets-shim-admission: local.keychainSecrets did not alias programs.secrets with one warning (warnings: ${toString secrets.warnings})";
+        pkgs.runCommand "secrets-shim-admission" { }
+          "echo 'local.keychainSecrets -> programs.secrets: aliased, 1 warning' > $out";
+
       checks.egress-shim-admission =
         assert lib.assertMsg egressOk
           "egress-shim-admission: local.wgEgress did not alias services.egress.server with one warning (warnings: ${toString egress.config.warnings})";

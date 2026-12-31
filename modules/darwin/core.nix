@@ -419,7 +419,7 @@ in
   # Derived from the keychain-secrets module rather than restated, so the two
   # cannot drift.
   launchd.user.envVariables.BASH_ENV = "${home}/${
-    config.home-manager.users.${loginName}.local.keychainSecrets.loaderRelPath
+    config.home-manager.users.${loginName}.programs.secrets.loaderRelPath
   }";
 
   # No hostname gate: the GUI PATH it refreshes is set on EVERY darwin host this
