@@ -45,11 +45,13 @@ class Unreadable(Exception):
 
 def load_retired(retire_dir):
     retired = []
+    # A missing or empty dir must not read as "nothing retired": that is a vacuous clean.
     if not os.path.isdir(retire_dir):
-        return retired
-    for name in sorted(os.listdir(retire_dir)):
-        if not name.endswith(".toml"):
-            continue
+        raise Unreadable(retire_dir)
+    names = sorted(n for n in os.listdir(retire_dir) if n.endswith(".toml"))
+    if not names:
+        raise Unreadable(retire_dir)
+    for name in names:
         try:
             with open(os.path.join(retire_dir, name), "rb") as f:
                 doc = tomllib.load(f)
@@ -146,7 +148,11 @@ def main(argv):
     p.add_argument("--phase", help="only identifiers retired in this phase")
     p.add_argument("--home", default=os.path.expanduser("~"), help="home directory to inspect")
     p.add_argument("--json", action="store_true", help="print hits as a JSON list")
-    p.add_argument("--retire-dir", default=RETIRE_DIR, help=argparse.SUPPRESS)
+    p.add_argument(
+        "--retire-dir",
+        default=RETIRE_DIR,
+        help="directory of phase-*.toml files (default: ./docs/retire, run from a nix-config checkout)",
+    )
     args = p.parse_args(argv)
 
     try:
@@ -166,7 +172,10 @@ def main(argv):
     if hits:
         return 1
     if not args.json:
-        print(f"host-census: {len(items)} item(s), 0 residue")
+        if args.phase and not items:
+            print(f"host-census: 0 item(s) for phase {args.phase}, 0 residue")
+        else:
+            print(f"host-census: {len(items)} item(s), 0 residue")
     return 0
 
 

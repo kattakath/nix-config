@@ -127,6 +127,33 @@ def test_path_exists(mod):
         expect(any(l.startswith("CENSUS path ~/old/thing ") for l in lines), f"path: {lines}")
 
 
+def run_retire_dir(mod, base, retire):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = mod.main(["--home", os.path.join(base, "home"), "--retire-dir", retire])
+    return code, out.getvalue().splitlines()
+
+
+def test_missing_retire_dir(mod):
+    no_launchctl(mod)
+    with tempfile.TemporaryDirectory() as base:
+        code, lines = run_retire_dir(mod, base, os.path.join(base, "absent"))
+        expect(code == 2, f"missing retire dir: exit {code}, want 2 ({lines})")
+        expect(
+            bool(lines) and lines[0].startswith("could not read"),
+            f"missing retire dir: lines {lines}",
+        )
+
+
+def test_empty_retire_dir(mod):
+    no_launchctl(mod)
+    with tempfile.TemporaryDirectory() as base:
+        retire = os.path.join(base, "retire")
+        os.makedirs(retire)
+        code, lines = run_retire_dir(mod, base, retire)
+        expect(code == 2, f"empty retire dir: exit {code}, want 2 ({lines})")
+
+
 def test_unreadable_json(mod):
     no_launchctl(mod)
     with tempfile.TemporaryDirectory() as base:

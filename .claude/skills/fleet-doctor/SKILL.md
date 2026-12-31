@@ -1192,7 +1192,8 @@ or a `plugins/data/<plugin>-<marketplace>/` dir) and a `~/` path. It reads only 
 and never prints file contents. Report only:
 
 ```bash
-host-census --phase <current>
+# Run it against the nix-config checkout's retire files: a missing or empty dir is exit 2.
+host-census --retire-dir "$(git -C <nix-config checkout> rev-parse --show-toplevel)/docs/retire" --phase <current>
 ```
 
 - **Exit 0** (`host-census: N item(s), 0 residue`): clean.
