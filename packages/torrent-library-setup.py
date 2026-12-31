@@ -350,7 +350,9 @@ def sonarr(ctx, args, key):
         # GET returned it, which Servarr reads as unchanged.
         print("need sonarr tmdb-signin", flush=True)
         return
-    top = {"enabled": True, "shouldMonitor": "all",
+    # No `enabled`: Sonarr import lists have no such key (measured 2026-12-31: sending it read
+    # `set` on every run); enableAutomaticAdd is the gate.
+    top = {"shouldMonitor": "all",
            "rootFolderPath": args.library_series, "qualityProfileId": pid}
     auto = auto_add_value(args, existing)
     if auto is not None:

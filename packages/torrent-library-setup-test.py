@@ -343,7 +343,8 @@ def test_lists_set_original_language_ml():
 
     # Sonarr: an existing Discover list is enforced and its masked token is sent back as read.
     w.sonarr[0].coll["/api/v3/importlist"].append({
-        "id": 5, "implementation": "TmdbDiscoverImport", "name": "x", "enabled": False,
+        # Like the real one: a Sonarr import list has no `enabled` key (measured 2026-12-31).
+        "id": 5, "implementation": "TmdbDiscoverImport", "name": "x",
         "enableAutomaticAdd": True, "rootFolderPath": "/elsewhere", "qualityProfileId": 1,
         "shouldMonitor": "future",
         "fields": [fld("originalLanguage", 0), fld("authToken", "********"),
@@ -355,6 +356,9 @@ def test_lists_set_original_language_ml():
     check("sonarr list: vote minimums are strings, air date window -60 days",
           field_value(item, "voteCountMinimum") == "1" and field_value(item, "voteAverageMinimum") == "0"
           and field_value(item, "airDateMinimumDays") == -60)
+    check("sonarr list: never given an `enabled` key", "enabled" not in item)
+    _, out2, _ = w.run()
+    check("sonarr list: a second run reads ok", ["ok", "sonarr", "list-discover"] in lines(out2))
     check("sonarr list: language 102, root, profile, monitor all, auto-add left as it was, token as read",
           rc == 0 and field_value(item, "originalLanguage") == 102 and item["rootFolderPath"] == SERIES
           and item["qualityProfileId"] == 7 and item["shouldMonitor"] == "all"
@@ -390,13 +394,13 @@ def test_missing_language_filter_fails_closed():
     # Sonarr: an existing Discover list without originalLanguage.
     w = World()
     w.sonarr[0].coll["/api/v3/importlist"].append({
-        "id": 5, "implementation": "TmdbDiscoverImport", "name": "x", "enabled": False,
+        "id": 5, "implementation": "TmdbDiscoverImport", "name": "x",
         "enableAutomaticAdd": False, "fields": [fld("authToken", "********")]})
     rc, out, err = w.run("--auto-add", "on")
     item = w.sonarr[0].coll["/api/v3/importlist"][0]
     check("sonarr list without originalLanguage: exit 1, never PUT, still disabled",
           rc == 1 and not [1 for m, p in w.sonarr[0].log if m != "GET" and p.startswith("/api/v3/importlist")]
-          and item["enabled"] is False and item["enableAutomaticAdd"] is False)
+          and "enabled" not in item and item["enableAutomaticAdd"] is False)
 
 
 def test_masked_secret_fields_are_not_changes():
