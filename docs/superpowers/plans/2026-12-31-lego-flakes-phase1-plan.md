@@ -245,7 +245,7 @@ existing `release` workflow tags it.
 
 - [ ] **Step 1:** Write both files. The callers pass `vars.CI_BOT_CLIENT_ID` and `secrets.CI_BOT_APP_PRIVATE_KEY`; there is no `CI_BOT_APP_ID`.
 - [ ] **Step 2:** Run `actionlint` on both. Expected: clean.
-- [ ] **Step 3:** Run a branch caller with `test: true` for `promote-stable` against a scratch branch in `.github`. Expected: the scratch branch is created at the caller's SHA, and a second run gives the "ahead/identical" notice. The same caller without `test` exits before minting.
+- [ ] **Step 3:** Run a branch caller with `test: true` for `promote-stable` against a scratch branch in `.github`. Expected: the scratch branch is created at the caller's SHA, and a second run gives the "ahead/identical" notice. As executed (v1.6.0 = `babb91de`, runs 53027240819 and 53027384249): a second run at the SAME SHA is a 200 no-op (`<branch> -> <sha>`); the 422 "ahead" notice comes only when the branch is already past the run's SHA. The same caller without `test` exits before minting.
 - [ ] **Step 4:** Run `lego-dispatch` with `test: true`, `input-name: "bad name"`, then `"a\nb"`. Expected: both fail before minting. Then `input-name: probe`. Expected: 204, delivery only; the payload mapping is first exercised in T2 Step 4.
 - [ ] **Step 5:** Land on `.github` main, tag a release, and record the SHA for T2, T7 and T10.
 
