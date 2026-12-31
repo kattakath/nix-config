@@ -135,6 +135,16 @@ jobs:
   # generator in --check mode and keeps one issue open while the page differs. It never
   # rewrites the snapshot: an update is a reviewed commit. Here for the same reasons as
   # grok-stable: this weekly run is already watched, and a new cron needs its own heartbeat.
+  # The fleet residue gate rides here for the same reason (and fleet.heartbeats is at the
+  # healthchecks.io free plan's 20). Its jobs keep the clones and `issues: write` apart; the
+  # grant below is the ceiling a called workflow may use, not what its scan job holds.
+  residue-gate:
+    if: github.event_name == 'schedule'
+    uses: ./.github/workflows/residue-gate.yml
+    permissions:
+      contents: read
+      issues: write
+
   claude-cloud-preset:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
