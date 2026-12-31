@@ -76,7 +76,7 @@ let
 
     require_backend() {
       if [ "$backend" = none ]; then
-        die "no secret backend is configured (local.keychainSecrets.backend.type = \"none\"). The login Keychain is the ONLY copy of your secrets — back it up yourself. Set backend.type = \"gcp\" and re-activate to enable Secret Manager."
+        die "no secret backend is configured (programs.secrets.backend.type = \"none\"). The login Keychain is the ONLY copy of your secrets — back it up yourself. Set backend.type = \"gcp\" and re-activate to enable Secret Manager."
       fi
       [ "$backend" = gcp ] || die "backend '$backend' is not implemented (only gcp is)."
       command -v gcloud >/dev/null 2>&1 || die "gcloud is not on PATH (hosts/macos.nix installs the gcloud-cli cask)."
@@ -88,7 +88,7 @@ let
     project() {
       if [ -n "''${SECRETS_BACKEND_PROJECT:-}" ]; then printf '%s' "$SECRETS_BACKEND_PROJECT"; return; fi
       p="$(gcloud config get-value project 2>/dev/null || true)"
-      [ -n "$p" ] || die "no GCP project: set SECRETS_BACKEND_PROJECT (local.keychainSecrets.backend.project) or 'gcloud config set project <id>'."
+      [ -n "$p" ] || die "no GCP project: set SECRETS_BACKEND_PROJECT (programs.secrets.backend.project) or 'gcloud config set project <id>'."
       printf '%s' "$p"
     }
     # Secret Manager ids: [A-Za-z0-9_-], max 255. Everything else → '_'.
@@ -426,7 +426,7 @@ in
     else echo "$me: active versions: $after/$maxv (now $total)"; fi
     if [ "$after" -gt "$maxv" ] && [ "$allow" = 0 ]; then
       value=""
-      die "refusing: this push leaves project $proj with $after billable version(s), over the cap of $maxv (local.keychainSecrets.backend.maxVersions — the free tier is ${toString freeTierVersions} per billing account). Push only what cannot be re-issued, delete a secret you no longer need, or pass --allow-billable to accept the charge."
+      die "refusing: this push leaves project $proj with $after billable version(s), over the cap of $maxv (programs.secrets.backend.maxVersions — the free tier is ${toString freeTierVersions} per billing account). Push only what cannot be re-issued, delete a secret you no longer need, or pass --allow-billable to accept the charge."
     fi
     if [ "$exists" = 1 ]; then
       gcloud --quiet secrets update "$id" --project="$proj" --update-annotations="$ann" >/dev/null
