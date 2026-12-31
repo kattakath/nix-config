@@ -1077,6 +1077,85 @@ in
               cat "$out"
             '';
 
+          # ---- torrent-library-agents: Radarr, Sonarr, Jackett stay on loopback and on the lane ----
+          #
+          # Reads the three agents' REAL run scripts. Radarr and Sonarr must export the loopback
+          # bind, the lane as ALL_PROXY and NO_PROXY for loopback, with updates and analytics
+          # off. Jackett's FIRST command must be its gate, and the gate is RUN here against
+          # scratch dirs: absent config seeds the required keys (0600), a config with another
+          # ProxyType is refused (78) naming the key and printing no key material. The
+          # library roots must lie outside savePath, and library.enable=false removes the agents.
+          torrent-library-agents =
+            let
+              user = config.flake.darwinConfigurations.macos;
+              hm = user.config.home-manager.users.${loginName};
+              ts = hm.local.torrentStack;
+              off =
+                (user.extendModules {
+                  modules = [
+                    { home-manager.users.${loginName}.local.torrentStack.library.enable = lib.mkForce false; }
+                  ];
+                }).config.home-manager.users.${loginName}.launchd.agents;
+              script = name: builtins.head hm.launchd.agents.${name}.config.ProgramArguments;
+              outside = lib.all (d: d != ts.savePath && !(lib.hasPrefix "${ts.savePath}/" d)) [
+                ts.library.libraryMoviesDir
+                ts.library.librarySeriesDir
+              ];
+              absentWhenOff = !(off ? radarr || off ? sonarr || off ? jackett);
+              lane = toString ts.lanePort;
+            in
+            assert outside;
+            assert absentWhenOff;
+            pkgs.runCommand "torrent-library-agents" { nativeBuildInputs = [ pkgs.jq ]; } ''
+              fail() { echo "$1"; exit 1; }
+              for spec in "radarr RADARR ${toString ts.library.radarrPort}" "sonarr SONARR ${toString ts.library.sonarrPort}"; do
+                set -- $spec
+                s=$( [ "$1" = radarr ] && echo ${script "radarr"} || echo ${script "sonarr"} )
+                for line in \
+                  "export $2__SERVER__BINDADDRESS=127.0.0.1" \
+                  "export $2__SERVER__PORT=$3" \
+                  "export $2__UPDATE__AUTOMATICALLY=false" \
+                  "export $2__UPDATE__MECHANISM=external" \
+                  "export $2__LOG__ANALYTICSENABLED=false" \
+                  "export ALL_PROXY=socks5://127.0.0.1:${lane}" \
+                  "export NO_PROXY=127.0.0.1,localhost,::1"; do
+                  grep -qxF "$line" "$s" || fail "$1: missing: $line"
+                done
+              done
+              j=${script "jackett"}
+              grep -qxF "export ALL_PROXY=socks5://127.0.0.1:${lane}" "$j" || fail "jackett: ALL_PROXY not the lane"
+              grep -qxF "export NO_PROXY=127.0.0.1,localhost,::1" "$j" || fail "jackett: NO_PROXY missing"
+              grep -Eq -- '^exec [^ ]*/jackett --NoUpdates --Port ${toString ts.library.jackettPort} --ListenPrivate -d ' "$j" || fail "jackett: exec line lacks --NoUpdates/--ListenPrivate/port"
+              first=$(grep -Ev '^(#|set |export PATH=|$)' "$j" | head -n1)
+              gate=''${first%% *}
+              case "$gate" in */jackett-gate) ;; *) fail "jackett: first command is not the gate: $first" ;; esac
+
+              export TMPDIR="$PWD"
+              # Fresh Mac: absent config is seeded, mode 0600 in a 0700 dir.
+              d="$PWD/fresh"
+              "$gate" "$d" || fail "gate refused a fresh dir"
+              [ "$(stat -c %a "$d")" = 700 ] || fail "data dir not 0700"
+              [ "$(stat -c %a "$d/ServerConfig.json")" = 600 ] || fail "ServerConfig.json not 0600"
+              jq -e '.Port == ${toString ts.library.jackettPort} and .LocalBindAddress == "127.0.0.1" and .AllowExternal == false and .UpdateDisabled == true and .ProxyType == 0 and .ProxyUrl == "127.0.0.1" and .ProxyPort == ${lane}' "$d/ServerConfig.json" > /dev/null || fail "seeded config lacks the required keys"
+              # Existing config is never rewritten.
+              jq '. + {APIKey: "fixture-secret-key"}' "$d/ServerConfig.json" > "$d/t" && mv "$d/t" "$d/ServerConfig.json"
+              "$gate" "$d" || fail "gate refused a clean config"
+              jq -e '.APIKey == "fixture-secret-key"' "$d/ServerConfig.json" > /dev/null || fail "gate rewrote an existing config"
+              # Refusals: each wrong key exits 78, names itself, leaks nothing.
+              for pair in 'ProxyType=2' 'ProxyUrl="10.0.0.1"' 'ProxyPort=1' 'LocalBindAddress="*"' 'AllowExternal=true'; do
+                key=''${pair%%=*}
+                jq --argjson v "''${pair#*=}" ". + {\"$key\": \$v}" "$d/ServerConfig.json" > "$d/bad.json"
+                mkdir -p "$PWD/bad-$key"
+                cp "$d/bad.json" "$PWD/bad-$key/ServerConfig.json"
+                rc=0; "$gate" "$PWD/bad-$key" > out 2>&1 || rc=$?
+                [ "$rc" = 78 ] || fail "$key: gate exited $rc, want 78"
+                grep -q "$key" out || fail "$key: refusal does not name the key"
+                ! grep -q 'fixture-secret-key' out || fail "$key: refusal printed key material"
+              done
+              echo "ok: radarr/sonarr bind loopback on the lane; jackett gate first, seeds, refuses 5 wrong keys (78); roots outside savePath; agents absent when disabled" > "$out"
+              cat "$out"
+            '';
+
           # ---- torrent-ops-on-path: the plugin's CLI is on the USER PATH, not only in sessions ----
           #
           # Same contract as opera-bookmarks-on-path (packages/torrent-ops.nix says why): the

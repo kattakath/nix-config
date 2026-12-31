@@ -138,6 +138,103 @@ let
     '';
   };
 
+  # Radarr and Sonarr share Prowlarr's servarr environment form and its proxy env layer
+  # (the .NET default proxy reads ALL_PROXY; spike 2026-12-31: 0 packets off loopback, and
+  # with the proxy port dead the apps' calls were refused at 127.0.0.1, never direct).
+  libCfg = cfg.library;
+  proxyEnv = {
+    DOTNET_EnableDiagnostics = "0";
+    ALL_PROXY = proxyUrl;
+    HTTPS_PROXY = proxyUrl;
+    HTTP_PROXY = proxyUrl;
+    NO_PROXY = "127.0.0.1,localhost,::1";
+  };
+  servarrEnv =
+    app: port:
+    {
+      "${app}__SERVER__BINDADDRESS" = "127.0.0.1";
+      "${app}__SERVER__PORT" = toString port;
+      "${app}__SERVER__ALLOWEDHOSTS" = "localhost,127.0.0.1";
+      "${app}__AUTH__METHOD" = "External";
+      "${app}__AUTH__REQUIRED" = "DisabledForLocalAddresses";
+      "${app}__UPDATE__MECHANISM" = "external";
+      "${app}__UPDATE__AUTOMATICALLY" = "false";
+      "${app}__LOG__ANALYTICSENABLED" = "false";
+    }
+    // proxyEnv;
+  exportEnv =
+    env: lib.concatStrings (lib.mapAttrsToList (k: v: "export ${k}=${lib.escapeShellArg v}\n") env);
+  servarrRun =
+    {
+      name,
+      bin,
+      dir,
+      env,
+    }:
+    pkgs.writeShellApplication {
+      inherit name;
+      text = ''
+        mkdir -p ${lib.escapeShellArg dir}
+        chmod 0700 ${lib.escapeShellArg dir}
+        ${exportEnv env}
+        exec ${bin} -nobrowser -data=${lib.escapeShellArg dir}
+      '';
+    };
+  radarrRun = servarrRun {
+    name = "radarr-run";
+    bin = "${pkgs.radarr}/bin/Radarr";
+    dir = "${home}/${libCfg.radarrDataDir}";
+    env = servarrEnv "RADARR" libCfg.radarrPort;
+  };
+  sonarrRun = servarrRun {
+    name = "sonarr-run";
+    bin = "${pkgs.sonarr}/bin/Sonarr";
+    dir = "${home}/${libCfg.sonarrDataDir}";
+    env = servarrEnv "SONARR" libCfg.sonarrPort;
+  };
+
+  # Jackett start gate (spec § Phase 0 v2 results). The proxy env alone LEAKED (direct
+  # TCP/443) and its SOCKS5 server proxy fails (its bridge gets HTTP 400), so the HTTP
+  # server proxy (ProxyType 0) pointed at the lane's `mixed` inbound is mandatory. The
+  # gate seeds ServerConfig.json only when it is ABSENT (a fresh Mac) and otherwise only
+  # refuses: later edits belong to the operator and setup. Exit 78 names the key, never
+  # the file (it holds the APIKey and AdminPassword).
+  jackettDir = "${home}/${libCfg.jackettDataDir}";
+  jackettGate = pkgs.writeShellApplication {
+    name = "jackett-gate";
+    runtimeInputs = [ pkgs.jq ];
+    text = ''
+      dir=$1
+      cfg=$dir/ServerConfig.json
+      if [ ! -e "$cfg" ]; then
+        mkdir -p "$dir"
+        chmod 0700 "$dir"
+        (
+          umask 077
+          jq -n '{Port: ${toString libCfg.jackettPort}, LocalBindAddress: "127.0.0.1", AllowExternal: false, UpdateDisabled: true, ProxyType: 0, ProxyUrl: "127.0.0.1", ProxyPort: ${toString lanePort}}' > "$cfg"
+        )
+      fi
+      refuse() {
+        echo "jackett-gate: start refused, $1 is not as required (exit 78)" >&2
+        exit 78
+      }
+      jq -e '.ProxyType == 0' "$cfg" > /dev/null 2>&1 || refuse ProxyType
+      jq -e '.ProxyUrl == "127.0.0.1"' "$cfg" > /dev/null 2>&1 || refuse ProxyUrl
+      jq -e '.ProxyPort == ${toString lanePort}' "$cfg" > /dev/null 2>&1 || refuse ProxyPort
+      jq -e '.LocalBindAddress == "127.0.0.1"' "$cfg" > /dev/null 2>&1 || refuse LocalBindAddress
+      jq -e '.AllowExternal == false' "$cfg" > /dev/null 2>&1 || refuse AllowExternal
+    '';
+  };
+  # --ListenPrivate, not `--ListenPublic false`: the latter bound every interface (measured).
+  jackettRun = pkgs.writeShellApplication {
+    name = "jackett-run";
+    text = ''
+      ${lib.getExe jackettGate} ${lib.escapeShellArg jackettDir}
+      ${exportEnv proxyEnv}
+      exec ${lib.getExe pkgs.jackett} --NoUpdates --Port ${toString libCfg.jackettPort} --ListenPrivate -d ${lib.escapeShellArg jackettDir}
+    '';
+  };
+
   noxRun = pkgs.writeShellApplication {
     name = "qbittorrent-nox-run";
     text = ''
@@ -197,6 +294,57 @@ in
         API reports exactly this path and every torrent's save_path lies under it.
       '';
     };
+    library = {
+      enable = lib.mkEnableOption "the library agents (Radarr, Sonarr, Jackett) on 127.0.0.1, behind the torrent lane";
+      radarrPort = lib.mkOption {
+        readOnly = true;
+        type = lib.types.port;
+        default = 7878;
+        description = "Radarr UI/API port, bound to 127.0.0.1.";
+      };
+      sonarrPort = lib.mkOption {
+        readOnly = true;
+        type = lib.types.port;
+        default = 8989;
+        description = "Sonarr UI/API port, bound to 127.0.0.1.";
+      };
+      jackettPort = lib.mkOption {
+        readOnly = true;
+        type = lib.types.port;
+        default = 9117;
+        description = "Jackett UI/API port, bound to 127.0.0.1.";
+      };
+      radarrDataDir = lib.mkOption {
+        readOnly = true;
+        type = lib.types.str;
+        default = ".local/state/radarr";
+        description = "Radarr's data directory (config.xml, database), relative to $HOME, mode 0700.";
+      };
+      sonarrDataDir = lib.mkOption {
+        readOnly = true;
+        type = lib.types.str;
+        default = ".local/state/sonarr";
+        description = "Sonarr's data directory (config.xml, database), relative to $HOME, mode 0700.";
+      };
+      jackettDataDir = lib.mkOption {
+        readOnly = true;
+        type = lib.types.str;
+        default = ".local/state/jackett";
+        description = "Jackett's data directory (ServerConfig.json, indexers), relative to $HOME, mode 0700.";
+      };
+      libraryMoviesDir = lib.mkOption {
+        readOnly = true;
+        type = lib.types.str;
+        default = "Movies/Malayalam";
+        description = "Radarr's library root, relative to $HOME. Outside savePath: --rem-orphaned sweeps savePath recursively.";
+      };
+      librarySeriesDir = lib.mkOption {
+        readOnly = true;
+        type = lib.types.str;
+        default = "Movies/Malayalam Series";
+        description = "Sonarr's library root, relative to $HOME. Outside savePath, like libraryMoviesDir.";
+      };
+    };
     check = lib.mkOption {
       readOnly = true;
       internal = true;
@@ -206,68 +354,118 @@ in
     };
   };
 
-  config = lib.mkIf (cfg.enable && pkgs.stdenv.hostPlatform.isDarwin) {
-    assertions = [
-      {
-        assertion = lanePort != null;
-        message = "local.torrentStack needs the wg-egress roster's `torrent` consumer: without it nothing proxies the traffic.";
-      }
-      {
-        # torrent-leak-proof measured 0 off-loopback packets for THIS qbit_manage (2026-12-30,
-        # notifiers absent, proxy env set). A bump may add a startup call: re-run
-        # `sudo torrent-leak-proof` over one `torrent-policy-run` BEFORE changing this, then
-        # update the version, the date and the result here.
-        assertion = pkgs.qbit-manage.version == "5.0.0";
-        message = "local.torrentStack: qbit-manage is ${pkgs.qbit-manage.version}, not the 5.0.0 that torrent-leak-proof measured. Re-run torrent-leak-proof over a torrent-policy-run before changing this assertion (modules/home/torrent-stack.nix).";
-      }
-      {
-        assertion = lanePort == null || roster.consumers.torrent.listener.kind == "socks5-udp";
-        message = "local.torrentStack: the torrent lane must be socks5-udp, or DHT and UDP trackers leave outside it (ADR-023 § UDP reopen).";
-      }
-    ];
+  config = lib.mkMerge [
+    (lib.mkIf (cfg.enable && pkgs.stdenv.hostPlatform.isDarwin) {
+      assertions = [
+        {
+          assertion = lanePort != null;
+          message = "local.torrentStack needs the wg-egress roster's `torrent` consumer: without it nothing proxies the traffic.";
+        }
+        {
+          # torrent-leak-proof measured 0 off-loopback packets for THIS qbit_manage (2026-12-30,
+          # notifiers absent, proxy env set). A bump may add a startup call: re-run
+          # `sudo torrent-leak-proof` over one `torrent-policy-run` BEFORE changing this, then
+          # update the version, the date and the result here.
+          assertion = pkgs.qbit-manage.version == "5.0.0";
+          message = "local.torrentStack: qbit-manage is ${pkgs.qbit-manage.version}, not the 5.0.0 that torrent-leak-proof measured. Re-run torrent-leak-proof over a torrent-policy-run before changing this assertion (modules/home/torrent-stack.nix).";
+        }
+        {
+          assertion = lanePort == null || roster.consumers.torrent.listener.kind == "socks5-udp";
+          message = "local.torrentStack: the torrent lane must be socks5-udp, or DHT and UDP trackers leave outside it (ADR-023 § UDP reopen).";
+        }
+      ];
 
-    # torrent-leak-proof and torrent-stack-check are on PATH so fleet-doctor and the torrent-ops
-    # plugin call ONE copy of each.
-    home.packages = [
-      pkgs.qbittorrent-nox
-      policy
-      stackCheck
-      (pkgs.callPackage ../../packages/torrent-leak-proof.nix { })
-    ];
+      # torrent-leak-proof and torrent-stack-check are on PATH so fleet-doctor and the torrent-ops
+      # plugin call ONE copy of each.
+      home.packages = [
+        pkgs.qbittorrent-nox
+        policy
+        stackCheck
+        (pkgs.callPackage ../../packages/torrent-leak-proof.nix { })
+      ];
 
-    launchd.agents.qbittorrent-nox = {
-      enable = true;
-      config = {
-        ProgramArguments = [ (lib.getExe noxRun) ];
-        RunAtLoad = true;
-        KeepAlive = true;
-        ThrottleInterval = 30;
-        StandardOutPath = "${logDir}/qbittorrent-nox.log";
-        StandardErrorPath = "${logDir}/qbittorrent-nox.log";
+      launchd.agents.qbittorrent-nox = {
+        enable = true;
+        config = {
+          ProgramArguments = [ (lib.getExe noxRun) ];
+          RunAtLoad = true;
+          KeepAlive = true;
+          ThrottleInterval = 30;
+          StandardOutPath = "${logDir}/qbittorrent-nox.log";
+          StandardErrorPath = "${logDir}/qbittorrent-nox.log";
+        };
       };
-    };
 
-    launchd.agents.torrent-policy = {
-      enable = true;
-      config = {
-        ProgramArguments = [ (lib.getExe heartbeatRun) ];
-        # Hourly. A run missed while the Mac sleeps is simply the next one (StartInterval does not queue).
-        StartInterval = 3600;
-        StandardOutPath = "${logDir}/torrent-policy.log";
-        StandardErrorPath = "${logDir}/torrent-policy.log";
+      launchd.agents.torrent-policy = {
+        enable = true;
+        config = {
+          ProgramArguments = [ (lib.getExe heartbeatRun) ];
+          # Hourly. A run missed while the Mac sleeps is simply the next one (StartInterval does not queue).
+          StartInterval = 3600;
+          StandardOutPath = "${logDir}/torrent-policy.log";
+          StandardErrorPath = "${logDir}/torrent-policy.log";
+        };
       };
-    };
 
-    launchd.agents.prowlarr = {
-      enable = true;
-      config = {
-        ProgramArguments = [ (lib.getExe prowlarrRun) ];
-        RunAtLoad = true;
-        KeepAlive = true;
-        ThrottleInterval = 30;
-        StandardOutPath = "${logDir}/prowlarr.log";
-        StandardErrorPath = "${logDir}/prowlarr.log";
+      launchd.agents.prowlarr = {
+        enable = true;
+        config = {
+          ProgramArguments = [ (lib.getExe prowlarrRun) ];
+          RunAtLoad = true;
+          KeepAlive = true;
+          ThrottleInterval = 30;
+          StandardOutPath = "${logDir}/prowlarr.log";
+          StandardErrorPath = "${logDir}/prowlarr.log";
+        };
       };
-    };
-  };
+    })
+
+    # Library services (spec § v2): upstream-first grep 2026-12-31 found no radarr, sonarr,
+    # jackett or recyclarr option in home-manager or nix-darwin (nixpkgs has NixOS systemd
+    # modules only), so these are custom agents on Prowlarr's model.
+    (lib.mkIf (cfg.enable && cfg.library.enable && pkgs.stdenv.hostPlatform.isDarwin) {
+      assertions = [
+        {
+          # torrent-leak-proof measured each of these versions CLEAN (spike 2026-12-31). A bump
+          # may add a startup call: re-run it before changing a pin.
+          assertion =
+            pkgs.radarr.version == "7.0.3.10918"
+            && pkgs.sonarr.version == "5.0.0.2997"
+            && pkgs.jackett.version == "0.25.72"
+            && pkgs.recyclarr.version == "8.8.1";
+          message = "local.torrentStack.library: radarr/sonarr/jackett/recyclarr are not the 7.0.3.10918 / 5.0.0.2997 / 0.25.72 / 8.8.1 that torrent-leak-proof measured. Re-run it over a cold start before changing these pins (modules/home/torrent-stack.nix).";
+        }
+        {
+          # The policy's --rem-orphaned sweeps savePath recursively: a library root under it
+          # would be deleted as orphaned.
+          assertion = lib.all (d: d != cfg.savePath && !(lib.hasPrefix "${cfg.savePath}/" d)) [
+            cfg.library.libraryMoviesDir
+            cfg.library.librarySeriesDir
+          ];
+          message = "local.torrentStack.library: a library root lies inside savePath; --rem-orphaned would sweep it.";
+        }
+      ];
+
+      home.packages = [ pkgs.recyclarr ];
+
+      launchd.agents =
+        lib.mapAttrs
+          (name: run: {
+            enable = true;
+            config = {
+              ProgramArguments = [ (lib.getExe run) ];
+              RunAtLoad = true;
+              KeepAlive = true;
+              ThrottleInterval = 30;
+              StandardOutPath = "${logDir}/${name}.log";
+              StandardErrorPath = "${logDir}/${name}.log";
+            };
+          })
+          {
+            radarr = radarrRun;
+            sonarr = sonarrRun;
+            jackett = jackettRun;
+          };
+    })
+  ];
 }

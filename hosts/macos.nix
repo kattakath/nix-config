@@ -406,6 +406,8 @@ in
     # Prowlarr (127.0.0.1:9696), both through the wg-egress torrent lane. Prowlarr's indexers
     # and download client are app state in its database (modules/home/torrent-stack.nix).
     local.torrentStack.enable = true;
+    # Library automation (2026-12-31): Radarr 7878, Sonarr 8989, Jackett 9117 on the same lane.
+    local.torrentStack.library.enable = true;
 
     # Click a link -> run a script (2026-12-30, operator's targets): magnet + .torrent ->
     # qbittorrent-nox, mailto -> Gmail web compose, tel/sms -> the Android phone. FaceTime
