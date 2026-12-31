@@ -372,7 +372,7 @@ it before the first G3a, so the Mac has the binary from that activation on.
 The `[allow] paths` globs apply in every scanned repo:
 - `docs/superpowers/**`
 - `modules/darwin/egress-shim.nix` and `modules/home/secrets-shim.nix`, with their admission cases in
-  `modules/parts/checks.nix`. These are live code, not history. §9a lists the rename shims among the
+  `modules/parts/rename-shims.nix`. These are live code, not history. §9a lists the rename shims among the
   allowed places, and the `mkRemovedOptionModule` that replaces each shim at G4's date still names the
   old path. So each allow entry goes only when that removed-option module is itself dropped.
 - the dated ADRs that keep a pointer line: `docs/wireproxy-bind-adr.md`, `docs/monoflake-capsule-adr.md`,
@@ -420,7 +420,7 @@ its push.
 - `lib/mk-service.nix` (D5) writes the `wireproxy-<c>` agents.
 
 - [ ] **Step 1:** `scripts/drv-snapshot.sh --out .baseline/p1-t5-start` on main.
-- [ ] **Step 2 (T5a), the failing case first:** a new glue check `egress-shim-admission` in `modules/parts/checks.nix` (it stays in nix-config with the shim, after T7 too) sets the roster through `local.wgEgress` and expects it at `services.egress.server` with one warning. Run `nix build --no-link .#checks.aarch64-darwin.egress-shim-admission`. Expected: FAIL before the shim, PASS after. **Stated diff:** `outputs.tsv` and `flake-show.json` gain that check's rows. T9's `secrets-shim-admission` is handled the same way.
+- [ ] **Step 2 (T5a), the failing case first:** a new glue check `egress-shim-admission` in `modules/parts/rename-shims.nix` (as executed: its own file, so the shims and their checks retire together as one delete at G4; it stays in nix-config with the shim, after T7 too) sets the roster through `local.wgEgress` and expects it at `services.egress.server` with one warning. Run `nix build --no-link .#checks.aarch64-darwin.egress-shim-admission`. Expected: FAIL before the shim, PASS after. **Stated diff:** `outputs.tsv` and `flake-show.json` gain that check's rows. T9's `secrets-shim-admission` is handled the same way.
 - [ ] **Step 3 (T5a):** the Review Focus 3 grep, then `git add -A` and `scripts/drv-snapshot.sh --compare .baseline/p1-t5-start`. Expected: IDENTICAL `hosts.tsv`.
 - [ ] **Step 4 (T5b), the failing checks first:**
   - `wg-egress-adapter-wireguard`: a stub host with `adapter = "wireguard"` evaluates, and setting `account.*` there is a type error.
@@ -559,7 +559,7 @@ The **value** of `loaderRelPath` stays `.config/secrets/loader.sh`. The retire e
 `local.keychainSecrets` lands here. **Runner:** NH.
 
 - [ ] **Step 1:** baseline `.baseline/p1-t9-start`.
-- [ ] **Step 2, the failing case first:** a new glue check `secrets-shim-admission` in `modules/parts/checks.nix` (it stays in nix-config with the shim, after T10 too) sets `local.keychainSecrets.enable` and expects `programs.secrets.enable` plus one warning. Expected: FAIL, then PASS. **Stated diff:** that check's rows in `outputs.tsv` and `flake-show.json`.
+- [ ] **Step 2, the failing case first:** a new glue check `secrets-shim-admission` in `modules/parts/rename-shims.nix` (it stays in nix-config with the shim, after T10 too) sets `local.keychainSecrets.enable` and expects `programs.secrets.enable` plus one warning. Expected: FAIL, then PASS. **Stated diff:** that check's rows in `outputs.tsv` and `flake-show.json`.
 - [ ] **Step 3:** the grep, then the compare. Expected: IDENTICAL `hosts.tsv`. Then the floor check, the reviewer, then `ci-land`.
 
 ## Task 10: nix-secrets lift (move step 3)
