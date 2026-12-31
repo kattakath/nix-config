@@ -571,6 +571,10 @@ in the repo can catch that; see that fixture file's header for the measurement.
   (127.0.0.1:8080) and Prowlarr (127.0.0.1:9696) as `KeepAlive` agents, both egressing through
   the wg-egress `torrent` lane, whose port it reads from the roster. Asserts the lane is
   `socks5-udp`. The egress layers and auth: the module header. Watched by `torrent-stack-check` (fleet-doctor § E15).
+  The `qbittorrent-nox` agent starts behind a gate (`torrent-stack-check --ini-only`; not clean = exit 78,
+  no exec). The hourly `torrent-policy` agent runs qbit_manage through `torrent-policy-run`, which refuses
+  unless qBittorrent's default save path is `savePath` (`~/Downloads/torrents`) and every torrent lies
+  under it. `prowlarrDataDir` is the one source of Prowlarr's data path.
 
 - **`url-router.nix`** (macos only, since 2026-12-30) — `local.urlRouter`: a scheme/extension
   → handler map. A Nix-built background `.app` (`packages/url-router.nix`) ferries each URL to

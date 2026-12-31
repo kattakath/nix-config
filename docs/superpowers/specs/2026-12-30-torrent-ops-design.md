@@ -214,7 +214,8 @@ url-router (landed 87cbe585…b6fa7f01): magnet/.torrent → /api/v2/torrents/ad
 
 **Kill switch and an absent policy**
 - **Kill switch:** `"enabled": false` in the policy file means a **quiet skip** (heartbeat
-  success, no deletes).
+  success, no deletes). A `--dry-run` still runs (it never deletes), so the rehearsal before
+  enabling needs no live flip (amended 2026-12-30, final review I1).
 - **Absent or invalid policy:** a missing symlink, an unmounted Drive or invalid JSON
   means exit 78, zero deletes, **and an alert** (runitor `/fail`). The heartbeat period
   and grace match `StartInterval`, which defaults to hourly.

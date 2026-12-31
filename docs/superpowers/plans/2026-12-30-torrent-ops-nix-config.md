@@ -43,6 +43,11 @@ runitor, qbit-manage 5.0.0 (nixpkgs), Node 22 (wrapper only).
   - **Fail closed:** missing, dangling or invalid means exit **78**, zero deletes, and the
     runitor `/fail`.
   - `"enabled": false` means exit 0 with qbit_manage not run.
+  - **Amended by the final review (2026-12-30):** `--dry-run` runs even at `enabled:false`; a
+    plain disabled run prints `torrent-policy-run: policy disabled; skipped` on stderr; any
+    torrent saved outside the root refuses (78); usage errors exit 64; `torrent-stack-check
+    --json` also carries `vacuous`. The live contract: `packages/torrent-policy-render.py`'s
+    and `packages/torrent-stack-check.py`'s docstrings.
 - **Policy JSON schema v1 (nix-config owns it; the renderer is the validator):**
   `{"version":1,"enabled":bool,"shareLimits":[{"name":str,"maxRatio":number,"maxSeedingTimeMinutes":int,"minSeedingTimeMinutes":int}],"orphanMinAgeMinutes":int,"ranking":{"sort":"seeders","maxSizeBytes":int}}`.
   Unknown keys are rejected. `ranking` is ignored by the renderer and read by the plugin.

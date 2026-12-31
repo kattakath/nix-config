@@ -197,12 +197,12 @@ Landing order: nix-config Tasks 1–3 → this plan → nix-config Task 4.
 **Interfaces:**
 - Produces:
   - `which(name): string|null`.
-  - `policy dry-run` runs nix-config's `torrent-policy-run --dry-run` only when it is on PATH and the policy file exists. Otherwise exit 3. It never starts `qbit_manage` itself: that wrapper alone holds the dead-end proxy env and the command flags, and a rendered `commands:` section would make qbit_manage ignore `--dry-run`. It prints **counts only**, parsed from qbit_manage's summary lines: torrents matched by share limits, orphans, unregistered. Titles are never printed.
-  - `doctor` runs `torrent-stack-check --json` when it is on PATH and relays the status word. Otherwise it prints `UNAVAILABLE` plus the reachability of each configured URL.
+  - `policy dry-run` runs nix-config's `torrent-policy-run --dry-run` only when it is on PATH and the policy file exists. Otherwise exit 3. It never starts `qbit_manage` itself: that wrapper alone holds the dead-end proxy env and the command flags, and a rendered `commands:` section would make qbit_manage ignore `--dry-run`. It prints **counts only**, parsed from qbit_manage's summary lines: torrents matched by share limits, orphans, unregistered. Titles are never printed. Contract (nix-config `torrent-policy-run`, amended by the final review): `--dry-run` runs even while the policy is `enabled:false`. A plain run while disabled exits 0 with empty stdout and exactly `torrent-policy-run: policy disabled; skipped` on stderr: report `SKIPPED`. Exit 78 with one `torrent-policy-run: refused: …` stderr line (bad policy, API down, wrong default save path, a torrent saved outside it): report `REFUSED`, never zero counts. Exit 64 is a usage error.
+  - `doctor` runs `torrent-stack-check --json` when it is on PATH and relays the status word. The JSON keys are `status`, `findings` and `vacuous`; key on `status`, never the exit code alone (an exception exits 1, the same as FINDINGS; a usage error exits 64). Otherwise it prints `UNAVAILABLE` plus the reachability of each configured URL.
   - `doctor --leak` execs `torrent-leak-proof` when it is on PATH, otherwise exit 3.
 
 - [ ] **Step 1: Write the failing tests:**
-  - with a fake check printing `{"status":"CLEAN","findings":[]}`, `doctor` exits 0 and stdout contains `CLEAN`
+  - with a fake check printing `{"status":"CLEAN","findings":[],"vacuous":[]}`, `doctor` exits 0 and stdout contains `CLEAN`
   - with no check on PATH, the output contains `UNAVAILABLE` and the qbittorrent reachability
   - with a fake `torrent-policy-run` whose qbit_manage summary lines include titles, `policy dry-run` prints only digits and labels (assert that no fixture title appears)
   - `doctor --leak` with no tool exits 3

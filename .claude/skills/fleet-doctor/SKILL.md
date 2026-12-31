@@ -790,10 +790,12 @@ presence only, never read. Prowlarr's API key goes from its `config.xml` into on
 inside the process and is never printed. Output is finding classes, key names and port numbers only.
 
 ```bash
-torrent-stack-check --json   # exit 0 CLEAN, 1 FINDINGS, 2 VACUOUS
+torrent-stack-check --json   # exit 0 CLEAN, 1 FINDINGS, 2 VACUOUS, 64 usage error
 ```
 
-Report only the `findings` (a finding's `class` and `detail`). `status` is `CLEAN`, `FINDINGS` or
+Report only the `findings` (a finding's `class` and `detail`). The JSON always has three keys:
+`status`, `findings` and `vacuous` (a list of what could not be measured). Key on `status`, never
+the exit code alone: an uncaught exception also exits 1. `status` is `CLEAN`, `FINDINGS` or
 `VACUOUS`; VACUOUS is not clean: nothing was read (no `qBittorrent.ini`), the roster gave no
 torrent port (`PORT-DRIFT` unchecked), or Prowlarr's `config.xml` is absent (Prowlarr unchecked).
 `FINDINGS` outranks `VACUOUS`. No finding line is a pass. Each class is a finding:
