@@ -19,6 +19,8 @@ writers.writePython3Bin "residue-gate"
       "W503"
     ];
   }
-  (lib.replaceStrings [ ''GIT = "git"'' ] [ ''GIT = "${lib.getExe git}"'' ] (
-    builtins.readFile ./residue-gate.py
-  ))
+  (
+    lib.replaceStrings [ ''GIT = "git"'' ] [ ''GIT = "${lib.getExe git}"'' ] (
+      builtins.readFile ./residue-gate.py
+    )
+  )
