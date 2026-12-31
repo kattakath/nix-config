@@ -63,7 +63,7 @@ here waits for it.
   `Language: Not Original` (`trash_id` d6e9318c875905d6cfb5bee961afcea9) is scored to
   block.
 - **Lists:**
-  - **Radarr:** TMDb In Theaters and Upcoming, `Original Language = ml`, minimum
+  - **Radarr:** TMDb In Theaters only (Upcoming dropped; spec § Rulings from live testing), `Original Language = ml`, minimum
     availability `Released`.
   - **Sonarr:** TMDb Discover, `OriginalLanguage = Ml`, an air-date window of about 60 days,
     monitor all episodes.

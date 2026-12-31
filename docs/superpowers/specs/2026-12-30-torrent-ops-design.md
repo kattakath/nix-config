@@ -1,7 +1,9 @@
 # torrent-ops — design
 
-Rev 5: **ACCEPTED 2026-12-31** by the operator. It adds § v2: library automation, designed
-with the operator and builder-checked the same day.
+Rev 5: **ACCEPTED 2026-12-31** by the operator, and **IMPLEMENTED 2026-12-31** (live; the
+weakest assumptions 2, 4, 5 and 6 are settled). It adds § v2: library automation, designed
+with the operator and builder-checked the same day. Live rulings that changed the design:
+§ Rulings from live testing.
 
 Status: **ACCEPTED 2026-12-30**, rev 4, by the operator, after the Phase 0 gate ran
 (§ Phase 0 results). Rev 4 follows the operator's direction on the results: **"use
@@ -326,7 +328,8 @@ nix-config write.
 
 - **No hand-kept Malayalam list is needed.** Radarr's TMDb list has an "Original Language"
   filter (`ImportLists/TMDb/TMDbFilterSettings.cs`, `TMDbLanguageCodes.ml`), and its list
-  types include In Theaters and Upcoming (`TMDbPopularListType`). Sonarr's TMDb Discover
+  types include In Theaters and Upcoming (`TMDbPopularListType`; only In Theaters is kept,
+  § Rulings from live testing). Sonarr's TMDb Discover
   list has the same filter (`ImportLists/Tmdb/Discover/TmdbDiscoverSettings.cs`,
   `TmdbLanguage.Ml`), added in 967240dff8 (2026-10-30) and contained in nixpkgs' 5.0.0.2997.
   TMDb keeps these lists current itself. This was the weakest assumption, and it holds.
@@ -415,7 +418,7 @@ all four apps: bind 127.0.0.1; off-Mac egress only via the wg-egress `torrent` l
      unimported grab. E15 checks the apps' "remove completed" is off and their post-import
      category is `imported`.
    - **Films:** Radarr's minimum availability is "Released" (builder check, my call), so
-     In Theaters and Upcoming entries wait without searching for a cam copy.
+     In Theaters entries wait without searching for a cam copy.
    - **Series (D8):** Sonarr's Discover list uses its air-date window (about the last 60
      days, `AirDateMinimumDays`/`AirDateMaximumDays`) with monitor = all episodes.
 6. **Heartbeat (D4, scope set by the builder check, my calls):**
@@ -523,6 +526,29 @@ Builder facts the spike found (my calls):
   the indexer's `sitelink` to the current one (upstream `TamilMV.cs` already has it).
 - Radarr's TMDb `minVoteAverage` field is a string; its list-type field is `tMDbListType`.
 
+### Rulings from live testing (operator, 2026-12-31)
+
+The setup is `torrent-library-setup` (`packages/torrent-library-setup.py`); each ruling
+below is enforced there and tested in its test file.
+
+| Ruling | Result | Why, and the cost if wrong |
+|---|---|---|
+| Radarr lists | **One** TMDb list, "Malayalam In Theaters". The Upcoming list is removed. | Radarr refuses a vote minimum of 0, and at 1 Upcoming offered nothing. Straight-to-streaming releases are missed. |
+| Sonarr list fields | The air-date window is `airDateMinimumDays`, which setup enforces at **-60**. `voteCountMinimum` and `voteAverageMinimum` are textbox fields and **must be strings** (numbers give HTTP 500). A Sonarr import list has **no `enabled` key**: `enableAutomaticAdd` is the gate. | Found against the live API. This supersedes the earlier plan to set the window by hand. |
+| Radarr indexers | **tamilmv only.** Prowlarr's tag `malayalam` sits on the Radarr application and on the tamilmv indexer, and `ApplicationIndexerSync` follows the tag. | A general indexer offered a same-title English film and Radarr grabbed it as the Malayalam one. A film missing from tamilmv is never found. |
+| Sonarr indexers | tamilmv as a **direct Torznab to Jackett on loopback** (Prowlarr's Sonarr application is `syncLevel` disabled), categories `2000,5000,5020,5040`. The Discover list sets `searchForMissingEpisodes`. | Movies (2000) is listed because Sonarr tests an indexer on every save and tamilmv's latest feed is all movies. **Known gap:** Sonarr's RSS sees no TV items; new episodes come from its periodic missing search. |
+| Heartbeat probe | `torrent-policy-run` probes Radarr, Sonarr and Prowlarr `/health` and Jackett's reachability when `library.enable`. It **ignores `UpdateCheck`** (Nix pins the versions). Setup creates the `radarr/` and `sonarr/` category folders under the save path. | Radarr's `RemotePathMappingCheck` errors until the folders exist. Both were false alarms in the live run. |
+
+**Rollout procedure** (automatic add):
+
+1. Setup creates every list with automatic add **off**, so the first sync only counts.
+2. `torrent-library-setup --auto-add on` turns it on for Radarr's list once a clean test
+   grab and import has passed; `--auto-add off` reverses it. Without the flag setup leaves
+   a list's state as it is.
+3. Sonarr's list stays **off** until one film has imported cleanly through the hardlink
+   path. Its TMDb sign-in is also separate: setup prints `need sonarr tmdb-signin` and still
+   exits 0 until the operator signs in once, in Sonarr's loopback UI.
+
 ## Patterns followed
 
 | Pattern | Modelled on | Deviation / evidence |
@@ -573,6 +599,8 @@ order inside each phase.
    1TamilMV stays free of a Cloudflare challenge. A challenge later turns 1TamilMV off
    (the non-goal stands) without breaking the rest. Settled by the v2 spike, then watched
    through the health probe.
-6. (rev 5) TMDb's `ml` In Theaters, Upcoming and Discover lists (the latter windowed to
-   about 60 days, D8) give a manageable volume with a vote floor. Measured by the first list sync's counts (counts only) before grabs
-   are enabled.
+6. (rev 5) TMDb's `ml` In Theaters and Discover lists (the latter windowed to about 60
+   days, D8) give a manageable volume with a vote floor. Settled 2026-12-31: Radarr's In
+   Theaters list offered 13 films, all Malayalam, at a vote floor of 1 (counts only).
+7. (rev 5, live) 1TamilMV is the only source for Radarr, so a film it lacks is never found,
+   and Sonarr's RSS sees no TV items from it (§ Rulings from live testing).
