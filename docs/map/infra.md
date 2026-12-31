@@ -10,7 +10,7 @@ Part of the [repo map](../repo-map.md) — the full fleet architecture.
 | `cf-zones` | GCS `cf-zones/` | `CLOUDFLARE_API_TOKEN` | **mail**, silently until a message bounces |
 | `cf-access-org` | GCS `cf-access-org/` | `CLOUDFLARE_API_TOKEN` | **every Access app at once** (`auth_domain`) |
 | `cf-mcp-portals` | GCS `cf-mcp-portals/` | `CLOUDFLARE_API_TOKEN` + `TF_VAR_{google_oauth_client_id,google_oauth_client_secret}` | every Workspace MCP connector |
-| `cf-gateway` | GCS `cf-gateway/` | `CLOUDFLARE_API_TOKEN` | Gateway DNS filtering, device posture data, the DDoS/SSL/Security Center alerts, the DS-drift Worker (`dnssec-ds-probe.nix`); signs nobody out |
+| `cf-gateway` | GCS `cf-gateway/` | `CLOUDFLARE_API_TOKEN` | Gateway DNS filtering, device posture data, the DDoS/SSL/Security Center alerts; signs nobody out |
 | `cf-ai-search` | GCS `cf-ai-search/` | `CLOUDFLARE_API_TOKEN` (`cf:cloudflare.com:ai-search`) | the RAG corpus (one AI Search instance; content uploaded by API) |
 | `gcp-budget` | GCS `gcp-budget/` | ADC | the spend ALERT (an alert, never a cap) |
 | `gcp-foundation` | **local** (still encrypted) | ADC | the bucket the others live in; the portal's self-hosted MCP servers |
@@ -169,6 +169,7 @@ mandatory `grace`; the render refuses both/neither, a bad slug, or more than the
 - **Alert channels:** empty `fleet.heartbeatChannels` (the default) means the project's email
   integration, found by a guarded data lookup that fails the plan if it is missing; set the
   option only to override with explicit UUIDs.
+- **Retired 2026-12-31:** the `dnssec-ds` check and its `dnssec-ds-probe` Worker, to free a slot for `torrent-policy` (free plan: 20). Git history holds both for a restore, e.g. if the free open-source Business plan is granted.
 - **Every check is wired.** Each entry's `WIRED:` comment in `modules/parts/heartbeats.nix`
   names its pinger; the CI ones are [`ci.md`](ci.md)'s **Heartbeats** bullet, and the in-repo pingers are
   gated by `checks.<system>.heartbeat-workflow-parity`, which also fails on a scheduled macos

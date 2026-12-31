@@ -2916,6 +2916,8 @@ in
                 jobseek-career-sites = ../../modules/home/jobseek-career-sites.nix;
                 # the launchd agent nix-drive-organize-audit; its package holds the slug default
                 nix-config-drive-organize-audit = ../../packages/drive-organize-audit.nix;
+                # the launchd agent nix-torrent-policy; its module binds the slug
+                torrent-policy = ../../modules/home/torrent-stack.nix;
               };
               hb = config.fleet.heartbeats;
               # The registry's `launchdAgent` field names the SAME pingers by agent; it is
@@ -2945,8 +2947,6 @@ in
                   media-queue-power = failRule;
                   opera-cdp-idle = failRule;
                   tart-base-images = failRule;
-                  # heartbeat deferred: healthchecks.io free plan full (20/20); enabling the policy is gated on adding one
-                  torrent-policy = "${failRule}; exit 78 (policy refused) shows in launchd_unit_last_exit";
                 };
               scheduledAgents = lib.attrNames (
                 lib.filterAttrs (
@@ -3185,26 +3185,6 @@ in
           # this gates the rows both ways instead of generating a second copy of the table.
           # CLAUDE.md's infra/ row points here rather than listing stacks (the copy that
           # missed `cf-ai-search`, hygiene NH-A-map-drift 2026-11-25).
-          # The DS drift Worker's decision logic (infra/cloudflare/dnssec-ds-probe.js): a
-          # mismatch, a missing or leftover DS must skip the ping, and only an all-OK run
-          # may ping. Synthetic names only (this probe carries no zone name).
-          dnssec-ds-probe-test =
-            pkgs.runCommand "dnssec-ds-probe-test"
-              {
-                src = lib.fileset.toSource {
-                  root = ../../infra/cloudflare;
-                  fileset = lib.fileset.unions [
-                    ../../infra/cloudflare/dnssec-ds-probe.js
-                    ../../infra/cloudflare/dnssec-ds-probe.test.mjs
-                  ];
-                };
-              }
-              ''
-                cp $src/* .
-                ${pkgs.nodejs_22}/bin/node --test dnssec-ds-probe.test.mjs
-                touch $out
-              '';
-
           infra-stacks-documented =
             let
               names = lib.naturalSort (import ../_lib/terranix-stacks.nix).names;

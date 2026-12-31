@@ -143,23 +143,6 @@ in
         desc = "Rogue-connector detector for the raspberry tunnel. /fail = 2+ connectors for over 10 min (cloned card?). Silence = the Worker cron stopped or the probe cannot read the API.";
       };
 
-      # WIRED: the Cloudflare Worker dnssec-ds-probe (infra/cloudflare/dnssec-ds-probe.{nix,js},
-      # stack cf-gateway), whose cron is DERIVED from this period. It pings only when every
-      # zone's parent DS matches Cloudflare's key (or a zone is unsigned with no DS). A
-      # mismatch, a missing DS or an error sends nothing, so the check goes overdue. grace =
-      # one period, so one failed run alone does not page. A DS changes only at a key
-      # rollover or a registrar edit, so 6 h is ample.
-      dnssec-ds = {
-        period = 21600;
-        grace = 21600;
-        tags = [
-          "cloudflare"
-          "fleet"
-          "security"
-        ];
-        desc = "Every zone's DS at the registrar matches Cloudflare's DNSSEC key. Silence = a mismatch, a missing or leftover DS, a probe error, or the Worker cron stopped (read its Workers logs).";
-      };
-
       # WIRED: modules/nixos/service-heartbeat.nix on raspberry (under runitor).
       #
       # period 300 = `local.serviceHeartbeat.interval` (5min; the module asserts they match). grace 900 = 3x that,
@@ -225,6 +208,24 @@ in
           "weekly"
         ];
         desc = "Weekly report-only Drive filing audit from the operator Mac. Silence = the agent did not run; /fail = a finding, or the Drive could not be read.";
+      };
+
+      # WIRED: the operator Mac's hourly `nix-torrent-policy` agent (modules/home/torrent-stack.nix,
+      # under runitor). Success = qbit_manage ran to exit 0; /fail = any other exit, a policy
+      # refusal (78) included. A `period` = the agent's StartInterval (3600); a run missed while
+      # the Mac sleeps is simply the next one (StartInterval does not queue). grace 1 day, the
+      # terranix-drift precedent for a Mac that sleeps: an overnight sleep is not an incident, a
+      # day of silence is.
+      torrent-policy = {
+        period = 3600;
+        grace = 86400;
+        launchdAgent = "torrent-policy";
+        tags = [
+          "nix-config"
+          "macos"
+          "hourly"
+        ];
+        desc = "Hourly torrent-policy (qbit_manage) run from the operator Mac. Silence = the agent did not run; /fail = the run exited non-zero (78 = policy refused).";
       };
 
       # WIRED in ANOTHER repo: agentic-jobseek's evidence-discover cloud routine pings

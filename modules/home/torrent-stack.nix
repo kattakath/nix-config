@@ -38,9 +38,9 @@
 # ONE way qbit_manage is started (the plugin's `policy dry-run` calls it too). The operator's policy
 # is `~/.config/nix-config/torrent-policy.json`, a symlink into Drive; the config is rendered
 # from it at each start, so a missing, dangling or invalid policy exits 78 (zero deletes;
-# launchd records it, `launchd_unit_last_exit` shows it in Grafana). No heartbeat: the
-# healthchecks.io free plan is full (20/20), see `unwatchedAgents` in
-# modules/parts/checks.nix. The job also refuses (78) unless qBittorrent's default save path is
+# launchd records it, `launchd_unit_last_exit` shows it in Grafana). The agent runs under
+# runitor (fleet.heartbeats.torrent-policy, modules/parts/heartbeats.nix), so a refusal (78) or
+# any other non-zero exit pings /fail. The job also refuses (78) unless qBittorrent's default save path is
 # `savePath` below (--rem-orphaned sweeps that folder, so it must hold torrents only), and while
 # ANY torrent is saved outside it (qbit_manage's recycle move is a no-op there, so a share-limit
 # delete would skip the bin). `--dry-run` runs even at enabled:false: the rehearsal needs no flip.
@@ -107,6 +107,21 @@ let
   policy = pkgs.callPackage ../../packages/torrent-policy-render.nix {
     inherit (cfg) webuiPort savePath;
     logFile = "${logDir}/qbit-manage.log";
+  };
+
+  # The healthchecks.io slug, bound ONCE (checks.<system>.heartbeat-workflow-parity matches
+  # this binding against fleet.heartbeats). Only the AGENT is wrapped: the plugin's
+  # `policy dry-run` calls torrent-policy-run directly and must not ping.
+  slug = "torrent-policy";
+  items = import ../_lib/keychain-items.nix;
+  heartbeatRun = pkgs.writeShellApplication {
+    name = "torrent-policy-heartbeat";
+    runtimeInputs = [ pkgs.runitor ];
+    text = ''
+      # The ping key arrives only through `secret exec`'s environment, never argv.
+      exec ${config.home.profileDirectory}/bin/secret exec PING_KEY=${items.healthchecksPingKey} -- \
+        runitor -slug "${slug}" -on-nonzero-exit fail -- ${lib.getExe' policy "torrent-policy-run"} "$@"
+    '';
   };
 
   prowlarrRun = pkgs.writeShellApplication {
@@ -233,7 +248,7 @@ in
     launchd.agents.torrent-policy = {
       enable = true;
       config = {
-        ProgramArguments = [ (lib.getExe' policy "torrent-policy-run") ];
+        ProgramArguments = [ (lib.getExe heartbeatRun) ];
         # Hourly. A run missed while the Mac sleeps is simply the next one (StartInterval does not queue).
         StartInterval = 3600;
         StandardOutPath = "${logDir}/torrent-policy.log";
