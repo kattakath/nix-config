@@ -483,6 +483,46 @@ or a flake app), verb argument shapes, the policy schema v2 field names, and the
 inside each phase. The spike (item 3) comes first, and the schema v2 renderer lands before
 any app grabs.
 
+### Phase 0 v2 results (spike, run 2026-12-31)
+
+Scratch apps on spare ports (17878, 18989, 19117), proxy env only, each window
+`torrent-leak-proof --control` (PID-tree scoped, positive control seen every time). Counts
+only; no title is recorded.
+
+| Test | Result | Tag |
+|---|---|---|
+| radarr, sonarr, jackett, recyclarr build on aarch64-darwin | all four; recyclarr `v8.8.1` | MEASURED |
+| Radarr cold start + API, 150 s | **0** tracked off-loopback | MEASURED |
+| Radarr TMDb "In Theaters", original language `ml` (option 27), vote floor 0 | sync `successful`, 13 items, **0** tracked off-loopback (120 s) | MEASURED |
+| Radarr with the proxy port dead (lane-down control), 180 s | calls refused at `127.0.0.1`, **0** tracked off-loopback | MEASURED |
+| Sonarr cold start + API, 150 s | **0** tracked off-loopback | MEASURED |
+| Sonarr TMDb Discover `ml` (option 102) | **needs TMDb OAuth**: `TmdbSettingsBaseValidator` requires `AuthToken` ("Must authenticate with TMDb") | SOURCE |
+| Jackett, proxy env only, no server proxy | **LEAK**: 1,425 TCP/443 packets direct on one 1TamilMV search | MEASURED |
+| Jackett, server proxy SOCKS5 (`ProxyType` 2) | **0** tracked, but every request fails: its SocksWebProxy bridge gets HTTP 400 | MEASURED |
+| Jackett, server proxy HTTP (`ProxyType` 0) on the `mixed` lane, 150 s and 180 s | **0** tracked off-loopback; 1TamilMV "malayalam" = 101 results, 101 with magnet | MEASURED |
+| qBittorrent re-proof after the lane went `mixed`, 90 s | **0** tracked off-loopback; `torrent-ops doctor` CLEAN | MEASURED |
+| Recyclarr sync against scratch Radarr | created 1 custom format (`Language: Not Original`), exit 0 | MEASURED |
+
+Decisions the spike forced (operator, 2026-12-31):
+
+- **Sonarr signs in to TMDb** once during setup (the operator approves in a browser); the
+  token stays masked in Sonarr's DB. Sonarr's TMDb fetch is re-measured after sign-in.
+- **The torrent lane's sing-box inbound is `mixed`** (SOCKS5 with UDP ASSOCIATE, plus HTTP
+  CONNECT, one port; ADR-023 § UDP reopen). Landed `a53e3eeb`.
+- **Jackett's server proxy is mandatory**, so the start gate is not conditional: the run
+  script seeds `ServerConfig.json` before the FIRST start (`ProxyType` 0, `ProxyUrl`
+  127.0.0.1, `ProxyPort` the lane port, `LocalBindAddress` 127.0.0.1, `AllowExternal`
+  false, `UpdateDisabled` true) and exits 78 unless the file holds them.
+
+Builder facts the spike found (my calls):
+
+- Jackett's loopback flag is `--ListenPrivate`; `--ListenPublic false` bound `[::]`.
+- `torrent-leak-proof` runs without an outer `sudo` (it sudo's tcpdump itself; an outer
+  `sudo` runs the app as root).
+- nixpkgs Jackett 0.25.72 still targets a 1TamilMV domain that answers 301; setup sets
+  the indexer's `sitelink` to the current one (upstream `TamilMV.cs` already has it).
+- Radarr's TMDb `minVoteAverage` field is a string; its list-type field is `tMDbListType`.
+
 ## Patterns followed
 
 | Pattern | Modelled on | Deviation / evidence |

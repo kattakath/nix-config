@@ -196,14 +196,15 @@ here waits for it.
   FAIL.
 - [ ] **Step 3: Implement.** Model each run script on `prowlarrRun`:
   - the env attrsets are `RADARR__*`/`SONARR__*`;
-  - Jackett gets `--NoUpdates`, `--ListenPublic=false` and `-d <dataDir>`, plus the proxy
-    env;
+  - Jackett gets `--NoUpdates`, `--ListenPrivate` and `-d <dataDir>`, plus the proxy
+    env, and the start gate (Task 4's text, folded in here by the spike: spec § Phase 0
+    v2 results) as its first command, so Jackett never starts without its server proxy;
   - `KeepAlive`, `ThrottleInterval = 30`, logs in `~/Library/Logs/<name>.log`.
     `modules/darwin/logging.nix` derives its rotation set from every agent's
     `Standard*Path`, so the spec's "rotated beside logging.nix" needs no edit there.
 - [ ] **Step 4:** Run the check: PASS. Then `nix flake check`: green. Then `activate`, and
   `torrent-stack-check` (still v1 classes) stays CLEAN.
-- [ ] **Step 5:** Run `sudo torrent-leak-proof --control --pid <radarr,sonarr,jackett pids>
+- [ ] **Step 5:** Run `torrent-leak-proof --control --pid <radarr,sonarr,jackett pids>
   --seconds 120` over a cold start. Expected: CLEAN.
 - [ ] **Step 6:** Commit (`darwinConfigurations, checks, docs: torrent-stack library
   agents (Radarr, Sonarr, Jackett) on the torrent lane`), land with `ci-land`, then
@@ -267,7 +268,11 @@ here waits for it.
 - [ ] **Step 5:** Commit (`packages, checks, claude: torrent-stack-check: library-app
   drift classes`) and land with `ci-land`.
 
-### Task 4: Jackett start gate (only if Task 0 says the environment layer alone leaks)
+### Task 4: Jackett start gate — FOLDED INTO TASK 2 (spike 2026-12-31: the environment layer alone LEAKS)
+
+The gate below ships with Task 2's Jackett agent, never after it. Seeded keys: `ProxyType`
+0 (HTTP; SOCKS5 fails through Jackett's bridge), `ProxyUrl` 127.0.0.1, `ProxyPort` the lane
+port, `LocalBindAddress` 127.0.0.1, `AllowExternal` false, `UpdateDisabled` true.
 
 **Files:**
 - Modify: `modules/home/torrent-stack.nix` (the Jackett run script)
