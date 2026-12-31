@@ -119,6 +119,14 @@ let
     text = ''
       # Foreground, never -d: launchd supervises the real pid. The legal notice was
       # accepted in the GUI on this profile; the flag keeps a fresh profile from blocking.
+      # Start gate (spec § Fresh Mac): the app owns its ini, so it is checked at every start.
+      # A missing ini (fresh Mac) is VACUOUS (2), an unproxied or exposed one FINDINGS (1):
+      # both refuse with 78 (EX_CONFIG) and never exec, so it can never run unproxied.
+      # --ini-only makes no HTTP call: the app is not up yet.
+      ${lib.getExe stackCheck} --ini-only || {
+        echo "qbittorrent-nox-run: start refused, torrent-stack-check --ini-only is not clean (exit 78)" >&2
+        exit 78
+      }
       exec ${lib.getExe pkgs.qbittorrent-nox} --confirm-legal-notice --webui-port=${toString cfg.webuiPort}
     '';
   };

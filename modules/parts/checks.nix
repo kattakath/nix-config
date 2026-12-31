@@ -1823,6 +1823,30 @@ in
                 cat "$out"
               '';
 
+          # ---- torrent-stack-start-gate: qbittorrent-nox never starts on an unproxied ini ----
+          #
+          # The agent's first argument must be the gate, and the gate must refuse (78) a
+          # missing ini (a fresh Mac) and an exposed one (Web UI on all interfaces, no proxy)
+          # before it can exec qbittorrent-nox. The run uses the REAL torrent-stack-check
+          # wrapper with HOME pointed at a scratch tree, so the ini it reads is the fixture.
+          torrent-stack-start-gate =
+            let
+              hm = config.flake.darwinConfigurations.macos.config.home-manager.users.${loginName};
+              gate = builtins.head hm.launchd.agents.qbittorrent-nox.config.ProgramArguments;
+            in
+            pkgs.runCommand "torrent-stack-start-gate" { } ''
+              grep -q 'torrent-stack-check --ini-only' ${gate} || { echo "gate does not run torrent-stack-check --ini-only"; exit 1; }
+              export HOME="$TMPDIR/home"
+              mkdir -p "$HOME/.config/qBittorrent"
+              rc=0; ${gate} > out 2>&1 || rc=$?
+              [ "$rc" = 78 ] || { echo "missing ini: gate exited $rc, want 78"; cat out; exit 1; }
+              printf '[Preferences]\nWebUI\\Address=*\n' > "$HOME/.config/qBittorrent/qBittorrent.ini"
+              rc=0; ${gate} > out 2>&1 || rc=$?
+              [ "$rc" = 78 ] || { echo "exposed ini: gate exited $rc, want 78"; cat out; exit 1; }
+              echo "ok: gate refuses a missing and an exposed ini (78) before qbittorrent-nox" > "$out"
+              cat "$out"
+            '';
+
           # ---- disk-report stays READ-ONLY -------------------------------------------------
           #
           # The tool's promise is that it measures and never frees. This scans every file it
