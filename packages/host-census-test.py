@@ -170,6 +170,22 @@ def test_launchctl_absent(mod):
         expect(any(l.startswith("SKIP launchd") for l in lines), f"launchctl absent: {lines}")
 
 
+def test_phase_zero_items(mod):
+    # --phase filters BEFORE the scan: a live item retired in another phase is not a hit, and
+    # the zero-items line names the phase (so an empty phase never reads as a full clean).
+    no_launchctl(mod)
+    with tempfile.TemporaryDirectory() as base:
+        files = {INSTALLED: json.dumps({"plugins": {"totp@kattakath": []}})}
+        code, lines = run(mod, base, PLUGIN, files, extra=("--phase", "phase-y"))
+        expect(code == 0, f"phase zero items: exit {code}, want 0 ({lines})")
+        expect(
+            "host-census: 0 item(s) for phase phase-y, 0 residue" in lines,
+            f"phase zero items: {lines}",
+        )
+        code, lines = run(mod, base, PLUGIN, files, extra=("--phase", "phase-x"))
+        expect(code == 1, f"phase match: exit {code}, want 1 ({lines})")
+
+
 def expect(cond, what):
     if not cond:
         fails.append(what)
