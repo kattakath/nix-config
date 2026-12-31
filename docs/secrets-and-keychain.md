@@ -25,10 +25,10 @@ ONLY copy. Even with it, the durable copy holds only what `secrets-push` has pus
 exits `2` when there are any, so a Keychain-only item (normal: only what cannot be re-issued
 is pushed) is silent there. A secret that never belongs in a Keychain carries the annotation
 `keychain=none`, set by whatever owns it (`tasks-mcp-jwt-signing-key`'s terranix stack). `secrets-push` is CAPPED at `backend.maxVersions` billable
-versions (default: the free tier, bound once in `modules/features/keychain-secrets/free-tier-versions.nix`;
+versions (default: the free tier, bound once in nix-secrets' `lib/free-tier-versions.nix`;
 `--allow-billable` accepts the charge, and every run prints `active versions: N/<cap>`, `secrets-push --count`
 alone), so push only what cannot be re-issued. It keeps ONE version, so there is no rollback: the
-capsule [README](../modules/features/keychain-secrets/README.md)'s `secrets-push` row is the one home of
+[nix-secrets README](https://github.com/kattakath/nix-secrets)'s `secrets-push` row is the one home of
 those mechanics. Run every `secrets-*` command with
 `CLOUDSDK_CONFIG=~/.config/gcloud-nix-config`, where the canonical Google account is active (the
 `hosts/macos.nix` comment says why). The four commands (`secrets-status`, `secrets-rehydrate`,
@@ -163,7 +163,7 @@ YubiKey line as ✗ by design.
 Personal tokens live in the macOS **login Keychain** (the single source of truth) or come from
 one-time CLI logins (`gh`/`hf`/`docker`/`claude`). Never literals in `.nix`.
 
-A darwin-only loader (from the `modules/features/keychain-secrets/` capsule via
+A darwin-only loader (from the `nix-secrets` lego via
 `programs.secrets`, installed to `~/.config/secrets/loader.sh` — the path
 `modules/darwin/core.nix` derives `launchd.user.envVariables.BASH_ENV` from, by reference, so
 the two halves cannot drift) exports every registered secret into **every**
@@ -179,7 +179,7 @@ root). `SECRETS_DEBUG=1` reports which secrets loaded/failed (names + lengths + 
 ### The `secret` command
 
 The store is managed with a single noun-verb command **`secret <verb>`** (the primary interface;
-from the `modules/features/keychain-secrets/` capsule). **There is no `secret get`** — it was removed so that
+from the `nix-secrets` lego). **There is no `secret get`** — it was removed so that
 printing a value is always an explicit, named act (`reveal`), never the path of least
 resistance:
 
@@ -226,7 +226,7 @@ any reader it exits 3 and deletes nothing; `secret rm <KEY> --force` deletes any
 same list. With none, it deletes as before. It does not check GCP Secret Manager; it names that
 check instead: run `secrets-status --all`. A doc that names the item counts as a reader too, so
 retiring a documented item takes `--force` once the real readers are gone.
-Tested by `checks.<system>.keychain-secrets-rm-reader-scan`.
+Tested by nix-secrets' `checks.<system>.keychain-secrets-rm-reader-scan`.
 
 Why (2026-12-04): a manual check that skipped the Drive configs cleared two `proxy:*`
 placeholder items for removal. One Drive-side config still read them, and that project's runs
@@ -318,8 +318,8 @@ deny/ask rules and the totp plugin's guard are habit layers; everything left ove
 declared in the table below, not closed.** Decision record: ADR-004 § 10
 ([`secrets-recovery-and-identity-adr.md`](secrets-recovery-and-identity-adr.md)).
 
-- **`totp`** (keychain-secrets capsule, `packages/totp.nix`) keeps TOTP seeds as
-  `totp:<issuer>:<account>` items through `secret` (one store). Usage: the capsule README.
+- **`totp`** (nix-secrets, `packages/totp.nix`) keeps TOTP seeds as
+  `totp:<issuer>:<account>` items through `secret` (one store). Usage: the nix-secrets README.
 - **Values never reach argv.** Every Keychain write goes through `kc_put`
   (`keychain-write.nix`): `security -i` on stdin. Printable ASCII only; anything else is
   refused before the write, because `-w` reads it back hex-encoded. Proven by

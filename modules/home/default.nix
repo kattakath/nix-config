@@ -5,7 +5,7 @@
 # Personal token VALUES are intentionally NOT managed here. On macOS they live
 # in the login Keychain (encrypted at rest) — stored/registered by `secret set`
 # and exported into EVERY shell (not just login ones) by the darwin-only loader
-# from the keychain-secrets capsule (programs.secrets), which loads once per
+# from the nix-secrets lego (programs.secrets), which loads once per
 # process tree and lets descendants inherit. Nothing plaintext is written to disk.
 # The Keychain is macOS-only, so the Linux hosts get no personal-token mechanism
 # here (use one-time CLI logins: gh/hf/docker, and claude/claude-work).
@@ -44,9 +44,8 @@
   # Threaded in by modules/parts/compose.nix.
   localRagModule,
   cloudCliModule,
-  # The ABSORBED keychain-secrets capsule (macOS `secret` CLI + every-shell
-  # loader) — a MODULE, not a flake, since ADR-002 wave 4 brought it in-tree as
-  # modules/features/keychain-secrets/. Threaded in by modules/parts/compose.nix.
+  # The nix-secrets lego's client module (macOS `secret` CLI + every-shell
+  # loader) — a MODULE, not a flake. Threaded in by modules/parts/compose.nix.
   keychainSecretsModule,
   # The ABSORBED media-cli capsule (local.mediaCli — the CLIs, the launchd
   # work queue and the Finder Services) — a MODULE, not a flake, since ADR-002
@@ -324,8 +323,8 @@ in
     # The AWS CLI + ~/.aws/config.example capsule (ADR-004 phase 3). Enabled per
     # user (hosts/macos.nix); a no-op here until then.
     cloudCliModule
-    # macOS login-Keychain `secret` CLI + every-shell loader — the ABSORBED
-    # capsule (modules/features/keychain-secrets/), enabled below.
+    # macOS login-Keychain `secret` CLI + every-shell loader — the nix-secrets
+    # lego's client module, enabled below.
     # Internally darwin-gated, so it's a clean no-op on the NixOS hosts.
     keychainSecretsModule
     # The rename shim to `programs.secrets` (the capsule's old local.* name), beside the
@@ -348,7 +347,7 @@ in
     ./claude-profiles.nix
   ];
 
-  # Enable the keychain-secrets capsule's module (installs the secret/set-secret
+  # Enable the nix-secrets lego's module (installs the secret/set-secret
   # CLIs + the ~/.config/secrets/loader.sh every-shell loader).
   programs.secrets.enable = true;
 
@@ -764,7 +763,7 @@ in
       inter # "Inter" — proportional UI font; no Nerd Font variant exists (NF only patches monospace fonts), so this is the plain upstream package
     ]
     # secret/set-secret now come from programs.secrets
-    # (the keychain-secrets capsule's HM module), not this list.
+    # (the nix-secrets lego's HM module), not this list.
     ++ lib.optionals stdenv.hostPlatform.isDarwin [
       darwinActivate # `activate [extra darwin-rebuild args]` — `darwin-rebuild switch` that re-execs under sudo, so a forgotten `sudo` becomes the Touch ID sheet instead of exit 1; names the flake + branch/rev it is about to activate first (packages/activate.nix)
     ]
@@ -900,7 +899,7 @@ in
     RCLIP_USE_ONNX_ON_MACOS = "1";
 
     # BASH_ENV (the secret loader) + the loader file itself are now set by
-    # programs.secrets (the keychain-secrets capsule's HM module).
+    # programs.secrets (the nix-secrets lego's HM module).
 
     # The JSON Resume CLIs (jsonresume.org, npm globals: `resumed` — the maintained
     # tool this repo prefers — and legacy `resume-cli`) render PDFs via puppeteer,
@@ -1358,7 +1357,7 @@ in
     bash = {
       enable = true;
       # macOS Keychain secret loader is wired into bash's profileExtra/bashrcExtra
-      # by programs.secrets (the keychain-secrets capsule's HM module).
+      # by programs.secrets (the nix-secrets lego's HM module).
 
       # fnm hook + ssh-agent load (interactiveShellInit); darwin-only.
       initExtra = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin (interactiveShellInit "bash");

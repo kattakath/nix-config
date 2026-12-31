@@ -174,9 +174,8 @@ Smaller, single-purpose CLIs:
   on their `PATH`, so every member becomes a runtime dependency of the Finder Services, and a
   Keychain read has no business there.
 - **The Keychain CLIs are not here either — and never were.** `secret`, `set-secret`,
-  `totp` and `pb-conceal` live in **`modules/features/keychain-secrets/packages/`**,
-  inside the capsule whose home-manager module installs them, because a capsule owns its own
-  derivations (ADR-002 § anatomy). The flake still exports the first two on darwin
+  `totp` and `pb-conceal` live in **the `nix-secrets` lego** (its `packages/`), beside the
+  home-manager module that installs them, so both build the same derivations. The flake still exports the first two on darwin
   (`nix run .#secret`), with the same `meta.description` strings as before — those are
   declared once in `modules/parts/packages.nix`'s `apps`, which points at
   `config.packages.<name>`. `pb-conceal` is installed by the module but deliberately not

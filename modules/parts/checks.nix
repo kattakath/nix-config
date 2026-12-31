@@ -369,9 +369,9 @@ in
           #   bootstrap.sh                 gated — by this check.
           #   scripts/drv-snapshot.sh      gated — by `drv-snapshot-lint`, in the
           #     ungated block below.
-          #   modules/features/keychain-secrets/tests/grammar.sh
-          #     gated — by `keychain-secrets-grammar-lint`, in the capsule's own
-          #     ./checks/ dir. It cannot be a derivation (its assertions need a login
+          #   nix-secrets' tests/grammar.sh
+          #     gated — by `keychain-secrets-grammar-lint`, in that lego's own
+          #     checks/ dir. It cannot be a derivation (its assertions need a login
           #     Keychain the build sandbox has not got), but "cannot be RUN" is not
           #     "cannot be CHECKED" — shellcheck needs no Keychain.
           #   .claude/hooks/tests/*.sh DELIBERATELY NOT LINTED: claude-config-lint.yml
@@ -441,7 +441,7 @@ in
           # TWO modules write into the SAME three home-manager options, and the
           # whole correctness argument is which one lands first:
           #
-          #   modules/features/keychain-secrets/module.nix  lib.mkAfter  (= 1500)
+          #   nix-secrets' modules/home/client.nix  lib.mkAfter  (= 1500)
           #     exports every registered Keychain secret into the shell.
           #   modules/home/claude-bedrock-gate.nix        lib.mkOrder 1600
           #     reads CLAUDE_CODE_USE_BEDROCK and unsets it when no AWS identity
@@ -500,7 +500,7 @@ in
                   ${lib.concatStringsSep "\n" (lib.mapAttrsToList (k: v: ''echo "  ✘ ${k}: ${v}" >&2'') broken)}
                   echo "" >&2
                   echo "modules/home/claude-bedrock-gate.nix uses lib.mkOrder 1600 and MUST" >&2
-                  echo "run after modules/features/keychain-secrets/module.nix's lib.mkAfter" >&2
+                  echo "run after nix-secrets' modules/home/client.nix lib.mkAfter" >&2
                   echo "(= mkOrder 1500), which is what exports CLAUDE_CODE_USE_BEDROCK from" >&2
                   echo "the Keychain in the first place. Reversed, the gate reads an unset" >&2
                   echo "variable, does nothing, and Claude Code silently keeps a Bedrock" >&2
@@ -1990,6 +1990,87 @@ in
             };
         }
         // {
+          # credential-guard-parity: the totp plugin's guard (github:kattakath/skills, pinned as
+          # `kattakath-skills`) must build on the nix-secrets contract (its `lib.cliContract`,
+          # the same data it renders to contract.json beside `secret`), never a copy of it.
+          # Glue, not the lego: it joins two other repositories. Read at EVAL time from the
+          # pinned trees, so a rename on either side turns this RED at the next pin bump instead
+          # of silently disarming a guard rule. Same shape and cost as mcp-launcher-parity.
+          #   (a) the plugin and its guard exist in the pinned tree;
+          #   (b) the guard resolves contract.json next to `secret` and insists on a
+          #       /nix/store realpath (never a mutable path);
+          #   (c) it holds NO quoted copy of a reserved prefix, totp flag, internal verb
+          #       or the exec env name; its by-design literals (secret/totp/oathtool,
+          #       add/exec/bind, --help/--version) are allowed, and one is the scan's
+          #       positive control;
+          #   (d) the plugin's fixture equals the contract nix-secrets exports.
+          credential-guard-parity =
+            let
+              contract = inputs.nix-secrets.lib.cliContract;
+              dir = "${inputs.kattakath-skills}/plugins/totp";
+              guardFile = "${dir}/scripts/totp-guard.js";
+              guard = if builtins.pathExists guardFile then builtins.readFile guardFile else "";
+              fixtureFile = "${dir}/tests/fixtures/contract.json";
+              quoted =
+                x:
+                lib.any (q: lib.hasInfix "${q}${x}${q}" guard) [
+                  "\""
+                  "'"
+                  "`"
+                ];
+              forbidden = lib.unique (
+                builtins.attrNames contract.reservedPrefixes
+                ++ contract.noExportPrefixes
+                ++ lib.flatten (builtins.attrValues contract.totp.flags)
+                ++ contract.totp.internalVerbs
+                ++ [ contract.totp.execEnv ]
+              );
+              legs = [
+                {
+                  name = "plugin totp and scripts/totp-guard.js exist in the pinned kattakath-skills tree";
+                  ok = guard != "";
+                }
+                {
+                  name = "the guard builds the contract path share/keychain-secrets/contract.json";
+                  ok = lib.hasInfix "\"keychain-secrets\"" guard && lib.hasInfix "\"contract.json\"" guard;
+                }
+                {
+                  name = "the guard insists on a /nix/store realpath for the contract";
+                  ok = lib.hasInfix "startsWith(\"/nix/store/\")" guard;
+                }
+                {
+                  name = "scan control: the by-design literal oathtool IS seen quoted in the guard";
+                  ok = quoted "oathtool";
+                }
+                {
+                  name = "the plugin fixture equals the contract this capsule renders";
+                  ok =
+                    builtins.pathExists fixtureFile
+                    &&
+                      builtins.fromJSON (builtins.readFile fixtureFile) == builtins.fromJSON (builtins.toJSON contract);
+                }
+              ]
+              ++ map (x: {
+                name = "the guard holds no quoted copy of contract value ${x}";
+                ok = !(quoted x);
+              }) forbidden;
+              bad = builtins.filter (l: !l.ok) legs;
+            in
+            pkgs.runCommand "credential-guard-parity" { } ''
+              ${lib.concatMapStrings (
+                l: "echo ${lib.escapeShellArg "${if l.ok then "ok  " else "FAIL"} ${l.name}"}\n"
+              ) legs}
+              ${
+                if bad == [ ] then
+                  ''echo ok > "$out"''
+                else
+                  ''
+                    echo "credential-guard-parity: ${toString (builtins.length bad)} leg(s) failed. A contract value moved in cli-contract.nix, or the guard copied one; fix the guard to read contract.json, then bump the kattakath-skills pin." >&2
+                    exit 1
+                  ''
+              }
+            '';
+
           # ---- launchd-doctor, run against a fixture tree --------------------------------
           #
           # The doctor reads launchd through absolute system paths, so it is driven through

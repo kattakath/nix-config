@@ -54,11 +54,11 @@ marketplace that was itself deleted 2026-11-01, when client sign-ins became offi
 same each time: the repo ships shape, the operator's content stays out of the repo. Where each
 file lives now (Google Drive): [`new-mac-runbook.md`](../new-mac-runbook.md) § Hand-placed files.
 
-## `modules/features/` — the seven capsules
+## `modules/features/` — the six capsules
 
-**Seven capsules, but only six are absorbed satellites.** Seven satellite flakes were absorbed
-in-tree by **ADR-002** and archived at origin; six remain — `vast-provision` was removed
-wholesale on 2026-09-12 along with the rest of the off-fleet GPU control plane. One capsule
+**Six capsules, five of them absorbed satellites.** Seven satellite flakes were absorbed
+in-tree by **ADR-002** and archived at origin; five remain — `vast-provision` was removed
+wholesale on 2026-09-12, and `keychain-secrets` is now the `nix-secrets` lego (below). One capsule
 has **no satellite provenance at all**: `cloud-cli`, born in-tree 2026-09-20 (below). The
 roster capsule born 2026-12-10 is now the `nix-egress` lego (below). `checks.<system>.capsule-registry` holds `readDir modules/features` == the set
 `import-tree` loaded: it gates the SET, not this prose count (`ls modules/features` is the inventory). See
@@ -85,7 +85,7 @@ Every capsule is entered **only** through `flake-module.nix`. From there it publ
 | Seam | Type | Used by | Why |
 |---|---|---|---|
 | `flake.modules.<class>.<name>` | flake-parts' own module registry (`extras/modules.nix:32-73`) | `cloudflared-connector`, `firmware-secrets` (both NixOS) | pure reuse; the `_class` stamp comes free |
-| `capsuleModules.<class>.<name>` | `lazyAttrsOf raw` — a definition passed through **UNWRAPPED** (`modules/parts/capsules.nix`) | `keychain-secrets`, `media-cli`, `local-rag`, `cloud-cli` (home-manager), `tart-vms` (darwin) | **measured, not stylistic.** `flake.modules`' element type is `types.deferredModule`, whose merge always wraps in `{ imports = [ … ]; }` (pinned nixpkgs `lib/types.nix`, `deferredModuleWith`), and flake-parts wraps again for any class but `generic`. For a NixOS module that is invisible. For a **home-manager** module it is not: `home.packages` is a LIST, merged in module-collection order = `buildEnv`'s `paths` order = **who wins a filename collision**. Routing `keychain-secrets` through `flake.modules` moved its four CLIs ahead of postgresql and `nix-bedrock-gate` and **changed `darwin-system`'s drvPath**, with byte-identical package derivations. |
+| `capsuleModules.<class>.<name>` | `lazyAttrsOf raw` — a definition passed through **UNWRAPPED** (`modules/parts/capsules.nix`) | `media-cli`, `local-rag`, `cloud-cli` (home-manager), `tart-vms` (darwin) | **measured, not stylistic.** `flake.modules`' element type is `types.deferredModule`, whose merge always wraps in `{ imports = [ … ]; }` (pinned nixpkgs `lib/types.nix`, `deferredModuleWith`), and flake-parts wraps again for any class but `generic`. For a NixOS module that is invisible. For a **home-manager** module it is not: `home.packages` is a LIST, merged in module-collection order = `buildEnv`'s `paths` order = **who wins a filename collision**. Routing `keychain-secrets` through `flake.modules` moved its four CLIs ahead of postgresql and `nix-bedrock-gate` and **changed `darwin-system`'s drvPath**, with byte-identical package derivations. |
 
 A capsule may also export flake **packages** from its `flake-module.nix`; each capsule's
 `flake-module.nix` is the list, not this map.
@@ -144,56 +144,6 @@ Capsule README (the why; `ls` the directory for its files): [`modules/features/f
   mounted FAT volume" helper duplicating `packages/raspberry-provision.nix` — the `raspberry-provision`
   app [`raspberry-sd-flashing-runbook.md`](../raspberry-sd-flashing-runbook.md) actually tells the operator
   to run. Two copies of one procedure is two chances for the planted BASENAMES to diverge.
-
-### `keychain-secrets` (wave 4)
-
-Capsule README (the why; `ls` the directory for its files): [`modules/features/keychain-secrets/README.md`](../../modules/features/keychain-secrets/README.md).
-`index-service.nix` is the ONE binding of the secret index's Keychain service name.
-
-- **Owns:** `programs.secrets` — the `secret set/reveal/rm/ls/exec/copy/fp/bind/unbind/adopt/load`
-  CLI over the macOS login Keychain, plus a home-manager loader that exports registered secrets
-  into **every** shell, including the non-login bash an AI coding agent spawns for its tools.
-  Nothing secret — **not even the key names** — reaches the store or git.
-- **ADR-004 (2026-09-20), additive:** `programs.secrets.backend.*` (options: `module.nix`) +
-  `refsRelPath`, four new packages (`secrets-status`, `secrets-rehydrate`, `secrets-push`,
-  `secrets-resolve` — `modules/features/keychain-secrets/packages/secrets-backend.nix`, config read at RUNTIME so the perSystem
-  packages and the module install the same drvs) and one new check
-  (`keychain-secrets-backend-inert`). With `backend.type = "none"` (the default) the loader,
-  `home.activation` and the `darwin-system` drv were measured byte-identical to the pre-ADR-004
-  tree and no CLI is installed. **`macos` runs `backend.type = "gcp"` since 2026-10-17** (#826,
-  `hosts/macos.nix`), with the Secret Manager API enabled by `infra/gcp/foundation.nix`.
-  README § Backend.
-- **Seam:** `capsuleModules.homeManager.keychain-secrets` (the raw seam; this is the capsule whose
-  measurement produced it).
-- **Checks:** the authoritative list is the capsule's own `flake-module.nix`. Among them,
-  `keychain-secrets-module` and `keychain-secrets-clis` (the satellite's four package
-  checks folded into one — **building a `writeShellApplication` RUNS SHELLCHECK**, and this
-  repo's darwin CI leg builds none of its packages, so dropping them would have been ADR-002
-  §7.4's "highest-cost silent loss").
-- **Two cross-file contracts, now GATED rather than trusted** — this is a security surface:
-  - `programs.secrets.loaderRelPath` is preserved **byte-identical** (name, type,
-    default), because `modules/darwin/core.nix` derives `launchd.user.envVariables.BASH_ENV` from
-    it **by reference** — the only thing covering a bash spawned by a GUI app or a launchd job.
-    The eval check pins that default as a **LITERAL** rather than reading the option back, so the
-    assertion is not tautological.
-  - `checks.<system>.bedrock-gate-after-loader` — the **first-ever** test of the
-    `mkAfter 1500` / `mkOrder 1600` ordering dependency. `modules/home/claude-bedrock-gate.nix`
-    writes the same three shell-init options at 1600 and must run **after** this loader's
-    `mkAfter` (= 1500), because it READS a variable the loader exports; reversed, it sees an unset
-    variable, does nothing, and Claude Code silently keeps a Bedrock route it cannot reach.
-    Proven to FIRE by flipping 1600 → 1400. **It lives in `modules/parts/checks.nix`, not in the
-    capsule** — a capsule may not reach outside itself, and only the engine sees both halves.
-- **`tests/grammar.sh`** came over verbatim (executable bit intact). It is a **live-Keychain
-  functional test**, deliberately not RUN by any flake check (the build sandbox has no
-  Keychain) — which is exactly why nothing else would have carried it. A check does LINT it:
-  `checks.aarch64-darwin.keychain-secrets-grammar-lint`. The CLIs' one parser,
-  `index-grammar.nix`, IS run, on a fixture: `checks.<system>.keychain-secrets-grammar-parse`.
-  `-backend-cli` runs `secrets-status`/`-rehydrate`/`-push` on stub `gcloud`/`security`.
-- **`SECURITY.md` did not come as a file.** Half of it was a "report a vulnerability" pointer for
-  strangers; the real half — the store is **AMBIENT**, so any process in the tree including an AI
-  agent can read every exported value with `env` — is merged into
-  [`secrets-and-keychain.md`](../secrets-and-keychain.md) as *The threat model*, next to the agenix
-  vault it is the deliberate counterpart to.
 
 ### `tart-vms` (wave 5) — the most LIVE surface
 
@@ -357,6 +307,22 @@ README (the why and the checks): [kattakath/nix-egress](https://github.com/katta
   RAW seam's, sits in mkDarwin's base list. Darwin class: it writes `age.secrets` and the
   primary user's `launchd.agents`. Operator facts have no default; `hosts/macos.nix` sets them.
 - **Checks:** the lego's own CI. Here, `egress-shim-admission` proves the old option name's rename shim.
+
+### The `nix-secrets` lego (absorbed in wave 4, lifted 2026-12-31) — the login-Keychain secret store
+
+README (the CLIs, the backend, the checks): [kattakath/nix-secrets](https://github.com/kattakath/nix-secrets). Policy: [`secrets-and-keychain.md`](../secrets-and-keychain.md).
+
+- **Seam:** the input `nix-secrets` (`stable`); compose.nix passes its `homeModules.client`
+  (a plain path, for the RAW seam's `home.packages` reason) as `keychainSecretsModule`, and
+  packages.nix re-exports its seven darwin CLIs. It is a security surface: the loader exports
+  every registered secret into every shell, the non-login bash an agent spawns included.
+- **Two cross-file contracts stay GATED here**, where both halves are visible:
+  `modules/darwin/core.nix` derives `BASH_ENV` from `programs.secrets.loaderRelPath` by
+  reference (the lego's module check pins its default as a literal), and
+  `checks.<system>.bedrock-gate-after-loader` holds the loader's `mkAfter` (1500) before the
+  Bedrock gate's `mkOrder 1600` (proven to fire by flipping 1600 → 1400).
+- **`credential-guard-parity`** (glue, `modules/parts/checks.nix`): the totp plugin's guard
+  builds on the lego's `lib.cliContract`, never a copy.
 
 ## `modules/_lib/` — shared DATA, not modules
 

@@ -249,14 +249,19 @@ in
             antigravity-cli
             ;
 
-          # (`secret` / `set-secret` — the macOS login-Keychain
-          # CLIs — are NOT here. They were `inherit (keychain-secrets.packages.
-          # ${system}) …` from the extracted flake until ADR-002 wave 4 absorbed
-          # it; the capsule now registers them itself in
-          # modules/features/keychain-secrets/flake-module.nix, which is the one
-          # place that also builds them for the home-manager module. The `apps`
-          # below still expose them via `config.packages.<name>` and are
-          # unchanged. DARWIN-ONLY either way: the Keychain is macOS-only.)
+          # The macOS login-Keychain CLIs, re-exported from the nix-secrets lego, which
+          # builds the same derivations its home-manager module installs. The `apps`
+          # below expose two of them via `config.packages.<name>`. DARWIN-ONLY: the
+          # Keychain is macOS-only, and the lego exports them on darwin alone.
+          inherit (inputs.nix-secrets.packages.${system})
+            set-secret
+            secret
+            secrets-status
+            secrets-rehydrate
+            secrets-push
+            secrets-resolve
+            totp
+            ;
 
           # Qwen Code (`qwen`) — nixpkgs' `qwen-code`, re-exported as `.#qwen` so
           # the flake attr matches the binary. hosts/macos.nix shares it
@@ -451,7 +456,7 @@ in
         # `nix run .#set-secret -- KEY [VALUE]` — store a secret in the macOS
         # login Keychain (encrypted at rest) + register it for the login
         # export loop. Bare `nix run` only persists; the `set-secret` shell
-        # function (modules/features/keychain-secrets/module.nix) also applies it to the current
+        # function (nix-secrets' homeModules.client) also applies it to the current
         # shell. Darwin-only (Keychain).
         set-secret = {
           type = "app";

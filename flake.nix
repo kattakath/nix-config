@@ -186,6 +186,16 @@
     nix-egress.inputs.flake-parts.follows = "flake-parts";
     nix-egress.inputs.repo-kit.follows = "repo-kit";
 
+    # nix-secrets, the login-Keychain secret store as a lego (the keychain-secrets capsule,
+    # lifted in lego-flakes Phase 1 T10): compose.nix threads its homeModules.client in as
+    # keychainSecretsModule, and packages.nix re-exports its darwin CLIs. Same `stable` and
+    # lego-bump wiring as nix-egress; D4's follows add home-manager (its checks use it).
+    nix-secrets.url = "github:kattakath/nix-secrets/stable";
+    nix-secrets.inputs.nixpkgs.follows = "nixpkgs";
+    nix-secrets.inputs.flake-parts.follows = "flake-parts";
+    nix-secrets.inputs.repo-kit.follows = "repo-kit";
+    nix-secrets.inputs.home-manager.follows = "home-manager";
+
     # repo-kit, the fleet repo shape (ADR-016): read for its pure `lib.dependabot`
     # generator (modules/parts/dependabot.nix). The flakeModule is NOT imported: this
     # repo's other generated files have their own owners. Its own inputs dedupe onto ours.

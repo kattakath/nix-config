@@ -424,6 +424,36 @@
         "type": "github"
       }
     },
+    "nix-secrets": {
+      "inputs": {
+        "flake-parts": [
+          "flake-parts"
+        ],
+        "home-manager": [
+          "home-manager"
+        ],
+        "nixpkgs": [
+          "nixpkgs"
+        ],
+        "repo-kit": [
+          "repo-kit"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798753982,
+        "narHash": "sha256-XJdBPrP52EdYzXdMZljf0Ek1PR/P/m4lJJQL2XMZp7M=",
+        "owner": "kattakath",
+        "repo": "nix-secrets",
+        "rev": "b598bbe7d33e9b12baf26675171ea5e3a5bbb362",
+        "type": "github"
+      },
+      "original": {
+        "owner": "kattakath",
+        "ref": "stable",
+        "repo": "nix-secrets",
+        "type": "github"
+      }
+    },
     "nix-vscode-extensions": {
       "inputs": {
         "nixpkgs": [
@@ -528,6 +558,7 @@
         "nix-egress": "nix-egress",
         "nix-homebrew": "nix-homebrew",
         "nix-plist-manager": "nix-plist-manager",
+        "nix-secrets": "nix-secrets",
         "nix-vscode-extensions": "nix-vscode-extensions",
         "nixos-hardware": "nixos-hardware",
         "nixpkgs": "nixpkgs",

@@ -9,7 +9,6 @@
 # Own file, not checks.nix: the shims and their checks are retired together at G4's
 # removal date, and keeping them apart keeps that a one-file delete.
 {
-  config,
   lib,
   inputs,
   ...
@@ -75,13 +74,13 @@ in
         && egress.config.local.wgEgress.dns == [ "10.0.0.9" ]
         && lib.length egressWarnings == 1;
 
-      # The keychain-secrets home-manager module through the real home-manager (its options
-      # are HM-level), set by the OLD name. The loader path is the one value readers pin.
+      # The nix-secrets client module through the real home-manager (its options are
+      # HM-level), set by the OLD name. The loader path is the one value readers pin.
       secrets =
         (inputs.home-manager.lib.homeManagerConfiguration {
           inherit pkgs;
           modules = [
-            config.capsuleModules.homeManager.keychain-secrets
+            inputs.nix-secrets.homeModules.client
             ../home/secrets-shim.nix
             {
               home.username = "tester";

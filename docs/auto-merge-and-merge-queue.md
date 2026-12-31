@@ -308,7 +308,7 @@ archived, which retires one ruleset, one merge queue and one `ci.yml` apiece:
 | --- | --- | --- |
 | wave 3 | `kattakath/nix-cloudflared-connector` | `modules/features/cloudflared-connector/` |
 | wave 4 | `kattakath/nix-firmware-secrets` | `modules/features/firmware-secrets/` |
-| wave 4 | `kattakath/nix-keychain-secrets` | `modules/features/keychain-secrets/` |
+| wave 4 | `kattakath/nix-keychain-secrets` | absorbed, then **lifted 2026-12-31** to the `kattakath/nix-secrets` lego |
 | wave 4 | `kattakath/nix-vast-provision` | absorbed, then **removed wholesale 2026-09-12** — no capsule today |
 | wave 5 | `kattakath/nix-tart-vms` | `modules/features/tart-vms/` |
 | wave 5 | `kattakath/nix-media-cli` | `modules/features/media-cli/` |

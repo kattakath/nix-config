@@ -45,7 +45,6 @@ let
   # `flake.modules` — see modules/parts/capsules.nix § The RAW module seam for
   # the measurement (deferredModule's wrapper reorders `home.packages`).
   inherit (config.capsuleModules.homeManager)
-    keychain-secrets
     media-cli
     local-rag
     cloud-cli
@@ -136,14 +135,12 @@ let
             # --tokens-url (darwin only; inert on the NixOS hosts).
             tokensUrl
             ;
-          # MODULE, not a flake — hence the name. It was the `keychain-secrets`
-          # flake INPUT, consumed as `.homeManagerModules.default`, until ADR-002
-          # wave 4 absorbed it (modules/features/keychain-secrets/). The rename is
-          # the whole point: a consumer left writing
-          # `keychainSecretsModule.homeManagerModules.default` fails loudly
+          # MODULE, not a flake — hence the name: the nix-secrets lego's client role, a
+          # plain path (never a deferredModule, for the home.packages order). A consumer
+          # left writing `keychainSecretsModule.homeManagerModules.default` fails loudly
           # instead of half-resolving. Same move as the two nixos capsules'
           # cloudflaredConnectorModule / firmwareSecretsModule in mkNixos below.
-          keychainSecretsModule = keychain-secrets;
+          keychainSecretsModule = inputs.nix-secrets.homeModules.client;
           # Same shape, same reason, one wave later: the `media-cli` flake INPUT
           # (consumed as `.homeManagerModules.default`) became the ABSORBED
           # capsule modules/features/media-cli/ in ADR-002 wave 5. A MODULE, so

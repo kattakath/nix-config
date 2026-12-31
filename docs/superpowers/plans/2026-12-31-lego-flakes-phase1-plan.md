@@ -629,6 +629,13 @@ The **value** of `loaderRelPath` stays `.config/secrets/loader.sh`. The retire e
 - [ ] **Step 4:** `bedrock-gate-after-loader` and `claude-managed-settings` pass, then the floor check over every floor. Expected: PASS, unchanged counts.
 - [ ] **Step 5:** reviewer, then `ci-land`.
 
+**As executed (2026-12-31).** repo-kit's `repo-shape` pipefail lint (no per-path opt-out)
+flagged 19 early-closing readers in the copied CLIs, one a real latent miss (totp's
+`exists()`). The operator chose fix-first: a separate stated-diff commit (step 0) fixed them
+in the capsule, then `p1-t10-pre2` re-baselined it, so the lift itself compares IDENTICAL on
+`hosts.tsv`, the CLI packages, `credential-guard-parity` and `bedrock-gate-after-loader`
+(its re-pointed failure message renders only on a broken order).
+
 ## Task 11: totp plugin move; `credential-guard-parity` → a two-sided check
 
 **Files:**

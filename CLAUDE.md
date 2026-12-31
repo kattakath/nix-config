@@ -176,8 +176,8 @@ gateway is DELETED ([`claude-code.md`](docs/map/claude-code.md) § MCP after the
   `local.*`), **never the hostname**; never a second identity or a copied host block.
 - **No private Nix layer.** Operator content stays in hand-placed files (`~/.config/git/local.inc`,
   `allowed_signers`, …), which are his: never write them. Client facts live in Google Workspace ([`engine.md`](docs/map/engine.md)).
-- **Whole features are ONE in-tree enable flag** (`local.mediaCli`, `programs.secrets`);
-  they are capsules now, not flake inputs.
+- **Whole features are ONE enable flag** (`local.mediaCli`, `programs.secrets`): an
+  in-tree capsule, or a lego input (`nix-egress`, `nix-secrets`).
 - **`macos` runs ONE self-hosted runner, a GitLab one, for other repos;** no GitHub runner
   since 2026-12-10, and this repo's CI is 100% GitHub-hosted ([`ci.md`](docs/map/ci.md)).
 

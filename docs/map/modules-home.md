@@ -605,17 +605,16 @@ in the repo can catch that; see that fixture file's header for the measurement.
 ## Home-Manager modules that are not in `modules/home/`
 
 Whole features reach the Mac's Home Manager profile from outside this directory, each
-behind **one** `enable` — all of them in-tree capsules under `modules/features/` now.
+behind **one** `enable` — in-tree capsules under `modules/features/`, or a lego input.
 `cloud-cli` (AWS CLI + `~/.aws/config.example`) is one of them; [`engine.md`](engine.md) documents it.
 
-- **`modules/features/keychain-secrets/`** (an IN-TREE CAPSULE — it was extracted from this
-  repo into the standalone MIT `nix-keychain-secrets` flake, then absorbed back by ADR-002
-  wave 4) — `programs.secrets`: the macOS login-Keychain `secret` CLI
+- **The `nix-secrets` lego** (`homeModules.client`; it was the in-tree `keychain-secrets`
+  capsule from ADR-002 wave 4 until 2026-12-31) — `programs.secrets`: the macOS login-Keychain `secret` CLI
   (`secret`/`set-secret`/`totp`/`pb-conceal`) plus `~/.config/secrets/loader.sh`, a
   loader wired into **all four** shell entry points so even the non-interactive bash an agent
   spawns gets the operator's tokens. Darwin-gated internally, a clean no-op on the NixOS
-  hosts. Full behaviour: [`secrets-and-keychain.md`](../secrets-and-keychain.md) and the
-  capsule's own `README.md`.
+  hosts. Full behaviour: [`secrets-and-keychain.md`](../secrets-and-keychain.md) and
+  [kattakath/nix-secrets](https://github.com/kattakath/nix-secrets).
 
   **It is a security surface, so two cross-file contracts are gated rather than trusted.**
   (1) `modules/darwin/core.nix` derives `launchd.user.envVariables.BASH_ENV` from

@@ -1,1 +1,2 @@
 nix-egress
+nix-secrets
