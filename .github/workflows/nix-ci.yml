@@ -238,9 +238,10 @@ jobs:
     # READ from the kattakath Cachix cache). Empty = nix-ci-impl.yml's fork path.
     # Also withheld from worker code, defence in depth (the Linux build is sandboxed):
     # a sandbox-App PR, or any run whose branch is `asb/*` — the PR head, or the ref a
-    # hub `workflow_dispatch` names. Same keys as build-darwin; each only narrows.
+    # hub `workflow_dispatch` names. Also `lego-bump-*` (lego-bump.yml): a bump's builds
+    # reach the cache only from main. Same keys as build-darwin; each only narrows.
     secrets:
-      CACHIX_AUTH_TOKEN: ${{ github.event_name != 'merge_group' && github.event.pull_request.user.login != 'kattakath-agent-sandbox[bot]' && !startsWith(github.head_ref || github.ref_name, 'asb/') && secrets.CACHIX_AUTH_TOKEN || '' }}
+      CACHIX_AUTH_TOKEN: ${{ github.event_name != 'merge_group' && github.event.pull_request.user.login != 'kattakath-agent-sandbox[bot]' && !startsWith(github.head_ref || github.ref_name, 'asb/') && !startsWith(github.head_ref || github.ref_name, 'lego-bump-') && secrets.CACHIX_AUTH_TOKEN || '' }}
     with:
       system: aarch64-linux
       runs-on: ubuntu-24.04-arm
@@ -265,9 +266,10 @@ jobs:
     # same mechanism build-linux uses to withhold the token from merge-queue runs.
     # Two keys, either withholds: the PR author (the App opens its own PRs), and the
     # head branch (asb-host pushes only `asb/<job id>`, so a PR someone ELSE opens on a
-    # worker branch is still withheld). Both can only narrow access, so they fail closed.
+    # worker branch is still withheld). A third key withholds it from `lego-bump-*` heads
+    # (lego-bump.yml). All only narrow access, so they fail closed.
     secrets:
-      CACHIX_AUTH_TOKEN: ${{ github.event.pull_request.user.login != 'kattakath-agent-sandbox[bot]' && !startsWith(github.event.pull_request.head.ref, 'asb/') && secrets.CACHIX_AUTH_TOKEN || '' }}
+      CACHIX_AUTH_TOKEN: ${{ github.event.pull_request.user.login != 'kattakath-agent-sandbox[bot]' && !startsWith(github.event.pull_request.head.ref, 'asb/') && !startsWith(github.event.pull_request.head.ref, 'lego-bump-') && secrets.CACHIX_AUTH_TOKEN || '' }}
     with:
       system: aarch64-darwin
       runs-on: macos-latest
@@ -301,6 +303,35 @@ jobs:
     steps:
       - uses: ismailkattakath/repo-kit/actions/no-ai-trailer@fd47d3925f5d3d8bfd0d8291c369d5cb7c9addc7 # v1.3.0
 
+  # LIGHT, on a `lego-bump-*` PR only (lego-bump.yml, lego-flakes D2): the bump may change
+  # flake.lock only, and in it only the node of the input the branch names, which must be a
+  # kattakath `stable` node. Runs on the PR event because a merge-queue run's head is
+  # `gh-readonly-queue/...`. The script is read from the BASE commit, never the PR head, so
+  # a bump branch cannot rewrite its own guard; the diff is from the merge base.
+  lego-bump-scope:
+    name: lego-bump-scope
+    if: github.event_name == 'pull_request' && startsWith(github.event.pull_request.head.ref, 'lego-bump-')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Only the named lego node moved
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --quiet origin "$HEAD"
+          python3 -I packages/lego-bump-scope.py \
+            --base "$(git merge-base "$BASE" "$HEAD")" --head "$HEAD" --input "${REF#lego-bump-}"
+
   # THE REQUIRED CHECK of the shared ruleset (kattakath/.github rulesets/main.json).
   # Never rename it. `!cancelled()` so it runs even when a leg failed; the action
   # fails unless every needed job ended EXACTLY as this event expects: `success`
@@ -311,7 +342,7 @@ jobs:
   gate:
     name: gate
     if: ${{ !cancelled() }}
-    needs: [legs, build-linux, gitleaks, cclint, no-ai-trailer]
+    needs: [legs, build-linux, gitleaks, cclint, no-ai-trailer, lego-bump-scope]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
@@ -325,4 +356,5 @@ jobs:
              "build-linux": ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || vars.QUEUE_ENABLED != 'true' }},
              "gitleaks": ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || vars.QUEUE_ENABLED != 'true' }},
              "cclint": ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || vars.QUEUE_ENABLED != 'true' }},
-             "no-ai-trailer": true}
+             "no-ai-trailer": true,
+             "lego-bump-scope": ${{ github.event_name == 'pull_request' && startsWith(github.event.pull_request.head.ref, 'lego-bump-') }}}

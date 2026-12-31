@@ -2353,6 +2353,48 @@ in
                 cat "$out"
               '';
 
+          # ---- lego-bump-scope-test: a lego-bump PR moves one kattakath stable node ------
+          #
+          # Fixture lock pairs in temp git repos (packages/lego-bump-scope-test.py): one node
+          # ok; a second node, an added or removed node, a non-kattakath owner, a non-stable
+          # ref, a swapped locked owner or repo, a non-lock file, no change and an unknown
+          # input all exit 1.
+          lego-bump-scope-test =
+            pkgs.runCommand "lego-bump-scope-test"
+              {
+                nativeBuildInputs = [
+                  pkgs.python3
+                  pkgs.git
+                ];
+              }
+              ''
+                export HOME=$TMPDIR
+                python3 -I ${../../packages/lego-bump-scope-test.py} ${../../packages/lego-bump-scope.py} > "$out" \
+                  || { cat "$out"; exit 1; }
+                cat "$out"
+              '';
+
+          # ---- lego-inputs-declared: every name lego-bump.yml accepts is a flake input ----
+          #
+          # .github/lego-inputs.txt is the receiver's allow list (validate's grep -Fxq). A
+          # line that names no input would let a dispatch reach update-flake-lock for nothing;
+          # an empty file would accept nothing. Eval-only.
+          lego-inputs-declared =
+            let
+              lines = lib.filter (l: l != "") (
+                lib.splitString "\n" (builtins.readFile ../../.github/lego-inputs.txt)
+              );
+              missing = lib.filter (l: !(inputs ? ${l})) lines;
+              ok = lines != [ ] && missing == [ ];
+            in
+            pkgs.runCommandLocal "lego-inputs-declared" { } ''
+              if [ ${lib.boolToString ok} != true ]; then
+                echo "FAIL: .github/lego-inputs.txt must be non-empty and name flake inputs only; not inputs: ${lib.concatStringsSep " " missing}"
+                exit 1
+              fi
+              echo "${toString (builtins.length lines)} lego input(s) declared" > "$out"
+            '';
+
           # ---- skills-cli-contracts: disk-report still offers what disk-cleanup uses ------
           #
           # The pinned kattakath/skills disk-cleanup plugin requires disk-report's flags and

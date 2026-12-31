@@ -316,6 +316,19 @@ existing `release` workflow tags it.
 - [ ] **Step 4:** dispatch the workflow on a branch with `nixpkgs`, `"nix-egress x"`, a two-line payload, and then `nix-egress`. Expected: the first three fail in `validate` with nothing bumped. The fourth opens `lego-bump-nix-egress`, which passes `lego-bump-scope` and lands through the queue. Its darwin log prints "no CACHIX_AUTH_TOKEN … built, not pushed", which re-confirms Step 2a on a real bump.
 - [ ] **Step 5:** land, then make a no-op commit on nix-egress main. Expected: `promote-stable` → `lego-dispatch` → this receiver lands a one-input bump. Record the timings beside §5.5's ≈ 929 s.
 
+  As executed, Steps 1–2a (2026-12-31):
+  - `lego-bump-scope` also requires `locked.owner == "kattakath"` and unchanged locked
+    type/repo/host/url, past this task's letter: Nix fetches `locked`, not `original`.
+  - The scope script is read from the PR's BASE commit, so on the probe PR (#1173, closed
+    unmerged) it was wired after all and failed with "can't open file", which proves the base-read.
+  - Token proof: run 53058041179 (darwin, #1173) and run 53058039846 (linux, workflow_dispatch on
+    `lego-bump-probe`) both print "no CACHIX_AUTH_TOKEN … built, not pushed".
+  - Step 4's dispatch tests need the workflow on main (GitHub dispatches only default-branch
+    workflows). Its positive `nix-egress` case opens no PR while the pin equals `stable`, so
+    Step 5's no-op lego commit is the positive case.
+  - From T11 on, a lego push bumps this pin by itself, so T11's hand-bump step becomes "wait for
+    the lego-bump PR", and the residue gate runs after the lego push, before the glue push.
+
 ## Task 3: The host census (fleet-doctor E25)
 
 **Files** (nix-config):

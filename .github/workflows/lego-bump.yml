@@ -1,0 +1,78 @@
+name: lego-bump
+
+# The lego-bump receiver (lego-flakes D2). A lego repo's CI promotes `stable` and then rings
+# this repo through kattakath/.github's lego-dispatch.yml: a `repository_dispatch` of type
+# `lego-bump` with `client_payload.input` = the lego's flake-input name. This bumps that ONE
+# input to its new `stable` as a CI-App PR on `lego-bump-<input>`, landed through the queue.
+#
+# Guards, each fail-closed:
+# - validate: the name is one line of ^[a-z0-9][a-z0-9-]*$ (a newline fails it) AND a line
+#   of .github/lego-inputs.txt (checks.<system>.lego-inputs-declared keeps that file honest).
+#   The payload reaches the shell only through `env:`.
+# - nix-ci's `lego-bump-scope` job, which `gate` requires on `lego-bump-*` heads: the PR may
+#   change only flake.lock, only that input's node, which must be a kattakath `stable` node.
+# - nix-ci withholds CACHIX_AUTH_TOKEN from `lego-bump-*` refs, so a bump's builds are never
+#   pushed to the cache before it reaches main.
+# workflow_dispatch takes the same name, for the dispatch tests.
+
+on:
+  repository_dispatch:
+    types: [lego-bump]
+  workflow_dispatch:
+    inputs:
+      input:
+        description: The lego's flake-input name (a line of .github/lego-inputs.txt).
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      input: ${{ steps.check.outputs.input }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: check
+        env:
+          IN: ${{ github.event.client_payload.input || inputs.input }}
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          if ! [[ $IN =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+            echo "::error::lego-bump: input $(printf '%q' "$IN") is not one line matching ^[a-z0-9][a-z0-9-]*\$"
+            exit 1
+          fi
+          if ! grep -Fxq -- "$IN" .github/lego-inputs.txt; then
+            echo "::error::lego-bump: input '$IN' is not a line of .github/lego-inputs.txt"
+            exit 1
+          fi
+          echo "lego-bump: bumping $IN"
+          echo "input=$IN" >>"$GITHUB_OUTPUT"
+
+  bump:
+    needs: validate
+    # One run per input, plus one pending run that a newer dispatch replaces; the newer one
+    # locks the same or a later `stable`. No group shared with update-flake-lock.
+    concurrency:
+      group: lego-bump-${{ needs.validate.outputs.input }}
+      cancel-in-progress: false
+    uses: kattakath/.github/.github/workflows/update-flake-lock.yml@5c5b7368944b39c33eca0ef16773f1cb453f3927 # v1.5.0
+    with:
+      client-id: ${{ vars.CI_BOT_CLIENT_ID }}
+      inputs-include: ${{ needs.validate.outputs.input }}
+      branch: lego-bump-${{ needs.validate.outputs.input }}
+      land: true
+      # pr-title.md: a lock-only bump names every first-level output category it can move,
+      # as update-flake-lock.yml's lockfile job does.
+      pr-title: "darwinConfigurations, nixosConfigurations, packages, apps, checks, devShells: bump ${{ needs.validate.outputs.input }} to its stable (lego-bump)"
+      commit-msg: "darwinConfigurations, nixosConfigurations, packages, apps, checks, devShells: bump ${{ needs.validate.outputs.input }} to its stable (lego-bump)"
+      # The flake exports aarch64 outputs only (see update-flake-lock.yml).
+      runs-on: ubuntu-24.04-arm
+    secrets:
+      app-private-key: ${{ secrets.CI_BOT_APP_PRIVATE_KEY }}
