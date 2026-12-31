@@ -36,6 +36,7 @@ failures = []
 tmp = tempfile.mkdtemp(prefix="tls-test.")
 SAVE = os.path.join(tmp, "Downloads", "torrents")
 MOVIES = os.path.join(tmp, "Movies", "Malayalam")
+TAMIL = os.path.join(tmp, "Movies", "Tamil")
 SERIES = os.path.join(tmp, "Movies", "Malayalam Series")
 
 
@@ -251,7 +252,7 @@ class World:
         port = lambda cls_port, name: str(ports.get(name, cls_port))  # noqa: E731
         return [
             "--lane-port", str(LANE), "--save-path", SAVE,
-            "--library-movies", MOVIES, "--library-series", SERIES,
+            "--library-movies", MOVIES, "--library-movies-tamil", TAMIL, "--library-series", SERIES,
             "--webui-port", port(self.qbit[1], "qbit"),
             "--radarr-port", port(self.radarr[1], "radarr"), "--radarr-config", self.paths["radarr"],
             "--sonarr-port", port(self.sonarr[1], "sonarr"), "--sonarr-config", self.paths["sonarr"],
@@ -290,6 +291,8 @@ def test_fresh_run_then_second_run_all_ok():
     want = {("radarr", "proxy"), ("sonarr", "proxy"), ("radarr", "mediamanagement"),
             ("radarr", "rootfolder"), ("sonarr", "rootfolder"), ("radarr", "downloadclient"),
             ("sonarr", "downloadclient"), ("radarr", "list-theaters"),
+            ("radarr", "rootfolder-tamil"), ("radarr", "list-theaters-tamil"),
+            ("radarr", "profile-name"), ("sonarr", "profile-name"),
             ("radarr", "importlist-clean"), ("sonarr", "importlist-clean"),
             ("prowlarr", "application-radarr"), ("prowlarr", "application-sonarr"),
             ("prowlarr", "indexer-tamilmv"), ("jackett", "indexer-tamilmv"), ("sonarr", "indexer-tamilmv"),
@@ -324,17 +327,20 @@ def test_lists_set_original_language_ml():
     w = World()
     w.run()
     lists = w.radarr[0].coll["/api/v3/importlist"]
-    check("radarr: one TMDb list", len(lists) == 1)
-    check("radarr lists: language 27 (Malayalam), vote floor min, released, quality profile",
-          all(field_value(i, "filterCriteria.languageCode") == 27
-              and field_value(i, "filterCriteria.minVoteAverage") == "0"
+    check("radarr: two TMDb lists", len(lists) == 2)
+    check("radarr lists: vote floor min, released, the one quality profile",
+          all(field_value(i, "filterCriteria.minVoteAverage") == "0"
               and i["minimumAvailability"] == "released" and i["qualityProfileId"] == 7
-              and i["rootFolderPath"] == MOVIES and i["implementation"] == "TMDbPopularImport"
+              and i["implementation"] == "TMDbPopularImport"
               for i in lists))
-    check("radarr list: In Theaters, minVotes 1 (Radarr's floor), picked by option name",
-          [(i["name"], field_value(i, "filterCriteria.minVotes"), field_value(i, "tMDbListType"))
-           for i in lists] == [("Malayalam In Theaters", "1", 1)])
-    check("new lists are created with auto-add off", all(i["enableAuto"] is False for i in lists))
+    check("radarr lists: In Theaters, minVotes 1, language and root per list (ml 27, ta 20)",
+          [(i["name"], field_value(i, "filterCriteria.minVotes"), field_value(i, "tMDbListType"),
+            field_value(i, "filterCriteria.languageCode"), i["rootFolderPath"]) for i in lists]
+          == [("Malayalam In Theaters", "1", 1, 27, MOVIES), ("Tamil In Theaters", "1", 1, 20, TAMIL)])
+    check("new lists: Malayalam auto-add off, Tamil on (operator 2026-12-31)",
+          [i["enableAuto"] for i in lists] == [False, True])
+    check("radarr: both root folders added",
+          sorted(r["path"] for r in w.radarr[0].coll["/api/v3/rootfolder"]) == sorted([MOVIES, TAMIL]))
     w.run("--auto-add", "on")
     check("--auto-add on turns every radarr list's enableAuto on",
           all(i["enableAuto"] is True for i in w.radarr[0].coll["/api/v3/importlist"]))
@@ -376,6 +382,45 @@ def test_lists_set_original_language_ml():
     check("sonarr list: --auto-add off turns it off",
           w.sonarr[0].coll["/api/v3/importlist"][0]["enableAutomaticAdd"] is False)
     return w
+
+
+def test_profile_rename_and_tamil_list_leave_the_rest():
+    """The live shape: Malayalam list (auto-add off) and Sonarr's list exist, the profile is
+    still "Malayalam". One run renames it in place (same id), adds only the Tamil list (auto-add
+    on) and touches neither existing list's auto-add."""
+    w = World()
+    w.run()
+    w.radarr[0].coll["/api/v3/importlist"] = [i for i in w.radarr[0].coll["/api/v3/importlist"]
+                                             if i["name"] == "Malayalam In Theaters"]
+    for app in ("radarr", "sonarr"):
+        w.__dict__[app][0].coll["/api/v3/qualityprofile"] = [{"id": 7, "name": "Malayalam"}]
+    w.sonarr[0].coll["/api/v3/importlist"].append({
+        "id": 5, "implementation": "TmdbDiscoverImport", "name": "x", "enableAutomaticAdd": False,
+        "shouldMonitor": "all", "searchForMissingEpisodes": True, "rootFolderPath": SERIES,
+        "qualityProfileId": 7,
+        "fields": [fld("originalLanguage", 102), fld("authToken", "********"),
+                   fld("voteCountMinimum", "1"), fld("voteAverageMinimum", "0"),
+                   fld("airDateMinimumDays", -60)]})
+    _, dry, _ = w.run("--dry-run")
+    check("dry run on the live shape: would-set profile-name both apps, Malayalam list ok",
+          ["would-set", "radarr", "profile-name"] in lines(dry)
+          and ["would-set", "sonarr", "profile-name"] in lines(dry)
+          and ["ok", "radarr", "list-theaters"] in lines(dry)
+          and ["ok", "sonarr", "list-discover"] in lines(dry))
+    w.clear_logs()
+    rc, out, err = w.run()
+    check("profile renamed in place, same id, both apps",
+          all(w.__dict__[a][0].coll["/api/v3/qualityprofile"] == [{"id": 7, "name": "Regional"}]
+              for a in ("radarr", "sonarr")))
+    lists = w.radarr[0].coll["/api/v3/importlist"]
+    check("only the Tamil list is written; Malayalam stays auto-add off, Sonarr stays off",
+          rc == 0 and ["ok", "radarr", "list-theaters"] in lines(out)
+          and ["set", "radarr", "list-theaters-tamil"] in lines(out)
+          and [i["enableAuto"] for i in lists] == [False, True]
+          and w.sonarr[0].coll["/api/v3/importlist"][0]["enableAutomaticAdd"] is False)
+    w.clear_logs()
+    rc, out, err = w.run()
+    check("after the rename: all ok, zero writes", rc == 0 and w.writes() == [])
 
 
 def test_missing_language_filter_fails_closed():
@@ -542,6 +587,7 @@ def test_api_errors_exit_1():
 test_fresh_run_then_second_run_all_ok()
 test_dry_run_makes_no_put()
 test_lists_set_original_language_ml()
+test_profile_rename_and_tamil_list_leave_the_rest()
 test_missing_language_filter_fails_closed()
 test_masked_secret_fields_are_not_changes()
 test_client_category_and_postimport()

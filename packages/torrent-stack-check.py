@@ -205,13 +205,14 @@ def list_enabled(item):
 
 
 def list_is_malayalam(app, item):
-    # Radarr: TMDb Popular filtered on language 27; Sonarr: TMDb Discover on language 102.
-    # Both are TMDb's own ids for Malayalam, compared as text (the API may send either type).
+    # Radarr: TMDb Popular filtered on language 27 (Malayalam) or 20 (Tamil, films only);
+    # Sonarr: TMDb Discover on language 102 (Malayalam). The values are each app's own enum,
+    # compared as text (the API may send either type).
     if app == "radarr":
         if item.get("implementation") != "TMDbPopularImport":
             return False
         val = field(item, "filterCriteria.languageCode", "languageCode")
-        return str(val) == "27"
+        return str(val) in ("27", "20")
     if item.get("implementation") != "TmdbDiscoverImport":
         return False
     return str(field(item, "originalLanguage")) == "102"

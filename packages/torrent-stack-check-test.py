@@ -448,6 +448,14 @@ def test_list_language_not_ml_is_finding():
     other = [{"enableAutomaticAdd": True, "implementation": "TraktPopularImport", "fields": []}]
     rc, rep, _ = lib_run(sonarr={"/api/v3/importlist": other})
     check("Sonarr list of another implementation: ARR-LIST-NOT-ML", classes(rep) == {"ARR-LIST-NOT-ML"})
+    tamil_r = arr_lists("radarr") + [{"enabled": True, "implementation": "TMDbPopularImport",
+                                      "fields": [{"name": "filterCriteria.languageCode", "value": 20}]}]
+    rc, rep, _ = lib_run(radarr={"/api/v3/importlist": tamil_r})
+    check("Radarr Tamil list (20) beside the Malayalam one: no finding", "ARR-LIST-NOT-ML" not in classes(rep))
+    tamil_s = [{"enableAutomaticAdd": True, "implementation": "TmdbDiscoverImport",
+                "fields": [{"name": "originalLanguage", "value": 160}]}]
+    rc, rep, _ = lib_run(sonarr={"/api/v3/importlist": tamil_s})
+    check("Sonarr Tamil list (160): still ARR-LIST-NOT-ML (films only)", classes(rep) == {"ARR-LIST-NOT-ML"})
     off = [{"enabled": False, "enableAutomaticAdd": False, "implementation": "TraktPopularImport", "fields": []}]
     rc, rep, _ = lib_run(sonarr={"/api/v3/importlist": off})
     check("a disabled list is not judged", rc == 0)

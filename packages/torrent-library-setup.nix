@@ -37,6 +37,7 @@
   sonarrDataDir,
   jackettDataDir,
   libraryMoviesDir,
+  libraryTamilMoviesDir,
   librarySeriesDir,
   # Recyclarr's config dir (settings.yml, configs/) and data dir (logs, cache), relative to $HOME.
   recyclarrAppData,
@@ -58,6 +59,7 @@ let
         --webui-port ${toString webuiPort} \
         --save-path ${home savePath} \
         --library-movies ${home libraryMoviesDir} \
+        --library-movies-tamil ${home libraryTamilMoviesDir} \
         --library-series ${home librarySeriesDir} \
         --radarr-port ${toString radarrPort} \
         --radarr-config ${home "${radarrDataDir}/config.xml"} \

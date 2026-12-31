@@ -1099,6 +1099,7 @@ in
               script = name: builtins.head hm.launchd.agents.${name}.config.ProgramArguments;
               outside = lib.all (d: d != ts.savePath && !(lib.hasPrefix "${ts.savePath}/" d)) [
                 ts.library.libraryMoviesDir
+                ts.library.libraryTamilMoviesDir
                 ts.library.librarySeriesDir
               ];
               absentWhenOff = !(off ? radarr || off ? sonarr || off ? jackett);

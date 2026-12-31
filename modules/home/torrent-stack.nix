@@ -288,7 +288,9 @@ let
   # subset) with one exception: the API keys are `!env_var` tags, swapped in below, so no key
   # is ever in the store; torrent-library-sync exports them into the recyclarr process.
   recyclarrAppData = ".config/recyclarr";
-  profileName = "Malayalam";
+  # Shared by the Malayalam and Tamil lists; torrent-library-setup renamed the old "Malayalam"
+  # profile in place (Recyclarr matches a profile without a trash_id by name).
+  profileName = "Regional";
   # Quality: 1080p preferred, 720p fallback, cutoff 1080p. Sizes are Radarr/Sonarr's MB per
   # minute of runtime, chosen so a ~2 h film lands in about 2-8 GB (17-67 MB/min at 1080p;
   # 720p is capped near 4 GB) and a ~45 min episode in about 0.5-2 GB (11-44 MB/min).
@@ -365,7 +367,7 @@ let
     custom_formats = [
       {
         # TRaSH `Language: Not Original`: blocks a release whose audio is not the title's
-        # original language (a dub of a Malayalam film). Each app has its own trash_id
+        # original language (a dub of a Malayalam or Tamil film). Each app has its own trash_id
         # (docs/json/{radarr,sonarr}/cf/language-not-original.json); Recyclarr rejects the other.
         trash_ids = [
           (if kind == "movie" then "d6e9318c875905d6cfb5bee961afcea9" else "ae575f95ab639ba5d15f663bf019e3e8")
@@ -430,6 +432,7 @@ let
       sonarrDataDir
       jackettDataDir
       libraryMoviesDir
+      libraryTamilMoviesDir
       librarySeriesDir
       ;
     inherit recyclarrAppData;
@@ -539,6 +542,12 @@ in
         default = "Movies/Malayalam";
         description = "Radarr's library root, relative to $HOME. Outside savePath: --rem-orphaned sweeps savePath recursively.";
       };
+      libraryTamilMoviesDir = lib.mkOption {
+        readOnly = true;
+        type = lib.types.str;
+        default = "Movies/Tamil";
+        description = "Radarr's second library root, for the Tamil list, relative to $HOME. Outside savePath, like libraryMoviesDir.";
+      };
       librarySeriesDir = lib.mkOption {
         readOnly = true;
         type = lib.types.str;
@@ -645,6 +654,7 @@ in
           # would be deleted as orphaned.
           assertion = lib.all (d: d != cfg.savePath && !(lib.hasPrefix "${cfg.savePath}/" d)) [
             cfg.library.libraryMoviesDir
+            cfg.library.libraryTamilMoviesDir
             cfg.library.librarySeriesDir
           ];
           message = "local.torrentStack.library: a library root lies inside savePath; --rem-orphaned would sweep it.";

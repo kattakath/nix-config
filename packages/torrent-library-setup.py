@@ -4,7 +4,10 @@ Radarr, Sonarr, Prowlarr, Jackett and the two qBittorrent categories, on loopbac
 (the GCP-backup precedent), never at activation. The Nix wrapper (torrent-library-setup.nix)
 bakes every port and path in, so callers run plain `torrent-library-setup [--dry-run]
 [--auto-add on|off]`. Quality profiles and custom formats are Recyclarr's
-(`torrent-library-sync`, run it first): this tool needs its "Malayalam" profile to exist.
+(`torrent-library-sync`, run it first): this tool needs its "Regional" profile to exist. A
+profile still named "Malayalam" (its name before Tamil films joined) is renamed in place, same
+id, so the lists and wanted films keep it: Recyclarr matches a profile without a trash_id by
+name and would otherwise create a second one.
 
 Idempotent: it changes only what differs. Output is `set <app> <key>` or `ok <app> <key>` per
 managed key (`would-set` under --dry-run, which makes no write), plus `need sonarr
@@ -12,9 +15,10 @@ tmdb-signin` when Sonarr has no TMDb Discover list yet (the list needs the opera
 sign-in, so setup never creates it: not an error). Exit 0 done, 1 an API error, 78 an app
 unreachable (checked for all of them before the first write).
 
---auto-add on|off is the lists' automatic add. Without it a NEW list is created off (so the
-operator sees the counts first) and an existing list is left as it is; a re-run with `on`
-turns it on, and only a flag changes it again.
+--auto-add on|off is the lists' automatic add, for EVERY list. Without it a NEW list is
+created with its own default (off, so the operator sees the counts first, except the Tamil
+list, which the operator wanted on from creation) and an existing list is left as it is; only
+a flag changes it again.
 
 A list whose language filter field (Radarr `filterCriteria.languageCode`, Sonarr
 `originalLanguage`) is absent fails closed: exit 1 before any write to that list.
@@ -39,13 +43,22 @@ import xml.etree.ElementTree as ET
 LOOPBACK = "127.0.0.1"
 EXIT_USAGE = 64
 EXIT_UNREACHABLE = 78
-PROFILE = "Malayalam"  # the quality profile Recyclarr's config creates (torrent-stack.nix)
+PROFILE = "Regional"  # the quality profile Recyclarr's config creates (torrent-stack.nix)
+# The profile's name until Tamil films joined (2026-12-31). Retire the rename step once both
+# apps report "Regional".
+LEGACY_PROFILE = "Malayalam"
 IMPORTED = "imported"
 MIN_FREE_MB = 51200  # 50 GB
 TAMILMV_SITELINK = "https://www.1tamilmv.ch/"
 # In Theaters only: an Upcoming list needs minVotes >= 1 (Radarr's validator) and unreleased
 # films have no votes, so it offered nothing (measured 2026-12-31; operator removed it).
-MOVIE_LISTS = (("Malayalam In Theaters", "theaters"),)
+# (name, output key, TMDb list type word, Radarr TMDbLanguageCodes value, root flag, automatic
+# add for a NEW list). The language values are the enum's positions at the pinned Radarr
+# 7.0.3.10918 (ImportLists/TMDb/TMDbLanguageCodes.cs): ml 27, ta 20.
+MOVIE_LISTS = (
+    ("Malayalam In Theaters", "list-theaters", "theaters", 27, "library_movies", False),
+    ("Tamil In Theaters", "list-theaters-tamil", "theaters", 20, "library_movies_tamil", True),
+)
 CLIENT_NAME = "qBittorrent"
 PROWLARR_APPS = (("Radarr", "radarr"), ("Sonarr", "sonarr"))
 INDEXER_NAME = "Jackett tamilmv"
@@ -275,8 +288,10 @@ def select_value(item, name, word):
     raise ApiError(f"radarr: no {word} option in {name}")
 
 
-def arr_common(ctx, app, client, args, root):
-    """Proxy, minimum free space, hardlinks, the root folder, the qBittorrent client."""
+def arr_common(ctx, app, client, args, roots_wanted):
+    """Proxy, minimum free space, hardlinks, the root folders, the qBittorrent client.
+
+    `roots_wanted` is ((output key, absolute path), ...)."""
     sync_singleton(ctx, client, "/api/v3/config/host", "proxy", {
         "proxyEnabled": True, "proxyType": "socks5", "proxyHostname": LOOPBACK,
         "proxyPort": args.lane_port, "proxyBypassLocalAddresses": True,
@@ -289,13 +304,14 @@ def arr_common(ctx, app, client, args, root):
                    {"listSyncLevel": "disabled"})
 
     roots = client.call("GET", "/api/v3/rootfolder") or []
-    if any(os.path.normpath(r.get("path", "")) == os.path.normpath(root) for r in roots):
-        ctx.ok(app, "rootfolder")
-    else:
-        def add_root():
-            os.makedirs(root, exist_ok=True)
-            client.call("POST", "/api/v3/rootfolder", {"path": root})
-        ctx.apply(app, "rootfolder", add_root)
+    for rkey, root in roots_wanted:
+        if any(os.path.normpath(r.get("path", "")) == os.path.normpath(root) for r in roots):
+            ctx.ok(app, rkey)
+        else:
+            def add_root(root=root):
+                os.makedirs(root, exist_ok=True)
+                client.call("POST", "/api/v3/rootfolder", {"path": root})
+            ctx.apply(app, rkey, add_root)
 
     names = ARR[app]
     clients = client.call("GET", "/api/v3/downloadclient") or []
@@ -309,28 +325,38 @@ def arr_common(ctx, app, client, args, root):
                      names["category"]: app, names["imported"]: IMPORTED})
 
 
-def profile_id(client):
-    for p in client.call("GET", "/api/v3/qualityprofile") or []:
+def profile_id(ctx, client):
+    """The id of PROFILE; a profile still named LEGACY_PROFILE is renamed in place first."""
+    profiles = client.call("GET", "/api/v3/qualityprofile") or []
+    for p in profiles:
         if p.get("name") == PROFILE:
+            ctx.ok(client.app, "profile-name")
             return p["id"]
+    legacy = next((p for p in profiles if p.get("name") == LEGACY_PROFILE), None)
+    if legacy is not None:
+        legacy["name"] = PROFILE
+        ctx.apply(client.app, "profile-name", lambda: client.call(
+            "PUT", f"/api/v3/qualityprofile/{legacy['id']}", legacy))
+        return legacy["id"]
     raise ApiError(f"{client.app}: quality profile {PROFILE} is missing (run torrent-library-sync)")
 
 
-def auto_add_value(args, existing):
-    """The list's automatic-add setting: the flag when given, else off for a NEW list and
-    untouched (None) for an existing one, so a re-run never flips it."""
+def auto_add_value(args, existing, new_default=False):
+    """The list's automatic-add setting: the flag when given, else `new_default` for a NEW
+    list and untouched (None) for an existing one, so a re-run never flips it."""
     if args.auto_add is not None:
         return args.auto_add == "on"
-    return False if existing is None else None
+    return new_default if existing is None else None
 
 
 def radarr(ctx, args, key):
     c = Client("radarr", args.radarr_port, key)
-    arr_common(ctx, "radarr", c, args, args.library_movies)
-    pid = profile_id(c)
+    arr_common(ctx, "radarr", c, args, (("rootfolder", args.library_movies),
+                                        ("rootfolder-tamil", args.library_movies_tamil)))
+    pid = profile_id(ctx, c)
     lists = c.call("GET", "/api/v3/importlist") or []
     schema = None
-    for name, word in MOVIE_LISTS:
+    for name, key, word, lang, root_flag, auto_new in MOVIE_LISTS:
         existing = next((i for i in lists if i.get("name") == name
                          and i.get("implementation") == "TMDbPopularImport"), None)
         if existing is None and schema is None:
@@ -338,17 +364,17 @@ def radarr(ctx, args, key):
         tmpl = existing if existing is not None else schema
         top = {"name": name, "enabled": True,
                "searchOnAdd": True, "monitor": "movieOnly", "minimumAvailability": "released",
-               "rootFolderPath": args.library_movies, "qualityProfileId": pid}
-        auto = auto_add_value(args, existing)
+               "rootFolderPath": getattr(args, root_flag), "qualityProfileId": pid}
+        auto = auto_add_value(args, existing, auto_new)
         if auto is not None:
             top["enableAuto"] = auto
         # The language filter is the safety key: a list without it fails closed (exit 1)
         # before any write to that list.
         sync_collection(
-            ctx, c, "/api/v3/importlist", f"list-{word}", existing, schema, top,
+            ctx, c, "/api/v3/importlist", key, existing, schema, top,
             {"tMDbListType": select_value(tmpl, "tMDbListType", word),
-             "filterCriteria.languageCode": 27,
-             # New Malayalam releases have few votes: the floor is as low as it goes, and the
+             "filterCriteria.languageCode": lang,
+             # New regional releases have few votes: the floor is as low as it goes, and the
              # operator sees the counts before automatic add turns on.
              "filterCriteria.minVoteAverage": "0", "filterCriteria.minVotes": "1"},
             required=("filterCriteria.languageCode",))
@@ -356,8 +382,8 @@ def radarr(ctx, args, key):
 
 def sonarr(ctx, args, key, jackett_key):
     c = Client("sonarr", args.sonarr_port, key)
-    arr_common(ctx, "sonarr", c, args, args.library_series)
-    pid = profile_id(c)
+    arr_common(ctx, "sonarr", c, args, (("rootfolder", args.library_series),))
+    pid = profile_id(ctx, c)
     # tamilmv straight to Jackett (see prowlarr()). Sonarr tests an indexer on every save, even
     # with forceSave, and needs results in its categories; the latest feed is all movies, so
     # Movies (2000) is listed too (operator decision 2026-12-31). Sonarr grabs only what parses
@@ -503,6 +529,7 @@ def main(argv):
     ap.add_argument("--webui-port", type=int, required=True)
     ap.add_argument("--save-path", required=True, help="qBittorrent's absolute default save path")
     ap.add_argument("--library-movies", required=True)
+    ap.add_argument("--library-movies-tamil", required=True)
     ap.add_argument("--library-series", required=True)
     for app in ("radarr", "sonarr", "prowlarr", "jackett"):
         ap.add_argument(f"--{app}-port", type=int, required=True)
