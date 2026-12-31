@@ -29,8 +29,9 @@ Two entry points in one file (one implementation; the nix wrapper bakes the port
            root_dir (qbittorrent.py tor_delete_recycle: path_replace leaves it absolute, so
            dest == src) and qBittorrent then deletes it for good: no bin, no undo.
            Then it renders into a fresh temp config dir and runs qbit_manage with the command
-           flags and the proxy env. qbit_manage's stdout is passed through unchanged (the
-           plugin parses its summary) and its exit code is returned.
+           flags and the proxy env. qbit_manage's stdout and stderr pass through unchanged
+           and its exit code is returned. Its console log, run summary included, is on
+           STDERR (modules/logs.py: a bare logging.StreamHandler()).
            Usage errors exit 64 (EX_USAGE), as in the render entry.
 
 Schema v1 (every key required, unknown keys rejected so a typo can never silently drop a limit):
@@ -75,7 +76,8 @@ TOP_KEYS = {"version", "enabled", "shareLimits", "orphanMinAgeMinutes", "ranking
 LIMIT_KEYS = {"name", "maxRatio", "maxSeedingTimeMinutes", "minSeedingTimeMinutes"}
 RANKING_KEYS = {"sort", "maxSizeBytes"}
 
-# qbit_manage's stdout goes to the plugin's parser; these keep the run on loopback only.
+# Dead-end proxies: any non-loopback HTTP(S) call qbit_manage makes fails instead of leaving
+# the lane; only the qBittorrent API on loopback is reachable.
 PROXY_ENV = {
     "HTTPS_PROXY": "http://127.0.0.1:9",
     "HTTP_PROXY": "http://127.0.0.1:9",

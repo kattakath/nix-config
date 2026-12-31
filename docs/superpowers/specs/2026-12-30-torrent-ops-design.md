@@ -207,6 +207,11 @@ url-router (landed 87cbe585…b6fa7f01): magnet/.torrent → /api/v2/torrents/ad
 **Unattended deletes**
 - qbit_manage `share_limits` decides, with `cleanup: true` and the Default/Stop action.
   Nothing wraps its decision: no pre-run gate, no cap (§ Rejected in rev 4).
+- Amended 2026-12-30 (final review): `torrent-policy-run` refuses (exit 78, qbit_manage never
+  starts) when qBittorrent's default save path is not the dedicated root, or when any
+  torrent's `save_path` lies outside it. These are path-safety refusals, not the rejected
+  lane-down gate: outside `root_dir`, qbit_manage's recycle move is a no-op and the delete
+  skips the bin.
 - **Lane down** is safe as measured (Phase 0 item 4): 0 deletes, and only a
   tracker-error tag that clears itself.
 - **The record** is qbit_manage's own log (title-bearing). The plugin never relays it.

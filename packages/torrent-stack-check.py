@@ -14,8 +14,10 @@ JSON `status`, never the exit code alone.
   {"status": "CLEAN"|"FINDINGS"|"VACUOUS",
    "findings": [{"class": <one of CLASSES>, "detail": str}, ...],
    "vacuous": [str, ...]}     # why a check could not be measured; non-empty iff something
-                              # was skipped (status is VACUOUS unless a finding outranks it) Finding classes are E15's, verbatim (the table in
-.claude/skills/fleet-doctor/SKILL.md § E15; the fixture test pins the two together).
+                              # was skipped (status is VACUOUS unless a finding outranks it)
+
+Finding classes are E15's, verbatim (the table in .claude/skills/fleet-doctor/SKILL.md § E15;
+the fixture test pins the two together).
 
 Prints finding classes, key names and port numbers only. Prowlarr's API key is read from its
 config.xml in this process and goes only into one request header: never argv, never the
