@@ -136,7 +136,7 @@ clone from origin/main and open a second PR.
 
 | Reviewer | Blocks on any of |
 |---|---|
-| Nix / identity | `drv-snapshot --compare` not empty without a stated expected diff; `no-build-change` not green for the head sha (run URL quoted) |
+| Nix / identity | `drv-snapshot --compare` not empty without a stated expected diff (the 5 self-tracking rows `docs-status-terminal`, `home-path-in-text` ×2 and `cli-contract` are in its `EXCLUDE_RE` since G2, so a true no-op lift compares empty); `no-build-change` not green for the head sha (run URL quoted) |
 | Plugin / marketplace | a dangling `index/routes.json` route; a version not above the new base; a removal before its census; stale `@kattakath` or `shared-code parity` text |
 | Security | a parser change (`shellseg.py`, `shell-split.js`) on a self-landing path; a deny-floor literal renamed; a real WireGuard key or `/run/agenix` touched; the host ran worker code; one job holding both `issues: write` and the clones |
 | Evidence | a PASS with no run URL or host log; VACUOUS or UNSURE reported as clean |

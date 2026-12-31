@@ -80,10 +80,15 @@ done
 #     it. MEASURED 2026-11-03: #1066's no-build-change run (41676857019) changed only
 #     its two rows, with flake-show and all four host toplevels identical. A
 #     workflow-only refactor is exactly what the label is for.
+#   docs-status-terminal / home-path-in-text / cli-contract — the first two read
+#     `${self}`, and cli-contract reads the activate-macos app, which embeds
+#     `--flake <self>#macos`. MEASURED 2026-12-31 (lego-flakes T-ID): a control clone
+#     whose only edit was a comment line in flake.nix moved exactly these 5 rows
+#     (cli-contract is darwin-only), with every host toplevel identical.
 #
 # Excluded here means "compared by NAME only": their presence and absence still
 # registers, only their hash is ignored.
-EXCLUDE_RE='^(formatting|ast-grep|pre-commit|docs-indexed|docs-links-resolve|line-refs-cite-constructs|claude-md-budget|hosts-documented|infra-stacks-documented|values-once|docs-near-duplicates|cachix-push-filters|actionlint)$'
+EXCLUDE_RE='^(formatting|ast-grep|pre-commit|docs-indexed|docs-links-resolve|line-refs-cite-constructs|claude-md-budget|hosts-documented|infra-stacks-documented|values-once|docs-near-duplicates|cachix-push-filters|actionlint|docs-status-terminal|home-path-in-text|cli-contract)$'
 
 emit() { # emit <label> <expr>  — prints "label<TAB>drvpath" or "label<TAB>ERROR"
   local label="$1" expr="$2" v
