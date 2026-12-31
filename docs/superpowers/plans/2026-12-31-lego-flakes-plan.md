@@ -98,7 +98,14 @@ The roadmap fixes their scope and gates now.
 - **W**: an `asb-nix-config --job <id>` worker (sandboxed, PR-only).
 - **O**: the operator.
 
-**Trust rule:** worker-authored code never runs on the host. PR CI is the only verifier of W code. A
+**Trust rule:** worker-authored code never runs on the host. CI is the only verifier of W code. With
+`QUEUE_ENABLED=true`, a same-repo PR skips the gated `build (aarch64-linux)` leg (`nix-ci.yml`, the
+`QUEUE_ENABLED` condition), so the hub dispatches `nix-ci` (`workflow_dispatch`) on the `asb/<id>` branch and
+quotes that run. Found in T7a, 2026-12-31, on PR #1168: its `pull_request` run skipped `legs` and the build leg.
+Dispatch run 52995704152 (head 1adc9156) ran the tests, 7 of 7 passing, and went red on treefmt only. Dispatch run 52996189184
+(head e7656946, after fix round 1) is green. That dispatch holds `CACHIX_AUTH_TOKEN` during a pure
+`nix eval` and sandboxed `nix build` of worker code; the security reviewer confirms no worker change
+reaches outside those (no impure eval, no edited `run:` script). A
 unit that needs host-side Nix or python3 goes to a hub from the start. The W token holds
 `{contents, pull_requests}` only (`agent-sandbox.nix`, `nix-gh-app-token`), so W cannot push
 `.github/workflows/*`; the hub adds those files to the PR branch.
@@ -109,7 +116,7 @@ unit that needs host-side Nix or python3 goes to a hub from the start. The W tok
 |---|---|
 | **G1 go sheet** | plan go; the isolated Task 1 login (only if the Keychain-names pre-check passes); Task 5 loopback-only; Phase 0.5 code may start before the rows are approved; a freeze on the 5 vendoring plugins; the hub merge-block hook |
 | **G2 Phase 0 exit** | approve or rework the 5 decision rows and the T-ID result |
-| **G3 infra** | `new-repo.sh plugin-lib`, then the nix-config repo-settings / repos.nix / fleet-repos lines, then the terranix `github` plan read and apply, then the sandbox App install, then a check that the CI-bot App covers plugin-lib plus a canary `update-flake-lock` dispatch |
+| **G3 infra** | `new-repo.sh plugin-lib`, then the nix-config repo-settings / repos.nix / fleet-repos lines, then the terranix `github` plan read and apply, then the sandbox App install, then a check that the CI-bot App covers plugin-lib plus a canary `update-flake-lock` dispatch; plugin-lib is public, so skills CI fetches it with no token |
 | **G4 merge and activate** | merge the Task 7 PR (review verdict and run URLs shown), the healthchecks plan and apply, sudo activation |
 
 Real floors behind them: `refuseAutoApprove` (`modules/parts/terranix.nix`), the terranix state-dir **ask**
@@ -123,8 +130,9 @@ and the GitHub MCP merge tool. Only the operator resolves review threads (at G4)
 **Adversarial review.** The reviewer is a fresh host subagent with an empty memory directory, on a
 different model from the author. It gets the diff, the spec section, the Review Focus items and the CI run
 URLs, never the author's transcript. For H units, a clean verdict is a pre-push gate (no `ci-land`
-before it). For W PRs, the hub posts findings as review threads. Fix rounds use a new job id each, at most
-2 rounds.
+before it). For W PRs, the hub posts findings as review threads. Fix rounds reuse the same job id (a reused checkout is fetched, never
+reset, and pushes to the same `asb/<id>` branch and PR; `asb-nix-config`), at most 2 rounds. A new id would
+clone from origin/main and open a second PR.
 
 | Reviewer | Blocks on any of |
 |---|---|
@@ -398,7 +406,7 @@ terranix) O in G3; T6c (push content) NH; T6f (Steps 1, 4-6) SH; T6g (Step 7) NH
 - [ ] **Step 2: Create plugin-lib** with `new-repo.sh` and the files above. Expected:
   `diff` against skills origin/main shows only the header-comment change, for all 4, and `nix flake check` passes (including `tests`).
   Land it with `ci-land`.
-- [ ] **Step 3: Watch the check fail without a broken commit.** Make a scratch copy of plugin-lib with one
+- [ ] **Step 3 (run after Step 4: before the sync, parity already fails on the header change): Watch the check fail without a broken commit.** Make a scratch copy of plugin-lib with one
   byte changed in `lib/config.js`, then in skills run
   `nix flake check --override-input plugin-lib path:$S/plugin-lib-mut`. Expected: FAIL with
   `plugin-lib drift: plugins/opera-bookmarks/lib/config.js`. (Review Focus 1.)
@@ -406,8 +414,10 @@ terranix) O in G3; T6c (push content) NH; T6f (Steps 1, 4-6) SH; T6g (Step 7) NH
   and run it. Expected: only the header-comment change, plus patch bumps for the 5 plugins. Drop the 7
   pairs from `COPIES`. Also rewrite the `shared-code parity` header comments in
   `plugins/apify-harness/hooks/guard.py` and `plugins/scrape-harness/hooks/guard.py`, with patch bumps.
-  A later plugin-lib bump that changes a parser (`shellseg.py`, `shell-split.js`) never self-lands: it
-  goes to review.
+  A later plugin-lib bump that changes a parser (`shellseg.py`, `shell-split.js`) never self-lands: the
+  skills `update-flake-lock` `pre-land-run` exits non-zero with `parser change in plugin-lib: needs human
+  review`, so `land` never arms it. Test it with a scratch override, as in Step 3. Reword
+  `pre-land-commit-msg` to name both the sync and `write-files`.
 - [ ] **Step 5: Keep the weekly bump green.** Set skills `update-flake-lock.yml` `pre-land-run` to
   `nix run .#sync-plugin-lib && nix run .#write-files`. Test it with a scratch override as in Step 3.
   Expected: the synced files plus patch version bumps, and `validate`'s "Plugin version bumped" passes.
@@ -483,7 +493,10 @@ terranix) O in G3; T6c (push content) NH; T6f (Steps 1, 4-6) SH; T6g (Step 7) NH
 
 **Files:**
 - Delete (skills): `plugins/wordpress/`, its `marketplace.json` entry, `scripts/check-shared-code.py`, and
-  the `shared-code parity` step in `.github/workflows/validate.yml` with the comment block above it. Regenerate `INDEX.md` with the repo's
+  the `shared-code parity` step in `.github/workflows/validate.yml` with the comment block above it. In
+  the "rag + wordpress launcher cases" step, drop the `plugins/wordpress/tests/launcher-cases.sh` line and
+  rename the step for rag only. T8a lands only after T6c is green: plugin-lib's `checks.tests` then holds
+  the `shellseg.py` self-test that skills' parity step ran. Regenerate `INDEX.md` with the repo's
   own generator.
 - Modify (skills): `plugins/rag/scripts/launch.sh`, whose header names `scripts/check-shared-code.py`;
   point it at nothing (rag no longer shares the file), and bump rag's patch version. Delete the

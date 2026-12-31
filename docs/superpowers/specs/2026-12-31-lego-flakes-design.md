@@ -251,6 +251,9 @@ Rules:
   group `update-flake-lock`, `cancel-in-progress: true`) stays as it is. That job's `land` step self-merges,
   as the weekly one already does.
 - The next activation delivers it. Activation stays the one manual hop.
+- **Decided 2026-12-31 (Phase 0, Task 2):** a lego push takes ≈ 929 s (15.5 min) to land as a lock bump on nix-config main: the median push → `stable` promoted is 421 s (skills `validate.yml`, n=9; the `promote-stable` job alone is 8 s), and the median `update-flake-lock` run start → PR merge is 508 s (the last 5 merged `update_flake_lock_action` PRs: #1161 508, #1153 12227, #1151 226, #1146 5370, #1140 258; 258 s for the unattended runs #1161, #1151 and #1140 only). Activation is **not recorded** (`packages/activate.nix` writes no log, zsh history has no timestamps). One lock-only proxy, the 2026-12-28 `ff-activate.sh` after #1161, took ≤ 63 s. That figure comes from a hub session transcript's timestamps; no log is retained, and the `system-1011-link` generation time is the only cross-check. With the proxy the total is ≈ 992 s. **No faster `lego-bump` path is needed:** the merge queue dominates, and the slow cases (#1153, #1146) were held by human fix commits, not by the mechanism.
+  Evidence: `gh run view <id> -R kattakath/skills --json jobs` over 10 `validate.yml` push runs (n=9; one run's `promote-stable` was skipped); `gh pr list -R kattakath/nix-config --state all --search "head:update_flake_lock_action"` paired with `gh run list -w update-flake-lock.yml -L 20` (the run that pushed the final bump commit).
+  Rejected: building a faster path now, because human commits caused the delays. Weakest assumption: the weekly all-input run's duration stands in for a single-input run, and the activation figure is one proxy sample. Measure at the next operator activation.
 
 ### 5.6 Confinement (the VPN kill switch, decided)
 
@@ -332,18 +335,102 @@ Not to be confused with the operational off switch (R4 and the module evaluation
   A remote server needs a credential plus a transport. Candidates: the fleet's existing Cloudflare Tunnel
   + Access (ADR-021, already the Pi's only internet path), Tailscale with ACLs, mTLS, or a WebUI password
   from a secret handle. This decides the client/server contract every lego copies.
+  - **Decided 2026-12-31 (Phase 0, Task 5):** the transport is the fleet's Cloudflare Tunnel + Access (ADR-021) for Mac to Pi, on and off the LAN, and each request also carries the qBittorrent WebUI password from a handle.
+    The contract:
+    - `services.<lego>.client.endpoint`: a URL string. `http://127.0.0.1:<port>` on the same host, `https://<host>` remote.
+    - `services.<lego>.client.credentialFile`: a runtime path string, never a store path. An assertion requires it when the endpoint host is not loopback.
+    - `services.<lego>.server.webui.credentialFile`: the hash is injected in `ExecStartPre`, because nixpkgs `services.qbittorrent.serverConfig` re-copies the ini on every start.
+
+    The rules:
+    - `LocalHostAuth=false` only while every ingress reaches a non-loopback listener. cloudflared must never proxy to 127.0.0.1 on the server, or Access becomes the only gate.
+    - `AuthSubnetWhitelistEnabled=false` always.
+    - The client-side port equals the server port. A port remap makes qBittorrent's Host-header check answer 401 to every call.
+
+    Evidence: a loopback-only spike, Mac 127.0.0.1:18080 → QEMU hostfwd → VPN-Confinement DNAT → 192.168.15.1:8080, with source 10.0.2.2 confirmed by tcpdump.
+
+    | Call | Result |
+    |---|---|
+    | Unauthenticated version / info / add | 403 / 403 / 403 |
+    | Login with the password from the file handle | 204, then version 200 (v5.3.1) and info 200 |
+    | Forged session cookie | 403 |
+    | Wrong password | 401 |
+    | In-namespace loopback, no auth | 200 |
+    | In-namespace non-loopback | 403 |
+    | From the tunnel peer | timeout |
+    | Remapped `Host: 127.0.0.1:18080` | 401, even with a correct login |
+
+    Rejected:
+    - Tailscale + ACLs: no fleet footprint, a second vendor, and already rejected in ADR-021.
+    - mTLS: no client CA in the fleet, and it still needs an off-LAN transport.
+    - The WebUI password alone: no off-LAN path, and cleartext on the LAN.
+
+    Weakest assumption: the Access layer (service token, LAN hairpin) was not exercised, since no public tunnel was allowed. In the spike, the server-side hash also came through the Nix store, not a handle.
 - **O2 — One service spec for launchd and systemd (Phase 0).** Check NixOS modular services and nix-darwin's support
   for them. Fallback: a `mkService` helper, which falls under W4.
+  - **Decided 2026-12-31 (Phase 0, Task 3):** use the `mkService` helper (`mkService.darwin` → `home-manager.users.<u>.launchd.agents.<name>`; `mkService.nixos` → `systemd.services.<name>`), with `exec` as an argv list so it maps 1:1 onto modular services' `process.argv` later.
+    Evidence:
+    - NixOS has the binding: `nixpkgs/nixos/modules/system/service/systemd/system.nix:79` (`system.services`), and the entry point for other frameworks is `lib.services.configure` (`nixpkgs/lib/services/lib.nix:112`).
+    - Upstream marks it "in development … significant changes should be expected" (`nixpkgs/nixos/doc/manual/development/modular-services.md:4`).
+    - Pinned nix-darwin 2f904fc has no consumer: the grep returns rc=1, and `options.system ? services` is `false` on darwin.
+    - HM `home.services` emits only `systemd.user.services` (`home-manager/modules/services-modular/default.nix:213`).
+    - A scratch flake defines `sleep infinity` once and evaluates it to a systemd unit (`Restart=always`) and to a launchd agent (`KeepAlive=true`), through a ~20-line stub adapter.
+
+    Rejected: adopting modular services. There is no launchd consumer, the API is unstable, and the portable contract has no `env`, `user` or `keepAlive`. Weakest assumption: nix-darwin ships no consumer during Phases 1-2; watch at each lock bump. The darwin leg ran only through the stub adapter.
+  - **Decided 2026-12-31 (Phase 0, Task 3b):** importing a lego as a raw module path from a `path:` input at the capsule's current slot is **derivation-identical**: wg-egress at its darwin base-list slot, keychain-secrets at `extraSpecialArgs`. No module needs an R6 bare-path fix.
+    Evidence: `scripts/drv-snapshot.sh --compare` on a clone of fdbc36a2. `hosts.tsv` is IDENTICAL for `darwin:macos`, `nixos:nixos` and `nixos:raspberry`, and `flake-show.json` is IDENTICAL. A separate `nix eval` of `options.local.wgEgress.enable.declarations` (and of the keychain-secrets module path) resolves to the lego store paths, not `modules/features/`; that output is not part of the compare log. `outputs.tsv` moved 5 rows (`checks:{darwin,linux}:docs-status-terminal`, `checks:{darwin,linux}:home-path-in-text`, `checks:darwin:cli-contract`). A control clone with only a comment added to `flake.nix` moves exactly the same 5, so they track `${self}`, not module identity.
+    Rejected: wrapping legos via `flake.modules`/deferredModule, because it reorders `home.packages` (`capsules.nix` § The RAW module seam). Weakest assumption: a copied capsule tree behaves like the real lego repo, which adds its own lock and inputs; re-check at the drv-identical lift PR.
+    Follow-up: add those 5 self-tracking rows to `EXCLUDE_RE` in `scripts/drv-snapshot.sh`, or name them as the expected diff in the Nix/identity reviewer rule.
 - **O3 — `pf-user` spike (after Phase 3; see §9 Later).** Prove that pf `user` rules hold for launchd agents running as a dedicated user,
   and add a pf-stats leak proof.
 - **O4 — Prior art (Phase 0).** Vet nixarr and VPN-Confinement against nix-torrent's server role (look first). Adopt
   them for the NixOS server if they fit.
+  - **Decided 2026-12-31 (Phase 0, Task 4):** adopt VPN-Confinement for `netns`, pinned at `Maroka-chan/VPN-Confinement` `f5f5e5419077ae6328fe269b3c69a5bee2da314f` (GPL-3.0, last commit 2026-12-27, NixOS-only, consumed as a flake input). **Do not adopt nixarr's modules** (`nix-media-server/nixarr` `8bbadb5c4ccb3e06ce58b8517997c7633db7a51d`, GPL-3.0, last commit 2026-11-23, NixOS-only); use them as reference only. nix-torrent's NixOS server role keeps its own module on nixpkgs `services.qbittorrent` plus `systemd.services.qbittorrent.vpnConfinement`.
+    Evidence: a scratch `build-vm` (the nixos host plus a spike module) running qBittorrent 5.3.1 confined in netns `wg`, with a throwaway WireGuard peer in a second netns and nftables counters. All four measured runs have `host.leak_bridge=0`:
+    - **Torrent add, tunnel up:** `ns.wg_out=33`; the peer-side tracker received 2 HTTP and 2 UDP announces.
+    - **Add with the tunnel peers removed:** `ns.wg_out=21`; the app got "No route to host" / "Required key not available".
+    - **Add with `wg0` down:** the namespace had no default route, so the kernel refused at routing (6 trackers "Network is unreachable").
+    - **Kill-switch probe** on the namespace's one off-tunnel route (10.0.2.2, from `allowedIngress`): the kill switch dropped 6/6.
+    - **Positive control:** an unconfined netns on the same bridge moved `leak_bridge` to 9.
+
+    Rejected: nixarr's modules. They are NixOS-only, hardcode netns `wg` and 192.168.15.0/24, ship `AuthSubnetWhitelistEnabled=true` with `CSRFProtection=false` and `HostHeaderValidation=false`, serve Prowlarr's nginx on 0.0.0.0:9696 by default, and pin VPN-Confinement cc37bcf5 (2 deprecation warnings at f5f5e541). Weakest assumption: only IPv4 IP-literal trackers were tested. IPv6, a DNS-name tracker and real DHT were not, and qBittorrent itself never chose the off-tunnel route (curl did). Two other counters were non-zero and are not counted as leaks. `leak_to_host=9` after one restart was the host's own mDNS (source 192.168.15.5, the bridge address, to 224.0.0.251), not namespace traffic. The tunnel-up run also logged `killswitch_drop=1` and `bridge_linklocal=1`.
+
+    | Concern | nix-torrent (`torrent-stack.nix`) | nixarr 8bbadb5c |
+    |---|---|---|
+    | Platform | darwin (launchd agents) | NixOS only |
+    | qBittorrent | qbittorrent-nox; app-owned ini; loopback bind | nixpkgs `services.qbittorrent`; WebUI on 192.168.15.1; subnet-whitelist bypass; CSRF and host validation off |
+    | Confinement | `proxy` (socks5-udp lane, asserted) | `netns` via VPN-Confinement, fixed name `wg` |
+    | Prowlarr | launchd; proxy in env plus its database | `services.prowlarr` in the netns; nginx on 0.0.0.0:9696 |
+    | Library | Radarr, Sonarr, Jackett, Recyclarr, version-pinned | radarr, sonarr, recyclarr; no Jackett |
+    | Policy | qbit_manage hourly, heartbeat | none |
+    | Drift check / leak proof | `torrent-stack-check`, `torrent-leak-proof` | `vpnTestService` (curl to ipinfo; not a counter proof) |
+
+    Finding to recheck: in the VM, qBittorrent 5.3.1 read `[Preferences] WebUI\Port` and migrated it into `[WebUI]`. That contradicts the `torrent-stack.nix` § AUTH header. It is one key, measured on Linux only.
 - **O5 — Secrets on `raspberry` (Phase 3).** Its own agenix host key, a rekey, and handles only (R3).
 - **O6 — Plugin id migration (Phase 2; then every lego phase in §9b).** Rename `torrent-ops@kattakath` to `torrent-ops@nix-torrent`
   where it actually appears: `operatorIds` in `claude-plugins.nix`, the installed-copy lookup in
   `packages/torrent-ops.nix`, and skills references. One historical plan gets a pointer only. Do it in one
   change, after the data step in §9a.4.
-
+  - **Decided 2026-12-31 (Phase 0, Task 1):** on Claude Code 2.1.337 (Nix 2.36.0), plugin data lives at
+    `$CLAUDE_CONFIG_DIR/plugins/data/<plugin>-<marketplace>/` (`probe@probe-a` → `plugins/data/probe-probe-a`), so a
+    marketplace rename **changes the path** (`probe@probe-b` → `probe-probe-b`, a new empty dir; the old one is kept only
+    if `--keep-data` was passed). `plugin uninstall` **deletes** the data dir; `uninstall --keep-data` **keeps** it, and a
+    reinstall reuses it. A store-path (`directory`) marketplace serves `CLAUDE_PLUGIN_ROOT` **as the store path itself**
+    (`/nix/store/<hash>-mkt-a/plugins/probe`), with no copy into `plugins/cache`. **New:** re-pointing a marketplace
+    whose `marketplace.json` sets `forceRemoveDeletedPlugins: true` and drops the entry uninstalls the plugin at the next
+    session start **and deletes its data dir**, enabled or disabled (control without the flag: still installed, data
+    kept, but the hook no longer fires). **New:** with `probe@probe-a` and `probe@probe-b` both installed in one
+    config, only one SessionStart hook fired (the same plugin name). This was reproduced in a fresh config with both ids
+  installed and enabled: 2 of 2 sessions logged only `probe-probe-a`, and no `probe-probe-b` data dir was created. So the Phase 1+ order is: copy the data to the new
+    id's dir **before** the old entry leaves the skills marketplace (skills sets `forceRemoveDeletedPlugins: true`), and
+    never count on both ids running side by side.
+    Evidence: the scratch probe in `mktemp -d` config dirs, one fresh `CLAUDE_CONFIG_DIR` per scenario (S4, S4b, S5a-c,
+    5b ×2, plus the control); the probe fired with **no login**, so nothing was written to the Keychain (the login-Keychain
+    service names plus modification dates diff empty before vs after, 261 = 261). The managed policy
+    (`strictKnownMarketplaces`) refused a `dir:` source, so every probe marketplace went through `nix store add`
+    (`pathPattern:^/nix/store/`, the policy's own lane).
+    Rejected: inferring from the plugins-reference docs alone, because they miss the forced-removal data loss and the
+    same-name collision. Weakest assumption: `claude -p` while logged out runs SessionStart exactly as an interactive,
+    logged-in session does; a logged-in run would settle it.
 ## 8. Gotchas the builder must not rediscover
 
 - A store-path plugin that is still open in a long-lived session can outlive its generation past
@@ -473,7 +560,9 @@ files mention `torrent-ops`.
    So: copy the data to the new id's directory **before** uninstalling the old id, uninstall with
    `--keep-data`, then prove the new copy is complete. Today only opera-bookmarks uses
    `CLAUDE_PLUGIN_DATA` (torrent-ops and opera-pinboards: 0 uses). Phase 0 Task 1 re-confirms this on the
-   pinned CLI.
+   pinned CLI. **Correction (Phase 0, Task 1; see the O6 row):** a marketplace with `forceRemoveDeletedPlugins: true`
+   that drops the entry also deletes the data at the next session, so the copy must happen before the old entry
+   leaves the marketplace; and two installed plugins of the same name do not both run.
 5. **Repo and GitHub sweep:** stale worktrees and branches (`git-tidy`, e.g. skills
    `worktree-torrent-ops-add-fix`), open PRs and issues citing old paths, `fleet-repos.txt`, required-check
    names, Grafana dashboards and alerts keyed on old names, Grok/qwen config, and the project session
