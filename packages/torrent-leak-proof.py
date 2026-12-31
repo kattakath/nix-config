@@ -104,8 +104,10 @@ def ppid_map():
 def flow_key(line):
     # "...  IP a.b.c.d.sport > w.x.y.z.dport: UDP, length 12": keep proto + the lower port
     # (usually the service side) only, so no address is ever printed.
-    proto = "UDP" if "UDP" in line else ("TCP" if "tcp" in line.lower() else "other")
-    ports = re.findall(r"\.(\d+)[ :]", line)
+    # Cut the "(proc …)" metadata first: a name like `python3.14` read as port 14.
+    pkt = line.split(")", 1)[-1]
+    proto = "UDP" if "UDP" in pkt else ("TCP" if "tcp" in pkt.lower() else "other")
+    ports = re.findall(r"\.(\d+)[ :]", pkt)
     return f"{proto}/{min((int(p) for p in ports), default=0)}"
 
 
