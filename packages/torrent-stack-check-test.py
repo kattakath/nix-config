@@ -1,4 +1,5 @@
-"""Tests torrent-stack-check.py on a fixture ini and a stub Prowlarr HTTP server.
+"""Tests torrent-stack-check.py on a fixture ini and stub Prowlarr, Radarr, Sonarr and
+qBittorrent HTTP servers (plus a fixture Jackett ServerConfig.json).
 
 Usage: python3 -I torrent-stack-check-test.py <torrent-stack-check.py> <fleet-doctor SKILL.md>
 
@@ -280,11 +281,216 @@ def test_classes_match_e15():
         print("  only in SKILL.md:", sorted(doc - code), "only in script:", sorted(code - doc))
 
 
+# ---- library apps (Radarr, Sonarr, Jackett): stub servers, fixture configs ---------------
+
+SAVE = os.path.join(tmp, "dl", "torrents")
+MOVIES = os.path.join(tmp, "Movies", "Malayalam")
+SERIES = os.path.join(tmp, "Movies", "Malayalam Series")
+SEEN = {"radarr": [], "sonarr": [], "qbit": []}
+STATE = {}
+
+
+def arr_client(app, **over):
+    cat, imp = ("movieCategory", "movieImportedCategory") if app == "radarr" else ("tvCategory", "tvImportedCategory")
+    item = {"implementation": "QBittorrent", "removeCompletedDownloads": False,
+            "fields": [{"name": "host", "value": "127.0.0.1"}, {"name": cat, "value": app},
+                       {"name": imp, "value": "imported"}]}
+    for fname, val in over.items():
+        if fname == "removeCompletedDownloads":
+            item[fname] = val
+        else:
+            item["fields"] = [{"name": n, "value": val if n == fname else v} for n, v in
+                              ((f["name"], f["value"]) for f in item["fields"])]
+    return item
+
+
+def arr_lists(app):
+    if app == "radarr":
+        return [{"enabled": True, "implementation": "TMDbPopularImport", "name": "SECRET-LIST-TITLE",
+                 "fields": [{"name": "filterCriteria.languageCode", "value": 27}]}]
+    return [{"enableAutomaticAdd": True, "implementation": "TmdbDiscoverImport", "name": "SECRET-LIST-TITLE",
+             "fields": [{"name": "originalLanguage", "value": 102}]}]
+
+
+def fresh_state():
+    STATE.clear()
+    for app, root in (("radarr", MOVIES), ("sonarr", SERIES)):
+        STATE[app] = {"/api/v3/config/host": dict(HOST), "/api/v3/downloadclient": [arr_client(app)],
+                      "/api/v3/rootfolder": [{"path": root}], "/api/v3/importlist": arr_lists(app)}
+        SEEN[app].clear()
+    STATE["qbit"] = {"/api/v2/torrents/categories": {
+        "radarr": {"name": "radarr", "savePath": os.path.join(SAVE, "radarr")},
+        "sonarr": {"name": "sonarr", "savePath": os.path.join(SAVE, "sonarr")},
+        "imported": {"name": "imported", "savePath": ""}}}
+    SEEN["qbit"].clear()
+
+
+class LibStub(BaseHTTPRequestHandler):
+    app = None
+
+    def do_GET(self):  # noqa: N802
+        SEEN[self.app].append(self.path)
+        authed = self.app == "qbit" or self.headers.get("X-Api-Key") == KEY
+        body = STATE[self.app].get(self.path) if authed else None
+        self.send_response(200 if body is not None else 401)
+        self.end_headers()
+        self.wfile.write(json.dumps(body if body is not None else {"error": "x"}).encode())
+
+    def log_message(self, *a):
+        pass
+
+
+def lib_server(app):
+    srv = HTTPServer(("127.0.0.1", 0), type("S_" + app, (LibStub,), {"app": app}))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv, srv.server_address[1]
+
+
+RSRV, RPORT = lib_server("radarr")
+SSRV, SPORT = lib_server("sonarr")
+QSRV, QPORT = lib_server("qbit")
+RCFG = write("radarr.xml", f"<Config><ApiKey>{KEY}</ApiKey></Config>")
+SCFG = write("sonarr.xml", f"<Config><ApiKey>{KEY}</ApiKey></Config>")
+JACKETT = {"Port": 9117, "UpdateDisabled": True, "ProxyType": 0, "ProxyUrl": "127.0.0.1", "ProxyPort": LANE}
+
+
+def lib_run(radarr=None, sonarr=None, qbit=None, jackett=None, save=SAVE, movies=MOVIES, series=SERIES):
+    """The clean library fixture with per-app `{path: body}` overrides; returns run()'s triple."""
+    fresh_state()
+    STATE["radarr"].update(radarr or {})
+    STATE["sonarr"].update(sonarr or {})
+    STATE["qbit"].update(qbit or {})
+    jpath = write("ServerConfig.json", json.dumps({**JACKETT, **(jackett or {})}))
+    extra = ["--webui-port", str(QPORT),
+             "--radarr-port", str(RPORT), "--radarr-config", RCFG,
+             "--sonarr-port", str(SPORT), "--sonarr-config", SCFG,
+             "--jackett-port", "9117", "--jackett-config", jpath,
+             "--library-movies", movies, "--library-series", series]
+    if save:
+        extra += ["--save-path", save]
+    return run(extra=extra)
+
+
+def test_library_clean_exit0():
+    rc, rep, _ = lib_run()
+    check("library clean fixture: CLEAN, exit 0, no findings",
+          (rc, rep["status"], rep["findings"], rep["vacuous"]) == (0, "CLEAN", [], []))
+    check("both apps and qBittorrent were asked (the clean case measured something)",
+          all(SEEN[a] for a in ("radarr", "sonarr", "qbit")))
+
+
+def test_library_classes_each_fire():
+    host = lambda **o: {"/api/v3/config/host": {**HOST, **o}}
+    cases = {
+        "ARR-NO-PROXY": dict(radarr=host(proxyEnabled=False)),
+        "ARR-LOCAL-VIA-PROXY": dict(sonarr=host(proxyBypassLocalAddresses=False)),
+        "ARR-NOT-LOOPBACK": dict(radarr=host(bindAddress="*")),
+        "ARR-ANALYTICS-ON": dict(sonarr=host(analyticsEnabled=True)),
+        "ARR-CLIENT-NOT-LOOPBACK": dict(radarr={"/api/v3/downloadclient": [arr_client("radarr", host="10.0.0.9")]}),
+        "ARR-CATEGORY-OUTSIDE-SAVEPATH": dict(qbit={"/api/v2/torrents/categories": {
+            "radarr": {"savePath": SAVE + "-x/radarr"}, "sonarr": {"savePath": ""}, "imported": {"savePath": ""}}}),
+    }
+    for cls, kw in cases.items():
+        rc, rep, _ = lib_run(**kw)
+        check(f"{cls}: the only finding, exit 1", rc == 1 and classes(rep) == {cls})
+    rc, rep, _ = lib_run(radarr=host(proxyPort=LANE + 1))
+    check("ARR-PORT-DRIFT: the only finding, detail names app and both ports",
+          rc == 1 and rep["findings"] == [{"class": "ARR-PORT-DRIFT",
+                                           "detail": f"radarr: proxyPort :{LANE + 1}, roster :{LANE}"}])
+
+
+def test_root_folder_inside_savepath_is_finding():
+    rc, rep, _ = lib_run(radarr={"/api/v3/rootfolder": [{"path": os.path.join(SAVE, "movies")}]})
+    check("root folder under savePath: LIBRARY-INSIDE-SAVEPATH only, exit 1",
+          rc == 1 and classes(rep) == {"LIBRARY-INSIDE-SAVEPATH"})
+    rc, rep, _ = lib_run(sonarr={"/api/v3/rootfolder": [{"path": SAVE}]})
+    check("root folder equal to savePath: finding", classes(rep) == {"LIBRARY-INSIDE-SAVEPATH"})
+    rc, rep, _ = lib_run(radarr={"/api/v3/rootfolder": [{"path": SAVE + "-x"}]})
+    check("a sibling that only shares the prefix (torrents-x) is not inside", rc == 0)
+    rc, rep, _ = lib_run(movies=os.path.join(SAVE, "Movies"))
+    check("a configured library root inside savePath: finding", classes(rep) == {"LIBRARY-INSIDE-SAVEPATH"})
+
+
+def test_remove_completed_on_is_finding():
+    rc, rep, _ = lib_run(sonarr={"/api/v3/downloadclient": [arr_client("sonarr", removeCompletedDownloads=True)]})
+    check("removeCompletedDownloads true: ARR-REMOVE-COMPLETED-ON only, exit 1",
+          rc == 1 and classes(rep) == {"ARR-REMOVE-COMPLETED-ON"})
+
+
+def test_postimport_category_wrong_is_finding():
+    rc, rep, _ = lib_run(radarr={"/api/v3/downloadclient": [arr_client("radarr", movieImportedCategory="radarr")]})
+    check("imported category not 'imported': ARR-POSTIMPORT-CATEGORY only, exit 1",
+          rc == 1 and classes(rep) == {"ARR-POSTIMPORT-CATEGORY"})
+    rc, rep, _ = lib_run(sonarr={"/api/v3/downloadclient": [arr_client("sonarr", tvImportedCategory=None)]})
+    check("imported category unset: ARR-POSTIMPORT-CATEGORY", classes(rep) == {"ARR-POSTIMPORT-CATEGORY"})
+
+
+def test_list_language_not_ml_is_finding():
+    bad_r = [{"enabled": True, "implementation": "TMDbPopularImport", "name": "SECRET-LIST-TITLE",
+              "fields": [{"name": "filterCriteria.languageCode", "value": 1}]}]
+    rc, rep, raw = lib_run(radarr={"/api/v3/importlist": bad_r})
+    check("Radarr list on another language: ARR-LIST-NOT-ML only, exit 1", rc == 1 and classes(rep) == {"ARR-LIST-NOT-ML"})
+    check("the detail names app and implementation, never the list's name",
+          rep["findings"][0]["detail"] == "radarr: list TMDbPopularImport" and "SECRET-LIST-TITLE" not in raw)
+    other = [{"enableAutomaticAdd": True, "implementation": "TraktPopularImport", "fields": []}]
+    rc, rep, _ = lib_run(sonarr={"/api/v3/importlist": other})
+    check("Sonarr list of another implementation: ARR-LIST-NOT-ML", classes(rep) == {"ARR-LIST-NOT-ML"})
+    off = [{"enabled": False, "enableAutomaticAdd": False, "implementation": "TraktPopularImport", "fields": []}]
+    rc, rep, _ = lib_run(sonarr={"/api/v3/importlist": off})
+    check("a disabled list is not judged", rc == 0)
+
+
+def test_jackett_no_proxy_is_finding():
+    for label, over in (("no proxy at all", {"ProxyType": -1}), ("SOCKS5 type", {"ProxyType": 2}),
+                        ("non-loopback host", {"ProxyUrl": "10.0.0.1"}), ("another port", {"ProxyPort": LANE + 1})):
+        rc, rep, _ = lib_run(jackett=over)
+        check(f"Jackett {label}: JACKETT-NO-PROXY only, exit 1", rc == 1 and classes(rep) == {"JACKETT-NO-PROXY"})
+    rc, rep, _ = lib_run(jackett={"UpdateDisabled": False})
+    check("Jackett updates on: JACKETT-UPDATES-ON only", classes(rep) == {"JACKETT-UPDATES-ON"})
+
+
+def test_arr_api_down():
+    fresh_state()
+    rc, rep, _ = lib_run(radarr={"/api/v3/config/host": None})  # the stub answers 401
+    check("Radarr API refusing: ARR-API-DOWN and no other radarr class",
+          rc == 1 and classes(rep) == {"ARR-API-DOWN"} and "/api/v3/downloadclient" not in SEEN["radarr"])
+    rc, rep, _ = lib_run()
+    check("library: absent app config is vacuous, not a finding",
+          rc == 0)
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        rc = tsc.main(["--json", "--ini", write("q2.ini", ini_text()), "--prowlarr-config", PCFG,
+                       "--prowlarr-port", str(PORT), "--webui-port", str(QPORT), "--lane-port", str(LANE),
+                       "--radarr-port", str(RPORT), "--radarr-config", os.path.join(tmp, "absent.xml")])
+    rep = json.loads(out.getvalue())
+    check("absent Radarr config.xml: VACUOUS, not clean, not a finding",
+          (rc, rep["status"], rep["findings"]) == (2, "VACUOUS", []))
+
+
+def test_library_flags_absent_makes_no_library_http():
+    fresh_state()
+    run()
+    check("no library flags: v1 behaviour, 0 requests to the library stubs",
+          not SEEN["radarr"] and not SEEN["sonarr"] and not SEEN["qbit"])
+    fresh_state()
+    rc, rep, _ = run(extra=["--ini-only", "--radarr-port", str(RPORT), "--radarr-config", RCFG,
+                            "--jackett-port", "9117", "--jackett-config", os.path.join(tmp, "absent.json")])
+    check("--ini-only skips the library apps too", (rc, rep["status"], SEEN["radarr"]) == (0, "CLEAN", []))
+
+
+def test_library_key_never_in_output():
+    for kw in ({}, dict(radarr={"/api/v3/config/host": {**HOST, "proxyEnabled": False}})):
+        _, _, raw = lib_run(**kw)
+        check("library: the API key never reaches --json output", KEY not in raw)
+
+
 for name, fn in sorted(globals().items()):
     if name.startswith("test_") and callable(fn):
         fn()
 
 srv.shutdown()
+for _s in (RSRV, SSRV, QSRV):
+    _s.shutdown()
 if failures:
     print(f"\n{len(failures)} FAILED")
     sys.exit(1)

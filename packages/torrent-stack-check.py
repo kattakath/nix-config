@@ -19,14 +19,18 @@ JSON `status`, never the exit code alone.
 Finding classes are E15's, verbatim (the table in .claude/skills/fleet-doctor/SKILL.md § E15;
 the fixture test pins the two together).
 
-Prints finding classes, key names and port numbers only. Prowlarr's API key is read from its
-config.xml in this process and goes only into one request header: never argv, never the
-environment, never output.
+Prints finding classes, key names and port numbers only. Prowlarr's, Radarr's and Sonarr's API
+keys are read from their config.xml in this process and go only into one request header: never
+argv, never the environment, never output. The library flags (--radarr-port, --sonarr-port,
+--jackett-port, their config paths, --save-path, --library-movies, --library-series) are all
+optional, and each app is checked only when its flags are given. Jackett is read from its
+ServerConfig.json on disk, with no API call.
 """
 
 import argparse
 import configparser
 import json
+import os
 import sys
 import urllib.error
 import urllib.request
@@ -41,6 +45,11 @@ CLASSES = frozenset({
     "PROWLARR-API-DOWN", "PROWLARR-NO-PROXY", "PROWLARR-NOT-SOCKS5",
     "PROWLARR-NOT-LOOPBACK-PROXY", "PROWLARR-PORT-DRIFT", "PROWLARR-LOCAL-VIA-PROXY",
     "PROWLARR-NOT-LOOPBACK", "PROWLARR-ANALYTICS-ON",
+    "ARR-API-DOWN", "ARR-NO-PROXY", "ARR-PORT-DRIFT", "ARR-LOCAL-VIA-PROXY",
+    "ARR-NOT-LOOPBACK", "ARR-ANALYTICS-ON", "ARR-CLIENT-NOT-LOOPBACK",
+    "ARR-REMOVE-COMPLETED-ON", "ARR-POSTIMPORT-CATEGORY", "ARR-CATEGORY-OUTSIDE-SAVEPATH",
+    "LIBRARY-INSIDE-SAVEPATH", "ARR-LIST-NOT-ML",
+    "JACKETT-NO-PROXY", "JACKETT-UPDATES-ON",
 })
 
 LOOPBACK = "127.0.0.1"
@@ -116,17 +125,23 @@ def prowlarr_key(path):
     return (node.text or "").strip() if node is not None else ""
 
 
-def fetch_host_config(port, key):
-    """Prowlarr's /api/v1/config/host as a dict, or None. The key lives only in this header.
-    No proxy handler: a loopback call must never be sent into the tunnel."""
+def fetch_json(port, path, key=None):
+    """One loopback GET as parsed JSON, or None (refused, timeout, non-2xx, not JSON). The key
+    lives only in this header. No proxy handler: a loopback call must never be sent into the
+    tunnel."""
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    req = urllib.request.Request(f"http://{LOOPBACK}:{port}/api/v1/config/host",
-                                 headers={"X-Api-Key": key})
+    req = urllib.request.Request(f"http://{LOOPBACK}:{port}{path}",
+                                 headers={"X-Api-Key": key} if key else {})
     try:
         with opener.open(req, timeout=10) as resp:
-            body = json.loads(resp.read())
+            return json.loads(resp.read())
     except (urllib.error.URLError, OSError, ValueError):
         return None
+
+
+def fetch_host_config(port, key):
+    """Prowlarr's /api/v1/config/host as a dict, or None."""
+    body = fetch_json(port, "/api/v1/config/host", key)
     return body if isinstance(body, dict) else None
 
 
@@ -158,6 +173,177 @@ def check_prowlarr(config_path, port, lane_port, findings, vacuous):
     need(hc.get("analyticsEnabled") is False, "PROWLARR-ANALYTICS-ON")
 
 
+# The per-app download-client field names that carry the qBittorrent category.
+ARR_FIELDS = {
+    "radarr": {"category": "movieCategory", "imported": "movieImportedCategory"},
+    "sonarr": {"category": "tvCategory", "imported": "tvImportedCategory"},
+}
+IMPORTED_CATEGORY = "imported"
+
+
+def field(item, *names):
+    """The value of the first of a *arr item's `fields` entries called one of `names`."""
+    for fd in item.get("fields") or []:
+        if isinstance(fd, dict) and fd.get("name") in names:
+            return fd.get("value")
+    return None
+
+
+def inside(path, root):
+    """Is `path` at or under `root`? Resolved, and compared by path component: /a/torrents-x is
+    not inside /a/torrents."""
+    p, r = os.path.realpath(path), os.path.realpath(root)
+    return p == r or p.startswith(r.rstrip(os.sep) + os.sep)
+
+
+def list_enabled(item):
+    """Radarr says `enabled`, Sonarr `enableAutomaticAdd` (and `enabled`): any true counts."""
+    return item.get("enabled") is True or item.get("enableAutomaticAdd") is True
+
+
+def list_is_malayalam(app, item):
+    # Radarr: TMDb Popular filtered on language 27; Sonarr: TMDb Discover on language 102.
+    # Both are TMDb's own ids for Malayalam, compared as text (the API may send either type).
+    if app == "radarr":
+        if item.get("implementation") != "TMDbPopularImport":
+            return False
+        val = field(item, "filterCriteria.languageCode", "languageCode")
+        return str(val) == "27"
+    if item.get("implementation") != "TmdbDiscoverImport":
+        return False
+    return str(field(item, "originalLanguage")) == "102"
+
+
+def check_arr(app, port, config_path, lane_port, save_path, qbit, findings, vacuous):
+    """Radarr or Sonarr over its loopback API. `qbit` is the lazy qBittorrent categories fetch."""
+    try:
+        key = prowlarr_key(config_path)  # the same <ApiKey> element in every *arr config.xml
+    except FileNotFoundError:
+        vacuous.append(f"no {app} config.xml: {app} not checked")
+        return
+    except (OSError, ET.ParseError):
+        key = ""
+    hc = fetch_json(port, "/api/v3/config/host", key) if key else None
+    if not isinstance(hc, dict):
+        findings.append({"class": "ARR-API-DOWN", "detail": app})
+        return
+
+    def need(ok, cls, detail=""):
+        if not ok:
+            findings.append({"class": cls, "detail": f"{app}: {detail}" if detail else app})
+
+    need(hc.get("proxyEnabled") is True, "ARR-NO-PROXY", "proxyEnabled")
+    if lane_port is not None:
+        got = "".join(c for c in str(hc.get("proxyPort")) if c.isdigit())
+        need(got == str(lane_port), "ARR-PORT-DRIFT", f"proxyPort :{got}, roster :{lane_port}")
+    need(hc.get("proxyBypassLocalAddresses") is True, "ARR-LOCAL-VIA-PROXY",
+         "proxyBypassLocalAddresses")
+    need(hc.get("bindAddress") == LOOPBACK, "ARR-NOT-LOOPBACK", "bindAddress")
+    need(hc.get("analyticsEnabled") is False, "ARR-ANALYTICS-ON", "analyticsEnabled")
+
+    names = ARR_FIELDS[app]
+    clients = fetch_json(port, "/api/v3/downloadclient", key)
+    if not isinstance(clients, list):
+        findings.append({"class": "ARR-API-DOWN", "detail": f"{app}: downloadclient"})
+    else:
+        for c in (c for c in clients if isinstance(c, dict)):
+            need(field(c, "host") == LOOPBACK, "ARR-CLIENT-NOT-LOOPBACK", "downloadclient host")
+            need(c.get("removeCompletedDownloads") is not True, "ARR-REMOVE-COMPLETED-ON",
+                 "removeCompletedDownloads")
+            need(field(c, names["imported"]) == IMPORTED_CATEGORY, "ARR-POSTIMPORT-CATEGORY",
+                 names["imported"])
+            if save_path and c.get("implementation") == "QBittorrent":
+                cats = qbit()
+                if cats is None:
+                    continue
+                for fname in (names["category"], names["imported"]):
+                    name = field(c, fname)
+                    where = (cats.get(name) or {}).get("savePath") if name else ""
+                    # "" is qBittorrent's default save path, which lies inside savePath.
+                    if where and not inside(where, save_path):
+                        need(False, "ARR-CATEGORY-OUTSIDE-SAVEPATH", f"{fname} save path")
+
+    roots = fetch_json(port, "/api/v3/rootfolder", key)
+    if not isinstance(roots, list):
+        findings.append({"class": "ARR-API-DOWN", "detail": f"{app}: rootfolder"})
+    elif save_path:
+        for r in (r for r in roots if isinstance(r, dict) and r.get("path")):
+            need(not inside(r["path"], save_path), "LIBRARY-INSIDE-SAVEPATH", "rootfolder")
+
+    lists = fetch_json(port, "/api/v3/importlist", key)
+    if not isinstance(lists, list):
+        findings.append({"class": "ARR-API-DOWN", "detail": f"{app}: importlist"})
+    else:
+        for item in (i for i in lists if isinstance(i, dict) and list_enabled(i)):
+            if not list_is_malayalam(app, item):  # the implementation, never the list's name
+                need(False, "ARR-LIST-NOT-ML", f"list {item.get('implementation')}")
+
+
+def check_jackett(config_path, lane_port, findings, vacuous):
+    """Jackett's ServerConfig.json, from disk. Proxy type 0 is HTTP: Jackett's SOCKS5 bridge
+    fails (spike 2026-12-31), so the lane's mixed inbound serves it as HTTP CONNECT."""
+    try:
+        with open(config_path, encoding="utf-8") as f:
+            cfg = json.load(f)
+        if not isinstance(cfg, dict):
+            raise ValueError
+    except FileNotFoundError:
+        vacuous.append("no Jackett ServerConfig.json: Jackett not checked")
+        return
+    except (OSError, ValueError):
+        vacuous.append("unreadable Jackett ServerConfig.json: Jackett not checked")
+        return
+    ptype = cfg.get("ProxyType")
+    proxied = (ptype == 0 and not isinstance(ptype, bool)
+               and cfg.get("ProxyUrl") == LOOPBACK
+               and (lane_port is None or str(cfg.get("ProxyPort")) == str(lane_port)))
+    if not proxied:
+        findings.append({"class": "JACKETT-NO-PROXY",
+                         "detail": "jackett: ProxyType, ProxyUrl, ProxyPort"})
+    if cfg.get("UpdateDisabled") is not True:
+        findings.append({"class": "JACKETT-UPDATES-ON", "detail": "jackett: UpdateDisabled"})
+
+
+def check_library(args, findings, vacuous):
+    """The library apps, each only when its flags are given."""
+    cache = {}
+
+    def qbit():
+        # qBittorrent's categories, fetched once: its loopback API takes no auth from localhost.
+        if "c" not in cache:
+            body = fetch_json(args.webui_port, "/api/v2/torrents/categories")
+            cache["c"] = body if isinstance(body, dict) else None
+            if cache["c"] is None:
+                vacuous.append("qBittorrent categories unreadable: "
+                               "ARR-CATEGORY-OUTSIDE-SAVEPATH not checked")
+        return cache["c"]
+
+    asked = False
+    for app, port, cfg in (("radarr", args.radarr_port, args.radarr_config),
+                           ("sonarr", args.sonarr_port, args.sonarr_config)):
+        if port is None:
+            continue
+        asked = True
+        if cfg is None:
+            vacuous.append(f"no {app} config path: {app} not checked")
+            continue
+        check_arr(app, port, cfg, args.lane_port, args.save_path, qbit, findings, vacuous)
+    if args.jackett_port is not None:
+        asked = True
+        if args.jackett_config is None:
+            vacuous.append("no jackett config path: jackett not checked")
+        else:
+            check_jackett(args.jackett_config, args.lane_port, findings, vacuous)
+    if asked and not args.save_path:
+        vacuous.append("no --save-path: category and library-root checks skipped")
+    # The configured library roots must not sit inside savePath either (--rem-orphaned sweeps it).
+    if args.save_path:
+        for app, root in (("radarr", args.library_movies), ("sonarr", args.library_series)):
+            if root and inside(root, args.save_path):
+                findings.append({"class": "LIBRARY-INSIDE-SAVEPATH",
+                                 "detail": f"{app}: configured root"})
+
+
 def main(argv):
     ap = Parser(prog="torrent-stack-check", description=__doc__.split("\n")[0])
     ap.add_argument("--json", action="store_true", help="machine-readable verdict")
@@ -168,9 +354,16 @@ def main(argv):
     ap.add_argument("--lane-port", type=int, help="the roster's torrent listener port")
     ap.add_argument("--lane-kind", default="", help="the roster's torrent listener kind")
     ap.add_argument("--prowlarr-port", type=int, required=True)
-    # One flag surface for every caller (start gate, plugin). Nothing here reads the Web UI
-    # over HTTP: E15 checks its bind in the ini only.
+    # One flag surface for every caller (start gate, plugin). E15 checks the Web UI's bind in
+    # the ini; the only HTTP read is the library check's loopback category list.
     ap.add_argument("--webui-port", type=int, required=True)
+    # Library apps: all optional, and an app is checked only when its flags are given.
+    for app in ("radarr", "sonarr", "jackett"):
+        ap.add_argument(f"--{app}-port", type=int)
+        ap.add_argument(f"--{app}-config", help=f"{app}'s config.xml (jackett: ServerConfig.json)")
+    ap.add_argument("--save-path", help="qBittorrent's absolute default save path")
+    ap.add_argument("--library-movies", help="Radarr's configured library root, absolute")
+    ap.add_argument("--library-series", help="Sonarr's configured library root, absolute")
     args = ap.parse_args(argv)
 
     findings, vacuous = [], []
@@ -182,6 +375,7 @@ def main(argv):
         if not args.ini_only:
             check_prowlarr(args.prowlarr_config, args.prowlarr_port, args.lane_port,
                            findings, vacuous)
+            check_library(args, findings, vacuous)
 
     status = "FINDINGS" if findings else "VACUOUS" if vacuous else "CLEAN"
     if args.json:

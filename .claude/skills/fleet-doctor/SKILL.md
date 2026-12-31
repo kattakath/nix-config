@@ -816,6 +816,14 @@ torrent port (`PORT-DRIFT` unchecked), or Prowlarr's `config.xml` is absent (Pro
 | `PROWLARR-NO-PROXY`, `PROWLARR-NOT-SOCKS5`, `PROWLARR-NOT-LOOPBACK-PROXY`, `PROWLARR-PORT-DRIFT` | Prowlarr's database proxy is not the torrent listener; only the environment layer is left (`modules/home/torrent-stack.nix`) |
 | `PROWLARR-LOCAL-VIA-PROXY` | the call to qbittorrent-nox on 127.0.0.1 goes into the tunnel and fails |
 | `PROWLARR-NOT-LOOPBACK`, `PROWLARR-ANALYTICS-ON` | the UI/API listens beyond loopback, or Prowlarr reports usage home |
+| `ARR-API-DOWN` | Radarr's or Sonarr's loopback API did not answer with its own key (the library apps, only while `local.torrentStack.library` is on) |
+| `ARR-NO-PROXY`, `ARR-PORT-DRIFT`, `ARR-LOCAL-VIA-PROXY` | the app's proxy is off, not the torrent listener's port, or sends the call to qbittorrent-nox into the tunnel |
+| `ARR-NOT-LOOPBACK`, `ARR-ANALYTICS-ON` | the app's UI/API listens beyond loopback, or it reports usage home |
+| `ARR-CLIENT-NOT-LOOPBACK` | the app's download client is not qbittorrent-nox on 127.0.0.1 |
+| `ARR-REMOVE-COMPLETED-ON`, `ARR-POSTIMPORT-CATEGORY` | the app would delete a download itself, or retags it into anything but `imported` (the policy retires only that category) |
+| `ARR-CATEGORY-OUTSIDE-SAVEPATH`, `LIBRARY-INSIDE-SAVEPATH` | a download category's save path leaves `savePath`, or a library root lies inside it (`--rem-orphaned` would sweep the library) |
+| `ARR-LIST-NOT-ML` | an enabled import list is not filtered to Malayalam (the detail names the list's implementation, never its name) |
+| `JACKETT-NO-PROXY`, `JACKETT-UPDATES-ON` | Jackett's `ServerConfig.json` has no HTTP proxy to the lane (its SOCKS5 bridge fails), or its updater is on |
 
 The remedy is the operator's, in the app (Settings → Connection and BitTorrent), never a hand
 edit of the ini while the app runs: it rewrites the file on exit. **Scope:** whether the

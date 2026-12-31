@@ -101,6 +101,24 @@ let
       prowlarrDataDir
       ;
     inherit laneKind;
+    # Library flags only while the library agents are on: otherwise the check is v1's.
+    library =
+      if cfg.library.enable then
+        {
+          inherit (cfg) savePath;
+          inherit (cfg.library)
+            radarrPort
+            sonarrPort
+            jackettPort
+            radarrDataDir
+            sonarrDataDir
+            jackettDataDir
+            libraryMoviesDir
+            librarySeriesDir
+            ;
+        }
+      else
+        null;
   };
 
   # torrent-policy-render and torrent-policy-run, the Web UI port, expected save path and log file baked in.

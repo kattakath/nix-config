@@ -21,8 +21,24 @@
   lanePort,
   laneKind,
   prowlarrDataDir,
+  # null = the library apps are off, so no library flag is baked (the check then makes no
+  # library call). Else { radarrPort, sonarrPort, jackettPort, radarrDataDir, sonarrDataDir,
+  # jackettDataDir, savePath, libraryMoviesDir, librarySeriesDir }, paths relative to $HOME.
+  library ? null,
 }:
 let
+  home = path: ''"$HOME/"${lib.escapeShellArg path}'';
+  libraryFlags = lib.optionalString (library != null) ''
+    --radarr-port ${toString library.radarrPort} \
+    --radarr-config ${home "${library.radarrDataDir}/config.xml"} \
+    --sonarr-port ${toString library.sonarrPort} \
+    --sonarr-config ${home "${library.sonarrDataDir}/config.xml"} \
+    --jackett-port ${toString library.jackettPort} \
+    --jackett-config ${home "${library.jackettDataDir}/ServerConfig.json"} \
+    --save-path ${home library.savePath} \
+    --library-movies ${home library.libraryMoviesDir} \
+    --library-series ${home library.librarySeriesDir} \
+  '';
   script = writers.writePython3Bin "torrent-stack-check-py" {
     flakeIgnore = [
       "E501"
@@ -40,6 +56,6 @@ writeShellApplication {
       --prowlarr-port ${toString prowlarrPort} \
       ${lib.optionalString (lanePort != null) "--lane-port ${toString lanePort}"} \
       --lane-kind ${lib.escapeShellArg (toString laneKind)} \
-      "$@"
+      ${libraryFlags}"$@"
   '';
 }
