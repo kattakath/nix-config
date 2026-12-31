@@ -109,6 +109,10 @@ source that errors is skipped and counted in fleet_gauges_source_errors, never f
       local.torrentStack's loopback daemons (TORRENT_STACK, service -> health URL, from the
       module; unset/empty = not probed): Prowlarr's /ping and qbittorrent-nox's app/version,
       both keyless. 1 only on HTTP 200, fetched with no proxy handler.
+  torrent_stack_check_status
+      From `torrent-stack-check --json` (fleet-doctor E15, TORRENT_STACK_CHECK): 0 CLEAN,
+      1 FINDINGS, 2 VACUOUS (could not measure; not clean). Absent when the stack is off.
+      The finding classes stay in the doctor and the CLI, never a label.
   wg_render_failed{consumer}, wg_stale_generation{consumer}
       From each wg-egress consumer's launcher status file (WG_EGRESS, name -> mode;
       WG_STATUS_DIR/<consumer>, non-secret by construction): render_failed is 1 when the
@@ -822,6 +826,28 @@ def torrent_stack():
         gauge("torrent_stack_down_streak", streak(f"torrent-stack:{name}", not up), service=name)
 
 
+CHECK_STATUS = {"CLEAN": 0, "FINDINGS": 1, "VACUOUS": 2}
+
+
+def torrent_check_status(stdout):
+    """0/1/2 from `torrent-stack-check --json`; an unknown status raises, never reads as 0."""
+    return CHECK_STATUS[json.loads(stdout)["status"]]
+
+
+def torrent_stack_check():
+    exe = os.environ.get("TORRENT_STACK_CHECK")
+    if not exe:
+        return
+    try:
+        # Exit 1 (findings) and 2 (vacuous) carry a complete JSON verdict, like macos-drift.
+        p = subprocess.run([exe, "--json"], capture_output=True, text=True, timeout=60)
+        if p.returncode not in (0, 1, 2):
+            raise RuntimeError(f"torrent-stack-check: exit {p.returncode}")
+        gauge("torrent_stack_check_status", torrent_check_status(p.stdout))
+    except Exception as e:  # noqa: BLE001
+        fail("torrent-stack:check", e)
+
+
 # The launcher's status dir: wg-egress-run's write_status (modules/features/wg-egress/
 # packages/wg-egress-run.nix) writes $HOME/.local/state/wg-egress/status/<consumer>.
 WG_STATUS_DIR = os.path.join(os.path.expanduser("~"), ".local", "state", "wg-egress", "status")
@@ -1200,6 +1226,7 @@ def main():
     wg_lease()
     egress()
     torrent_stack()
+    torrent_stack_check()
     brew_existence()
     brew_outdated()
     macos_generation()

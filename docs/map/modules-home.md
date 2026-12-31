@@ -570,7 +570,7 @@ in the repo can catch that; see that fixture file's header for the measurement.
 - **`torrent-stack.nix`** (macos only, since 2026-12-30) — `local.torrentStack`: qbittorrent-nox
   (127.0.0.1:8080) and Prowlarr (127.0.0.1:9696) as `KeepAlive` agents, both egressing through
   the wg-egress `torrent` lane, whose port it reads from the roster. Asserts the lane is
-  `socks5-udp`. The egress layers and auth: the module header. Watched by fleet-doctor § E15.
+  `socks5-udp`. The egress layers and auth: the module header. Watched by `torrent-stack-check` (fleet-doctor § E15).
 
 - **`url-router.nix`** (macos only, since 2026-12-30) — `local.urlRouter`: a scheme/extension
   → handler map. A Nix-built background `.app` (`packages/url-router.nix`) ferries each URL to

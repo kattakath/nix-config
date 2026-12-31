@@ -1,0 +1,272 @@
+"""Tests torrent-stack-check.py on a fixture ini and a stub Prowlarr HTTP server.
+
+Usage: python3 -I torrent-stack-check-test.py <torrent-stack-check.py> <fleet-doctor SKILL.md>
+
+Each finding class has a negative control: a fixture that breaks only that key. A parser that
+matches nothing would read every fixture as clean, so the clean case is paired with the
+broken ones.
+"""
+
+import contextlib
+import importlib.util
+import io
+import json
+import os
+import re
+import sys
+import tempfile
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+spec = importlib.util.spec_from_file_location("tsc", sys.argv[1])
+tsc = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tsc)
+SKILL = sys.argv[2]
+
+LANE, KEY = 31337, "k3y-DO-NOT-LEAK-0123456789"
+failures = []
+
+
+def check(name, ok):
+    print(("ok   " if ok else "FAIL ") + name)
+    if not ok:
+        failures.append(name)
+
+
+INI = {
+    "BitTorrent": {"Session\\ProxyPeerConnections": "true", "Session\\DHTEnabled": "false",
+                   "Session\\PeXEnabled": "false", "Session\\LSDEnabled": "false",
+                   "Session\\AnonymousModeEnabled": "true"},
+    "Network": {"Proxy\\Type": "SOCKS5", "Proxy\\IP": "127.0.0.1", "Proxy\\Port": str(LANE),
+                "Proxy\\Profiles\\BitTorrent": "true", "Proxy\\Profiles\\Misc": "true",
+                "Proxy\\Profiles\\RSS": "true", "Proxy\\HostnameLookupEnabled": "true",
+                "PortForwardingEnabled": "false"},
+    "WebUI": {"Address": "127.0.0.1", "Password_PBKDF2": '"@ByteArray(abc==:def==)"'},
+}
+HOST = {"proxyEnabled": True, "proxyType": "socks5", "proxyHostname": "127.0.0.1",
+        "proxyPort": LANE, "proxyBypassLocalAddresses": True, "bindAddress": "127.0.0.1",
+        "analyticsEnabled": False}
+
+
+def ini_text(**over):
+    """INI with `section|key` overrides; a None value deletes the key."""
+    data = {s: dict(k) for s, k in INI.items()}
+    for sk, v in over.items():
+        s, k = sk.split("|")
+        if v is None:
+            data[s].pop(k, None)
+        else:
+            data[s][k] = v
+    return "".join(f"[{s}]\n" + "".join(f"{k}={v}\n" for k, v in kv.items()) for s, kv in data.items())
+
+
+class Stub(BaseHTTPRequestHandler):
+    host = HOST
+    seen = []  # (path, key header) per request
+
+    def do_GET(self):  # noqa: N802
+        Stub.seen.append((self.path, self.headers.get("X-Api-Key")))
+        ok = self.path == "/api/v1/config/host" and self.headers.get("X-Api-Key") == KEY
+        body = json.dumps(Stub.host if ok else {"error": "Unauthorized"}).encode()
+        self.send_response(200 if ok else 401)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *a):
+        pass
+
+
+srv = HTTPServer(("127.0.0.1", 0), Stub)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+PORT = srv.server_address[1]
+tmp = tempfile.mkdtemp(prefix="tsc-test.")
+
+
+def write(name, text):
+    p = os.path.join(tmp, name)
+    with open(p, "w") as f:
+        f.write(text)
+    return p
+
+
+PCFG = write("config.xml", f"<Config><ApiKey>{KEY}</ApiKey></Config>")
+
+
+def run(ini=None, host=None, kind="socks5-udp", lane=LANE, extra=(), pcfg=PCFG, **over):
+    Stub.host = host or HOST
+    Stub.seen = []
+    ini_path = ini or write("q.ini", ini_text(**over))
+    argv = ["--json", "--ini", ini_path, "--prowlarr-config", pcfg, "--prowlarr-port", str(PORT),
+            "--webui-port", "8080", "--lane-kind", kind, *extra]
+    if lane is not None:
+        argv += ["--lane-port", str(lane)]
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        rc = tsc.main(argv)
+    return rc, json.loads(out.getvalue()), out.getvalue()
+
+
+def classes(rep):
+    return {f["class"] for f in rep["findings"]}
+
+
+def test_clean_fixture_exit0():
+    rc, rep, _ = run()
+    check("clean fixture: CLEAN, exit 0, no findings", (rc, rep["status"], rep["findings"]) == (0, "CLEAN", []))
+
+
+def test_webui_star_bind_is_finding():
+    rc, rep, _ = run(**{"WebUI|Address": "*"})
+    check("WebUI Address=*: WEBUI-NOT-LOOPBACK, exit 1", rc == 1 and classes(rep) == {"WEBUI-NOT-LOOPBACK"})
+    rc, rep, _ = run(**{"WebUI|Address": None})
+    check("WebUI Address absent (defaults to *): WEBUI-NOT-LOOPBACK", classes(rep) == {"WEBUI-NOT-LOOPBACK"})
+
+
+def test_prowlarr_proxy_wrong_port_is_finding():
+    rc, rep, _ = run(host={**HOST, "proxyPort": LANE + 1})
+    check("Prowlarr proxy on another port: PROWLARR-PORT-DRIFT, exit 1",
+          rc == 1 and classes(rep) == {"PROWLARR-PORT-DRIFT"})
+    check("PROWLARR-PORT-DRIFT detail names both ports",
+          rep["findings"][0]["detail"] == f"db :{LANE + 1}, roster :{LANE}")
+
+
+def test_missing_ini_is_vacuous():
+    rc, rep, _ = run(ini=os.path.join(tmp, "absent.ini"))
+    check("missing ini: VACUOUS, exit 2, no findings", (rc, rep["status"], rep["findings"]) == (2, "VACUOUS", []))
+    rc, rep, _ = run(ini=write("empty.ini", "no section header\n"))
+    check("unparseable ini: VACUOUS, never clean", (rc, rep["status"]) == (2, "VACUOUS"))
+    rc, rep, _ = run(ini=os.path.join(tmp, "absent.ini"), extra=["--ini-only"])
+    check("missing ini with --ini-only: still VACUOUS (the start gate refuses)", rc == 2)
+
+
+def test_ini_only_makes_no_http():
+    rc, rep, _ = run(extra=["--ini-only"])
+    check("--ini-only: CLEAN with 0 requests", (rc, rep["status"], len(Stub.seen)) == (0, "CLEAN", 0))
+    run()
+    check("without --ini-only the stub is called once, with the key in its header",
+          Stub.seen == [("/api/v1/config/host", KEY)])
+
+
+def test_ini_classes_each_fire():
+    cases = {
+        "NO-SOCKS5-PROXY": {"Network|Proxy\\Type": "HTTP"},
+        "NOT-LOOPBACK-PROXY": {"Network|Proxy\\IP": "10.0.0.1"},
+        "AUTH-ON": {"Network|Proxy\\AuthEnabled": "true"},
+        "BT-NOT-PROXIED": {"Network|Proxy\\Profiles\\BitTorrent": "false"},
+        "MISC-NOT-PROXIED": {"Network|Proxy\\Profiles\\Misc": None},
+        "RSS-NOT-PROXIED": {"Network|Proxy\\Profiles\\RSS": "false"},
+        "PEERS-NOT-PROXIED": {"BitTorrent|Session\\ProxyPeerConnections": "false"},
+        "LOCAL-DNS": {"Network|Proxy\\HostnameLookupEnabled": "false"},
+        "PORT-MAPPING-ON": {"Network|PortForwardingEnabled": None},
+        "LSD-ON": {"BitTorrent|Session\\LSDEnabled": None},
+        "ANONYMOUS-MODE-OFF": {"BitTorrent|Session\\AnonymousModeEnabled": "false"},
+        "CREDENTIAL-KEY-PRESENT": {"Network|Proxy\\Password": "x"},
+        "WEBUI-TEMP-PASSWORD": {"WebUI|Password_PBKDF2": None},
+    }
+    for cls, over in cases.items():
+        rc, rep, _ = run(extra=["--ini-only"], **over)
+        check(f"{cls}: the only finding, exit 1", rc == 1 and classes(rep) == {cls})
+    rc, rep, _ = run(extra=["--ini-only"], **{"Network|Proxy\\Port": str(LANE + 1)})
+    check("PORT-DRIFT keeps E15's detail form",
+          rep["findings"][0] == {"class": "PORT-DRIFT", "detail": f"ini :{LANE + 1}, roster :{LANE}"})
+    rc, rep, _ = run(extra=["--ini-only"], **{"Network|Proxy\\Username": "u"})
+    check("CREDENTIAL-KEY-PRESENT names the key, never a value",
+          rep["findings"][0]["detail"] == "Proxy\\Username")
+
+
+def test_dht_pex_only_off_a_udp_lane():
+    over = {"BitTorrent|Session\\DHTEnabled": "true", "BitTorrent|Session\\PeXEnabled": None}
+    rc, rep, _ = run(kind="socks5-udp", **over)
+    check("socks5-udp lane: DHT/PEX are not checked", rc == 0)
+    rc, rep, _ = run(kind="socks5", **over)
+    check("CONNECT-only lane: DHT-ON and PEX-ON", classes(rep) == {"DHT-ON", "PEX-ON"})
+    rc, rep, _ = run(kind="", **over)
+    check("unread lane kind counts as CONNECT-only", classes(rep) == {"DHT-ON", "PEX-ON"})
+
+
+def test_prowlarr_classes_each_fire():
+    cases = {
+        "PROWLARR-NO-PROXY": {"proxyEnabled": False},
+        "PROWLARR-NOT-SOCKS5": {"proxyType": "http"},
+        "PROWLARR-NOT-LOOPBACK-PROXY": {"proxyHostname": "example.invalid"},
+        "PROWLARR-LOCAL-VIA-PROXY": {"proxyBypassLocalAddresses": False},
+        "PROWLARR-NOT-LOOPBACK": {"bindAddress": "*"},
+        "PROWLARR-ANALYTICS-ON": {"analyticsEnabled": True},
+    }
+    for cls, over in cases.items():
+        rc, rep, _ = run(host={**HOST, **over})
+        check(f"{cls}: the only finding, exit 1", rc == 1 and classes(rep) == {cls})
+
+
+def test_prowlarr_api_down_and_absent_config():
+    rc, rep, _ = run(pcfg=write("nokey.xml", "<Config/>"))
+    check("config.xml without a key: PROWLARR-API-DOWN", classes(rep) == {"PROWLARR-API-DOWN"})
+    other = write("wrongkey.xml", "<Config><ApiKey>wrong</ApiKey></Config>")
+    rc, rep, _ = run(pcfg=other)
+    check("a key the API refuses: PROWLARR-API-DOWN", classes(rep) == {"PROWLARR-API-DOWN"})
+    rc, rep, _ = run(pcfg=os.path.join(tmp, "absent.xml"))
+    check("absent Prowlarr config: VACUOUS, not clean, not a finding",
+          (rc, rep["status"], rep["findings"]) == (2, "VACUOUS", []) and len(Stub.seen) == 0)
+    rc, rep, _ = run(pcfg=os.path.join(tmp, "absent.xml"), extra=["--ini-only"])
+    check("--ini-only is not VACUOUS for skipping Prowlarr", (rc, rep["status"]) == (0, "CLEAN"))
+    rc, rep, _ = run(pcfg=os.path.join(tmp, "absent.xml"), **{"WebUI|Address": "*"})
+    check("FINDINGS outranks VACUOUS", (rc, rep["status"]) == (1, "FINDINGS"))
+
+
+def test_no_lane_port_is_vacuous():
+    rc, rep, _ = run(lane=None)
+    check("no roster port: VACUOUS (PORT-DRIFT could not be measured)", (rc, rep["status"]) == (2, "VACUOUS"))
+
+
+def test_key_never_printed():
+    for kw in ({}, {"host": {**HOST, "proxyEnabled": False}}):
+        _, _, raw = run(**kw)
+        check("the API key never reaches stdout", KEY not in raw)
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        tsc.main(["--ini", os.path.join(tmp, "q.ini"), "--prowlarr-config", PCFG,
+                  "--prowlarr-port", str(PORT), "--webui-port", "8080", "--lane-port", str(LANE)])
+    check("plain (non-JSON) output leads with the status word and omits the key",
+          out.getvalue().split("\n")[0] in ("CLEAN", "FINDINGS", "VACUOUS") and KEY not in out.getvalue())
+
+
+def test_loopback_call_ignores_proxy_env():
+    saved = {k: os.environ.get(k) for k in ("ALL_PROXY", "HTTP_PROXY", "http_proxy", "all_proxy")}
+    for k in saved:
+        os.environ[k] = "socks5://127.0.0.1:9"
+    try:
+        rc, rep, _ = run()
+        check("a proxy env var never diverts the loopback call", rc == 0)
+    finally:
+        for k, v in saved.items():
+            os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+
+
+def skill_classes():
+    """The class column of E15's table in SKILL.md, between its heading and the next."""
+    text = open(SKILL, encoding="utf-8").read()
+    sec = text.split("### E15.", 1)[1].split("\n### ", 1)[0]
+    out = set()
+    for line in sec.splitlines():
+        if line.startswith("| `"):
+            out |= set(re.findall(r"`([A-Z][A-Z0-9-]+)`", line.split("|")[1]))
+    return out
+
+
+def test_classes_match_e15():
+    doc, code = skill_classes(), set(tsc.CLASSES)
+    check("classes: the script's set equals fleet-doctor E15's table",
+          doc == code and len(doc) > 0)
+    if doc != code:
+        print("  only in SKILL.md:", sorted(doc - code), "only in script:", sorted(code - doc))
+
+
+for name, fn in sorted(globals().items()):
+    if name.startswith("test_") and callable(fn):
+        fn()
+
+srv.shutdown()
+if failures:
+    print(f"\n{len(failures)} FAILED")
+    sys.exit(1)
+print("\nall ok")

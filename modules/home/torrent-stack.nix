@@ -6,7 +6,7 @@
 # (osConfig.local.wgEgress), never repeated here.
 #   * qbittorrent-nox: the proxy lives in the app's own ini (~/.config/qBittorrent, the
 #     profile the GUI used), which the app rewrites, so Nix cannot own it. fleet-doctor
-#     § E15 watches it, with the Web UI's loopback bind.
+#     § E15 (torrent-stack-check) watches it, with the Web UI's loopback bind.
 #   * Prowlarr: two layers, both `socks5://` to the lane. Its own proxy setting lives in its
 #     database (set through its API) and covers every indexer request. The environment below
 #     covers whatever the database does not: Prowlarr builds its SocketsHttpHandler with no
@@ -54,6 +54,7 @@ let
       roster.consumers.torrent.listener.port
     else
       null;
+  laneKind = if lanePort != null then roster.consumers.torrent.listener.kind else null;
   proxyUrl = "socks5://127.0.0.1:${toString lanePort}";
   dataDir = "${home}/.local/state/prowlarr";
   logDir = "${home}/Library/Logs";
@@ -74,6 +75,12 @@ let
     HTTPS_PROXY = proxyUrl;
     HTTP_PROXY = proxyUrl;
     NO_PROXY = "127.0.0.1,localhost,::1";
+  };
+
+  # fleet-doctor E15 as one package: every port, the lane kind and the paths are baked in.
+  stackCheck = pkgs.callPackage ../../packages/torrent-stack-check.nix {
+    inherit (cfg) webuiPort prowlarrPort lanePort;
+    inherit laneKind;
   };
 
   prowlarrRun = pkgs.writeShellApplication {
@@ -118,6 +125,13 @@ in
       default = lanePort;
       description = "The wg-egress torrent consumer's loopback port, from the roster (one source).";
     };
+    check = lib.mkOption {
+      readOnly = true;
+      internal = true;
+      type = lib.types.package;
+      default = stackCheck;
+      description = "The torrent-stack-check package, ports and paths baked in (fleet-gauges runs the same one).";
+    };
   };
 
   config = lib.mkIf (cfg.enable && pkgs.stdenv.hostPlatform.isDarwin) {
@@ -132,9 +146,11 @@ in
       }
     ];
 
-    # torrent-leak-proof is on PATH so fleet-doctor and the torrent-ops plugin call ONE copy.
+    # torrent-leak-proof and torrent-stack-check are on PATH so fleet-doctor and the torrent-ops
+    # plugin call ONE copy of each.
     home.packages = [
       pkgs.qbittorrent-nox
+      stackCheck
       (pkgs.callPackage ../../packages/torrent-leak-proof.nix { })
     ];
 

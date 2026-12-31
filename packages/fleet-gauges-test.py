@@ -441,6 +441,13 @@ DRIFT = {"rc": 1, "sections": {
 check("drift: findings and unchecked per section, sorted",
       fg.drift_points(DRIFT) == [("defaults", 0, 0), ("firewall", 0, 1), ("hm", 1, 0)])
 check("drift: a wall is not a finding", fg.drift_points(DRIFT)[0][1] == 0)
+check("torrent check status: CLEAN 0, FINDINGS 1, VACUOUS 2",
+      [fg.torrent_check_status('{"status": "%s", "findings": []}' % s) for s in ("CLEAN", "FINDINGS", "VACUOUS")] == [0, 1, 2])
+try:
+    fg.torrent_check_status('{"status": "WAT"}')
+    check("torrent check status: an unknown status is an error, never 0", False)
+except KeyError:
+    check("torrent check status: an unknown status is an error, never 0", True)
 check("macos-drift is a declared error family", "macos-drift" in fg.SOURCES)
 
 if failures:

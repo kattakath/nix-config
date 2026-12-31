@@ -777,91 +777,31 @@ wg-egress roster's `torrent` consumer, a loopback SOCKS5 listener inside WireGua
 provider proxy credential exists anywhere (`.claude/rules/wg-egress.md`). DHT and PeX are
 allowed only while that listener's kind is `socks5-udp` (sing-box: UDP ASSOCIATE in the tunnel);
 on a CONNECT-only `socks5` lane they would go out direct or not at all. LSD is always off: it is
-LAN multicast, which no proxy carries. The settings
-live in the app's own ini, which the app rewrites, so Nix cannot own them
-(`modules/home/default.nix`, beside the qBittorrent entry); this step watches them. Key names are
-qBittorrent 5.3.1's own (`proxyconfigurationmanager.cpp`, `preferences.cpp`, `sessionimpl.cpp`,
-`portforwarderimpl.cpp`). The expected port is the roster's, read by a narrowed eval (as E19
-does); `WG_ROSTER_JSON` (E19's shape) overrides it for a test. The credential keys are tested
-for presence only, never read. This step prints finding classes, key names and port numbers
-only. Report only:
+LAN multicast, which no proxy carries. The settings live in the app's own ini, which the app
+rewrites, so Nix cannot own them (`modules/home/torrent-stack.nix`); this step watches them. Key
+names are qBittorrent 5.3.1's own (`proxyconfigurationmanager.cpp`, `preferences.cpp`,
+`sessionimpl.cpp`, `portforwarderimpl.cpp`).
+
+The logic lives in ONE package, `packages/torrent-stack-check.py`, also read by the fleet-gauges
+push, the torrent-ops start gate and the plugin's `doctor`. Its Nix wrapper (`packages/torrent-stack-check.nix`,
+on PATH through `modules/home/torrent-stack.nix`) supplies the ports, the roster's lane kind and
+both config paths at build time, so the step is one command. The credential keys are tested for
+presence only, never read. Prowlarr's API key goes from its `config.xml` into one request header
+inside the process and is never printed. Output is finding classes, key names and port numbers only.
 
 ```bash
-set -u
-ini=${QBITTORRENT_INI:-$HOME/.config/qBittorrent/qBittorrent.ini}
-[ -r "$ini" ] || { echo "skipped: no qBittorrent.ini"; exit 0; }
-# The roster's torrent port, narrowed at eval: one int, never the attrset.
-if [ -n "${WG_ROSTER_JSON:-}" ]; then
-  want=$(printf '%s' "$WG_ROSTER_JSON" | jq -r '.consumers.torrent.port // empty')
-  kind=$(printf '%s' "$WG_ROSTER_JSON" | jq -r '.consumers.torrent.kind // empty'); src=WG_ROSTER_JSON
-else
-  want=$(nix eval "$snap#darwinConfigurations.macos.config.local.wgEgress.consumers.torrent.listener.port" 2>/dev/null) || want=""
-  kind=$(nix eval --raw "$snap#darwinConfigurations.macos.config.local.wgEgress.consumers.torrent.listener.kind" 2>/dev/null) || kind=""
-  src="the macos roster"
-fi
-# One section's key; the names hold a literal backslash, so the key goes in through ENVIRON.
-kv() { S=$1 K=$2 awk -F= '/^\[/{s=($0=="["ENVIRON["S"]"]")} s && $1==ENVIRON["K"] {sub(/^[^=]*=/,""); print; exit}' "$ini"; }
-# Presence only: exit 0 when the key exists, without capturing its value.
-has() { S=$1 K=$2 awk -F= '/^\[/{s=($0=="["ENVIRON["S"]"]")} s && $1==ENVIRON["K"] {f=1; exit} END {exit !f}' "$ini"; }
-echo "examined: $ini"
-[ "$(kv Network 'Proxy\Type')" = SOCKS5 ]                    || echo "NO-SOCKS5-PROXY"
-[ "$(kv Network 'Proxy\IP')" = 127.0.0.1 ]                   || echo "NOT-LOOPBACK-PROXY"
-port=$(kv Network 'Proxy\Port'); case $port in ''|*[!0-9]*) port=unread ;; esac
-case $want in
-  ''|*[!0-9]*) echo "skipped: no torrent port from $src (port drift)" ;;
-  *) echo "torrent port: $want (from $src)"
-     [ "$port" = "$want" ] || echo "PORT-DRIFT: ini :$port, roster :$want" ;;
-esac
-[ "$(kv Network 'Proxy\AuthEnabled')" != true ]              || echo "AUTH-ON"   # absent = false
-[ "$(kv Network 'Proxy\Profiles\BitTorrent')" = true ]       || echo "BT-NOT-PROXIED"
-[ "$(kv Network 'Proxy\Profiles\Misc')" = true ]             || echo "MISC-NOT-PROXIED"
-[ "$(kv Network 'Proxy\Profiles\RSS')" = true ]              || echo "RSS-NOT-PROXIED"
-[ "$(kv BitTorrent 'Session\ProxyPeerConnections')" = true ] || echo "PEERS-NOT-PROXIED"
-[ "$(kv Network 'Proxy\HostnameLookupEnabled')" = true ]     || echo "LOCAL-DNS"
-[ "$(kv Network 'PortForwardingEnabled')" = false ]          || echo "PORT-MAPPING-ON"
-echo "torrent lane kind: ${kind:-unread} (from $src)"
-if [ "$kind" != socks5-udp ]; then   # unread counts as CONNECT-only: fail safe
-  [ "$(kv BitTorrent 'Session\DHTEnabled')" = false ]        || echo "DHT-ON"
-  [ "$(kv BitTorrent 'Session\PeXEnabled')" = false ]        || echo "PEX-ON"
-fi
-[ "$(kv BitTorrent 'Session\LSDEnabled')" = false ]          || echo "LSD-ON"
-[ "$(kv BitTorrent 'Session\AnonymousModeEnabled')" = true ] || echo "ANONYMOUS-MODE-OFF"
-for k in 'Proxy\Username' 'Proxy\Password'; do
-  ! has Network "$k" || echo "CREDENTIAL-KEY-PRESENT: $k"
-done
-# qbittorrent-nox's Web UI (local.torrentStack): loopback only, and a hash set (presence only).
-# 5.3.1 reads top-level `WebUI/*` (preferences.cpp), i.e. section [WebUI]; a [Preferences]
-# WebUI\* key is ignored.
-[ "$(kv WebUI Address)" = 127.0.0.1 ]                        || echo "WEBUI-NOT-LOOPBACK"
-has WebUI Password_PBKDF2                                    || echo "WEBUI-TEMP-PASSWORD"
-# Prowlarr's database proxy, through its loopback API. The key goes from config.xml to curl's
-# header on stdin (`-H @-`), never argv; only booleans and ports are printed.
-px=${PROWLARR_CONFIG:-$HOME/.local/state/prowlarr/config.xml}
-if [ -r "$px" ]; then
-  hc=$(sed -n 's:.*<ApiKey>\(.*\)</ApiKey>.*:X-Api-Key\: \1:p' "$px" \
-    | curl -fsS --max-time 10 -H @- http://127.0.0.1:9696/api/v1/config/host 2>/dev/null) || hc=""
-  if [ -z "$hc" ]; then echo "PROWLARR-API-DOWN"
-  else
-    pj() { printf '%s' "$hc" | jq -r "$1"; }
-    [ "$(pj .proxyEnabled)" = true ]               || echo "PROWLARR-NO-PROXY"
-    [ "$(pj .proxyType)" = socks5 ]                || echo "PROWLARR-NOT-SOCKS5"
-    [ "$(pj .proxyHostname)" = 127.0.0.1 ]         || echo "PROWLARR-NOT-LOOPBACK-PROXY"
-    case $want in ''|*[!0-9]*) ;; *) [ "$(pj .proxyPort)" = "$want" ] || echo "PROWLARR-PORT-DRIFT: db :$(pj .proxyPort | tr -cd 0-9), roster :$want" ;; esac
-    [ "$(pj .proxyBypassLocalAddresses)" = true ]  || echo "PROWLARR-LOCAL-VIA-PROXY"
-    [ "$(pj .bindAddress)" = 127.0.0.1 ]           || echo "PROWLARR-NOT-LOOPBACK"
-    [ "$(pj .analyticsEnabled)" = false ]          || echo "PROWLARR-ANALYTICS-ON"
-  fi
-else echo "skipped: no Prowlarr config.xml"; fi
+torrent-stack-check --json   # exit 0 CLEAN, 1 FINDINGS, 2 VACUOUS
 ```
 
-`skipped: no qBittorrent.ini` is VACUOUS, not clean (nothing was read); `skipped: no torrent
-port` is VACUOUS for `PORT-DRIFT` only (the roster did not evaluate, or has no `torrent`
-consumer). No finding line is a pass. Each class is a finding:
+Report only the `findings` (a finding's `class` and `detail`). `status` is `CLEAN`, `FINDINGS` or
+`VACUOUS`; VACUOUS is not clean: nothing was read (no `qBittorrent.ini`), the roster gave no
+torrent port (`PORT-DRIFT` unchecked), or Prowlarr's `config.xml` is absent (Prowlarr unchecked).
+`FINDINGS` outranks `VACUOUS`. No finding line is a pass. Each class is a finding:
 
 | Class | Meaning |
 |---|---|
 | `NO-SOCKS5-PROXY`, `NOT-LOOPBACK-PROXY`, `PORT-DRIFT` | the proxy is not the roster's torrent listener, so traffic leaves outside the lane (or fails) |
-| `BT-`, `MISC-`, `RSS-NOT-PROXIED`, `PEERS-NOT-PROXIED` | that traffic class bypasses the proxy, from the home IP |
+| `BT-NOT-PROXIED`, `MISC-NOT-PROXIED`, `RSS-NOT-PROXIED`, `PEERS-NOT-PROXIED` | that traffic class bypasses the proxy, from the home IP |
 | `LOCAL-DNS` | hostnames resolve locally, leaking the names looked up |
 | `PORT-MAPPING-ON` | UPnP/NAT-PMP asks the home router to open a port (absent defaults to on) |
 | `DHT-ON`, `PEX-ON` | UDP discovery on a lane that cannot carry it: the torrent kind is not `socks5-udp`, or did not evaluate (absent defaults to on) |
@@ -871,7 +811,7 @@ consumer). No finding line is a pass. Each class is a finding:
 | `WEBUI-NOT-LOOPBACK` | qbittorrent-nox's Web UI/API listens beyond loopback (absent defaults to `*`) |
 | `WEBUI-TEMP-PASSWORD` | no Web UI password hash, so qbittorrent-nox logs a temporary password on every start |
 | `PROWLARR-API-DOWN` | Prowlarr's loopback API did not answer with its own key |
-| `PROWLARR-NO-PROXY`, `-NOT-SOCKS5`, `-NOT-LOOPBACK-PROXY`, `-PORT-DRIFT` | Prowlarr's database proxy is not the torrent listener; only the environment layer is left (`modules/home/torrent-stack.nix`) |
+| `PROWLARR-NO-PROXY`, `PROWLARR-NOT-SOCKS5`, `PROWLARR-NOT-LOOPBACK-PROXY`, `PROWLARR-PORT-DRIFT` | Prowlarr's database proxy is not the torrent listener; only the environment layer is left (`modules/home/torrent-stack.nix`) |
 | `PROWLARR-LOCAL-VIA-PROXY` | the call to qbittorrent-nox on 127.0.0.1 goes into the tunnel and fails |
 | `PROWLARR-NOT-LOOPBACK`, `PROWLARR-ANALYTICS-ON` | the UI/API listens beyond loopback, or Prowlarr reports usage home |
 

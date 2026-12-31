@@ -290,7 +290,7 @@ Smaller, single-purpose CLIs:
   inspection-only gateway CLI) and `launchd-doctor.nix` (the launchd runtime health check),
   both in [`modules-darwin.md`](modules-darwin.md); and `macos-drift.nix` (`nix run .#macos-drift`: fleet-doctor
   E23/E24's no-privilege checks, also run by fleet-gauges; its docstring), in the fleet-doctor
-  skill § E22–E24; and `torrent-leak-proof.nix` (the sudo pktap proof, ADR-023 § UDP reopen);
+  skill § E22–E24; and `torrent-leak-proof.nix` (the sudo pktap proof, ADR-023 § UDP reopen); `torrent-stack-check.nix` (E15 as one package, ports baked in);
   and `doctor-report.nix` (the doctors'
   output validator, and `weekly`, a report-only diff of both doctors' latest runs, [`engine.md`](engine.md) § `doctors.nix`;
   the decisions are ADR-013 § 6 and § 13); and `link-hook-types.nix` (the `link-hook-types`

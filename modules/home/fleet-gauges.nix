@@ -85,6 +85,12 @@ let
         prowlarr = "http://127.0.0.1:${toString ts.prowlarrPort}/ping";
         qbittorrent-nox = "http://127.0.0.1:${toString ts.webuiPort}/api/v2/app/version";
       };
+    # The same wrapper `torrent-stack-check` on PATH: E15's verdict, ports and kind baked in.
+    torrentStackCheck =
+      let
+        ts = config.local.torrentStack;
+      in
+      if ts.enable && pkgs.stdenv.hostPlatform.isDarwin then ts.check else null;
     # mail-cloak's listener IS the wg-egress `mail` consumer's (hosts/macos.nix), so its
     # port is the probe's default when the plugin config names none.
     mailCloakDefaultPort = wgConsumers.mail.listener.port or null;

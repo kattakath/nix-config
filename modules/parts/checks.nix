@@ -1800,6 +1800,18 @@ in
             cat "$out"
           '';
 
+          # ---- torrent-stack-check (fleet-doctor E15), run against a fixture ini ----------
+          #
+          # A stub Prowlarr HTTP server on loopback stands in for the real one; the test also
+          # pins its class set to the table in fleet-doctor's SKILL.md. All systems: it is
+          # stdlib Python.
+          torrent-stack-check =
+            pkgs.runCommand "torrent-stack-check" { nativeBuildInputs = [ pkgs.python3 ]; }
+              ''
+                python3 -I ${../../packages/torrent-stack-check-test.py} ${../../packages/torrent-stack-check.py} ${../../.claude/skills/fleet-doctor/SKILL.md} > "$out" || { cat "$out"; exit 1; }
+                cat "$out"
+              '';
+
           # ---- disk-report stays READ-ONLY -------------------------------------------------
           #
           # The tool's promise is that it measures and never frees. This scans every file it

@@ -75,6 +75,8 @@
   # The macos-drift package, run with --json (fleet-doctor E23/E24's no-privilege checks);
   # null = not probed (the flake-check build).
   macosDrift ? null,
+  # The torrent-stack-check package (fleet-doctor E15), run with --json; null = not probed.
+  torrentStackCheck ? null,
 }:
 let
   script = writers.writePython3Bin "fleet-gauges-run" {
@@ -161,6 +163,9 @@ writeShellApplication {
     ${optEnv "MAS" (if masBin == null then null else lib.escapeShellArg masBin)}
     ${optEnv "ACTIVATE" (if activate == null then null else lib.getExe activate)}
     ${optEnv "MACOS_DRIFT" (if macosDrift == null then null else lib.getExe macosDrift)}
+    ${optEnv "TORRENT_STACK_CHECK" (
+      if torrentStackCheck == null then null else lib.getExe torrentStackCheck
+    )}
     exposure_env=()
     ${exposure}
     # shellcheck disable=SC2086 # cfEnv and ghEnv are fixed lists of ENV=item words
