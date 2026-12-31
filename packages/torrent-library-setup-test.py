@@ -198,7 +198,8 @@ def arr_stub(app, key):
                                         "proxyBypassLocalAddresses": False, "analyticsEnabled": True,
                                         "bindAddress": "127.0.0.1"},
                 "/api/v3/config/mediamanagement": {"id": 1, "minimumFreeSpaceWhenImporting": 100,
-                                                   "copyUsingHardlinks": False}},
+                                                   "copyUsingHardlinks": False},
+                "/api/v3/config/importlist": {"id": 1, "listSyncLevel": "logOnly"}},
         coll={"/api/v3/rootfolder": [], "/api/v3/downloadclient": [], "/api/v3/importlist": [],
               "/api/v3/indexer": [],
               "/api/v3/qualityprofile": [{"id": 7, "name": "Malayalam"}]})
@@ -289,6 +290,7 @@ def test_fresh_run_then_second_run_all_ok():
     want = {("radarr", "proxy"), ("sonarr", "proxy"), ("radarr", "mediamanagement"),
             ("radarr", "rootfolder"), ("sonarr", "rootfolder"), ("radarr", "downloadclient"),
             ("sonarr", "downloadclient"), ("radarr", "list-theaters"),
+            ("radarr", "importlist-clean"), ("sonarr", "importlist-clean"),
             ("prowlarr", "application-radarr"), ("prowlarr", "application-sonarr"),
             ("prowlarr", "indexer-tamilmv"), ("jackett", "indexer-tamilmv"), ("sonarr", "indexer-tamilmv"),
             ("qbittorrent", "category-radarr"), ("qbittorrent", "category-sonarr"),

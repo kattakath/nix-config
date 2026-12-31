@@ -48,7 +48,7 @@ CLASSES = frozenset({
     "ARR-API-DOWN", "ARR-NO-PROXY", "ARR-PORT-DRIFT", "ARR-LOCAL-VIA-PROXY",
     "ARR-NOT-LOOPBACK", "ARR-ANALYTICS-ON", "ARR-CLIENT-NOT-LOOPBACK",
     "ARR-REMOVE-COMPLETED-ON", "ARR-POSTIMPORT-CATEGORY", "ARR-CATEGORY-OUTSIDE-SAVEPATH",
-    "LIBRARY-INSIDE-SAVEPATH", "ARR-LIST-NOT-ML",
+    "LIBRARY-INSIDE-SAVEPATH", "ARR-LIST-NOT-ML", "ARR-LIST-CLEAN-ON",
     "JACKETT-NO-PROXY", "JACKETT-UPDATES-ON",
 })
 
@@ -277,6 +277,14 @@ def check_arr(app, port, config_path, lane_port, save_path, qbit, findings, vacu
         for item in (i for i in lists if isinstance(i, dict) and list_enabled(i)):
             if not list_is_malayalam(app, item):  # the implementation, never the list's name
                 need(False, "ARR-LIST-NOT-ML", f"list {item.get('implementation')}")
+
+    # The app's global list clean-up level: anything but "disabled" removes (with its files, or
+    # unmonitors) an item that rotates off a list. A GET only; setup is the writer.
+    sync = fetch_json(port, "/api/v3/config/importlist", key)
+    if not isinstance(sync, dict):
+        findings.append({"class": "ARR-API-DOWN", "detail": f"{app}: config/importlist"})
+    else:
+        need(sync.get("listSyncLevel") == "disabled", "ARR-LIST-CLEAN-ON", "listSyncLevel")
 
 
 def check_jackett(config_path, lane_port, findings, vacuous):

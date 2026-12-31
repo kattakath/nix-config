@@ -283,6 +283,10 @@ def arr_common(ctx, app, client, args, root):
         "analyticsEnabled": False})
     sync_singleton(ctx, client, "/api/v3/config/mediamanagement", "mediamanagement", {
         "minimumFreeSpaceWhenImporting": MIN_FREE_MB, "copyUsingHardlinks": True})
+    # Radarr and Sonarr (v4+) both have the global list clean-up level. An item that rotates
+    # off a list must never be removed, with its files, from the library.
+    sync_singleton(ctx, client, "/api/v3/config/importlist", "importlist-clean",
+                   {"listSyncLevel": "disabled"})
 
     roots = client.call("GET", "/api/v3/rootfolder") or []
     if any(os.path.normpath(r.get("path", "")) == os.path.normpath(root) for r in roots):

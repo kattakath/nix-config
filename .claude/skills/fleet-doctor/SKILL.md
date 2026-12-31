@@ -823,6 +823,7 @@ torrent port (`PORT-DRIFT` unchecked), or Prowlarr's `config.xml` is absent (Pro
 | `ARR-REMOVE-COMPLETED-ON`, `ARR-POSTIMPORT-CATEGORY` | the app would delete a download itself, or retags it into anything but `imported` (the policy retires only that category) |
 | `ARR-CATEGORY-OUTSIDE-SAVEPATH`, `LIBRARY-INSIDE-SAVEPATH` | a download category's save path leaves `savePath`, or a library root lies inside it (`--rem-orphaned` would sweep the library) |
 | `ARR-LIST-NOT-ML` | an enabled import list is not filtered to Malayalam (the detail names the list's implementation, never its name) |
+| `ARR-LIST-CLEAN-ON` | the app's list clean-up (`listSyncLevel`) is not `disabled`: an item that rotates off a list would be removed, with its files, from the library |
 | `JACKETT-NO-PROXY`, `JACKETT-UPDATES-ON` | Jackett's `ServerConfig.json` has no HTTP proxy to the lane (its SOCKS5 bridge fails), or its updater is on |
 
 The remedy is the operator's, in the app (Settings → Connection and BitTorrent), never a hand

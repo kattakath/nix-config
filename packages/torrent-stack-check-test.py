@@ -316,7 +316,8 @@ def fresh_state():
     STATE.clear()
     for app, root in (("radarr", MOVIES), ("sonarr", SERIES)):
         STATE[app] = {"/api/v3/config/host": dict(HOST), "/api/v3/downloadclient": [arr_client(app)],
-                      "/api/v3/rootfolder": [{"path": root}], "/api/v3/importlist": arr_lists(app)}
+                      "/api/v3/rootfolder": [{"path": root}], "/api/v3/importlist": arr_lists(app),
+                      "/api/v3/config/importlist": {"id": 1, "listSyncLevel": "disabled"}}
         SEEN[app].clear()
     STATE["qbit"] = {"/api/v2/torrents/categories": {
         "radarr": {"name": "radarr", "savePath": os.path.join(SAVE, "radarr")},
@@ -438,6 +439,20 @@ def test_list_language_not_ml_is_finding():
     off = [{"enabled": False, "enableAutomaticAdd": False, "implementation": "TraktPopularImport", "fields": []}]
     rc, rep, _ = lib_run(sonarr={"/api/v3/importlist": off})
     check("a disabled list is not judged", rc == 0)
+
+
+def test_list_clean_on_is_finding():
+    for level in ("logOnly", "keepAndUnmonitor", "removeAndKeep", "removeAndDelete"):
+        rc, rep, _ = lib_run(radarr={"/api/v3/config/importlist": {"id": 1, "listSyncLevel": level}})
+        check(f"listSyncLevel {level}: ARR-LIST-CLEAN-ON only, exit 1",
+              rc == 1 and rep["findings"] == [{"class": "ARR-LIST-CLEAN-ON",
+                                               "detail": "radarr: listSyncLevel"}])
+    rc, rep, _ = lib_run(sonarr={"/api/v3/config/importlist": {"id": 1}})
+    check("Sonarr listSyncLevel absent: ARR-LIST-CLEAN-ON (unknown is not disabled)",
+          classes(rep) == {"ARR-LIST-CLEAN-ON"})
+    rc, rep, _ = lib_run(radarr={"/api/v3/config/importlist": None})  # the stub answers 401
+    check("config/importlist unreadable: ARR-API-DOWN, never clean",
+          rc == 1 and classes(rep) == {"ARR-API-DOWN"})
 
 
 def test_jackett_no_proxy_is_finding():
