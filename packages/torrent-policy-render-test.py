@@ -479,7 +479,188 @@ check("run: API down exits 78 and never runs qbit_manage", rc == 78 and calls is
 rc, calls, _ = run([], write("typo2.json", bad), port=dead_port)
 check("run: invalid policy exits 78", rc == 78 and calls is None)
 
+# -- the library apps' health probe (`--probe app=PORT:CONFIG`) --------------------------
+# A stub app answers /api/v3/health (radarr, sonarr) and /api/v1/health (prowlarr); /UI/Login
+# is jackett's reachability target. SECRET_KEY is the fixture API key: it must reach the
+# X-Api-Key header and appear in no output.
+SECRET_KEY = "fixture-fixture-fixture"  # low entropy on purpose: the leak gate scans tests too
+MSG_TEXT = "Movie Title Zeta cannot be imported"
+HEALTH = {"/api/v3/health": [], "/api/v1/health": []}
+SEEN_KEYS = []
+TRUNCATE = [False]
+
+
+class App(BaseHTTPRequestHandler):
+    def do_GET(self):
+        SEEN_KEYS.append((self.path, self.headers.get("X-Api-Key")))
+        if self.path in HEALTH and TRUNCATE[0]:
+            self.send_response(200)
+            self.send_header("Content-Length", "500")  # more than is sent: IncompleteRead
+            self.end_headers()
+            self.wfile.write(b"[")
+            self.close_connection = True
+            return
+        if self.path in HEALTH:
+            body = json.dumps(HEALTH[self.path]).encode()
+            self.send_response(200)
+        elif self.path == "/UI/Login":
+            body = b"login"
+            self.send_response(401)  # any HTTP status counts as reachable
+        else:
+            body = b""
+            self.send_response(404)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *a):
+        pass
+
+
+app = HTTPServer(("127.0.0.1", 0), App)
+threading.Thread(target=app.serve_forever, daemon=True).start()
+APP_PORT = app.server_address[1]
+gone = HTTPServer(("127.0.0.1", 0), App)
+GONE_PORT = gone.server_address[1]
+gone.server_close()
+CFG_XML = os.path.join(TMP, "app-config.xml")
+with open(CFG_XML, "w") as f:
+    f.write(f"<Config><ApiKey>{SECRET_KEY}</ApiKey></Config>")
+NO_KEY_XML = os.path.join(TMP, "nokey.xml")
+with open(NO_KEY_XML, "w") as f:
+    f.write("<Config></Config>")
+
+
+def probe(name, port=APP_PORT, cfg=CFG_XML):
+    return ["--probe", f"{name}={port}:{cfg}"]
+
+
+def probed(args, policy_path=good):
+    rc, calls, out = run(args, policy_path)
+    return rc, calls, out, LAST_ERR
+
+
+ERR_ITEM = [{"source": "ImportMismatch", "type": "error", "message": MSG_TEXT}]
+WARN_ITEM = [{"source": "IndexerStatus", "type": "warning", "message": MSG_TEXT},
+             {"source": "Update", "type": "notice", "message": MSG_TEXT}]
+
+# test_probe_clean_exits_0 (positive control: a parser that fails everything would pass the rest)
+rc, calls, out, err = probed(probe("radarr"))
+check("probe: an empty health list exits 0, with no probe line", rc == 0 and "probe:" not in err and calls is not None)
+check("probe: the key goes in X-Api-Key, on the v3 path for radarr",
+      ("/api/v3/health", SECRET_KEY) in SEEN_KEYS)
+SEEN_KEYS.clear()
+probed(probe("prowlarr"))
+check("probe: prowlarr uses /api/v1/health", [p for p, _ in SEEN_KEYS] == ["/api/v1/health"])
+
+# test_probe_error_item_exits_1
+HEALTH["/api/v3/health"] = ERR_ITEM
+rc, calls, out, err = probed(probe("radarr"))
+check("probe: an error item turns exit 0 into 1", rc == 1 and calls is not None)
+check("probe: names the app, exactly the brief's line",
+      err.splitlines()[-1:] == ["torrent-policy-run: probe: radarr error"])
+# test_probe_prints_no_health_message
+check("probe: the health message text and the key appear in no output",
+      MSG_TEXT not in err + out and SECRET_KEY not in err + out)
+
+# test_probe_warning_only_exits_0
+HEALTH["/api/v3/health"] = WARN_ITEM
+rc, _, _, err = probed(probe("sonarr"))
+check("probe: warnings and notices alone exit 0", rc == 0 and "probe:" not in err)
+
+# test_probe_unreachable_exits_1
+rc, _, out, err = probed(probe("sonarr", port=GONE_PORT))
+check("probe: an app that does not answer exits 1 as unreachable",
+      rc == 1 and err.splitlines()[-1:] == ["torrent-policy-run: probe: sonarr unreachable"])
+rc, _, out, err = probed(probe("radarr", cfg=NO_KEY_XML))
+check("probe: a config.xml without an ApiKey is unreachable, not a crash",
+      rc == 1 and err.splitlines()[-1:] == ["torrent-policy-run: probe: radarr unreachable"])
+rc, _, out, err = probed(probe("radarr", cfg=os.path.join(TMP, "absent.xml")))
+check("probe: a missing config.xml is unreachable", rc == 1 and "probe: radarr unreachable" in err)
+
+# jackett has no health API: any HTTP status on /UI/Login is reachable, a refused connection is not
+SEEN_KEYS.clear()
+rc, _, _, err = probed(["--probe", f"jackett={APP_PORT}:"])
+check("probe: jackett answering 401 on /UI/Login is reachable, and sends no key",
+      rc == 0 and SEEN_KEYS == [("/UI/Login", None)] and "probe:" not in err)
+rc, _, _, err = probed(["--probe", f"jackett={GONE_PORT}:"])
+check("probe: jackett down is unreachable",
+      rc == 1 and err.splitlines()[-1:] == ["torrent-policy-run: probe: jackett unreachable"])
+
+# several apps: one line per failed app, the rest stay quiet
+HEALTH["/api/v3/health"] = ERR_ITEM
+HEALTH["/api/v1/health"] = []
+rc, _, _, err = probed(probe("radarr") + probe("sonarr", port=GONE_PORT) + probe("prowlarr"))
+check("probe: one stderr line per failed app only",
+      rc == 1 and [x for x in err.splitlines() if "probe:" in x]
+      == ["torrent-policy-run: probe: radarr error", "torrent-policy-run: probe: sonarr unreachable"])
+
+# test_probe_runs_when_disabled
+rc, calls, _, err = probed(probe("radarr"), off2)
+check("probe: runs while the policy is enabled:false (skip line, then the probe), qbit_manage not started",
+      rc == 1 and calls is None and "policy disabled; skipped" in err
+      and "torrent-policy-run: probe: radarr error" in err)
+HEALTH["/api/v3/health"] = []
+rc, calls, _, err = probed(probe("radarr"), off2)
+check("probe: disabled and healthy still exits 0 with only the skip line",
+      rc == 0 and calls is None and err == "torrent-policy-run: policy disabled; skipped\n")
+
+# test_probe_skipped_on_dry_run
+HEALTH["/api/v3/health"] = ERR_ITEM
+SEEN_KEYS.clear()
+rc, calls, _, err = probed(["--dry-run"] + probe("radarr"))
+check("probe: skipped under --dry-run (no request, exit stays 0)",
+      rc == 0 and calls is not None and SEEN_KEYS == [] and "probe:" not in err)
+
+# test_probe_does_not_mask_qbm_failure
+with open(RC_FILE, "w") as f:
+    f.write("3")
+rc, _, _, err = probed(probe("radarr"))
+os.unlink(RC_FILE)
+check("probe: a failing qbit_manage keeps its own exit (3), probe line still printed",
+      rc == 3 and "torrent-policy-run: probe: radarr error" in err)
+
+# a response cut off mid-body (an app restarting) is unreachable, never a traceback
+TRUNCATE[0] = True
+rc, _, _, err = probed(probe("radarr"))
+check("probe: a truncated response is unreachable, exit 1",
+      rc == 1 and err.splitlines()[-1:] == ["torrent-policy-run: probe: radarr unreachable"])
+with open(RC_FILE, "w") as f:
+    f.write("3")
+rc, calls, _, err = probed(probe("radarr"))
+os.unlink(RC_FILE)
+check("probe: a truncated response does not mask qbit_manage's exit 3",
+      rc == 3 and calls is not None and "probe: radarr unreachable" in err)
+TRUNCATE[0] = False
+
+# the probe never uses an env proxy, in either case
+HEALTH["/api/v3/health"] = []
+os.environ.update(HTTP_PROXY="http://127.0.0.1:1", http_proxy="http://127.0.0.1:1",
+                  HTTPS_PROXY="http://127.0.0.1:1", https_proxy="http://127.0.0.1:1")
+rc, _, _, err = probed(probe("radarr"))
+for k in ("HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy"):
+    os.environ.pop(k, None)
+check("probe: dead env proxies (upper and lower case) do not break a clean probe",
+      rc == 0 and "probe:" not in err)
+
+# a refusal (78) never started qbit_manage, so nothing is probed
+SEEN_KEYS.clear()
+rc, calls, _, err = probed(probe("radarr"), os.path.join(TMP, "nope.json"))
+check("probe: a refused run stays 78 and probes nothing", rc == 78 and SEEN_KEYS == [])
+
+# malformed --probe is a usage error
+for bad_arg in ("radarr", "radarr=x:cfg", "nope=1:cfg", "radarr=1"):
+    try:
+        with contextlib.redirect_stderr(io.StringIO()):
+            tpr.main_run(["--policy", good, "--webui-port", "1", "--expected-save-path", SAVE,
+                          "--probe", bad_arg])
+        code = None
+    except SystemExit as e:
+        code = e.code
+    check(f"probe: malformed --probe {bad_arg!r} exits 64", code == 64)
+
 srv.shutdown()
+app.shutdown()
 if failures:
     print("\nFAILED: " + ", ".join(failures))
     sys.exit(1)

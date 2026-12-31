@@ -225,7 +225,7 @@ in
           "macos"
           "hourly"
         ];
-        desc = "Hourly torrent-policy (qbit_manage) run from the operator Mac. Silence = the agent did not run; /fail = the run exited non-zero (78 = policy refused).";
+        desc = "Hourly torrent-policy (qbit_manage) run from the operator Mac. Silence = the agent did not run; /fail = the run exited non-zero (78 = policy refused) or a library app (Prowlarr, Radarr, Sonarr, Jackett) was unreachable or reported a health error.";
       };
 
       # WIRED in ANOTHER repo: agentic-jobseek's evidence-discover cloud routine pings

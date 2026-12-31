@@ -21,6 +21,9 @@
   webuiPort,
   savePath,
   logFile,
+  # [{ app; port; config; }]: `--probe` args for the hourly health check (config is relative to
+  # $HOME, "" for jackett); empty = v1 behaviour, no probe.
+  probes ? [ ],
 }:
 let
   script = writers.writePython3Bin "torrent-policy-py" {
@@ -35,6 +38,12 @@ let
       exec ${lib.getExe script} "$@"
     '';
   };
+  probeArgs = lib.concatMapStrings (
+    p:
+    "  --probe ${lib.escapeShellArg "${p.app}=${toString p.port}:"}${
+        lib.optionalString (p.config != "") ''"$HOME/"${lib.escapeShellArg p.config}''
+      } \\\n"
+  ) probes;
   run = writeShellApplication {
     name = "torrent-policy-run";
     text = ''
@@ -44,7 +53,7 @@ let
         --expected-save-path "$HOME/"${lib.escapeShellArg savePath} \
         --qbit-manage ${lib.getExe qbit-manage} \
         --log-file ${lib.escapeShellArg logFile} \
-        "$@"
+        ${probeArgs}"$@"
     '';
   };
 in

@@ -128,6 +128,30 @@ let
   policy = pkgs.callPackage ../../packages/torrent-policy-render.nix {
     inherit (cfg) webuiPort savePath;
     logFile = "${logDir}/qbit-manage.log";
+    # The hourly run also probes the apps' health, only while the library agents are on (v1 is
+    # unchanged otherwise). Prowlarr rides along: it feeds the library. Jackett has no health API.
+    probes = lib.optionals cfg.library.enable [
+      {
+        app = "prowlarr";
+        port = cfg.prowlarrPort;
+        config = "${cfg.prowlarrDataDir}/config.xml";
+      }
+      {
+        app = "radarr";
+        port = cfg.library.radarrPort;
+        config = "${cfg.library.radarrDataDir}/config.xml";
+      }
+      {
+        app = "sonarr";
+        port = cfg.library.sonarrPort;
+        config = "${cfg.library.sonarrDataDir}/config.xml";
+      }
+      {
+        app = "jackett";
+        port = cfg.library.jackettPort;
+        config = "";
+      }
+    ];
   };
 
   # The healthchecks.io slug, bound ONCE (checks.<system>.heartbeat-workflow-parity matches

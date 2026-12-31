@@ -9,7 +9,7 @@ Two entry points in one file (one implementation; the nix wrapper bakes the port
            validator: nix-config owns the schema.
 
   run      --policy PATH --webui-port N --expected-save-path PATH [--dry-run]
-           [--log-file PATH] [--qbit-manage CMD]
+           [--log-file PATH] [--qbit-manage CMD] [--probe APP=PORT:CONFIG ...]
            The ONE way qbit_manage is started. Contract:
              * enabled:false without --dry-run: exit 0, qbit_manage not started, empty stdout,
                and exactly one stderr line, `torrent-policy-run: policy disabled; skipped`
@@ -33,6 +33,16 @@ Two entry points in one file (one implementation; the nix wrapper bakes the port
            and its exit code is returned. Its console log, run summary included, is on
            STDERR (modules/logs.py: a bare logging.StreamHandler()).
            Usage errors exit 64 (EX_USAGE), as in the render entry.
+             * --probe (repeatable; APP is radarr, sonarr, prowlarr or jackett; CONFIG is that
+               app's config.xml, empty for jackett) runs AFTER qbit_manage, also for a skipped
+               enabled:false policy, never under --dry-run and never after a refusal (78).
+               It GETs the app's health on 127.0.0.1 with the key read in-process from CONFIG:
+               radarr and sonarr /api/v3/health, prowlarr /api/v1/health, header X-Api-Key.
+               jackett has no health API, so any HTTP status on /UI/Login counts as reachable.
+               An app that does not answer, or whose health holds a `type == "error"` item,
+               prints one stderr line `torrent-policy-run: probe: APP unreachable|error`
+               (never a message text or key). qbit_manage's non-zero exit is kept; a zero
+               exit becomes 1 on any failed app.
 
 Schema v1 (every key required, unknown keys rejected so a typo can never silently drop a limit):
   {"version": 1, "enabled": bool,
@@ -67,12 +77,15 @@ Python stdlib only; the YAML is JSON (YAML 1.2 accepts it).
 """
 
 import argparse
+import http.client
 import json
 import os
 import subprocess
 import sys
 import tempfile
+import urllib.error
 import urllib.request
+import xml.etree.ElementTree as ET
 
 EXIT_SKIP = 10
 EXIT_USAGE = 64  # EX_USAGE: argparse's own 2 could be read as a qbit_manage exit code
@@ -337,6 +350,57 @@ def check_torrents_inside(port, root, policy_version):
         raise Refused("policy v1 with library torrents present; move the policy file to schema v2")
 
 
+PROBE_HEALTH = {"radarr": "/api/v3/health", "sonarr": "/api/v3/health", "prowlarr": "/api/v1/health"}
+PROBE_APPS = set(PROBE_HEALTH) | {"jackett"}
+
+
+def probe_arg(text):
+    """argparse type for --probe: APP=PORT:CONFIG, parsed so a typo is a usage error (64)."""
+    app, _, rest = text.partition("=")
+    port, _, config = rest.partition(":")
+    if app not in PROBE_APPS or not port.isdigit() or (app != "jackett" and not config):
+        raise argparse.ArgumentTypeError(f"expected APP=PORT:CONFIG with APP in {sorted(PROBE_APPS)}")
+    return app, int(port), config
+
+
+def probe_state(app, port, config):
+    """'ok', 'error' (a health item of type error) or 'unreachable'. Loopback, no env proxy; the
+    key is read from config.xml here and goes only in the X-Api-Key header, never into output."""
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    base = f"http://127.0.0.1:{port}"
+    try:
+        if app == "jackett":
+            try:
+                opener.open(base + "/UI/Login", timeout=10).close()
+            except urllib.error.HTTPError:
+                pass  # an HTTP status of any kind is an answer
+            return "ok"
+        key = (ET.parse(config).getroot().findtext("ApiKey") or "").strip()
+        if not key:
+            return "unreachable"
+        req = urllib.request.Request(base + PROBE_HEALTH[app], headers={"X-Api-Key": key})
+        with opener.open(req, timeout=10) as r:
+            items = json.loads(r.read().decode("utf-8"))
+        if not isinstance(items, list):
+            return "unreachable"
+        bad = any(isinstance(i, dict) and str(i.get("type", "")).lower() == "error" for i in items)
+        return "error" if bad else "ok"
+    except (OSError, http.client.HTTPException, ValueError, ET.ParseError):
+        # HTTPError, URLError, timeouts, a truncated or malformed response, bad JSON/XML
+        return "unreachable"
+
+
+def probe_all(probes, rc):
+    """Print one line per failed app; a zero `rc` becomes 1 on any failure, a non-zero one stays."""
+    failed = False
+    for app, port, config in probes:
+        state = probe_state(app, port, config)
+        if state != "ok":
+            failed = True
+            print(f"torrent-policy-run: probe: {app} {state}", file=sys.stderr)
+    return rc if rc else int(failed)
+
+
 def main_run(argv=None):
     ap = Parser(prog="torrent-policy-run")
     ap.add_argument("--policy", required=True)
@@ -345,12 +409,13 @@ def main_run(argv=None):
     ap.add_argument("--qbit-manage", default="qbit_manage")
     ap.add_argument("--log-file")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--probe", action="append", default=[], type=probe_arg)
     a = ap.parse_args(argv)
     try:
         policy = load_policy(a.policy)  # before the API: a bad policy never reaches qBittorrent
         if not policy["enabled"] and not a.dry_run:
             print(SKIP_LINE, file=sys.stderr)
-            return 0
+            return probe_all(a.probe, 0)
         save_path = default_save_path(a.webui_port)
         check_save_path(save_path)
         if os.path.realpath(save_path) != os.path.realpath(a.expected_save_path):
@@ -374,7 +439,8 @@ def main_run(argv=None):
             cmd.append("--dry-run")
         sys.stdout.flush()
         env = {k: v for k, v in os.environ.items() if k in ENV_KEEP or k.startswith("LC_")}
-        return subprocess.run(cmd, env={**env, **PROXY_ENV}, check=False).returncode
+        rc = subprocess.run(cmd, env={**env, **PROXY_ENV}, check=False).returncode
+    return rc if a.dry_run else probe_all(a.probe, rc)
 
 
 if __name__ == "__main__":
