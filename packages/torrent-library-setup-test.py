@@ -180,6 +180,8 @@ def arr_stub(app, key):
             fld("host", "localhost"), fld("port", 8080), fld("useSsl", False), fld("urlBase", ""),
             fld("username", ""), fld("password", ""), fld(cat, ""), fld(imp, "")]}],
         "/api/v3/importlist": [],
+        "/api/v3/indexer": [{"implementation": "Torznab", "name": "Torznab", "fields": [
+            fld("baseUrl", ""), fld("apiPath", "/api"), fld("apiKey", ""), fld("categories", [])]}],
     }
     if app == "radarr":
         schemas["/api/v3/importlist"] = [{"implementation": "TMDbPopularImport", "name": "TMDb Popular", "fields": [
@@ -198,6 +200,7 @@ def arr_stub(app, key):
                 "/api/v3/config/mediamanagement": {"id": 1, "minimumFreeSpaceWhenImporting": 100,
                                                    "copyUsingHardlinks": False}},
         coll={"/api/v3/rootfolder": [], "/api/v3/downloadclient": [], "/api/v3/importlist": [],
+              "/api/v3/indexer": [],
               "/api/v3/qualityprofile": [{"id": 7, "name": "Malayalam"}]})
 
 
@@ -287,7 +290,7 @@ def test_fresh_run_then_second_run_all_ok():
             ("radarr", "rootfolder"), ("sonarr", "rootfolder"), ("radarr", "downloadclient"),
             ("sonarr", "downloadclient"), ("radarr", "list-theaters"),
             ("prowlarr", "application-radarr"), ("prowlarr", "application-sonarr"),
-            ("prowlarr", "indexer-tamilmv"), ("jackett", "indexer-tamilmv"),
+            ("prowlarr", "indexer-tamilmv"), ("jackett", "indexer-tamilmv"), ("sonarr", "indexer-tamilmv"),
             ("qbittorrent", "category-radarr"), ("qbittorrent", "category-sonarr"),
             ("qbittorrent", "category-imported")}
     check("fresh run sets every managed key", want <= keys_set)
@@ -346,7 +349,8 @@ def test_lists_set_original_language_ml():
     w.sonarr[0].coll["/api/v3/importlist"].append({
         # Like the real one: a Sonarr import list has no `enabled` key (measured 2026-12-31).
         "id": 5, "implementation": "TmdbDiscoverImport", "name": "x",
-        "enableAutomaticAdd": True, "rootFolderPath": "/elsewhere", "qualityProfileId": 1,
+        "enableAutomaticAdd": True, "searchForMissingEpisodes": False,
+        "rootFolderPath": "/elsewhere", "qualityProfileId": 1,
         "shouldMonitor": "future",
         "fields": [fld("originalLanguage", 0), fld("authToken", "********"),
                    fld("voteCountMinimum", None), fld("voteAverageMinimum", None),
@@ -364,6 +368,7 @@ def test_lists_set_original_language_ml():
           rc == 0 and field_value(item, "originalLanguage") == 102 and item["rootFolderPath"] == SERIES
           and item["qualityProfileId"] == 7 and item["shouldMonitor"] == "all"
           and item["enableAutomaticAdd"] is True and field_value(item, "authToken") == "********"
+          and item.get("searchForMissingEpisodes") is True
           and ["need", "sonarr", "tmdb-signin"] not in lines(out))
     w.run("--auto-add", "off")
     check("sonarr list: --auto-add off turns it off",
@@ -437,8 +442,10 @@ def test_client_category_and_postimport():
           and w.qbit[0].cats["imported"]["savePath"] == "")
     check("jackett: tamilmv sitelink set", w.jackett[0].cfg_items[0]["value"] == "https://www.1tamilmv.ch/")
     pa = {a["implementation"]: a for a in w.prowlarr[0].coll["/api/v1/applications"]}
-    check("prowlarr: radarr and sonarr full sync with loopback urls",
-          pa["Radarr"]["syncLevel"] == "fullSync"
+    # Sonarr refuses tamilmv from Prowlarr (its add-time test reads the latest feed, all
+    # movies: measured 2026-12-31), so Prowlarr leaves Sonarr alone and setup adds it directly.
+    check("prowlarr: radarr full sync, sonarr sync disabled, loopback urls",
+          pa["Radarr"]["syncLevel"] == "fullSync" and pa["Sonarr"]["syncLevel"] == "disabled"
           and field_value(pa["Radarr"], "baseUrl") == f"http://127.0.0.1:{w.radarr[1]}"
           and field_value(pa["Sonarr"], "baseUrl") == f"http://127.0.0.1:{w.sonarr[1]}"
           and field_value(pa["Radarr"], "prowlarrUrl") == f"http://127.0.0.1:{w.prowlarr[1]}"
@@ -456,6 +463,14 @@ def test_client_category_and_postimport():
     check("prowlarr: one malayalam tag, on both applications and the tamilmv indexer",
           tid is not None and pa["Radarr"].get("tags") == [tid] and pa["Sonarr"].get("tags") == [tid]
           and ix.get("tags") == [tid])
+    si = w.sonarr[0].coll["/api/v3/indexer"]
+    check("sonarr: one direct Torznab to Jackett's tamilmv on loopback, TV categories",
+          len(si) == 1 and si[0]["implementation"] == "Torznab" and si[0]["name"] == "Jackett tamilmv"
+          and field_value(si[0], "baseUrl") == f"http://127.0.0.1:{w.jackett[1]}/api/v2.0/indexers/tamilmv/results/torznab/"
+          and field_value(si[0], "apiKey") == KEYS["jackett"]
+          and field_value(si[0], "categories") == [5000, 5020, 5040]
+          and si[0].get("enableAutomaticSearch") is True and si[0].get("enableInteractiveSearch") is True)
+    check("radarr: no direct indexer (Prowlarr feeds it)", w.radarr[0].coll["/api/v3/indexer"] == [])
     cmds = [c.get("name") for c in w.prowlarr[0].coll["/api/v1/command"]]
     check("prowlarr: an indexer sync runs after a change", cmds == ["ApplicationIndexerSync"])
 

@@ -343,10 +343,24 @@ def radarr(ctx, args, key):
             required=("filterCriteria.languageCode",))
 
 
-def sonarr(ctx, args, key):
+def sonarr(ctx, args, key, jackett_key):
     c = Client("sonarr", args.sonarr_port, key)
     arr_common(ctx, "sonarr", c, args, args.library_series)
     pid = profile_id(c)
+    # tamilmv straight to Jackett (see prowlarr()). forceSave skips Sonarr's add-time test,
+    # which reads the movie-only latest feed; TV results come from searches (10 for a TV query,
+    # measured 2026-12-31), so the Discover list searches on add (searchForMissingEpisodes).
+    indexers = c.call("GET", "/api/v3/indexer") or []
+    existing_ix = next((i for i in indexers if i.get("name") == INDEXER_NAME
+                        and i.get("implementation") == "Torznab"), None)
+    sync_collection(
+        ctx, c, "/api/v3/indexer", "indexer-tamilmv", existing_ix,
+        None if existing_ix else find_schema(c, "/api/v3/indexer", "Torznab"),
+        {"name": INDEXER_NAME, "enableRss": True, "enableAutomaticSearch": True,
+         "enableInteractiveSearch": True},
+        {"baseUrl": f"http://{LOOPBACK}:{args.jackett_port}"
+                    "/api/v2.0/indexers/tamilmv/results/torznab/",
+         "apiPath": "/api", "apiKey": jackett_key, "categories": [5000, 5020, 5040]})
     lists = c.call("GET", "/api/v3/importlist") or []
     existing = next((i for i in lists if i.get("implementation") == "TmdbDiscoverImport"), None)
     if existing is None:
@@ -357,7 +371,7 @@ def sonarr(ctx, args, key):
         return
     # No `enabled`: Sonarr import lists have no such key (measured 2026-12-31: sending it read
     # `set` on every run); enableAutomaticAdd is the gate.
-    top = {"shouldMonitor": "all",
+    top = {"shouldMonitor": "all", "searchForMissingEpisodes": True,
            "rootFolderPath": args.library_series, "qualityProfileId": pid}
     auto = auto_add_value(args, existing)
     if auto is not None:
@@ -427,9 +441,13 @@ def prowlarr(ctx, args, key, keys, jackett_key):
                          and a.get("name") == impl), None)
         schema = None if existing else find_schema(c, "/api/v1/applications", impl)
         port = getattr(args, f"{app}_port")
+        # Sonarr refuses tamilmv from Prowlarr: its add-time test reads the latest feed, which
+        # is all movies (measured 2026-12-31), so Prowlarr leaves Sonarr alone and sonarr()
+        # adds tamilmv directly. "disabled" also stops a 6-hourly re-add warning.
+        level = "fullSync" if app == "radarr" else "disabled"
         sync_collection(
             ctx, c, "/api/v1/applications", f"application-{app}", existing, schema,
-            {"name": impl, "syncLevel": "fullSync", "tags": tags},
+            {"name": impl, "syncLevel": level, "tags": tags},
             {"prowlarrUrl": f"http://{LOOPBACK}:{args.prowlarr_port}",
              "baseUrl": f"http://{LOOPBACK}:{port}", "apiKey": keys[app]})
 
@@ -502,7 +520,7 @@ def main(argv):
         qbittorrent(ctx, Client("qbittorrent", args.webui_port), args.save_path)
         jackett(ctx, args, jcfg)
         radarr(ctx, args, keys["radarr"])
-        sonarr(ctx, args, keys["sonarr"])
+        sonarr(ctx, args, keys["sonarr"], jcfg["APIKey"])
         prowlarr(ctx, args, keys["prowlarr"], keys, jcfg["APIKey"])
     except Unreachable as e:
         print(f"torrent-library-setup: {e} is unreachable", file=sys.stderr)
