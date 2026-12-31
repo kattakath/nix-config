@@ -262,11 +262,11 @@
     "kattakath-skills": {
       "flake": false,
       "locked": {
-        "lastModified": 1798693083,
-        "narHash": "sha256-dHwYc2W5xgf5zSy4vZXlNPRT64Dy0rbPb0J6fz4YFW8=",
+        "lastModified": 1798695061,
+        "narHash": "sha256-13tbzGp/aQYpS99SHeRI0dRTB6eoIWSfZEWEV8s8IAo=",
         "owner": "kattakath",
         "repo": "skills",
-        "rev": "5733939a59fdb5c03eabb3a140c5448fafcf28fd",
+        "rev": "92d340c3fe82bace93dc9bc8857b7059c5173dd4",
         "type": "github"
       },
       "original": {

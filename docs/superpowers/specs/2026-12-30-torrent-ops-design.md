@@ -280,6 +280,11 @@ url-router (landed 87cbe585…b6fa7f01): magnet/.torrent → /api/v2/torrents/ad
 - **`add` success** (amended 2026-12-30, 1.0.1) means the torrent is listed in
   `/torrents/info` within `qbittorrent.addConfirmSeconds`; only then does the CLI print
   `added <hash>`.
+- Amended 2026-12-31 (1.0.2): the hash the CLI shows is the stable `infohash_v1` when
+  present, because qBittorrent re-keys a hybrid torrent to its truncated v2 id once metadata
+  arrives. Verbs map a v1, v2 or id prefix to the current id. A duplicate `add` prints
+  `already in qBittorrent: <hash>` and exits 0. `list`'s columns stay with the builder
+  (§ Left to the builder).
 
 **Upgrade, uninstall, scope**
 - **Upgrade:** a version assertion on qbit_manage. A nixpkgs bump that changes it
