@@ -848,7 +848,7 @@ def torrent_stack_check():
         fail("torrent-stack:check", e)
 
 
-# The launcher's status dir: wg-egress-run's write_status (modules/features/wg-egress/
+# The launcher's status dir: wg-egress-run's write_status (the nix-egress lego's
 # packages/wg-egress-run.nix) writes $HOME/.local/state/wg-egress/status/<consumer>.
 WG_STATUS_DIR = os.path.join(os.path.expanduser("~"), ".local", "state", "wg-egress", "status")
 
@@ -923,7 +923,7 @@ def wg_and_agenix():
         fail(f"wg-egress:{key}", RuntimeError("no usable status"))
 
 
-# wg-lease's state (modules/features/wg-egress/packages/wg-lease.nix): slots/<i> are the
+# wg-lease's state (the nix-egress lego's packages/wg-lease.nix): slots/<i> are the
 # lock files, holders/<i> is `held|cooling <consumer> <pid> <epoch>`, rejections gets one
 # `<epoch> <consumer>` line per exit 75. All non-secret by construction.
 WG_LEASE_DIR = os.path.join(os.path.expanduser("~"), ".local", "state", "wg-egress")
