@@ -12,9 +12,12 @@ tmdb-signin` when Sonarr has no TMDb Discover list yet (the list needs the opera
 sign-in, so setup never creates it: not an error). Exit 0 done, 1 an API error, 78 an app
 unreachable (checked for all of them before the first write).
 
---auto-add on|off (default off) is the lists' automatic add. The first run leaves it off so
-the operator sees the counts; a re-run with `on` turns it on. Without the flag a re-run
-turns it back off.
+--auto-add on|off is the lists' automatic add. Without it a NEW list is created off (so the
+operator sees the counts first) and an existing list is left as it is; a re-run with `on`
+turns it on, and only a flag changes it again.
+
+A list whose language filter field (Radarr `filterCriteria.languageCode`, Sonarr
+`originalLanguage`) is absent fails closed: exit 1 before any write to that list.
 
 Prints fixed key names only: never an API key, a title or a list name beyond the fixed ones
 setup creates. Keys are read from each app's config.xml (Jackett: ServerConfig.json) in
@@ -160,17 +163,31 @@ def coerce(cur, val):
     return val
 
 
-def apply_item(item, top, fields):
-    """Set `top` keys and `fields` entries on `item`; True when anything changed. A field the
-    item does not carry is skipped (the app version does not know it)."""
+MASK = "********"  # what a Servarr GET shows for a secret field; sent back it means "unchanged"
+ENABLE_KEYS = frozenset({"enabled", "enableAuto", "enableAutomaticAdd"})
+
+
+def apply_item(item, top, fields, create=False, required=()):
+    """Set `top` keys and `fields` entries on `item`; True when anything changed.
+
+    A `required` field the item does not carry raises ApiError before anything is written
+    (the language filters: a list that cannot be filtered must never be enabled). Any other
+    absent field is skipped (the app version does not know it), and so is an absent top-level
+    key on an existing item (it would otherwise read `set` on every run), except the enable
+    keys. A masked secret field counts as equal and is left as GET returned it."""
+    for name in required:
+        if get_field(item, name) is None:
+            raise ApiError(f"list lacks the required {name} field: refusing to set it up")
     changed = False
     for k, v in top.items():
+        if not create and k not in item and k not in ENABLE_KEYS:
+            continue
         if norm(item.get(k)) != norm(v):
             item[k] = v
             changed = True
     for name, v in fields.items():
         fd = get_field(item, name)
-        if fd is None:
+        if fd is None or fd.get("value") == MASK:
             continue
         v = coerce(fd.get("value"), v)
         if norm(fd.get("value")) != norm(v):
@@ -186,10 +203,10 @@ def find_schema(client, path, implementation, **match):
     raise ApiError(f"{client.app}: no {implementation} schema")
 
 
-def sync_collection(ctx, client, path, key, existing, schema, top, fields):
+def sync_collection(ctx, client, path, key, existing, schema, top, fields, required=()):
     """Create (from `schema`) or update (`existing`) one item of a collection."""
     if existing is not None:
-        if apply_item(existing, top, fields):
+        if apply_item(existing, top, fields, required=required):
             ctx.apply(client.app, key, lambda: client.call(
                 "PUT", f"{path}/{existing['id']}?forceSave=true", existing))
         else:
@@ -197,7 +214,7 @@ def sync_collection(ctx, client, path, key, existing, schema, top, fields):
         return
     item = json.loads(json.dumps(schema))
     item.pop("id", None)
-    apply_item(item, top, fields)
+    apply_item(item, top, fields, create=True, required=required)
     ctx.apply(client.app, key, lambda: client.call("POST", f"{path}?forceSave=true", item))
 
 
@@ -281,6 +298,14 @@ def profile_id(client):
     raise ApiError(f"{client.app}: quality profile {PROFILE} is missing (run torrent-library-sync)")
 
 
+def auto_add_value(args, existing):
+    """The list's automatic-add setting: the flag when given, else off for a NEW list and
+    untouched (None) for an existing one, so a re-run never flips it."""
+    if args.auto_add is not None:
+        return args.auto_add == "on"
+    return False if existing is None else None
+
+
 def radarr(ctx, args, key):
     c = Client("radarr", args.radarr_port, key)
     arr_common(ctx, "radarr", c, args, args.library_movies)
@@ -293,16 +318,22 @@ def radarr(ctx, args, key):
         if existing is None and schema is None:
             schema = find_schema(c, "/api/v3/importlist", "TMDbPopularImport")
         tmpl = existing if existing is not None else schema
+        top = {"name": name, "enabled": True,
+               "searchOnAdd": True, "monitor": "movieOnly", "minimumAvailability": "released",
+               "rootFolderPath": args.library_movies, "qualityProfileId": pid}
+        auto = auto_add_value(args, existing)
+        if auto is not None:
+            top["enableAuto"] = auto
+        # The language filter is the safety key: a list without it fails closed (exit 1)
+        # before any write to that list.
         sync_collection(
-            ctx, c, "/api/v3/importlist", f"list-{word}", existing, schema,
-            {"name": name, "enabled": True, "enableAuto": args.auto_add == "on",
-             "searchOnAdd": True, "monitor": "movieOnly", "minimumAvailability": "released",
-             "rootFolderPath": args.library_movies, "qualityProfileId": pid},
+            ctx, c, "/api/v3/importlist", f"list-{word}", existing, schema, top,
             {"tMDbListType": select_value(tmpl, "tMDbListType", word),
              "filterCriteria.languageCode": 27,
              # New Malayalam releases have few votes: the floor is as low as it goes, and the
              # operator sees the counts before automatic add turns on.
-             "filterCriteria.minVoteAverage": "0", "filterCriteria.minVotes": "1"})
+             "filterCriteria.minVoteAverage": "0", "filterCriteria.minVotes": "1"},
+            required=("filterCriteria.languageCode",))
 
 
 def sonarr(ctx, args, key):
@@ -317,21 +348,29 @@ def sonarr(ctx, args, key):
         # GET returned it, which Servarr reads as unchanged.
         print("need sonarr tmdb-signin", flush=True)
         return
-    top = {"enabled": True, "enableAutomaticAdd": args.auto_add == "on",
+    top = {"enabled": True, "shouldMonitor": "all",
            "rootFolderPath": args.library_series, "qualityProfileId": pid}
-    if "shouldMonitor" in existing:
-        top["shouldMonitor"] = "all"
+    auto = auto_add_value(args, existing)
+    if auto is not None:
+        top["enableAutomaticAdd"] = auto
+    # The ~60-day air-date window is not set here: its field name is not one this tool can
+    # rely on, so the operator sets it in Sonarr's UI when signing in to TMDb (ruling R9).
     sync_collection(ctx, c, "/api/v3/importlist", "list-discover", existing, None, top,
-                    {"originalLanguage": 102, "voteCountMinimum": 1, "voteAverageMinimum": 0})
+                    {"originalLanguage": 102, "voteCountMinimum": 1, "voteAverageMinimum": 0},
+                    required=("originalLanguage",))
 
 
-def jackett(ctx, args, cfg):
-    """Verify the server proxy on disk (never set over the API), then add `tamilmv`."""
+def verify_jackett_proxy(args, cfg):
+    """Jackett's server proxy is read from disk and never set over the API (ruling R7)."""
     ptype = cfg.get("ProxyType")
     if (isinstance(ptype, bool) or ptype != 0 or cfg.get("ProxyUrl") != LOOPBACK
             or str(cfg.get("ProxyPort")) != str(args.lane_port)):
         raise ApiError("jackett: server proxy is not ProxyType 0 on the lane "
                        "(ProxyType, ProxyUrl, ProxyPort)")
+
+
+def jackett(ctx, args, cfg):
+    """Add `tamilmv`. The server proxy was verified in the preflight (verify_jackett_proxy)."""
     ctx.ok("jackett", "server-proxy")
     c = Client("jackett", args.jackett_port, cookies=True)
     c.call("GET", "/UI/Dashboard", expect_json=False)  # the cookie session; no admin password
@@ -352,6 +391,13 @@ def jackett(ctx, args, cfg):
 
 
 def prowlarr(ctx, args, key, keys, jackett_key):
+    """Radarr and Sonarr as applications, and the Jackett Torznab indexer.
+
+    An application is matched by its fixed name, which is its implementation name ("Radarr",
+    "Sonarr"); one renamed by hand is not found and would be created again. The apiKey is
+    always part of the desired state: a masked GET value counts as equal (Servarr reads the
+    mask as unchanged), so it is written on create and refreshed by a PUT only when a GET
+    shows a different key."""
     c = Client("prowlarr", args.prowlarr_port, key)
     apps = c.call("GET", "/api/v1/applications") or []
     for impl, app in PROWLARR_APPS:
@@ -359,14 +405,11 @@ def prowlarr(ctx, args, key, keys, jackett_key):
                          and a.get("name") == impl), None)
         schema = None if existing else find_schema(c, "/api/v1/applications", impl)
         port = getattr(args, f"{app}_port")
-        # apiKey is masked in a GET (Servarr reads the mask as unchanged), so it is only ever
-        # written when the application is created.
         sync_collection(
             ctx, c, "/api/v1/applications", f"application-{app}", existing, schema,
             {"name": impl, "syncLevel": "fullSync"},
             {"prowlarrUrl": f"http://{LOOPBACK}:{args.prowlarr_port}",
-             "baseUrl": f"http://{LOOPBACK}:{port}",
-             **({} if existing else {"apiKey": keys[app]})})
+             "baseUrl": f"http://{LOOPBACK}:{port}", "apiKey": keys[app]})
 
     indexers = c.call("GET", "/api/v1/indexer") or []
     existing = next((i for i in indexers if i.get("name") == INDEXER_NAME), None)
@@ -389,14 +432,15 @@ def prowlarr(ctx, args, key, keys, jackett_key):
         ctx, c, "/api/v1/indexer", "indexer-tamilmv", existing, schema, top,
         {"baseUrl": f"http://{LOOPBACK}:{args.jackett_port}"
                     "/api/v2.0/indexers/tamilmv/results/torznab/",
-         **({} if existing else {"apiKey": jackett_key})})
+         "apiKey": jackett_key})
 
 
 def main(argv):
     ap = Parser(prog="torrent-library-setup", description=__doc__.split("\n")[0])
     ap.add_argument("--dry-run", action="store_true", help="read only: no write of any kind")
-    ap.add_argument("--auto-add", choices=("on", "off"), default="off",
-                    help="the lists' automatic add (default off)")
+    ap.add_argument("--auto-add", choices=("on", "off"), default=None,
+                    help="the lists' automatic add; without it a new list is created off and "
+                    "an existing one is left as it is")
     ap.add_argument("--lane-port", type=int, required=True)
     ap.add_argument("--webui-port", type=int, required=True)
     ap.add_argument("--save-path", required=True, help="qBittorrent's absolute default save path")
@@ -423,6 +467,7 @@ def main(argv):
                                 ("prowlarr", args.prowlarr_port, "/api/v1/system/status"),
                                 ("jackett", args.jackett_port, "/UI/Dashboard")):
             Client(app, port, keys.get(app)).call("GET", path, expect_json=False)
+        verify_jackett_proxy(args, jcfg)  # still before the first write, qBittorrent's included
 
         ctx = Ctx(args.dry_run)
         qbittorrent(ctx, Client("qbittorrent", args.webui_port), args.save_path)

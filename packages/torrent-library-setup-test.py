@@ -102,11 +102,17 @@ class Stub(BaseHTTPRequestHandler):
             if path.endswith("/schema"):
                 return self._send(200, self.schemas.get(path[:-len("/schema")], []))
             if path in self.coll:
-                return self._send(200, self.coll[path])
+                items = json.loads(json.dumps(self.coll[path]))
+                for it in items:  # a Servarr GET masks its secret fields
+                    for fd in it.get("fields") or []:
+                        if fd.get("name") in self.mask:
+                            fd["value"] = "********"
+                return self._send(200, items)
             return self._send(404, {})
         body = json.loads(raw) if raw else None
         if method == "POST" and path in self.coll:
-            body["id"] = self.next_id = self.next_id + 1
+            type(self).next_id += 1  # per-server counter: an instance attribute would repeat ids
+            body["id"] = self.next_id
             self.coll[path].append(body)
             return self._send(201, body)
         if method == "PUT":
@@ -147,6 +153,7 @@ class Stub(BaseHTTPRequestHandler):
 def make_stub(key=None, cookie=False, **attrs):
     cls = type("S", (Stub,), {"key": key, "cookie_required": cookie, "log": [], "next_id": 100,
                               "coll": {}, "single": {}, "schemas": {}, "cats": {}, "added": [],
+                              "mask": (),
                               "cfg_items": [], **attrs})
     srv = HTTPServer((LOOPBACK := "127.0.0.1", 0), cls)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -170,7 +177,7 @@ def arr_stub(app, key):
             fld("filterCriteria.languageCode", -1), fld("filterCriteria.minVoteAverage", "5"),
             fld("filterCriteria.minVotes", "10")]}]
     return make_stub(
-        key=key, schemas=schemas,
+        key=key, schemas=schemas, mask=("password", "authToken"),
         single={"/api/v3/config/host": {"id": 1, "proxyEnabled": False, "proxyType": "http",
                                         "proxyHostname": "", "proxyPort": 8080,
                                         "proxyBypassLocalAddresses": False, "analyticsEnabled": True,
@@ -308,10 +315,18 @@ def test_lists_set_original_language_ml():
               for i in lists))
     check("radarr lists: In Theaters and Upcoming, picked by option name",
           sorted(field_value(i, "tMDbListType") for i in lists) == [1, 3])
-    check("auto-add defaults off", all(i["enableAuto"] is False for i in lists))
+    check("new lists are created with auto-add off", all(i["enableAuto"] is False for i in lists))
     w.run("--auto-add", "on")
     check("--auto-add on turns every radarr list's enableAuto on",
           all(i["enableAuto"] is True for i in w.radarr[0].coll["/api/v3/importlist"]))
+    w.clear_logs()
+    rc, out, err = w.run()
+    check("a re-run without the flag preserves enableAuto: true, zero writes",
+          rc == 0 and w.writes() == []
+          and all(i["enableAuto"] is True for i in w.radarr[0].coll["/api/v3/importlist"]))
+    w.run("--auto-add", "off")
+    check("--auto-add off turns it off again",
+          all(i["enableAuto"] is False for i in w.radarr[0].coll["/api/v3/importlist"]))
 
     # Sonarr: an existing Discover list is enforced and its masked token is sent back as read.
     w.sonarr[0].coll["/api/v3/importlist"].append({
@@ -321,12 +336,57 @@ def test_lists_set_original_language_ml():
         "fields": [fld("originalLanguage", 0), fld("authToken", "********")]})
     rc, out, err = w.run()
     item = w.sonarr[0].coll["/api/v3/importlist"][0]
-    check("sonarr list: language 102, root, profile, monitor all, auto-add per flag, token as read",
+    check("sonarr list: language 102, root, profile, monitor all, auto-add left as it was, token as read",
           rc == 0 and field_value(item, "originalLanguage") == 102 and item["rootFolderPath"] == SERIES
           and item["qualityProfileId"] == 7 and item["shouldMonitor"] == "all"
-          and item["enableAutomaticAdd"] is False and field_value(item, "authToken") == "********"
+          and item["enableAutomaticAdd"] is True and field_value(item, "authToken") == "********"
           and ["need", "sonarr", "tmdb-signin"] not in lines(out))
+    w.run("--auto-add", "off")
+    check("sonarr list: --auto-add off turns it off",
+          w.sonarr[0].coll["/api/v3/importlist"][0]["enableAutomaticAdd"] is False)
     return w
+
+
+def test_missing_language_filter_fails_closed():
+    # Radarr: the schema has no languageCode field. Exit 1, nothing written to the lists.
+    w = World()
+    sch = w.radarr[0].schemas["/api/v3/importlist"][0]
+    sch["fields"] = [f for f in sch["fields"] if f["name"] != "filterCriteria.languageCode"]
+    rc, out, err = w.run()
+    check("radarr list without languageCode: exit 1, no POST/PUT to the lists",
+          rc == 1 and "languageCode" in err
+          and not [1 for m, p in w.radarr[0].log if m != "GET" and p.startswith("/api/v3/importlist")]
+          and w.radarr[0].coll["/api/v3/importlist"] == [])
+    # The same on an existing enabled list: it is never PUT.
+    w = World()
+    w.run()
+    lst = w.radarr[0].coll["/api/v3/importlist"][0]
+    lst["fields"] = [f for f in lst["fields"] if f["name"] != "filterCriteria.languageCode"]
+    lst["enableAuto"] = False
+    w.clear_logs()
+    rc, out, err = w.run("--auto-add", "on")
+    check("existing radarr list without languageCode: exit 1, never PUT, auto-add not turned on",
+          rc == 1 and not [1 for m, p in w.radarr[0].log if m != "GET" and p.startswith("/api/v3/importlist")]
+          and lst["enableAuto"] is False)
+    # Sonarr: an existing Discover list without originalLanguage.
+    w = World()
+    w.sonarr[0].coll["/api/v3/importlist"].append({
+        "id": 5, "implementation": "TmdbDiscoverImport", "name": "x", "enabled": False,
+        "enableAutomaticAdd": False, "fields": [fld("authToken", "********")]})
+    rc, out, err = w.run("--auto-add", "on")
+    item = w.sonarr[0].coll["/api/v3/importlist"][0]
+    check("sonarr list without originalLanguage: exit 1, never PUT, still disabled",
+          rc == 1 and not [1 for m, p in w.sonarr[0].log if m != "GET" and p.startswith("/api/v3/importlist")]
+          and item["enabled"] is False and item["enableAutomaticAdd"] is False)
+
+
+def test_masked_secret_fields_are_not_changes():
+    w = World()
+    w.run()
+    w.clear_logs()
+    rc, out, err = w.run()
+    check("masked password/apiKey on GET: the second run is all ok, zero writes",
+          rc == 0 and w.writes() == [] and all(ln[0] in ("ok", "need") for ln in lines(out)))
 
 
 def test_client_category_and_postimport():
@@ -414,18 +474,20 @@ def test_api_errors_exit_1():
     w = World()
     w.write_jackett({"ProxyPort": LANE + 1})
     rc, out, err = w.run()
-    check("jackett server proxy off the lane: exit 1, one line, nothing written for the apps",
-          rc == 1 and len(err.strip().splitlines()) == 1 and not w.radarr[0].log == [] and
-          not [m for m, _ in w.radarr[0].log if m != "GET"])
+    check("jackett server proxy off the lane: exit 1, one line, zero writes to every stub",
+          rc == 1 and len(err.strip().splitlines()) == 1 and w.writes() == [] and out == ""
+          and w.qbit[0].cats == {})
     w = World()
     w.radarr[0].key = "other"
     rc, out, err = w.run()
-    check("a 401 is an API error (exit 1), not a crash", rc in (1, 78))
+    check("a 401 is an API error: exit 1 exactly", rc == 1)
 
 
 test_fresh_run_then_second_run_all_ok()
 test_dry_run_makes_no_put()
 test_lists_set_original_language_ml()
+test_missing_language_filter_fails_closed()
+test_masked_secret_fields_are_not_changes()
 test_client_category_and_postimport()
 test_key_never_printed()
 test_unreachable_app_exit_78()

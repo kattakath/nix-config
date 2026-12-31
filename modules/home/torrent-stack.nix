@@ -363,7 +363,8 @@ let
       {
         name = "trash-local";
         type = "trash-guides";
-        path = "${trash-guides}";
+        # Guarded so a missing input reaches the library assertion's message, not a coercion error.
+        path = lib.optionalString (trash-guides != null) "${trash-guides}";
         replace_default = true;
       }
       {

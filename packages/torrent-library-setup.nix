@@ -76,6 +76,8 @@ let
     text = ''
       # The key is read from the app's own file and exported to the exec'd recyclarr only.
       apikey() {
+        # A missing file must reach the exit-78 message below, not abort under errexit.
+        [ -r "$1" ] || return 0
         sed -n 's:.*<ApiKey>\(.*\)</ApiKey>.*:\1:p' "$1" 2> /dev/null | head -n 1
       }
       RADARR_API_KEY=$(apikey ${home "${radarrDataDir}/config.xml"})
