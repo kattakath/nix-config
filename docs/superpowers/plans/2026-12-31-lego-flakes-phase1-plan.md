@@ -566,6 +566,15 @@ follows by `ci-land`.
   Anthropic's validate-plugins action at skills' pins in its own `plugin-validate` job, which `gate`
   needs. The pin bump landed alone and drv-identical; the glue landed after it. The plugin's narrowed
   test PATHs take `MAIL_CLOAK_TEST_SYSPATH`, so the suites run in the Linux sandbox.
+
+  As executed at G3a (2026-12-31): `activate` warned `claude plugin install failed for:
+  mail-cloak@nix-egress`, because `claudeCodePluginInstall` sorted before `claudeCodePlugins`
+  (the `marketplace add`); `@kattakath` was already forced off, so no mail gate ran until the
+  HAND FIX: `claude plugin install mail-cloak@nix-egress`. Fixed in its own commit before T11
+  Step 5 (totp@nix-secrets is the next new store-path marketplace):
+  `claudeCodePluginInstall` is `entryBetween [ claudeCodeSettingsReassert ] [ … claudeCodePlugins ]`,
+  gated by `checks.claude-plugin-install-order`, which failed first on the old order. T11 needs
+  no hand install.
 - [ ] **Step 3 (G3a):** O merges T3's PR (first G3a only). NH runs `git -C <main> merge --ff-only origin/main`, then `activate` (sudo prompt to O).
 - [ ] **Step 4 (G3a):** `torrent-leak-proof --seconds 60 -- <a torrent-ops search>`, run by NH; the script runs sudo for tcpdump itself. Expected: exit 0 CLEAN.
 - [ ] **Step 5 (G3a), the inert probe in a fresh session:**

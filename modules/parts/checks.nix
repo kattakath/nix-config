@@ -455,6 +455,35 @@ in
           # It reads the REAL macos config, not a fixture (a fixture would prove
           # nothing about the host); eval-only, so it runs on every system. The
           # loader's marker is DERIVED from `loaderRelPath`, so it cannot go stale.
+          # ---- claude-plugin-install-order: add the marketplace, THEN install --------------
+          #
+          # claudeCodePluginInstall must sort after claudeCodePlugins (`marketplace add` of
+          # every store-path marketplace) and before claudeCodeSettingsReassert (which
+          # re-applies the Nix floor after install writes settings.json). 2026-12-31 G3a:
+          # it sorted before the add, so a NEW marketplace's plugin failed to install on its
+          # first activation while the old copy was already forced off. Reads the REAL macos
+          # DAG through home-manager's own topoSort; eval-only, so it runs on every system.
+          claude-plugin-install-order =
+            let
+              hm = config.flake.darwinConfigurations.macos.config.home-manager.users.${loginName};
+              sorted = inputs.home-manager.lib.hm.dag.topoSort hm.home.activation;
+              names = map (e: e.name) (sorted.result or (throw "home.activation has a cycle"));
+              pos = n: lib.lists.findFirstIndex (x: x == n) (throw "${n} is not in home.activation") names;
+              claudeOrder = lib.filter (n: lib.hasPrefix "claudeCode" n) names;
+              ok =
+                pos "claudeCodeMarketplaceRepoint" < pos "claudeCodePluginInstall"
+                && pos "claudeCodePlugins" < pos "claudeCodePluginInstall"
+                && pos "claudeCodePluginInstall" < pos "claudeCodeSettingsReassert";
+            in
+            pkgs.runCommandLocal "claude-plugin-install-order" { } ''
+              if [ ${lib.boolToString ok} != true ]; then
+                echo "FAIL: claudeCodePluginInstall must follow claudeCodeMarketplaceRepoint and claudeCodePlugins and precede claudeCodeSettingsReassert"
+                echo "actual order: ${lib.concatStringsSep " -> " claudeOrder}"
+                exit 1
+              fi
+              touch "$out"
+            '';
+
           bedrock-gate-after-loader =
             let
               hm = config.flake.darwinConfigurations.macos.config.home-manager.users.${loginName};

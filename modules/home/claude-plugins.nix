@@ -436,8 +436,15 @@ in
     # Idempotent (an installed id is skipped). Never uninstalls, never touches an id Nix
     # does not declare (UI toggles stay the UI's). A failure warns in ONE line and never
     # fails activation.
+    # AFTER claudeCodePlugins: a store-path marketplace declared for the first time is
+    # only known once its `marketplace add` ran, so installing before it fails (G3a,
+    # 2026-12-31: mail-cloak@nix-egress). BEFORE claudeCodeSettingsReassert: install
+    # writes settings.json, and the reassert re-applies the Nix floor over it.
+    # Gated by checks.claude-plugin-install-order.
     home.activation.claudeCodePluginInstall =
-      lib.hm.dag.entryAfter [ "linkGeneration" "claudeCodeMarketplaceRepoint" ]
+      lib.hm.dag.entryBetween
+        [ "claudeCodeSettingsReassert" ]
+        [ "linkGeneration" "claudeCodeMarketplaceRepoint" "claudeCodePlugins" ]
         ''
           export PATH="${pkgs.git}/bin:$PATH"
           claude="${lib.getExe config.local.claudeProfiles.package}"
