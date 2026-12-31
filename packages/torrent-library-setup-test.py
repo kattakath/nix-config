@@ -49,6 +49,10 @@ def fld(name, value, **extra):
     return {"name": name, "value": value, **extra}
 
 
+def body_location(path):
+    return "/UI/Dashboard" if path.startswith("/UI/Login") else "/UI/Login?ReturnUrl=%2FUI%2FDashboard"
+
+
 class Stub(BaseHTTPRequestHandler):
     """Generic servarr-shaped store. Class attributes are set per server by make_stub."""
 
@@ -57,8 +61,10 @@ class Stub(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(raw)))
-        if self.path.startswith("/UI/Dashboard"):
+        if self.path.startswith("/UI/Login"):
             self.send_header("Set-Cookie", "Jackett=session; Path=/")
+        if code == 302:
+            self.send_header("Location", body_location(self.path))
         self.end_headers()
         self.wfile.write(raw)
 
@@ -77,8 +83,15 @@ class Stub(BaseHTTPRequestHandler):
         raw = self._body()
         path = self.path.split("?")[0]
         self.log.append((method, path))
+        # Real Jackett (no admin password): without the session cookie the Dashboard redirects
+        # to /UI/Login, which sets the cookie and redirects back; a client without a cookie jar
+        # never gets past it (measured live 2026-12-31: HTTP 400 at the end of the loop).
         if path == "/UI/Dashboard":
+            if self.cookie_required and "Jackett=session" not in (self.headers.get("Cookie") or ""):
+                return self._send(302, b"")
             return self._send(200, b"<html></html>", "text/html")
+        if path == "/UI/Login":
+            return self._send(302, b"")
         if path == "/api/v2/app/version":
             return self._send(200, b"v5", "text/plain")
         if not self._auth():

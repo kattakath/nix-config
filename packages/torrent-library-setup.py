@@ -466,7 +466,9 @@ def main(argv):
                                 ("sonarr", args.sonarr_port, "/api/v3/system/status"),
                                 ("prowlarr", args.prowlarr_port, "/api/v1/system/status"),
                                 ("jackett", args.jackett_port, "/UI/Dashboard")):
-            Client(app, port, keys.get(app)).call("GET", path, expect_json=False)
+            # Jackett's passwordless login is a cookie round trip (Dashboard -> Login -> back).
+            Client(app, port, keys.get(app), cookies=app == "jackett").call(
+                "GET", path, expect_json=False)
         verify_jackett_proxy(args, jcfg)  # still before the first write, qBittorrent's included
 
         ctx = Ctx(args.dry_run)
