@@ -119,8 +119,10 @@ let
     runtimeInputs = [ pkgs.runitor ];
     text = ''
       # The ping key arrives only through `secret exec`'s environment, never argv.
+      # -no-output-in-ping: qbit_manage's output names torrents, which must not leave the
+      # Mac; launchd's log (torrent-policy.log) keeps it.
       exec ${config.home.profileDirectory}/bin/secret exec PING_KEY=${items.healthchecksPingKey} -- \
-        runitor -slug "${slug}" -on-nonzero-exit fail -- ${lib.getExe' policy "torrent-policy-run"} "$@"
+        runitor -slug "${slug}" -on-nonzero-exit fail -no-output-in-ping -- ${lib.getExe' policy "torrent-policy-run"} "$@"
     '';
   };
 

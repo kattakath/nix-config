@@ -169,7 +169,7 @@ mandatory `grace`; the render refuses both/neither, a bad slug, or more than the
 - **Alert channels:** empty `fleet.heartbeatChannels` (the default) means the project's email
   integration, found by a guarded data lookup that fails the plan if it is missing; set the
   option only to override with explicit UUIDs.
-- **Retired 2026-12-31:** the `dnssec-ds` check and its `dnssec-ds-probe` Worker, to free a slot for `torrent-policy` (free plan: 20). Git history holds both for a restore, e.g. if the free open-source Business plan is granted.
+- **Retired 2026-12-30:** the `dnssec-ds` check and its `dnssec-ds-probe` Worker, to free a slot for `torrent-policy` (free plan: 20). Git history holds both for a restore, e.g. if the free open-source Business plan is granted.
 - **Every check is wired.** Each entry's `WIRED:` comment in `modules/parts/heartbeats.nix`
   names its pinger; the CI ones are [`ci.md`](ci.md)'s **Heartbeats** bullet, and the in-repo pingers are
   gated by `checks.<system>.heartbeat-workflow-parity`, which also fails on a scheduled macos
