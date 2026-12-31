@@ -43,7 +43,9 @@ PROFILE = "Malayalam"  # the quality profile Recyclarr's config creates (torrent
 IMPORTED = "imported"
 MIN_FREE_MB = 51200  # 50 GB
 TAMILMV_SITELINK = "https://www.1tamilmv.ch/"
-MOVIE_LISTS = (("Malayalam In Theaters", "theaters"), ("Malayalam Upcoming", "upcoming"))
+# In Theaters only: an Upcoming list needs minVotes >= 1 (Radarr's validator) and unreleased
+# films have no votes, so it offered nothing (measured 2026-12-31; operator removed it).
+MOVIE_LISTS = (("Malayalam In Theaters", "theaters"),)
 CLIENT_NAME = "qBittorrent"
 PROWLARR_APPS = (("Radarr", "radarr"), ("Sonarr", "sonarr"))
 INDEXER_NAME = "Jackett tamilmv"
@@ -331,11 +333,8 @@ def radarr(ctx, args, key):
             {"tMDbListType": select_value(tmpl, "tMDbListType", word),
              "filterCriteria.languageCode": 27,
              # New Malayalam releases have few votes: the floor is as low as it goes, and the
-             # operator sees the counts before automatic add turns on. An unreleased film has
-             # none, so Upcoming takes 0 (with 1 it offered nothing, measured 2026-12-31);
-             # minimumAvailability "released" still holds its grab until release.
-             "filterCriteria.minVoteAverage": "0",
-             "filterCriteria.minVotes": "0" if word == "upcoming" else "1"},
+             # operator sees the counts before automatic add turns on.
+             "filterCriteria.minVoteAverage": "0", "filterCriteria.minVotes": "1"},
             required=("filterCriteria.languageCode",))
 
 

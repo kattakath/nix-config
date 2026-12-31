@@ -284,7 +284,7 @@ def test_fresh_run_then_second_run_all_ok():
     keys_set = {(ln[1], ln[2]) for ln in lines(out) if ln[0] == "set"}
     want = {("radarr", "proxy"), ("sonarr", "proxy"), ("radarr", "mediamanagement"),
             ("radarr", "rootfolder"), ("sonarr", "rootfolder"), ("radarr", "downloadclient"),
-            ("sonarr", "downloadclient"), ("radarr", "list-theaters"), ("radarr", "list-upcoming"),
+            ("sonarr", "downloadclient"), ("radarr", "list-theaters"),
             ("prowlarr", "application-radarr"), ("prowlarr", "application-sonarr"),
             ("prowlarr", "indexer-tamilmv"), ("jackett", "indexer-tamilmv"),
             ("qbittorrent", "category-radarr"), ("qbittorrent", "category-sonarr"),
@@ -318,19 +318,16 @@ def test_lists_set_original_language_ml():
     w = World()
     w.run()
     lists = w.radarr[0].coll["/api/v3/importlist"]
-    check("radarr: two TMDb lists", len(lists) == 2)
+    check("radarr: one TMDb list", len(lists) == 1)
     check("radarr lists: language 27 (Malayalam), vote floor min, released, quality profile",
           all(field_value(i, "filterCriteria.languageCode") == 27
               and field_value(i, "filterCriteria.minVoteAverage") == "0"
               and i["minimumAvailability"] == "released" and i["qualityProfileId"] == 7
               and i["rootFolderPath"] == MOVIES and i["implementation"] == "TMDbPopularImport"
               for i in lists))
-    # An unreleased film has no votes yet: Upcoming takes none, In Theaters needs one.
-    check("radarr lists: Upcoming minVotes 0, In Theaters minVotes 1",
-          {i["name"]: field_value(i, "filterCriteria.minVotes") for i in lists}
-          == {"Malayalam In Theaters": "1", "Malayalam Upcoming": "0"})
-    check("radarr lists: In Theaters and Upcoming, picked by option name",
-          sorted(field_value(i, "tMDbListType") for i in lists) == [1, 3])
+    check("radarr list: In Theaters, minVotes 1 (Radarr's floor), picked by option name",
+          [(i["name"], field_value(i, "filterCriteria.minVotes"), field_value(i, "tMDbListType"))
+           for i in lists] == [("Malayalam In Theaters", "1", 1)])
     check("new lists are created with auto-add off", all(i["enableAuto"] is False for i in lists))
     w.run("--auto-add", "on")
     check("--auto-add on turns every radarr list's enableAuto on",
