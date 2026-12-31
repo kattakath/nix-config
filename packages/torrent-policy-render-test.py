@@ -161,7 +161,8 @@ def mut(f):
     return run_render(write("m.json", p))[0]
 
 
-check("version 2 exits 78", mut(lambda p: p.update(version=2)) == 78)
+check("version 3 exits 78", mut(lambda p: p.update(version=3)) == 78)
+check("version 2 without categories exits 78", mut(lambda p: p.update(version=2)) == 78)
 check("missing key exits 78", mut(lambda p: p.pop("orphanMinAgeMinutes")) == 78)
 check("enabled as a string exits 78", mut(lambda p: p.update(enabled="true")) == 78)
 check("maxRatio as bool exits 78", mut(lambda p: p["shareLimits"][0].update(maxRatio=True)) == 78)
@@ -183,6 +184,42 @@ garbage = os.path.join(TMP, "garbage.json")
 with open(garbage, "w") as f:
     f.write("{not json")
 check("invalid JSON exits 78", run_render(garbage)[0] == 78)
+
+# -- schema v2: category-filtered share limits -------------------------------------------
+POLICY_V2 = json.loads(json.dumps(POLICY))
+POLICY_V2["version"] = 2
+POLICY_V2["shareLimits"][0]["categories"] = ["", "imported"]
+POLICY_V2["shareLimits"][1]["categories"] = ["imported"]
+
+
+def mut2(f):
+    p = json.loads(json.dumps(POLICY_V2))
+    f(p)
+    return run_render(write("m2.json", p))[0]
+
+
+# test_v2_categories_rendered
+cfg2 = rendered(POLICY_V2)
+check("v2: categories rendered per group, order kept",
+      cfg2["share_limits"]["default"]["categories"] == ["", "imported"]
+      and cfg2["share_limits"]["fast"]["categories"] == ["imported"])
+# test_v1_still_renders_without_categories
+check("v1: no categories key in any group", all("categories" not in g for g in cfg["share_limits"].values()))
+check("v1: a categories key is an unknown key (78)",
+      mut(lambda p: p["shareLimits"][0].update(categories=["imported"])) == 78)
+# test_v2_radarr_category_refused_78 (and sonarr)
+for cat in ("radarr", "sonarr"):
+    check(f"v2: a group listing {cat} exits 78",
+          mut2(lambda p: p["shareLimits"][0].update(categories=["", cat])) == 78)
+# test_v2_empty_categories_refused_78: an empty list matches every torrent in qbit_manage
+check("v2: empty categories exits 78", mut2(lambda p: p["shareLimits"][0].update(categories=[])) == 78)
+# test_v2_missing_categories_refused_78
+check("v2: missing categories exits 78", mut2(lambda p: p["shareLimits"][0].pop("categories")) == 78)
+check("v2: categories not a list exits 78", mut2(lambda p: p["shareLimits"][0].update(categories="imported")) == 78)
+check("v2: a non-string category exits 78", mut2(lambda p: p["shareLimits"][0].update(categories=[1])) == 78)
+# Review focus 1: no rendered group can ever match a pre-import category
+check("v2: no rendered group matches radarr or sonarr",
+      not any({"radarr", "sonarr"} & set(g["categories"]) for g in cfg2["share_limits"].values()))
 
 # -- torrent-policy-run -----------------------------------------------------------------
 CALLS = os.path.join(TMP, "calls.json")
@@ -400,6 +437,25 @@ check("run: every torrent inside the root (root, root/, a subfolder) runs", rc =
 TORRENTS = []
 rc, calls, _ = run([], good)
 check("run: no torrents at all runs", rc == 0 and calls is not None)
+TORRENTS = INSIDE_TORRENTS
+
+# v1 has no category filter: it must never run over a not-yet-imported library torrent
+good2 = write("good2.json", POLICY_V2)
+for cat in ("radarr", "sonarr", "imported"):
+    TORRENTS = INSIDE_TORRENTS + [{"save_path": os.path.join(SAVE, "radarr"), "category": cat}]
+    for mode in ([], ["--dry-run"]):
+        # test_run_v1_with_library_torrents_refused_78
+        rc, calls, stdout = run(mode, good)
+        check(f"run {' '.join(mode) or '(live)'}: v1 with a {cat} torrent exits 78, qbit_manage not started",
+              rc == 78 and calls is None and stdout == ""
+              and LAST_ERR == "torrent-policy-run: refused: policy v1 with library torrents present; "
+                              "move the policy file to schema v2\n")
+    # test_run_v2_with_library_torrents_runs
+    rc, calls, _ = run([], good2)
+    check(f"run: v2 with a {cat} torrent runs", rc == 0 and calls is not None)
+TORRENTS = INSIDE_TORRENTS + [{"save_path": SAVE, "category": ""}, {"save_path": SAVE, "category": "movies"}]
+rc, calls, _ = run([], good)
+check("run: v1 with only uncategorised and other-category torrents still runs", rc == 0 and calls is not None)
 TORRENTS = INSIDE_TORRENTS
 
 # usage errors are EX_USAGE (64), never 2

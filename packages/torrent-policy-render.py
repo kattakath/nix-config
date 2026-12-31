@@ -3,7 +3,7 @@
 Two entry points in one file (one implementation; the nix wrapper bakes the ports and paths):
 
   render   --policy PATH --save-path PATH --webui-port N --out PATH
-           Validate the operator's policy JSON (schema v1, below) and write the qbit_manage
+           Validate the operator's policy JSON (schema v1 or v2, below) and write the qbit_manage
            config. Exit 0 rendered, 10 enabled:false (skip, nothing written), 78 missing,
            dangling, invalid or an unknown key (nothing written), 64 a usage error. The renderer IS the
            validator: nix-config owns the schema.
@@ -41,6 +41,15 @@ Schema v1 (every key required, unknown keys rejected so a typo can never silentl
    "orphanMinAgeMinutes": int >= 0,
    "ranking": {"sort": "seeders", "maxSizeBytes": int >= 0}}    # read by the plugin, ignored here
 
+Schema v2 is v1 with "version": 2 and one more required key per shareLimits item:
+  "categories": [str, ...]    # non-empty; "" is the uncategorised torrents
+qbit_manage 5.0.0 (share_limits.py check_category) matches a group to a torrent by category: an
+EMPTY list matches ALL torrents, and a torrent no group matches is never deleted. So a v2 group
+may not list `radarr` or `sonarr` (the apps' pre-import categories: a torrent that never gets
+imported must stay out of every deleting group), and the list may not be empty. A v1 group has no
+filter and would delete a not-yet-imported library torrent, so `run` refuses a v1 policy (78)
+while qBittorrent holds a torrent in `radarr`, `sonarr` or `imported`.
+
 The renderer itself refuses (78) a save path that is $HOME, a direct child of $HOME (such as
 ~/Downloads) or outside $HOME, whatever the caller expects.
 
@@ -74,6 +83,10 @@ MAX_SEED_MINUTES = 525600  # qBittorrent's own one-year ceiling (qbit_manage rej
 
 TOP_KEYS = {"version", "enabled", "shareLimits", "orphanMinAgeMinutes", "ranking"}
 LIMIT_KEYS = {"name", "maxRatio", "maxSeedingTimeMinutes", "minSeedingTimeMinutes"}
+LIMIT_KEYS_V2 = LIMIT_KEYS | {"categories"}
+VERSIONS = (1, 2)
+NEVER_DELETE_CATEGORIES = {"radarr", "sonarr"}  # downloads the apps have not imported yet
+LIBRARY_CATEGORIES = NEVER_DELETE_CATEGORIES | {"imported"}
 RANKING_KEYS = {"sort", "maxSizeBytes"}
 
 # Dead-end proxies: any non-loopback HTTP(S) call qbit_manage makes fails instead of leaving
@@ -148,8 +161,9 @@ def check_save_path(save_path):
 
 def validate(policy):
     exact_keys(policy, TOP_KEYS, "policy")
-    if policy["version"] != 1 or not is_int(policy["version"]):
-        raise Refused("policy: version must be 1")
+    if not is_int(policy["version"]) or policy["version"] not in VERSIONS:
+        raise Refused("policy: version must be 1 or 2")
+    v2 = policy["version"] == 2
     if not isinstance(policy["enabled"], bool):
         raise Refused("policy: enabled must be true or false")
     limits = policy["shareLimits"]
@@ -158,7 +172,7 @@ def validate(policy):
     names = set()
     for i, lim in enumerate(limits):
         where = f"shareLimits[{i}]"
-        exact_keys(lim, LIMIT_KEYS, where)
+        exact_keys(lim, LIMIT_KEYS_V2 if v2 else LIMIT_KEYS, where)
         if not isinstance(lim["name"], str) or not lim["name"]:
             raise Refused(f"{where}: name must be a non-empty string")
         if lim["name"] in names:
@@ -171,6 +185,15 @@ def validate(policy):
             raise Refused(f"{where}: maxSeedingTimeMinutes must be an integer in 1..{MAX_SEED_MINUTES}")
         if not is_int(mn) or not 0 <= mn <= mx:
             raise Refused(f"{where}: minSeedingTimeMinutes must be an integer in 0..maxSeedingTimeMinutes")
+        if v2:
+            cats = lim["categories"]
+            if not isinstance(cats, list) or not cats or not all(isinstance(c, str) for c in cats):
+                raise Refused(f"{where}: categories must be a non-empty list of strings "
+                              "(an empty list would match every torrent)")
+            banned = sorted(NEVER_DELETE_CATEGORIES & set(cats))
+            if banned:
+                raise Refused(f"{where}: categories may not include {', '.join(banned)}: "
+                              "a torrent the apps have not imported yet is never deleted")
     if not is_int(policy["orphanMinAgeMinutes"]) or policy["orphanMinAgeMinutes"] < 0:
         raise Refused("policy: orphanMinAgeMinutes must be an integer >= 0")
     ranking = policy["ranking"]
@@ -203,6 +226,7 @@ def render(policy, save_path, webui_port=8080):
             "max_seeding_time": lim["maxSeedingTimeMinutes"],
             "min_seeding_time": lim["minSeedingTimeMinutes"],
             "share_limit_action": "Default",
+            **({"categories": lim["categories"]} if policy["version"] == 2 else {}),
         }
         for i, lim in enumerate(policy["shareLimits"])
     }
@@ -275,7 +299,7 @@ def inside(path, root):
     return real == top or real.startswith(top + os.sep)
 
 
-def check_torrents_inside(port, root):
+def check_torrents_inside(port, root, policy_version):
     """Every torrent's save_path lies under root, or refuse: see the module docstring. Reads
     save paths only and prints a count, never a path (a path can carry a title).
 
@@ -283,7 +307,10 @@ def check_torrents_inside(port, root):
     (util.path_replace; Config gives root_dir a trailing "/"), so a save path that only
     RESOLVES into the root through a symlink would still miss the bin: hence the raw prefix
     against the root string that is rendered. The realpath test keeps the files themselves
-    inside."""
+    inside.
+
+    A v1 policy has no category filter, so it is also refused while a library torrent exists
+    (module docstring); the categories come from this same list call, no second request."""
     prefix = os.path.join(root, "")
     try:
         torrents = json.loads(api_get(port, "/api/v2/torrents/info"))
@@ -292,17 +319,22 @@ def check_torrents_inside(port, root):
     if not isinstance(torrents, list):
         raise Refused("qBittorrent's torrent list is not a list")
     outside = 0
+    library = 0
     for t in torrents:
         sp = t.get("save_path") if isinstance(t, dict) else None
         if not isinstance(sp, str) or not sp.startswith("/"):
             raise Refused("a torrent in qBittorrent's list has no usable save_path")
         if not os.path.join(sp, "").startswith(prefix) or not inside(sp, root):
             outside += 1
+        if t.get("category") in LIBRARY_CATEGORIES:
+            library += 1
     if outside:
         raise Refused(
             f"{outside} of {len(torrents)} torrent(s) are saved outside {root!r}: a policy delete "
             "would skip the recycle bin; move them into it (Set location) before running"
         )
+    if policy_version == 1 and library:
+        raise Refused("policy v1 with library torrents present; move the policy file to schema v2")
 
 
 def main_run(argv=None):
@@ -326,7 +358,7 @@ def main_run(argv=None):
                 f"qBittorrent's default save path {save_path!r} is not {a.expected_save_path!r}: "
                 "set it in Settings > Downloads before enabling the policy"
             )
-        check_torrents_inside(a.webui_port, save_path)
+        check_torrents_inside(a.webui_port, save_path, policy["version"])
     except Refused as e:
         print(f"torrent-policy-run: refused: {e}", file=sys.stderr)
         return EXIT_REFUSED
