@@ -927,6 +927,17 @@
       "vacuousWhen": "the activation script is unreadable or carries no defaults write"
     },
     {
+      "id": "FD-E25-host-census",
+      "doctor": "fleet-doctor",
+      "section": "fleet-doctor § E25",
+      "shortDescription": "An item a phase retired (docs/retire/*.toml) is still live on this Mac: a launchd label, an installed or enabled Claude plugin, or a ~/ path",
+      "statusOnFinding": "warn",
+      "checkKey": "macos:host-census",
+      "detect": "host-census --phase <current>: launchctl list and ~/Library/LaunchAgents plist names, installed_plugins.json keys, settings.json enabledPlugins keys set to true, ~/.claude/plugins/data/<plugin>-<marketplace>/ dirs, existence of ~/ paths; prints identifiers and locations only, never file contents",
+      "evidence": ["the kind", "the identifier", "where it was found"],
+      "vacuousWhen": "not macOS, or no retire entry of a host-side kind for the phase; exit 2 (could not read) is UNSURE, never clean, and a SKIP launchd line leaves labels unchecked"
+    },
+    {
       "id": "FD-F-main-behind",
       "doctor": "fleet-doctor",
       "section": "fleet-doctor § F",

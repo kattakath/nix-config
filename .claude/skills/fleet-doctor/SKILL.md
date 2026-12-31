@@ -40,7 +40,7 @@ re-add it.
 this repo (`hosts/macos.nix`, `modules/parts/identity.nix`). The cross-repo pin-bump step
 existed only to serve it and collapsed with it; the letter it held is now **D. Nix-config's
 own hygiene**, and there is no step G. **Host re-activation did NOT collapse** — it is step
-F below. The checklist runs A, B, C, D, E, E2–E21, F.
+F below. The checklist runs A, B, C, D, E, E2–E25, F.
 
 `activate` did NOT go with it. The CLI that was retired was [redacted]'s
 freshness-gated one; this repo grew its own the same day (`packages/activate.nix`,
@@ -1182,6 +1182,24 @@ arg0 basename, `nix-*` or `sh`).
   wall 8) are listed as `known-wall`, never findings. **Scope:** nix-darwin's writes only; Home
   Manager's `targets.darwin.defaults` (one key) is not read. The remedy is `activate`; a key that
   drifts again is a new §7 wall, recorded there and in `KNOWN_WALLS`.
+
+### E25. Host census: retired items still live on this Mac (macos) — `FD-E25-host-census`
+
+`host-census` (`packages/host-census.nix`) reads `docs/retire/*.toml` and reports the retired
+items the host still carries: a launchd label (`launchctl list` or a `~/Library/LaunchAgents`
+plist), a Claude plugin (an `installed_plugins.json` key, an `enabledPlugins` key set to `true`,
+or a `plugins/data/<plugin>-<marketplace>/` dir) and a `~/` path. It reads only those JSON keys
+and never prints file contents. Report only:
+
+```bash
+host-census --phase <current>
+```
+
+- **Exit 0** (`host-census: N item(s), 0 residue`): clean.
+- **Exit 1:** each `CENSUS <kind> <identifier> <where>` line is a finding. Any exit 1 is a finding.
+- **Exit 2** (`could not read <what>`): **UNSURE**, never clean. A `SKIP launchd` line (no
+  `launchctl`) means the label kind went unchecked.
+- **Scope:** the host-side kinds only; the repo-side ones are `residue-gate`'s.
 
 **Not promoted from the audit** (the doctor's scope, not a gap): Homebrew *outdated*. The
 fleet sets `homebrew.onActivation.upgrade = false` on purpose, so 42 outdated formulae and casks
