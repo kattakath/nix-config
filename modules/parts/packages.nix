@@ -183,6 +183,9 @@ in
           # "not pushed = doesn't exist": read-only scan of ~/Developer for work only this disk
           # holds. Names and counts only; checks.<system>.unpushed-report-read-only holds it.
           unpushed-report = pkgs.callPackage ../../packages/unpushed-report.nix { };
+          # Fleet residue gate: fails while an identifier retired in docs/retire/*.toml survives on
+          # any fleet repo's default branch. Read-only; self-test: checks.<system>.residue-gate.
+          residue-gate = pkgs.callPackage ../../packages/residue-gate.nix { };
 
           # Ad-hoc inspection CLI for the household's Rogers CGM4981 (RDK-B)
           # gateway, which exposes NO shell (22/23 closed, 161 silent; only
@@ -396,6 +399,12 @@ in
           type = "app";
           program = "${config.packages.disk-report}/bin/disk-report";
           meta.description = "Read-only disk report: per item WHERE, category, reclaimable upper bound and risk (safe/ask/keep); --deep, --json, --redact";
+        };
+
+        residue-gate = {
+          type = "app";
+          program = "${config.packages.residue-gate}/bin/residue-gate";
+          meta.description = "Fleet residue gate: fails while an identifier retired in docs/retire/*.toml still appears on a fleet repo's default branch; --phase, --clone-root";
         };
 
         unpushed-report = {
