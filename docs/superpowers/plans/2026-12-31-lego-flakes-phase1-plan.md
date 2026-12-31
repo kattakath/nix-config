@@ -265,12 +265,15 @@ existing `release` workflow tags it.
   - `modules/parts/checks.nix`: `lego-inputs-declared` and `lego-bump-scope-test`.
   - No harness evaluates an Actions expression, so the token proof is **executed**, as on #1168, one
     leg at a time (Step 4):
-    - `build-darwin`: the first real `lego-bump-*` PR's darwin log prints "no CACHIX_AUTH_TOKEN …
-      built, not pushed".
+    - Both proofs use one branch, `lego-bump-probe`, which carries the edited `nix-ci.yml`.
+    - `build-darwin`: NH opens a draft PR by hand from `lego-bump-probe`. Its darwin log must print
+      "no CACHIX_AUTH_TOKEN … built, not pushed". That PR is closed unmerged, and `lego-bump-scope` is
+      not wired to it.
     - `build-linux`: it skips a same-repo PR under `QUEUE_ENABLED`, and in `merge_group` the token is
       already withheld, so a PR log cannot show the new clause. It is proven instead by a `nix-ci`
-      `workflow_dispatch` on a `lego-bump-probe` branch, whose linux log must print the same line.
-    - Both proofs run on a branch **before** the receiver lands on main.
+      `workflow_dispatch` on the same `lego-bump-probe` branch, whose linux log must print the same line.
+    - **The `nix-ci.yml` clause lands on main before the first real bump.** A real `lego-bump-*` branch
+      is cut from main, so a main without the clause would hand it the token.
 
 **Runner:** NH (workflow files), dispatch-tested on a branch first.
 
@@ -308,9 +311,10 @@ existing `release` workflow tags it.
   - `test_owner_not_kattakath`: exit 1
   - `test_non_lock_file`: exit 1
   - Run `nix build --no-link .#checks.aarch64-darwin.lego-bump-scope-test`. Expected: FAIL first, PASS after the implementation.
-- [ ] **Step 2:** `actionlint` on both edited expressions. Expected: clean. The token proof itself is in Step 4.
+- [ ] **Step 2:** `actionlint` on both edited expressions. Expected: clean.
+- [ ] **Step 3a: the token proof**, on `lego-bump-probe`: a hand-opened draft PR proves `build-darwin`, and a `nix-ci` `workflow_dispatch` on the same branch proves `build-linux`. Expected: both logs print "no CACHIX_AUTH_TOKEN … built, not pushed". Quote both run URLs, close the PR unmerged, then land the `nix-ci.yml` clause on main by `ci-land`. That happens before Step 4's first real bump.
 - [ ] **Step 3:** after T7 lands, `lego-inputs-declared` passes with `nix-egress`. Expected: PASS.
-- [ ] **Step 4:** dispatch the workflow on a branch with `nixpkgs`, `"nix-egress x"`, a two-line payload, and then `nix-egress`. Expected: the first three fail in `validate` with nothing bumped. The fourth opens `lego-bump-nix-egress`, which passes `lego-bump-scope` and lands through the queue. Its darwin log prints "no CACHIX_AUTH_TOKEN … built, not pushed". Separately, a `nix-ci` dispatch on `lego-bump-probe` prints the same line in its linux log. Quote both run URLs.
+- [ ] **Step 4:** dispatch the workflow on a branch with `nixpkgs`, `"nix-egress x"`, a two-line payload, and then `nix-egress`. Expected: the first three fail in `validate` with nothing bumped. The fourth opens `lego-bump-nix-egress`, which passes `lego-bump-scope` and lands through the queue. Its darwin log prints "no CACHIX_AUTH_TOKEN … built, not pushed", which re-confirms Step 3a on a real bump.
 - [ ] **Step 5:** land, then make a no-op commit on nix-egress main. Expected: `promote-stable` → `lego-dispatch` → this receiver lands a one-input bump. Record the timings beside §5.5's ≈ 929 s.
 
 ## Task 3: The host census (fleet-doctor E25)
@@ -424,7 +428,7 @@ its push.
   - `wg-egress-confinement-match`: requiring `netns` on darwin fails with the fix-it message.
   - Expected: both FAIL, then PASS. **Stated diff:** `outputs.tsv` and `flake-show.json` gain those two check rows. The compare: IDENTICAL `hosts.tsv` (the plists are sorted attribute sets, so the same keys give the same derivation). Grep confirms that no `${./…}` source path enters a derivation.
 - [ ] **Step 5:** `nix flake check --all-systems --no-build`, then `nix flake check`. Expected: both pass.
-- [ ] **Step 6:** the floor check, then each commit is its own `ci-land` after the reviewer's clean verdict.
+- [ ] **Step 6:** for **each** commit (T5a, then T5b): the floor check, then the reviewer's clean verdict, then its own `ci-land`.
 
 ## Task 6: G2, the two repos (move step 2)
 
@@ -526,6 +530,7 @@ follows by `ci-land`.
 
 - [ ] **Step 1:** EH adds the plugin, the tests as checks, and the `marketplace` output. `nix flake check` passes, including `claude plugin validate` through the shared gate.
 - [ ] **Step 2:** **first** the pin bump (T2's receiver, or `/update-input nix-egress`) is merged; **then** NH lands the glue. That order keeps main green on `inputs.nix-egress.packages`.
+- [ ] **Step 2a:** the floor check on the glue commit, before its `ci-land`. Expected: unchanged counts.
 - [ ] **Step 3 (G3a):** O merges T3's PR (first G3a only). NH runs `git -C <main> merge --ff-only origin/main`, then `activate` (sudo prompt to O).
 - [ ] **Step 4 (G3a):** `torrent-leak-proof --seconds 60 -- <a torrent-ops search>`, run by NH; the script runs sudo for tcpdump itself. Expected: exit 0 CLEAN.
 - [ ] **Step 5 (G3a), the inert probe in a fresh session:**
@@ -535,7 +540,7 @@ follows by `ci-land`.
   - On any other result, revert the glue commit, activate, stop and report.
 - [ ] **Step 6:** `host-census --phase phase-1`. Expected: no `plugins/data/mail-cloak-kattakath/` (D6). If it exists, copy it to `mail-cloak-nix-egress/` and `diff -r` them (empty) before going on.
 - [ ] **Step 7 (G3b):** one question quoting Steps 4-6's evidence. On a yes, SH runs the checklist.
-- [ ] **Step 8:** NH drops the `mkForce false` line, runs the floor check, and lands the `mail-cloak@kattakath` and `wireproxy-mail` retire entries in one push. The glue commit in Step 2 also runs the floor check before its push. `host-census` and the residue gate are clean.
+- [ ] **Step 8:** NH drops the `mkForce false` line, runs the floor check, and lands the `mail-cloak@kattakath` and `wireproxy-mail` retire entries in one push. `host-census` and the residue gate are clean.
 
 ## Task 9: nix-secrets in-tree (move step 1)
 
@@ -630,13 +635,14 @@ The **value** of `loaderRelPath` stays `.config/secrets/loader.sh`. The retire e
 - [ ] **Step 2, a negative control:** a quoted `"TOTP"` in the guard copy. Expected: FAIL on the `execEnv` leg. Revert.
 - [ ] **Step 3:** `totp-guard-pinned` with a wrong committed hash. Expected: FAIL. With the right one → PASS.
 - [ ] **Step 4:** the pin bump is merged first; **then** NH lands the glue.
+- [ ] **Step 4a:** the floor check on the glue commit, before its `ci-land`. Expected: unchanged counts.
 - [ ] **Step 5 (G3a):** `git merge --ff-only`, then `activate`.
 - [ ] **Step 6 (G3a), the inert probe:**
   - `totp@nix-secrets` is installed and enabled, and `totp@kattakath` is `false`.
   - The guard denies one deny case from its own `tests/fixtures/red-team-cases.tsv`, with the hook root under `/nix/store/`.
   - On any other result: revert, activate, stop and report.
 - [ ] **Step 7:** census for `plugins/data/totp-kattakath/` (D6), then **G3b** with the evidence. On a yes, SH runs the checklist.
-- [ ] **Step 8:** NH drops the `mkForce false` line, runs the floor check, and lands the `totp@kattakath` retire entry. The glue commit in Step 4 also runs the floor check before its push.
+- [ ] **Step 8:** NH drops the `mkForce false` line, runs the floor check, and lands the `totp@kattakath` retire entry.
 
 ## Task 12: Phase exit
 
