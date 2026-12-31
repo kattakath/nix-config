@@ -243,9 +243,11 @@ Rules:
   inherited org secret), scoped to nix-config only. Nix cannot mint or declare Actions secrets.
 - **New in nix-config:** a `lego-bump` job, triggered by `repository_dispatch`, that calls the same
   reusable lock-update workflow with `inputs-include: ${{ github.event.client_payload.input }}`, so it bumps
-  **only that input**. (Its queueing is a Phase 2 proposal: today's `update-flake-lock.yml` uses `cancel-in-progress: true`, and a
-  GitHub concurrency group keeps only one pending run, so a second dispatch would replace a queued one.
-  The Phase 2 plan picks one group per input, or coalescing all pending inputs into one run.) The job first rejects any payload that is not exactly one name from a committed list
+  **only that input**. (**Amended 2026-12-31 by the Phase 1 plan, D2:** the receiver ships in Phase 1, not Phase 2,
+  with one concurrency group per input (`lego-bump-<input>`, `cancel-in-progress: false`), and it auto-lands
+  only behind a required `lego-bump-scope` check: only `flake.lock` changes, only that one kattakath-owned
+  node, and no node is added or removed. Neither build leg hands `CACHIX_AUTH_TOKEN` to a `lego-bump-*`
+  branch.) The job first rejects any payload that is not exactly one name from a committed list
   of lego inputs (no spaces), so a token holder can never auto-land `nixpkgs` or a held input. It uses its own branch and its own concurrency group, so it never cancels or is
   cancelled by the weekly run. The weekly `update-flake-lock` (schedule + `workflow_dispatch`, all inputs,
   group `update-flake-lock`, `cancel-in-progress: true`) stays as it is. That job's `land` step self-merges,
@@ -459,13 +461,15 @@ Each lego phase also: switches nix-config's reads of that plugin at the skills p
 - **Phase 1 — Wave 1 (providers): `nix-egress` (+ mail-cloak), `nix-secrets` (+ totp).** Extract the
   wg-egress capsule and wg-lease, with mode advertisement and the self-hosted WireGuard stub adapter; move
   mail-cloak with it. Extract the keychain-secrets capsule with totp. Build the reusable `promote-stable`
-  and dispatch workflows in `kattakath/.github`, and the fleet-doctor host census (applies from here on).
+  and dispatch workflows in `kattakath/.github`, the fleet-doctor host census (applies from here on), and
+  nix-config's `lego-bump` receiver (§5.5, moved here from Phase 2; plan:
+  `docs/superpowers/plans/2026-12-31-lego-flakes-phase1-plan.md`).
   Gate: Mac byte-identical (`proxy`); `torrent-leak-proof` clean; `credential-guard-parity` replaced by an
   in-repo check; residue gate and census clean; stub adapter evaluates.
 - **Phase 2 — Wave 2: `nix-torrent`, `nix-browser`, and the two joins.**
   - nix-torrent absorbs `modules/home/torrent-stack.nix`, `torrent-ops.nix`, `packages/torrent-*`, the
-    policy renderer and its tests, and the torrent-ops plugin. Rename the id (O6). Add the `lego-bump`
-    dispatch job (§5.5). Its `secret exec PING_KEY=…` call (a nix-secrets CLI) becomes a
+    policy renderer and its tests, and the torrent-ops plugin. Rename the id (O6). Call the reusable
+    `lego-dispatch` workflow and add `nix-torrent` to `.github/lego-inputs.txt` (the receiver shipped in Phase 1, §5.5). Its `secret exec PING_KEY=…` call (a nix-secrets CLI) becomes a
     `services.torrent.server.pingKeyFile` option (R3), so nix-torrent never depends on nix-secrets.
     **Weakest assumption** (for the Phase 2 plan): that keychain-secrets or nix-config can produce that
     key as a runtime file on the Mac; today it comes from Keychain through `secret exec`.
@@ -500,7 +504,7 @@ something a Nix module provides; a stock nixpkgs binary that nix-config merely i
 
 | Plugin(s) | Nix side today | Target | Phase |
 |---|---|---|---|
-| mail-cloak | `modules/features/wg-egress/` (`wg-lease`); the msmtp/himalaya block and `mailCloakConfig` in `modules/home/default.nix`; `fleet-gauges.nix`; the `mail` roster consumer in `hosts/macos.nix` | **nix-egress**: plugin, `wg-lease` use and the msmtp/himalaya client module. nix-config keeps the `mail` roster entry (data) and the fleet-gauges glue. (`egress-check.sh`'s `wireproxy-mail` name is a pointer to a retired agent; retire it in the move.) | 1 |
+| mail-cloak | `modules/features/wg-egress/` (`wg-lease`); the msmtp/himalaya block and `mailCloakConfig` in `modules/home/default.nix`; `fleet-gauges.nix`; the `mail` roster consumer in `hosts/macos.nix` | **nix-egress**: plugin and `wg-lease` use. nix-config keeps the `mail` roster entry (data), the fleet-gauges glue, `mailCloakConfig`, and msmtp/himalaya as plain nixpkgs packages in `modules/home/default.nix` (**amended 2026-12-31 by the Phase 1 plan, D8**: a stock binary nix-config merely installs is not coupling, and moving it would reorder `home.packages`). (`egress-check.sh`'s `wireproxy-mail` name is a pointer to a retired agent; retire it in the move.) | 1 |
 | totp | `modules/features/keychain-secrets/` (`totp`, `secret`, `cli-contract.nix`) | **nix-secrets** | 1 |
 | torrent-ops | `modules/home/torrent-stack.nix`, `torrent-ops.nix`, `packages/torrent-*` | **nix-torrent** | 2 |
 | opera-bookmarks, opera-pinboards, page-tools | `packages/opera-*`, `modules/home/opera*.nix`, `pinned-chrome.nix`, `_lib/chrome-devtools-mcp.nix` | **nix-browser** | 2 |

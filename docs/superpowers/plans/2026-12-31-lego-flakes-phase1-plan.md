@@ -1,7 +1,6 @@
 # Lego Flakes Phase 1 (Wave 1, providers): nix-egress and nix-secrets Implementation Plan
 
-**Status:** DRAFT 2026-12-31. Written by the nix-config hub; revised after three independent reviews.
-It waits for the operator's approval. Nothing in it runs before the operator's go (G1).
+**Status:** ACCEPTED 2026-12-31 by the operator (via the coordinator), after three independent reviews and two fix re-checks. Nothing in it runs before the operator's separate go (G1).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -312,9 +311,9 @@ existing `release` workflow tags it.
   - `test_non_lock_file`: exit 1
   - Run `nix build --no-link .#checks.aarch64-darwin.lego-bump-scope-test`. Expected: FAIL first, PASS after the implementation.
 - [ ] **Step 2:** `actionlint` on both edited expressions. Expected: clean.
-- [ ] **Step 3a: the token proof**, on `lego-bump-probe`: a hand-opened draft PR proves `build-darwin`, and a `nix-ci` `workflow_dispatch` on the same branch proves `build-linux`. Expected: both logs print "no CACHIX_AUTH_TOKEN … built, not pushed". Quote both run URLs, close the PR unmerged, then land the `nix-ci.yml` clause on main by `ci-land`. That happens before Step 4's first real bump.
+- [ ] **Step 2a: the token proof**, on `lego-bump-probe`: a hand-opened draft PR proves `build-darwin`, and a `nix-ci` `workflow_dispatch` on the same branch proves `build-linux`. Expected: both logs print "no CACHIX_AUTH_TOKEN … built, not pushed". Quote both run URLs, close the PR unmerged, then land the `nix-ci.yml` clause on main by `ci-land`. That happens before Step 4's first real bump.
 - [ ] **Step 3:** after T7 lands, `lego-inputs-declared` passes with `nix-egress`. Expected: PASS.
-- [ ] **Step 4:** dispatch the workflow on a branch with `nixpkgs`, `"nix-egress x"`, a two-line payload, and then `nix-egress`. Expected: the first three fail in `validate` with nothing bumped. The fourth opens `lego-bump-nix-egress`, which passes `lego-bump-scope` and lands through the queue. Its darwin log prints "no CACHIX_AUTH_TOKEN … built, not pushed", which re-confirms Step 3a on a real bump.
+- [ ] **Step 4:** dispatch the workflow on a branch with `nixpkgs`, `"nix-egress x"`, a two-line payload, and then `nix-egress`. Expected: the first three fail in `validate` with nothing bumped. The fourth opens `lego-bump-nix-egress`, which passes `lego-bump-scope` and lands through the queue. Its darwin log prints "no CACHIX_AUTH_TOKEN … built, not pushed", which re-confirms Step 2a on a real bump.
 - [ ] **Step 5:** land, then make a no-op commit on nix-egress main. Expected: `promote-stable` → `lego-dispatch` → this receiver lands a one-input bump. Record the timings beside §5.5's ≈ 929 s.
 
 ## Task 3: The host census (fleet-doctor E25)
