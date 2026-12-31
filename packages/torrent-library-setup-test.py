@@ -440,6 +440,10 @@ def test_client_category_and_postimport():
           w.qbit[0].cats["radarr"]["savePath"] == os.path.join(SAVE, "radarr")
           and w.qbit[0].cats["sonarr"]["savePath"] == os.path.join(SAVE, "sonarr")
           and w.qbit[0].cats["imported"]["savePath"] == "")
+    # Radarr's RemotePathMappingCheck errors while a category folder is missing (measured
+    # 2026-12-31), so setup creates both under savePath.
+    check("qbittorrent: radarr/sonarr category folders exist under savePath",
+          all(os.path.isdir(os.path.join(SAVE, n)) for n in ("radarr", "sonarr")))
     check("jackett: tamilmv sitelink set", w.jackett[0].cfg_items[0]["value"] == "https://www.1tamilmv.ch/")
     pa = {a["implementation"]: a for a in w.prowlarr[0].coll["/api/v1/applications"]}
     # Sonarr refuses tamilmv from Prowlarr (its add-time test reads the latest feed, all

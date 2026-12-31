@@ -568,6 +568,18 @@ HEALTH["/api/v3/health"] = WARN_ITEM
 rc, _, _, err = probed(probe("sonarr"))
 check("probe: warnings and notices alone exit 0", rc == 0 and "probe:" not in err)
 
+# test_probe_ignores_update_check: Nix pins the app versions, so "update available"
+# (Prowlarr reports it as an error) must not fail the heartbeat.
+HEALTH["/api/v1/health"] = [{"source": "UpdateCheck", "type": "error", "message": MSG_TEXT}]
+rc, _, _, err = probed(probe("prowlarr"))
+check("probe: an UpdateCheck error alone exits 0", rc == 0 and "probe:" not in err)
+HEALTH["/api/v1/health"] = [{"source": "UpdateCheck", "type": "error", "message": MSG_TEXT},
+                            {"source": "IndexerStatusCheck", "type": "error", "message": MSG_TEXT}]
+rc, _, _, err = probed(probe("prowlarr"))
+check("probe: any other error beside UpdateCheck still exits 1",
+      rc == 1 and err.splitlines()[-1:] == ["torrent-policy-run: probe: prowlarr error"])
+HEALTH["/api/v1/health"] = []
+
 # test_probe_unreachable_exits_1
 rc, _, out, err = probed(probe("sonarr", port=GONE_PORT))
 check("probe: an app that does not answer exits 1 as unreachable",

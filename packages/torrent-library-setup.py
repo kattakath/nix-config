@@ -252,6 +252,13 @@ def qbittorrent(ctx, client, save_path):
                 form={"category": n, "savePath": w}, expect_json=False))
         else:
             ctx.ok("qbittorrent", f"category-{name}")
+        # qBittorrent makes the folder only at the first download into it; until then Radarr's
+        # RemotePathMappingCheck reports an error (measured 2026-12-31). `want` lies under
+        # save_path, the containment root, by construction.
+        if os.path.isdir(want):
+            ctx.ok("qbittorrent", f"folder-{name}")
+        else:
+            ctx.apply("qbittorrent", f"folder-{name}", lambda w=want: os.makedirs(w, mode=0o755))
     if IMPORTED not in cats:  # the apps relabel to it after import; no save path of its own
         ctx.apply("qbittorrent", f"category-{IMPORTED}", lambda: client.call(
             "POST", "/api/v2/torrents/createCategory",

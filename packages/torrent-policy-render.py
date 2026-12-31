@@ -383,7 +383,10 @@ def probe_state(app, port, config):
             items = json.loads(r.read().decode("utf-8"))
         if not isinstance(items, list):
             return "unreachable"
-        bad = any(isinstance(i, dict) and str(i.get("type", "")).lower() == "error" for i in items)
+        # UpdateCheck is skipped: Nix pins the app versions, and Prowlarr reports "update
+        # available" as an error (measured 2026-12-31), which would fail every run after a release.
+        bad = any(isinstance(i, dict) and str(i.get("type", "")).lower() == "error"
+                  and i.get("source") != "UpdateCheck" for i in items)
         return "error" if bad else "ok"
     except (OSError, http.client.HTTPException, ValueError, ET.ParseError):
         # HTTPError, URLError, timeouts, a truncated or malformed response, bad JSON/XML
