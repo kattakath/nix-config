@@ -84,7 +84,7 @@ writeShellApplication {
           ;;
       esac
     done
-    if [ -n "$clear_after" ] && ! printf '%s' "$clear_after" | grep -qE '^[0-9]+$'; then
+    if [ -n "$clear_after" ] && ! grep -qE '^[0-9]+$' <<<"$clear_after"; then
       echo "pb-conceal: --clear SECONDS must be a whole number." >&2
       exit 1
     fi

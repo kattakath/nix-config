@@ -27,7 +27,7 @@ let
         ls) ls -1 "$s" ;;
         set)
           [ "$2" = --no-export ] || exit 9
-          printf '%s' "$3" | grep -qE '^${servicePattern}$' \
+          grep -qE '^${servicePattern}$' <<<"$3" \
             || { echo "set-secret: invalid SERVICE '$3' (must match ${servicePattern})" >&2; exit 1; }
           cat > "$s/$3" ;;
         exec)
@@ -139,7 +139,7 @@ pkgs.runCommand "keychain-secrets-totp-cli"
     # Encoding round-trip: '@', '+', '_' and ':' all go to _XX and come back in ls.
     printf %s "$canon" | totp add rt.example 'first.last+t_x:y@ex.org'
     [ -e "$TOTP_TEST_STORE/totp:rt.example:first.last_2Bt_5Fx_3Ay_40ex.org" ] || fail "encoded name: $(ls "$TOTP_TEST_STORE")"
-    totp ls | grep -qxF 'rt.example first.last+t_x:y@ex.org' || fail "ls did not decode: $(totp ls)"
+    totp ls | grep -cxF 'rt.example first.last+t_x:y@ex.org' >/dev/null || fail "ls did not decode: $(totp ls)"
     [ "$(TOTP_NOW=59 totp code rt.example 'first.last+t_x:y@ex.org' --print --no-clip 2>/dev/null)" = 287082 ] || fail "code via encoded name"
     totp rm rt.example 'first.last+t_x:y@ex.org' --yes
     # '_' in an issuer is refused: the issuer is not encoded, so it must stay unambiguous.

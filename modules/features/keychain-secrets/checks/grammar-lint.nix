@@ -44,7 +44,7 @@ pkgs.runCommand "keychain-secrets-grammar-lint" { nativeBuildInputs = [ pkgs.she
   shellcheck --shell=bash ${script}
   grep -qF -- '-s ${indexService} -w' ${script} \
     || { echo "grammar.sh never reads the index as '${indexService}' (index-service.nix)" >&2; exit 1; }
-  if grep -oE -- '-s __[a-z_]+__ -w' ${script} | grep -vqxF -- '-s ${indexService} -w'; then
+  if grep -oE -- '-s __[a-z_]+__ -w' ${script} | grep -vcxF -- '-s ${indexService} -w' >/dev/null; then
     echo "grammar.sh names an index service other than '${indexService}' (index-service.nix)" >&2
     exit 1
   fi

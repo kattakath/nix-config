@@ -53,7 +53,7 @@ let
     got="$LEGACY|$GITLAB_TOKEN|$A|''${__SECRETS_KEYCHAIN_LOADED:-}"
     want='v-LEGACY|v-glab:gitlab.com:token|v-b=c|1'
     [ "$got" = "$want" ] || { printf 'loader parse mismatch: %s, want %s\n' "$got" "$want" >&2; exit 1; }
-    env | grep -q '^gh:' && { echo "loader exported the env-less token" >&2; exit 1; }
+    env | grep -c '^gh:' >/dev/null && { echo "loader exported the env-less token" >&2; exit 1; }
     exit 0
   '';
   grammar = pkgs.writeText "index-grammar.sh" indexGrammar;

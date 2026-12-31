@@ -150,7 +150,7 @@ writeShellApplication {
         echo "secret: '$1' is not registered; nothing to rebind (see 'secret ls')." >&2
         return 1
       fi
-      if [ -n "$2" ] && ! printf '%s' "$2" | grep -qE '^${envPattern}$'; then
+      if [ -n "$2" ] && ! grep -qE '^${envPattern}$' <<<"$2"; then
         echo "secret: invalid ENV '$2' (must match ${envPattern})" >&2
         return 1
       fi
@@ -256,11 +256,11 @@ writeShellApplication {
               ;;
           esac
           # Validate both halves against the grammar, as set-secret does on write.
-          if ! printf '%s' "$svc" | grep -qE '^${servicePattern}$'; then
+          if ! grep -qE '^${servicePattern}$' <<<"$svc"; then
             echo "secret: exec: invalid SERVICE '$svc' (must match ${servicePattern})" >&2
             exit 1
           fi
-          if ! printf '%s' "$e" | grep -qE '^${envPattern}$'; then
+          if ! grep -qE '^${envPattern}$' <<<"$e"; then
             echo "secret: exec: invalid ENV '$e' (must match ${envPattern})" >&2
             exit 1
           fi
@@ -346,7 +346,7 @@ writeShellApplication {
         # security(1) renders the trailing NUL of the timedate blob literally as
         # the four characters \000 — strip it rather than shipping it in output.
         mdat="$("$security" find-generic-password -a "$account" -s "$svc" "''${kc[@]}" 2>&1 |
-          awk -F'"' '/"mdat"/ { print $(NF - 1) }' | head -1)"
+          awk -F'"' '/"mdat"/ { print $(NF - 1) }' | sed -n 1p)"
         mdat="''${mdat%%\\000}"
         printf '%-34s sha256:%s  len=%s  mdat=%s\n' "$svc" "$digest" "''${#v}" "''${mdat:-unknown}"
         v=""

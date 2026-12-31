@@ -109,8 +109,8 @@ writeShellApplication {
         "  Omit VALUE for a hidden prompt." >&2
     }
 
-    valid_service() { printf '%s' "$1" | grep -qE '^${servicePattern}$'; }
-    valid_env() { printf '%s' "$1" | grep -qE '^${envPattern}$'; }
+    valid_service() { grep -qE '^${servicePattern}$' <<<"$1"; }
+    valid_env() { grep -qE '^${envPattern}$' <<<"$1"; }
 
     # The parser for THE INDEX GRAMMAR above (../index-grammar.nix, passed down).
     ${indexGrammar}

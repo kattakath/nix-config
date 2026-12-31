@@ -152,7 +152,7 @@ writeShellApplication {
     # account is encoded by enc() above.
     service() {
       local issuer="$1" account="$2"
-      printf '%s' "$issuer" | grep -qE '^[A-Za-z0-9.-]+$' \
+      grep -qE '^[A-Za-z0-9.-]+$' <<<"$issuer" \
         || usage_die "invalid issuer '$issuer' (allowed: A-Z a-z 0-9 . -)"
       [ -n "$account" ] || usage_die "missing <account>"
       case "$account" in
@@ -161,7 +161,7 @@ writeShellApplication {
       printf 'totp:%s:%s' "$issuer" "$(enc "$account")"
     }
 
-    exists() { secret ls | grep -qxF "$1"; }
+    exists() { secret ls | grep -cxF "$1" >/dev/null; }
 
     gen_from_stdin() { oathtool --totp -b -N "@$1" -; }
 
@@ -192,7 +192,7 @@ writeShellApplication {
         *) key="$raw" ;;
       esac
       key="$(printf '%s' "$key" | tr -d ' \t\r\n-' | tr '[:lower:]' '[:upper:]' | sed 's/=*$//')"
-      printf '%s' "$key" | grep -qE '^[A-Z2-7]{16,}$' \
+      grep -qE '^[A-Z2-7]{16,}$' <<<"$key" \
         || die "not a base32 setup key (expected >=16 chars of A-Z, 2-7)"
       printf '%s' "$key"
     }
@@ -357,7 +357,7 @@ writeShellApplication {
         rc=0
         ok() { echo "ok   $*"; }
         bad() { echo "FAIL $*"; rc=1; }
-        if v="$(oathtool --version 2>/dev/null | head -1)"; then ok "$v"; else bad "oathtool missing"; fi
+        if v="$(oathtool --version 2>/dev/null | sed -n 1p)"; then ok "$v"; else bad "oathtool missing"; fi
         for b in secret pb-conceal; do
           if p="$(command -v "$b")"; then ok "$b: $p"; else bad "$b missing"; fi
         done

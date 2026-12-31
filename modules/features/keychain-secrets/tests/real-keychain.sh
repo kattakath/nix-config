@@ -34,8 +34,8 @@ seed=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ
 # 1. names
 acct='first.last+tag@example.org'
 if printf %s "$seed" | totp add test.invalid "$acct" >/dev/null 2>&1; then ok "add with '@' and '+'"; else no "add with '@' and '+'"; fi
-if totp ls | grep -qxF "test.invalid $acct"; then ok "ls decodes the account"; else no "ls decodes the account"; fi
-if secret ls | grep -qxF 'totp:test.invalid:first.last_2Btag_40example.org'; then ok "stored name is the _XX encoding"; else no "stored name is the _XX encoding"; fi
+if totp ls | grep -cxF "test.invalid $acct" >/dev/null; then ok "ls decodes the account"; else no "ls decodes the account"; fi
+if secret ls | grep -cxF 'totp:test.invalid:first.last_2Btag_40example.org' >/dev/null; then ok "stored name is the _XX encoding"; else no "stored name is the _XX encoding"; fi
 code="$(totp code test.invalid "$acct" --print --no-clip 2>/dev/null)"
 if [[ "$code" =~ ^[0-9]{6}$ ]]; then ok "code is 6 digits"; else no "code is 6 digits"; fi
 
@@ -70,7 +70,7 @@ contract="$(dirname "$(dirname "$(realpath "$(type -P secret)")")")/share/keycha
 if [ -s "$contract" ]; then ok "contract.json beside bin/secret"; else no "contract.json missing at $contract"; fi
 
 totp rm test.invalid "$acct" --yes >/dev/null 2>&1
-if totp ls | grep -qF test.invalid; then no "rm left the item"; else ok "rm removed the item"; fi
+if totp ls | grep -cF test.invalid >/dev/null; then no "rm left the item"; else ok "rm removed the item"; fi
 
 # 2. argv. DETERMINISTIC, not a `ps` sampler: a `security` write lasts a few ms and
 # one `ps` pass takes ~47 ms (measured 2026-12-08), so sampling missed even a plain
@@ -102,7 +102,7 @@ if grep -qF -- "$marker-ctl" "$log"; then ok "positive control: an argv write is
 : >"$log"
 printf 'caf\xc3\xa9-%s' "$marker" | KCS_ARGV_LOG="$log" "$dir/set-secret" --no-export kcs:argv:uni >/dev/null 2>&1
 uni_rc=$?
-if [ "$uni_rc" -ne 0 ] && ! secret ls | grep -qxF kcs:argv:uni && ! grep -qF -- "$marker" "$log"; then
+if [ "$uni_rc" -ne 0 ] && ! secret ls | grep -cxF kcs:argv:uni >/dev/null && ! grep -qF -- "$marker" "$log"; then
   ok "non-ASCII value: refused, nothing stored, nothing on argv"
 else
   no "non-ASCII value: rc=$uni_rc, or it was stored or reached argv"
