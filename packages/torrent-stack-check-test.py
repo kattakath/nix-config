@@ -312,12 +312,24 @@ def arr_lists(app):
              "fields": [{"name": "originalLanguage", "value": 102}]}]
 
 
+def tamilmv_indexer(app):
+    """Radarr holds Prowlarr's synced tamilmv; Sonarr holds the direct Torznab to Jackett."""
+    if app == "radarr":
+        name, url = "Jackett tamilmv (Prowlarr)", f"http://127.0.0.1:{PORT}/3/"
+    else:
+        name, url = "Jackett tamilmv", "http://127.0.0.1:9117/api/v2.0/indexers/tamilmv/results/torznab/"
+    return {"name": name, "enableRss": True, "enableAutomaticSearch": True,
+            "enableInteractiveSearch": True, "fields": [{"name": "baseUrl", "value": url},
+                                                        {"name": "apiKey", "value": "********"}]}
+
+
 def fresh_state():
     STATE.clear()
     for app, root in (("radarr", MOVIES), ("sonarr", SERIES)):
         STATE[app] = {"/api/v3/config/host": dict(HOST), "/api/v3/downloadclient": [arr_client(app)],
                       "/api/v3/rootfolder": [{"path": root}], "/api/v3/importlist": arr_lists(app),
-                      "/api/v3/config/importlist": {"id": 1, "listSyncLevel": "disabled"}}
+                      "/api/v3/config/importlist": {"id": 1, "listSyncLevel": "disabled"},
+                      "/api/v3/indexer": [tamilmv_indexer(app)]}
         SEEN[app].clear()
     STATE["qbit"] = {"/api/v2/torrents/categories": {
         "radarr": {"name": "radarr", "savePath": os.path.join(SAVE, "radarr")},
@@ -453,6 +465,35 @@ def test_list_clean_on_is_finding():
     rc, rep, _ = lib_run(radarr={"/api/v3/config/importlist": None})  # the stub answers 401
     check("config/importlist unreadable: ARR-API-DOWN, never clean",
           rc == 1 and classes(rep) == {"ARR-API-DOWN"})
+
+
+def test_indexer_not_tamilmv_is_finding():
+    other = {"name": "Knaben (Prowlarr)", "enableRss": True, "enableAutomaticSearch": False,
+             "fields": [{"name": "baseUrl", "value": f"http://127.0.0.1:{PORT}/7/"}]}
+    rc, rep, raw = lib_run(radarr={"/api/v3/indexer": [tamilmv_indexer("radarr"), other]})
+    check("Radarr with a second enabled indexer: ARR-INDEXER-NOT-TAMILMV only, names it, exit 1",
+          rc == 1 and rep["findings"] == [{"class": "ARR-INDEXER-NOT-TAMILMV",
+                                           "detail": "radarr: indexer Knaben (Prowlarr)"}])
+    off = {**other, "enableRss": False}
+    rc, rep, _ = lib_run(radarr={"/api/v3/indexer": [tamilmv_indexer("radarr"), off]})
+    check("a fully disabled foreign indexer is not judged", rc == 0)
+    rc, rep, _ = lib_run(radarr={"/api/v3/indexer": []})
+    check("no indexer at all is clean (Prowlarr has not synced yet)", rc == 0)
+    # tamilmv's name on another site, or Jackett's port with another indexer, is not tamilmv.
+    spoof = tamilmv_indexer("sonarr")
+    spoof["fields"][0]["value"] = "http://127.0.0.1:9117/api/v2.0/indexers/other/results/torznab/"
+    rc, rep, _ = lib_run(sonarr={"/api/v3/indexer": [spoof]})
+    check("Sonarr's tamilmv name on another Jackett indexer: finding", classes(rep) == {"ARR-INDEXER-NOT-TAMILMV"})
+    spoof["fields"][0]["value"] = "http://10.0.0.9:9117/api/v2.0/indexers/tamilmv/results/torznab/"
+    rc, rep, _ = lib_run(sonarr={"/api/v3/indexer": [spoof]})
+    check("tamilmv path on a non-loopback host: finding", classes(rep) == {"ARR-INDEXER-NOT-TAMILMV"})
+    spoof["fields"][0]["value"] = f"http://127.0.0.1:{PORT}/7/"
+    rc, rep, _ = lib_run(radarr={"/api/v3/indexer": [{**spoof, "name": "Knaben (Prowlarr)"}]})
+    check("a Prowlarr proxy URL under another name: finding", classes(rep) == {"ARR-INDEXER-NOT-TAMILMV"})
+    rc, rep, _ = lib_run(radarr={"/api/v3/indexer": None})  # the stub answers 401
+    check("indexer list unreadable: ARR-API-DOWN", classes(rep) == {"ARR-API-DOWN"})
+    _, _, raw = lib_run(radarr={"/api/v3/indexer": [other]})
+    check("the indexer's apiKey and URL never reach the output", "apiKey" not in raw and "127.0.0.1" not in raw)
 
 
 def test_jackett_no_proxy_is_finding():

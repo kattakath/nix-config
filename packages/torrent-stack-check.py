@@ -19,7 +19,8 @@ JSON `status`, never the exit code alone.
 Finding classes are E15's, verbatim (the table in .claude/skills/fleet-doctor/SKILL.md § E15;
 the fixture test pins the two together).
 
-Prints finding classes, key names and port numbers only. Prowlarr's, Radarr's and Sonarr's API
+Prints finding classes, key names, port numbers and (for ARR-INDEXER-NOT-TAMILMV) an
+indexer's name only, never a URL. Prowlarr's, Radarr's and Sonarr's API
 keys are read from their config.xml in this process and go only into one request header: never
 argv, never the environment, never output. The library flags (--radarr-port, --sonarr-port,
 --jackett-port, their config paths, --save-path, --library-movies, --library-series) are all
@@ -33,6 +34,7 @@ import json
 import os
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
@@ -49,6 +51,7 @@ CLASSES = frozenset({
     "ARR-NOT-LOOPBACK", "ARR-ANALYTICS-ON", "ARR-CLIENT-NOT-LOOPBACK",
     "ARR-REMOVE-COMPLETED-ON", "ARR-POSTIMPORT-CATEGORY", "ARR-CATEGORY-OUTSIDE-SAVEPATH",
     "LIBRARY-INSIDE-SAVEPATH", "ARR-LIST-NOT-ML", "ARR-LIST-CLEAN-ON",
+    "ARR-INDEXER-NOT-TAMILMV",
     "JACKETT-NO-PROXY", "JACKETT-UPDATES-ON",
 })
 
@@ -214,7 +217,33 @@ def list_is_malayalam(app, item):
     return str(field(item, "originalLanguage")) == "102"
 
 
-def check_arr(app, port, config_path, lane_port, save_path, qbit, findings, vacuous):
+TAMILMV_PATH = "/api/v2.0/indexers/tamilmv/results/torznab/"
+PROWLARR_TAMILMV_NAME = "Jackett tamilmv (Prowlarr)"  # Prowlarr's sync suffixes the app's copy
+
+
+def indexer_enabled(item):
+    return any(item.get(k) is True for k in ("enable", "enableRss", "enableAutomaticSearch"))
+
+
+def indexer_is_tamilmv(item, jackett_port, prowlarr_port):
+    """Judged by the Torznab baseUrl, never the name alone. Allowed: Jackett's tamilmv on
+    loopback (Sonarr's direct indexer), or Prowlarr's loopback proxy (/<id>/) when the item
+    is named as Prowlarr's synced tamilmv (Radarr's). Ports are compared when known."""
+    try:
+        u = urllib.parse.urlparse(str(field(item, "baseUrl") or ""))
+        host, port = u.hostname, u.port
+    except ValueError:
+        return False
+    if host != LOOPBACK:
+        return False
+    if u.path == TAMILMV_PATH:
+        return jackett_port is None or port == jackett_port
+    proxied = (u.path.strip("/").isdigit() and item.get("name") == PROWLARR_TAMILMV_NAME)
+    return proxied and (prowlarr_port is None or port == prowlarr_port)
+
+
+def check_arr(app, port, config_path, lane_port, save_path, qbit, findings, vacuous,
+              jackett_port=None, prowlarr_port=None):
     """Radarr or Sonarr over its loopback API. `qbit` is the lazy qBittorrent categories fetch."""
     try:
         key = prowlarr_key(config_path)  # the same <ApiKey> element in every *arr config.xml
@@ -286,6 +315,16 @@ def check_arr(app, port, config_path, lane_port, save_path, qbit, findings, vacu
     else:
         need(sync.get("listSyncLevel") == "disabled", "ARR-LIST-CLEAN-ON", "listSyncLevel")
 
+    # Both apps search tamilmv only: a general indexer offers a same-title English film that
+    # the app would grab as the Malayalam one. The detail is the indexer's name (not a title).
+    indexers = fetch_json(port, "/api/v3/indexer", key)
+    if not isinstance(indexers, list):
+        findings.append({"class": "ARR-API-DOWN", "detail": f"{app}: indexer"})
+    else:
+        for item in (i for i in indexers if isinstance(i, dict) and indexer_enabled(i)):
+            if not indexer_is_tamilmv(item, jackett_port, prowlarr_port):
+                need(False, "ARR-INDEXER-NOT-TAMILMV", f"indexer {item.get('name')}")
+
 
 def check_jackett(config_path, lane_port, findings, vacuous):
     """Jackett's ServerConfig.json, from disk. Proxy type 0 is HTTP: Jackett's SOCKS5 bridge
@@ -335,7 +374,8 @@ def check_library(args, findings, vacuous):
         if cfg is None:
             vacuous.append(f"no {app} config path: {app} not checked")
             continue
-        check_arr(app, port, cfg, args.lane_port, args.save_path, qbit, findings, vacuous)
+        check_arr(app, port, cfg, args.lane_port, args.save_path, qbit, findings, vacuous,
+                  jackett_port=args.jackett_port, prowlarr_port=args.prowlarr_port)
     if args.jackett_port is not None:
         asked = True
         if args.jackett_config is None:

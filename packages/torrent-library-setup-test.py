@@ -484,7 +484,8 @@ def test_client_category_and_postimport():
     findings, vacuous = [], []
     cats = w.qbit[0].cats
     for app in ("radarr", "sonarr"):
-        tsc.check_arr(app, getattr(w, app)[1], w.paths[app], LANE, SAVE, lambda: cats, findings, vacuous)
+        tsc.check_arr(app, getattr(w, app)[1], w.paths[app], LANE, SAVE, lambda: cats, findings, vacuous,
+                      jackett_port=w.jackett[1], prowlarr_port=w.prowlarr[1])
     tsc.check_jackett(w.jcfg, LANE, findings, vacuous)
     leftover = {f["class"] for f in findings} - {"ARR-API-DOWN"}
     check("end state satisfies torrent-stack-check's arr, category and library classes", not leftover and not [f for f in findings if f["class"] == "ARR-API-DOWN"])
