@@ -57,7 +57,9 @@ It waits for the operator's approval. Nothing in it runs before the operator's g
 - **Byte-identical in `proxy`:** each step-1 and step-3 change gives an IDENTICAL `hosts.tsv` from
   `scripts/drv-snapshot.sh --compare`. The 5 self-tracking rows are in `EXCLUDE_RE`. Every other moved
   row (`outputs.tsv`, `flake-show.json`) is named as the expected diff **before** the compare runs.
-- **Deny floors are never renamed, and each task that touches them re-checks them:**
+- **Deny floors are never renamed.** Every nix-config task's last step before `ci-land` runs
+  `grep -c` on each floor below and compares the counts with the previous main (T5a, T5b, T7, T8, T9,
+  T10, T11). The floors:
   - `Bash(secret reveal *)` in `modules/home/claude-guardrails.nix` and `modules/darwin/claude-managed-settings.nix`
   - `SECRET_REVEAL` and `SECRET_EXEC_PREFIX` in `.claude/hooks/pretooluse-bash-guard.js`
   - the `Library/Logs/wg-egress` and `Library/Caches/wg-egress` entries in `modules/_lib/secret-read-paths.nix`
@@ -76,16 +78,22 @@ It waits for the operator's approval. Nothing in it runs before the operator's g
   - A new workflow runs once by `workflow_dispatch` on a branch before main.
   - The main checkout is fast-forwarded before any `activate`.
 - **Run it yourself:** the hub runs `new-repo.sh`, the plan and `activate`; their prompts reach the
-  operator. The one hand-over is the terranix apply, because `savedPlanRun` refuses a yes without a TTY
-  (`modules/parts/terranix.nix`, `refuseAutoApprove`), so it runs in a `ghostty-split`.
+  operator. There are two hand-overs:
+  - the terranix apply, because `savedPlanRun` refuses a yes without a TTY (`modules/parts/terranix.nix`,
+    `refuseAutoApprove`), so it runs in a `ghostty-split`
+  - the sandbox App install, only if NH's own
+    `gh api -X PUT /user/installations/<id>/repositories/<repo_id>` is refused; then the operator does it
+    in the UI, as at Phase 0.5's G3
 - **Never build on `raspberry`.** Scratch dirs come from `mktemp -d`, never reset with `rm -rf`.
   Multi-line scripts go in files.
 
 ## Review Focus
 
 1. **A security hook gap during the plugin move.** mail-cloak's human-approval gate and totp's guard
-   must fire in every session. Expected: the new id is installed and enabled before the old one is
-   force-disabled. An inert probe proves which root fired: `/nix/store/...` (T8 Step 5, T11 Step 6).
+   must fire in every session. The swap enables the new id and force-disables the old **in one
+   activation**, so there is one window, and it is closed by evidence. Expected: an inert probe in a
+   fresh session proves the new id is installed and enabled and its hook fired from `/nix/store/...`.
+   Any other result reverts that one commit (T8 Step 5, T11 Step 6).
 2. **Both ids enabled.** Dropping an id from `operatorIds` does not disable it: `claude-plugins.nix`
    writes `enabledPlugins` keys only for its ids, and `settings.json` is deep-merged. Expected: the swap
    commit sets `enabledPlugins."<p>@kattakath" = lib.mkForce false`, and the probe reads `settings.json`
@@ -206,8 +214,11 @@ existing `release` workflow tags it.
 - **Both reusables:**
   - `permissions: {}` at job level.
   - They refuse to mint unless `github.event_name == 'push' && github.ref == 'refs/heads/main'`, and fail
-    closed. The dispatch-test caller passes an explicit `test: true` input, which allows a branch and a
-    scratch target only.
+    closed.
+  - The only exception is `test: true`, which the reusable itself enforces: it is honoured only when
+    `github.repository == 'kattakath/.github'`. `promote-stable` may then write only a branch named
+    `scratch-*`, and `lego-dispatch` may dispatch only at `kattakath/.github`, which has no receiver.
+    A caller in any other repo that passes `test: true` fails before minting.
   - They fail closed on an empty key (the existing `HAS_KEY` pattern).
 - **`promote-stable.yml`:**
   - Inputs: `client-id`, `branch` (default `stable`), `test` (default false). Secret: `app-private-key`.
@@ -246,11 +257,14 @@ existing `release` workflow tags it.
   - `.github/lego-inputs.txt`, with one name per line; T7 adds `nix-egress` and T10 adds `nix-secrets`
   - `packages/lego-bump-scope.py` plus a test
 - Modify:
-  - `.github/workflows/nix-ci.yml`: both build legs' `CACHIX_AUTH_TOKEN` expressions gain
-    `!startsWith(github.head_ref || github.ref_name, 'lego-bump-')`
-  - `modules/parts/checks.nix`: `lego-inputs-declared` and `lego-bump-scope-test`
-  - `modules/parts/checks.nix` or the existing `nix-ci-impl` case set: a case proving the token is empty
-    on a `lego-bump-x` head
+  - `.github/workflows/nix-ci.yml`: each build leg's `CACHIX_AUTH_TOKEN` expression gains the
+    `lego-bump-` exclusion in its own form. `build-linux` gets
+    `!startsWith(github.head_ref || github.ref_name, 'lego-bump-')`, and `build-darwin` gets
+    `!startsWith(github.event.pull_request.head.ref, 'lego-bump-')`.
+  - `modules/parts/checks.nix`: `lego-inputs-declared` and `lego-bump-scope-test`.
+  - No harness evaluates an Actions expression, so the token proof is **executed**, as on #1168: the
+    first real `lego-bump-*` PR's two build-leg logs must print "no CACHIX_AUTH_TOKEN … built, not
+    pushed" (Step 4).
 
 **Runner:** NH (workflow files), dispatch-tested on a branch first.
 
@@ -288,9 +302,9 @@ existing `release` workflow tags it.
   - `test_owner_not_kattakath`: exit 1
   - `test_non_lock_file`: exit 1
   - Run `nix build --no-link .#checks.aarch64-darwin.lego-bump-scope-test`. Expected: FAIL first, PASS after the implementation.
-- [ ] **Step 2:** the `nix-ci` token case. Expected: the token is empty for a `lego-bump-x` head and unchanged for an operator PR.
+- [ ] **Step 2:** `actionlint` on both edited expressions. Expected: clean. The token proof itself is in Step 4.
 - [ ] **Step 3:** after T7 lands, `lego-inputs-declared` passes with `nix-egress`. Expected: PASS.
-- [ ] **Step 4:** dispatch the workflow on a branch with `nixpkgs`, `"nix-egress x"`, a two-line payload, and then `nix-egress`. Expected: the first three fail in `validate` with nothing bumped. The fourth opens `lego-bump-nix-egress`, which passes `lego-bump-scope` and lands through the queue.
+- [ ] **Step 4:** dispatch the workflow on a branch with `nixpkgs`, `"nix-egress x"`, a two-line payload, and then `nix-egress`. Expected: the first three fail in `validate` with nothing bumped. The fourth opens `lego-bump-nix-egress`, which passes `lego-bump-scope` and lands through the queue. Both build legs' logs on that PR print "no CACHIX_AUTH_TOKEN … built, not pushed" (quote the run URLs).
 - [ ] **Step 5:** land, then make a no-op commit on nix-egress main. Expected: `promote-stable` → `lego-dispatch` → this receiver lands a one-input bump. Record the timings beside §5.5's ≈ 929 s.
 
 ## Task 3: The host census (fleet-doctor E25)
@@ -337,7 +351,7 @@ it before the first G3a, so the Mac has the binary from that activation on.
 
 | Entry | Kind | Lands with |
 |---|---|---|
-| `local.wgEgress` | option | T5b |
+| `local.wgEgress` | option | T5a |
 | `modules/features/wg-egress` | path | T7 |
 | `wireproxy-mail` | launchd-label | T8 (mail-cloak's `egress-check.sh` default names a retired agent; the `mail` consumer is on-demand) |
 | `mail-cloak@kattakath` | plugin-id | T8 Step 8, after SH's removal |
@@ -348,9 +362,14 @@ it before the first G3a, so the Mac has the binary from that activation on.
 
 The `[allow] paths` globs apply in every scanned repo:
 - `docs/superpowers/**`
-- `modules/darwin/egress-shim.nix` and `modules/home/secrets-shim.nix`, with their admission cases
+- `modules/darwin/egress-shim.nix` and `modules/home/secrets-shim.nix`, with their admission cases in
+  `modules/parts/checks.nix`. These are live code, not history. §9a lists the rename shims among the
+  allowed places, and the `mkRemovedOptionModule` that replaces each shim at G4's date still names the
+  old path. So each allow entry goes only when that removed-option module is itself dropped.
 - the dated ADRs that keep a pointer line: `docs/wireproxy-bind-adr.md`, `docs/monoflake-capsule-adr.md`,
-  `docs/secrets-recovery-and-identity-adr.md` and `docs/nix-media-cli-extraction-grant*`
+  `docs/secrets-recovery-and-identity-adr.md`, `docs/nix-media-cli-extraction-grant.md`,
+  `docs/nix-media-cli-extraction-study.md`, `docs/flake-architecture-strategy-adr.md` and
+  `docs/structural-boundaries-adr.md`
 - nix-egress's and nix-secrets' `docs/provenance.md`, which names the old paths
 
 - [ ] **Step 1:** create the file with the allow list.
@@ -391,12 +410,12 @@ its push.
 - `lib/mk-service.nix` (D5) writes the `wireproxy-<c>` agents.
 
 - [ ] **Step 1:** `scripts/drv-snapshot.sh --out .baseline/p1-t5-start` on main.
-- [ ] **Step 2 (T5a), the failing case first:** an admission case in `checks/module-evaluations.nix` (moved to glue with the shim) sets the roster through `local.wgEgress` and expects it at `services.egress.server` with one warning. Run `nix build --no-link .#checks.aarch64-darwin.wg-egress-admission`. Expected: FAIL before the shim, PASS after.
+- [ ] **Step 2 (T5a), the failing case first:** a new glue check `egress-shim-admission` in `modules/parts/checks.nix` (it stays in nix-config with the shim, after T7 too) sets the roster through `local.wgEgress` and expects it at `services.egress.server` with one warning. Run `nix build --no-link .#checks.aarch64-darwin.egress-shim-admission`. Expected: FAIL before the shim, PASS after. **Stated diff:** `outputs.tsv` and `flake-show.json` gain that check's rows. T9's `secrets-shim-admission` is handled the same way.
 - [ ] **Step 3 (T5a):** the Review Focus 3 grep, then `git add -A` and `scripts/drv-snapshot.sh --compare .baseline/p1-t5-start`. Expected: IDENTICAL `hosts.tsv`.
 - [ ] **Step 4 (T5b), the failing checks first:**
   - `wg-egress-adapter-wireguard`: a stub host with `adapter = "wireguard"` evaluates, and setting `account.*` there is a type error.
   - `wg-egress-confinement-match`: requiring `netns` on darwin fails with the fix-it message.
-  - Expected: both FAIL, then PASS. The compare: IDENTICAL `hosts.tsv` (the plists are sorted attribute sets, so the same keys give the same derivation). Grep confirms that no `${./…}` source path enters a derivation.
+  - Expected: both FAIL, then PASS. **Stated diff:** `outputs.tsv` and `flake-show.json` gain those two check rows. The compare: IDENTICAL `hosts.tsv` (the plists are sorted attribute sets, so the same keys give the same derivation). Grep confirms that no `${./…}` source path enters a derivation.
 - [ ] **Step 5:** `nix flake check --all-systems --no-build`, then `nix flake check`. Expected: both pass.
 - [ ] **Step 6:** each commit is its own `ci-land`, after the reviewer's clean verdict.
 
@@ -407,7 +426,7 @@ its push.
 - [ ] **Step 1:** `scripts/new-repo.sh kattakath/nix-egress "WireGuard egress roster and mail-cloak as a lego"` and `kattakath/nix-secrets "Keychain-backed secrets CLI and totp as a lego"`. Expected: PUBLIC, a ruleset id, `QUEUE_ENABLED` set.
 - [ ] **Step 2:** the 6 manifest lines in one `ci-land`, after the terranix-infra-reviewer agent says SAFE TO APPLY.
 - [ ] **Step 3:** the `github` stack plan (import-only), then the apply in a ghostty-split, which `refuseAutoApprove` requires. Expected: imports only, 0 changes or destroys; the re-plan reads "No changes".
-- [ ] **Step 4:** the operator installs the sandbox App on both repos in the UI. NH verifies with the App JWT that `repos/kattakath/<r>/installation` answers 200.
+- [ ] **Step 4:** NH adds both repos to the sandbox App's installation with `gh api -X PUT /user/installations/<id>/repositories/<repo_id>`. Only if that is refused does the operator do it in the UI (the second hand-over). NH verifies with the App JWT that `repos/kattakath/<r>/installation` answers 200.
 - [ ] **Step 5:** CI-bot App coverage, then one canary run each. Expected: success.
 
 ## Task 7: nix-egress lift (move step 3)
@@ -432,6 +451,11 @@ its push.
   - `modules/parts/compose.nix`: the base-list entry `wg-egress` becomes
     `inputs.nix-egress.darwinModules.server` **at the same position**.
   - Delete `modules/features/wg-egress/` together with its `capsules` registration (`capsule-registry`).
+  - Every file that names the path moves to `nix-egress` wording in the same commit: `.claude/rules/wg-egress.md`,
+    `docs/map/engine.md`, `hosts/macos.nix`, `modules/home/fleet-gauges.nix`, `packages/fleet-gauges.py`
+    and the comments in `secrets/secrets.nix`. The exit is
+    `git grep -n -F modules/features/wg-egress -- ':!docs/superpowers' ':!docs/retire'`, which must list
+    only T4's allowed dated ADRs.
   - `.github/lego-inputs.txt` gets `nix-egress`.
   - The retire entry `modules/features/wg-egress` lands here.
 
@@ -452,17 +476,27 @@ follows by `ci-land`.
   - `plugins/mail-cloak/`, from skills origin/main at the freeze SHA.
   - `.claude-plugin/marketplace.json`, name `nix-egress`, **without** `forceRemoveDeletedPlugins`.
   - `packages.<system>.marketplace`, the built tree. `wg-lease` still resolves from PATH, as today.
+  - `modules/home/client.nix`, exported as `homeModules.client` (a plain path, D9). It declares
+    `services.egress.client.enable` (`mkEnableOption`) and nothing else. The lego sets no fleet-private
+    option (§5.4); registration is nix-config glue. With the option off, its off-switch check
+    contributes no config.
+  - **Stated diff (T8):** nix-config's `outputs.tsv` and `flake-show.json` gain `mail-cloak-gate-contract`,
+    and `hosts.tsv` changes for `darwin:macos` (the marketplace and `enabledPlugins`). That is why
+    this task has G3a.
   - `egress-check.sh` loses the `wireproxy-mail` default and the `nohup wireproxy` fallback; the
     wg-egress rule forbids out-of-band spawns. `egress-cases.sh` is rewritten to match.
   - The plugin's own tests become flake checks: `guard-cases.sh`, `egress-cases.sh`, `send-cases.sh`,
     `inbox-cases.sh` and `himalaya-wire-cases.sh`, as skills `validate.yml` runs them today.
   - The version is bumped above skills'.
 - **nix-config:**
-  - Glue, under `services.egress.client.enable` (declared by nix-egress's `homeModules.client`, imported
-    at `modules/home/default.nix`'s imports):
+  - `modules/home/default.nix` imports `inputs.nix-egress.homeModules.client` (passed in through
+    `extraSpecialArgs`, as `keychainSecretsModule` is) and sets `services.egress.client.enable = true`
+    on macos.
+  - Glue, under `services.egress.client.enable`:
     - `local.claudePlugins.marketplaces.nix-egress.source` is set to the marketplace path.
-    - `mail-cloak@nix-egress` joins `operatorIds` under the same condition (the marketplace assertion in
-      `claude-plugins.nix`).
+    - `mail-cloak@nix-egress` replaces `mail-cloak@kattakath` in `operatorIds`, under the same
+      condition (the marketplace assertion in `claude-plugins.nix`). The old id leaves `operatorIds`
+      entirely, so its install loop stops.
     - `enabledPlugins."mail-cloak@kattakath" = lib.mkForce false`.
   - A check `mail-cloak-gate-contract` runs the locked lego's guard checks, so nix-config still checks
     the gate on every bump.
@@ -536,6 +570,13 @@ The **value** of `loaderRelPath` stays `.config/secrets/loader.sh`. The retire e
     from `inputs.nix-secrets.lib.cliContract` and the guard from `inputs.kattakath-skills` until T11.
   - Delete the capsule and its registration. `lego-inputs.txt` gets `nix-secrets`. The retire entry
     `modules/features/keychain-secrets` lands here.
+  - Path readers move in the same commit:
+    - `ast-grep/rules/activation-must-not-touch-secrets.yml`: its path exemption is re-pointed or
+      dropped, proven by `ast-grep test --skip-snapshot-tests`.
+    - `docs/auto-merge-and-merge-queue.md`, `docs/secrets-and-keychain.md`, and
+      `docs/map/{engine,modules-home,packages}.md`.
+    - Comments in `modules/home/default.nix` and `modules/parts/{checks,compose,packages}.nix`.
+  - The exit is the same `git grep -F` as in T7, for `modules/features/keychain-secrets`.
 
 **Runner:** NH.
 
@@ -566,7 +607,10 @@ The **value** of `loaderRelPath` stays `.config/secrets/loader.sh`. The retire e
     `contract.json` with a value committed in nix-config. A bump that changes the contract goes red
     until a human updates the hash.
   - Glue registers the `nix-secrets` marketplace under `programs.secrets.enable`, and `totp@nix-secrets`
-    joins `operatorIds` under the same condition.
+    replaces `totp@kattakath` in `operatorIds` under the same condition.
+  - **Stated diff (T11):** `checks:*:credential-guard-parity` becomes `totp-guard-pinned` in
+    `outputs.tsv` and `flake-show.json`, and `hosts.tsv` changes for `darwin:macos`. That is why this
+    task has G3a.
   - `enabledPlugins."totp@kattakath" = lib.mkForce false`.
   - The retire entry `credential-guard-parity` lands here.
 - **skills (SH):** the removal checklist (T8), after G3b.
