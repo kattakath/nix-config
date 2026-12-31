@@ -313,7 +313,7 @@
       allow_update_branch = false;
       default_branch = "main";
       delete_branch_on_merge = true;
-      description = "Duochrome, a two-value design system: pure black ink on pure white ground, Roboto type, nothing in between.";
+      description = "The design system of ismail.kattakath.com: ink on paper, Roboto and a yellow morning, in plain CSS.";
       has_discussions = false;
       has_issues = true;
       has_projects = true;
@@ -583,6 +583,30 @@
         "dotfiles"
         "aarch64"
       ];
+      visibility = "public";
+      web_commit_signoff_required = false;
+    };
+    plugin-lib = {
+      allow_auto_merge = true;
+      allow_forking = true;
+      allow_merge_commit = true;
+      allow_rebase_merge = true;
+      allow_squash_merge = true;
+      allow_update_branch = false;
+      default_branch = "main";
+      delete_branch_on_merge = true;
+      description = "Shared code vendored into kattakath Claude Code plugins";
+      has_discussions = false;
+      has_issues = true;
+      has_projects = true;
+      has_wiki = false;
+      homepage_url = "";
+      is_template = false;
+      merge_commit_message = "PR_TITLE";
+      merge_commit_title = "MERGE_MESSAGE";
+      squash_merge_commit_message = "COMMIT_MESSAGES";
+      squash_merge_commit_title = "COMMIT_OR_PR_TITLE";
+      topics = [ ];
       visibility = "public";
       web_commit_signoff_required = false;
     };
