@@ -269,6 +269,10 @@ Smaller, single-purpose CLIs:
   `checks.<system>.disk-report-read-only` fails on any delete/GC call in its code;
   `disk-report-cleaners` proves every non-keep rule has a cleaner or a reason, and no cleaner
   reaches a subprocess. The `disk-cleanup` skill (kattakath/skills) runs approved ones.
+- **`residue-gate.nix`** (+ `residue-gate.py`) — `nix run .#residue-gate`: fails while an
+  identifier in `docs/retire/*.toml` survives on any fleet repo's default branch (shallow
+  clone, `git grep -F` on HEAD; schema in `docs/retire/README.md`). Self-test:
+  `checks.<system>.residue-gate`.
 - **`unpushed-report.nix`** (+ `unpushed-report.py`) — the rule "not pushed = doesn't exist"
   as a READ-ONLY scan of every repo under `~/Developer` and each worktree git lists: no-remote
   repos, per-branch commits on no remote-tracking ref, detached-HEAD commits, stashes, dirty

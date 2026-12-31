@@ -1,0 +1,122 @@
+# Fleet residue gate (lego-flakes Task 7; design spec §9a). `residue-gate` shallow-clones
+# every repo of .claude/skills/fleet-doctor/fleet-repos.txt (all public: no token) and fails
+# while an identifier a phase retired (docs/retire/*.toml) survives on a default branch.
+#
+# WEEKLY BY RIDING update-flake-lock.yml's schedule (workflow_call), not a cron of its own:
+# that run is already heartbeat-watched, and the fleet.heartbeats registry is at the
+# healthchecks.io free plan's 20 checks (infra/healthchecks/checks.nix, freePlanLimit). A
+# called workflow sees the CALLER's event, so its weekly run reads as `schedule` here.
+#
+# THREE JOBS, so no job holds both the clones and a write token:
+#   - scan: read-only token, runs the gate, hands its verdict on as outputs.
+#   - verdict: fails the run on residue or a scan failure (a red run mails the owner).
+#   - report (scheduled and main-push runs only): issue-keeper keeps ONE issue in step with
+#     the verdict, as update-flake-lock's report-only jobs do. It checks out nothing and runs
+#     no repo code, so `issues: write` never meets a clone. ci-watch watches only pushes made
+#     in a session, so a scheduled run needs this to be heard at all.
+# On a pull_request (a worker's asb/* branch included) only `scan` and `verdict` run: no
+# secret, no write. That is how a PR that edits docs/retire/** proves the gate.
+
+name: residue-gate
+
+on:
+  workflow_call:
+  push:
+    branches: [main]
+    paths:
+      - "docs/retire/**"
+      - ".claude/skills/fleet-doctor/fleet-repos.txt"
+      - "packages/residue-gate*"
+      - ".github/workflows/residue-gate.yml"
+  pull_request:
+    paths:
+      - "docs/retire/**"
+      - ".claude/skills/fleet-doctor/fleet-repos.txt"
+      - "packages/residue-gate*"
+      - ".github/workflows/residue-gate.yml"
+  workflow_dispatch:
+
+concurrency:
+  # `github.workflow` is the CALLER's name when called, so the weekly copy and a push or
+  # PR run sit in different groups.
+  group: residue-gate-${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    name: Residue gate
+    # aarch64: this flake exports its apps for aarch64 systems only (gitleaks.yml docs-shas).
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    outputs:
+      rc: ${{ steps.gate.outputs.rc }}
+      body: ${{ steps.gate.outputs.body }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      # Exit 0 = clean, 1 = residue (one RESIDUE line per hit), 2 = a repo could not be
+      # scanned. This job only RECORDS the code and succeeds, so its outputs are certain to
+      # reach the jobs below; `verdict` is the job that fails the run.
+      - name: Scan the fleet
+        id: gate
+        run: |
+          set -uo pipefail
+          rc=0
+          nix run .#residue-gate > report.txt 2>&1 || rc=$?
+          cat report.txt
+          # Exit 1 with no RESIDUE line is a crash (a build failure, a traceback), not residue.
+          if [ "$rc" = 1 ] && ! grep -q '^RESIDUE ' report.txt; then rc=2; fi
+          # A random delimiter, so no printed line can end the multiline value early.
+          eof="RESIDUE_$(openssl rand -hex 16)"
+          {
+            echo "rc=$rc"
+            echo "body<<$eof"
+            # Sorted and capped, so the issue body is a pure function of the hits (dedupe).
+            grep -E '^(RESIDUE|could not scan)' report.txt | sort | head -n 60 || true
+            echo "$eof"
+          } >>"$GITHUB_OUTPUT"
+
+  verdict:
+    name: Residue verdict
+    needs: [scan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fail on residue or a scan failure
+        env:
+          RC: ${{ needs.scan.outputs.rc }}
+        run: test "$RC" = 0
+
+  report:
+    name: Keep the residue issue in step
+    needs: [scan]
+    # rc 2 (a scan failure) writes no issue: the failed run mails the owner instead, as
+    # update-flake-lock's grok-stable does on a failed read.
+    if: >-
+      always() && (github.event_name == 'schedule' || github.event_name == 'push')
+      && (needs.scan.outputs.rc == '0' || needs.scan.outputs.rc == '1')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Keep one issue in step with the fleet's residue
+        uses: kattakath/.github/actions/issue-keeper@7a1872e4b244b0b47fbe032c89cdef7536e5d203 # v1.4.2
+        with:
+          title: "residue-gate: a retired identifier survives in the fleet"
+          state: ${{ needs.scan.outputs.rc == '0' && 'ok' || 'problem' }}
+          body: ${{ needs.scan.outputs.rc == '0' && 'Every fleet repo is free of the identifiers in docs/retire/*.toml.' || needs.scan.outputs.body }}
+          assignee-id: ${{ vars.OPERATOR_ID }}
+          details: |
+            Each RESIDUE line is <repo>:<path>:<line> <identifier>, and the replacement to use.
+            Fix it in that repo, or, if the line is history (a dated ADR, spec or plan), add its
+            path to an [allow] paths glob in docs/retire/. Re-run: `nix run .#residue-gate`.

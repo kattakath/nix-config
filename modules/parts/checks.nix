@@ -2153,6 +2153,26 @@ in
                 cat "$out"
               '';
 
+          # ---- residue-gate: the fleet residue gate's self-test ---------------------------
+          #
+          # Seven cases on fixture git repos cloned over file:// (packages/residue-gate-test.py):
+          # a living-doc hit, a comment and an assertion string, the allowlist, the default
+          # allow, an unreachable repo (exit 2), origin-not-worktree, and a clean run. No network.
+          residue-gate =
+            pkgs.runCommand "residue-gate"
+              {
+                nativeBuildInputs = [
+                  pkgs.python3
+                  pkgs.git
+                ];
+              }
+              ''
+                python3 -I ${../../packages/residue-gate-test.py} \
+                  ${pkgs.callPackage ../../packages/residue-gate.nix { }}/bin/residue-gate > "$out" \
+                  || { cat "$out"; exit 1; }
+                cat "$out"
+              '';
+
           # ---- skills-cli-contracts: disk-report still offers what disk-cleanup uses ------
           #
           # The pinned kattakath/skills disk-cleanup plugin requires disk-report's flags and

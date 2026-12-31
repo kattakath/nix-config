@@ -132,6 +132,10 @@ in
           pingKeyItem = (import ../_lib/keychain-items.nix).healthchecksPingKey;
           stateDirName = (import ../_lib/terranix-stacks.nix).driveOrganizeStateDirName;
         };
+        # Fleet residue gate: fails while an identifier retired in docs/retire/*.toml survives on
+        # any fleet repo's default branch. Pure Python + git, so every system; self-test:
+        # checks.<system>.residue-gate.
+        residue-gate = pkgs.callPackage ../../packages/residue-gate.nix { };
       }
       // lib.optionalAttrs (system == "aarch64-linux") {
         # The LIVE raspberry SD image (not a separate installer): prebuilt in CI
@@ -334,6 +338,11 @@ in
           type = "app";
           program = "${config.packages.link-hook-types}/bin/link-hook-types";
           meta.description = "Link .claude/hooks/node_modules (GC-rooted) to the store tree checks.<system>.hook-types uses, so the editor's TypeScript LSP sees CI's types";
+        };
+        residue-gate = {
+          type = "app";
+          program = "${config.packages.residue-gate}/bin/residue-gate";
+          meta.description = "Fleet residue gate: fails while an identifier retired in docs/retire/*.toml still appears on a fleet repo's default branch; --phase, --clone-root";
         };
       }
       // lib.optionalAttrs isDarwin {
