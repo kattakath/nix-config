@@ -313,6 +313,7 @@ in
     ./metube.nix # local.meTube — MeTube on 127.0.0.1 (local.meTube.port) for the Chrome extension
     ./yt-dlp-web-ui.nix # local.ytDlpWebUi — yt-dlp-web-ui on 127.0.0.1 (local.ytDlpWebUi.port)
     ./torrent-stack.nix # local.torrentStack — qbittorrent-nox + Prowlarr on 127.0.0.1, behind the wg-egress torrent lane
+    ./torrent-ops.nix # the torrent-ops plugin's PATH wrapper and schema-seeded config.json (from local.torrentStack)
     ./url-router.nix # local.urlRouter — scheme/file -> handler map (magnet, .torrent, mailto, tel, sms) via a Nix-built .app + duti
     # The two inbox Trash sweeps; their Labels are pinned to the live ones (BTM toggle
     # state is keyed to the Label). macos-gated internally, on osConfig.

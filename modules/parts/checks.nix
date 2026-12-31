@@ -1077,6 +1077,86 @@ in
               cat "$out"
             '';
 
+          # ---- torrent-ops-on-path: the plugin's CLI is on the USER PATH, not only in sessions ----
+          #
+          # Same contract as opera-bookmarks-on-path (packages/torrent-ops.nix says why): the
+          # wrapper is in macos's home.packages (eval), it runs the pinned plugin on the Nix Node
+          # (`--help` prints the usage and exits 0; the build sandbox has no `node` on PATH, so
+          # that only works because the wrapper sets TORRENT_OPS_NODE), and with no launcher
+          # anywhere it exits 127 instead of guessing.
+          torrent-ops-on-path =
+            let
+              hm = config.flake.darwinConfigurations.macos.config.home-manager.users.${loginName};
+              wrappers = builtins.filter (p: (p.name or "") == "torrent-ops") hm.home.packages;
+              wrapper = builtins.head wrappers;
+              pinned = pkgs.callPackage ../../packages/torrent-ops.nix {
+                src = "${inputs.kattakath-skills}/plugins/torrent-ops";
+              };
+              absent = pkgs.callPackage ../../packages/torrent-ops.nix { src = "/nonexistent-torrent-ops"; };
+            in
+            assert lib.assertMsg (wrappers != [ ])
+              "torrent-ops is not in macos's home.packages: shells lose the CLI (see packages/torrent-ops.nix).";
+            pkgs.runCommand "torrent-ops-on-path" { } ''
+              export HOME="$TMPDIR"
+              ${pinned}/bin/torrent-ops --help | grep -q '^usage: torrent-ops <verb>' \
+                || { echo "torrent-ops --help did not print the usage"; exit 1; }
+              rc=0; ${absent}/bin/torrent-ops --help > out 2>&1 || rc=$?
+              [ "$rc" = 127 ] || { echo "no launcher: exited $rc, want 127"; cat out; exit 1; }
+              echo "ok torrent-ops runs the pinned plugin on Node 22, exits 127 with no launcher (${wrapper.name} on macos's PATH)" > "$out"
+              cat "$out"
+            '';
+
+          # ---- torrent-ops-schema-parity: the seeded config.json only holds real schema leaves ----
+          #
+          # modules/home/torrent-ops.nix seeds ~/.config/torrent-ops/config.json with what
+          # nix-config knows. Every seeded key must be a leaf of the pinned plugin's
+          # config.schema.json (a renamed or removed leaf turns this RED at the pin bump, not in
+          # the operator's shell), nothing else may be in the file, the URLs and paths must
+          # follow local.torrentStack's options (one source), and output.maxRows stays unseeded.
+          torrent-ops-schema-parity =
+            let
+              hm = config.flake.darwinConfigurations.macos.config.home-manager.users.${loginName};
+              ts = hm.local.torrentStack;
+              schema = builtins.fromJSON (
+                builtins.readFile "${inputs.kattakath-skills}/plugins/torrent-ops/config.schema.json"
+              );
+              leaves =
+                prefix: node:
+                lib.concatLists (
+                  lib.mapAttrsToList (
+                    k: v:
+                    if v.type == "object" then
+                      leaves (prefix ++ [ k ]) v
+                    else
+                      [ (lib.concatStringsSep "." (prefix ++ [ k ])) ]
+                  ) node.properties
+                );
+              expected = {
+                "qbittorrent.url" = "http://127.0.0.1:${toString ts.webuiPort}";
+                "qbittorrent.ini" = "~/.config/qBittorrent/qBittorrent.ini";
+                "prowlarr.url" = "http://127.0.0.1:${toString ts.prowlarrPort}";
+                "prowlarr.configPath" = "~/${ts.prowlarrDataDir}/config.xml";
+                "policy.path" = "~/.config/nix-config/torrent-policy.json";
+              };
+              seeded = hm.xdg.configFile."torrent-ops/config.json".source;
+            in
+            pkgs.runCommand "torrent-ops-schema-parity" { nativeBuildInputs = [ pkgs.jq ]; } ''
+              printf '%s\n' ${lib.escapeShellArgs (leaves [ ] schema)} | sort > schema-leaves
+              jq -r '[paths(scalars) | join(".")] | .[]' ${seeded} | sort > seeded-keys
+              [ -s seeded-keys ] || { echo "seeded config.json is empty"; exit 1; }
+              unknown="$(comm -13 schema-leaves seeded-keys)"
+              [ -z "$unknown" ] || { echo "seeded keys that are not schema leaves at the pin:"; echo "$unknown"; exit 1; }
+              want="$(printf '%s\n' ${lib.escapeShellArgs (builtins.attrNames expected)} | sort)"
+              [ "$want" = "$(cat seeded-keys)" ] || { echo "seeded keys differ from the expected set:"; cat seeded-keys; exit 1; }
+              ${lib.concatStringsSep "\n" (
+                lib.mapAttrsToList (k: v: ''
+                  [ "$(jq -r '.${k}' ${seeded})" = ${lib.escapeShellArg v} ] || { echo "${k}: want ${v}, got $(jq -r '.${k}' ${seeded})"; exit 1; }
+                '') expected
+              )}
+              echo "ok: ${toString (builtins.length (builtins.attrNames expected))} seeded keys, all schema leaves at the pin; output.maxRows unseeded" > "$out"
+              cat "$out"
+            '';
+
           # ---- The managed floor is not silently empty -------------------------
           #
           # modules/darwin/claude-managed-settings.nix installs a ROOT-OWNED policy

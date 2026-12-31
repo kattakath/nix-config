@@ -2,7 +2,7 @@ Part of the [repo map](../repo-map.md) — the full fleet architecture.
 
 ## `modules/home/`
 
-`modules/home/{default.nix,agent-sandbox.nix,plugin-mcp.nix,pinned-chrome.nix,default-browser.nix,kdeconnect.nix,opera.nix,opera-bookmarks.nix,terminal-theme.nix,house-style.nix,terminal-app.nix,launchd-launcher.nix,containers.nix,beancount.nix,metube.nix,yt-dlp-web-ui.nix,torrent-stack.nix,url-router.nix,macos-user-agents.nix,claude-otel.nix,fleet-gauges.nix,terranix-drift.nix,jobseek-weekly.nix,jobseek-career-sites.nix,drive-organize-audit.nix,claude-bedrock-gate.nix,claude-brain.nix,claude-code-settings.nix,grok-sandbox.nix,claude-plugins.nix,claude-guardrails.nix,claude-profiles.nix,tor-browser-backup-exclusion.nix}`
+`modules/home/{default.nix,agent-sandbox.nix,plugin-mcp.nix,pinned-chrome.nix,default-browser.nix,kdeconnect.nix,opera.nix,opera-bookmarks.nix,terminal-theme.nix,house-style.nix,terminal-app.nix,launchd-launcher.nix,containers.nix,beancount.nix,metube.nix,yt-dlp-web-ui.nix,torrent-stack.nix,torrent-ops.nix,url-router.nix,macos-user-agents.nix,claude-otel.nix,fleet-gauges.nix,terranix-drift.nix,jobseek-weekly.nix,jobseek-career-sites.nix,drive-organize-audit.nix,claude-bedrock-gate.nix,claude-brain.nix,claude-code-settings.nix,grok-sandbox.nix,claude-plugins.nix,claude-guardrails.nix,claude-profiles.nix,tor-browser-backup-exclusion.nix}`
 — the Home Manager profile loaded on every host, and **nothing else**: it is the `.nix` files,
 all home-manager, since `nix-cache.nix` and `nix-ld-libraries.nix` left on 2026-10-02
 (ADR-009 §9b) and `macos-user-agents.nix` arrived from `modules/darwin/core.nix` the
@@ -46,8 +46,8 @@ in the repo can catch that; see that fixture file's header for the measurement.
 - **`spotlight-actions.nix` — DELETED 2026-11-06.** It planted the `Nix Activate` / `Nix Flake
   Check` / `Nix Open Repo` / `NixOS VM` command bundles and a `Terminal` alias for Ghostty;
   the operator found them useless. The commands stay on PATH. `home.file` + `recursive = true`
-  (not `targets.darwin.copyApps`) is still how the Android Emulator and qBittorrent bundles
-  land — the reason is in `modules/home/default.nix` beside the qBittorrent entry.
+  (not `targets.darwin.copyApps`) is still how the Android Emulator bundle
+  lands. qBittorrent has no bundle since 2026-12-30 (headless, `torrent-stack.nix`).
 - **`mcp.nix` — DELETED 2026-10-02 (#734); this entry is a RECORD, not a live file.** What it
   was: the fleet MCP gateway, one `mcp-proxy` hosting every server with **no plugin
   owner**, reached by every client as ONE portal connector. See
@@ -575,6 +575,12 @@ in the repo can catch that; see that fixture file's header for the measurement.
   no exec). The hourly `torrent-policy` agent runs qbit_manage through `torrent-policy-run`, which refuses
   unless qBittorrent's default save path is `savePath` (`~/Downloads/torrents`) and every torrent lies
   under it. `prowlarrDataDir` is the one source of Prowlarr's data path.
+
+- **`torrent-ops.nix`** (macos only, with `torrentStack`) — the `torrent-ops` PLUGIN's Nix side
+  (enabled in `claude-plugins.nix`): the PATH wrapper (`packages/torrent-ops.nix`, Node 22 via
+  `TORRENT_OPS_NODE`) and `~/.config/torrent-ops/config.json`, seeded from `local.torrentStack`'s
+  ports and paths plus the policy symlink, schema-validated, relinked each activation (opera-bookmarks
+  pattern). `torrent-ops-on-path` and `torrent-ops-schema-parity` gate it.
 
 - **`url-router.nix`** (macos only, since 2026-12-30) — `local.urlRouter`: a scheme/extension
   → handler map. A Nix-built background `.app` (`packages/url-router.nix`) ferries each URL to

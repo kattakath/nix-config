@@ -84,6 +84,9 @@ let
     "opera-pinboards@kattakath"
     "mail-cloak@kattakath"
     "disk-cleanup@kattakath"
+    # Operator decision 2026-12-30: its CLI runs on TORRENT_OPS_NODE via the PATH wrapper
+    # (packages/torrent-ops.nix); settings seeded by ./torrent-ops.nix.
+    "torrent-ops@kattakath"
     # NOT kattakath-workspace: operator decision 2026-12-23 (reversing the same day's
     # local-copy choice) runs it from claude.ai's @synced copy, accepting that a guard fix
     # reaches this Mac on claude.ai's sync schedule rather than when kattakath/skills
