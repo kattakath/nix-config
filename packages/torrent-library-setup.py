@@ -347,9 +347,11 @@ def sonarr(ctx, args, key, jackett_key):
     c = Client("sonarr", args.sonarr_port, key)
     arr_common(ctx, "sonarr", c, args, args.library_series)
     pid = profile_id(c)
-    # tamilmv straight to Jackett (see prowlarr()). forceSave skips Sonarr's add-time test,
-    # which reads the movie-only latest feed; TV results come from searches (10 for a TV query,
-    # measured 2026-12-31), so the Discover list searches on add (searchForMissingEpisodes).
+    # tamilmv straight to Jackett (see prowlarr()). Sonarr tests an indexer on every save, even
+    # with forceSave, and needs results in its categories; the latest feed is all movies, so
+    # Movies (2000) is listed too (operator decision 2026-12-31). Sonarr grabs only what parses
+    # as an episode of a monitored series. TV results come from searches (10 for a TV query),
+    # so the Discover list searches on add (searchForMissingEpisodes).
     indexers = c.call("GET", "/api/v3/indexer") or []
     existing_ix = next((i for i in indexers if i.get("name") == INDEXER_NAME
                         and i.get("implementation") == "Torznab"), None)
@@ -360,7 +362,7 @@ def sonarr(ctx, args, key, jackett_key):
          "enableInteractiveSearch": True},
         {"baseUrl": f"http://{LOOPBACK}:{args.jackett_port}"
                     "/api/v2.0/indexers/tamilmv/results/torznab/",
-         "apiPath": "/api", "apiKey": jackett_key, "categories": [5000, 5020, 5040]})
+         "apiPath": "/api", "apiKey": jackett_key, "categories": [2000, 5000, 5020, 5040]})
     lists = c.call("GET", "/api/v3/importlist") or []
     existing = next((i for i in lists if i.get("implementation") == "TmdbDiscoverImport"), None)
     if existing is None:

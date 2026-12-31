@@ -468,7 +468,7 @@ def test_client_category_and_postimport():
           len(si) == 1 and si[0]["implementation"] == "Torznab" and si[0]["name"] == "Jackett tamilmv"
           and field_value(si[0], "baseUrl") == f"http://127.0.0.1:{w.jackett[1]}/api/v2.0/indexers/tamilmv/results/torznab/"
           and field_value(si[0], "apiKey") == KEYS["jackett"]
-          and field_value(si[0], "categories") == [5000, 5020, 5040]
+          and field_value(si[0], "categories") == [2000, 5000, 5020, 5040]
           and si[0].get("enableAutomaticSearch") is True and si[0].get("enableInteractiveSearch") is True)
     check("radarr: no direct indexer (Prowlarr feeds it)", w.radarr[0].coll["/api/v3/indexer"] == [])
     cmds = [c.get("name") for c in w.prowlarr[0].coll["/api/v1/command"]]
