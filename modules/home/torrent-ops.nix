@@ -26,6 +26,7 @@
 }:
 let
   ts = config.local.torrentStack;
+  lib' = ts.library;
   pluginDir = "${kattakath-skills}/plugins/torrent-ops";
   schemaFile = "${pluginDir}/config.schema.json";
 
@@ -39,6 +40,20 @@ let
     prowlarr = {
       url = "http://127.0.0.1:${toString ts.prowlarrPort}";
       configPath = "~/${ts.prowlarrDataDir}/config.xml";
+    };
+    # The library apps: ports and data dirs from local.torrentStack.library, seeded even while
+    # the agents are off (the options hold their defaults). Jackett's key lives in ServerConfig.json.
+    radarr = {
+      url = "http://127.0.0.1:${toString lib'.radarrPort}";
+      configPath = "~/${lib'.radarrDataDir}/config.xml";
+    };
+    sonarr = {
+      url = "http://127.0.0.1:${toString lib'.sonarrPort}";
+      configPath = "~/${lib'.sonarrDataDir}/config.xml";
+    };
+    jackett = {
+      url = "http://127.0.0.1:${toString lib'.jackettPort}";
+      configPath = "~/${lib'.jackettDataDir}/ServerConfig.json";
     };
     # The operator-made symlink into Drive; torrent-policy-run reads the same one.
     policy.path = "~/.config/nix-config/torrent-policy.json";

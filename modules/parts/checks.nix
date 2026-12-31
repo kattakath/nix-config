@@ -1215,6 +1215,12 @@ in
                 "qbittorrent.ini" = "~/.config/qBittorrent/qBittorrent.ini";
                 "prowlarr.url" = "http://127.0.0.1:${toString ts.prowlarrPort}";
                 "prowlarr.configPath" = "~/${ts.prowlarrDataDir}/config.xml";
+                "radarr.url" = "http://127.0.0.1:${toString ts.library.radarrPort}";
+                "radarr.configPath" = "~/${ts.library.radarrDataDir}/config.xml";
+                "sonarr.url" = "http://127.0.0.1:${toString ts.library.sonarrPort}";
+                "sonarr.configPath" = "~/${ts.library.sonarrDataDir}/config.xml";
+                "jackett.url" = "http://127.0.0.1:${toString ts.library.jackettPort}";
+                "jackett.configPath" = "~/${ts.library.jackettDataDir}/ServerConfig.json";
                 "policy.path" = "~/.config/nix-config/torrent-policy.json";
               };
               seeded = hm.xdg.configFile."torrent-ops/config.json".source;
