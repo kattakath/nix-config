@@ -5,11 +5,9 @@
 {
   writers,
 }:
-writers.writePython3Bin "host-census"
-  {
-    flakeIgnore = [
-      "E501"
-      "W503"
-    ];
-  }
-  (builtins.readFile ./host-census.py)
+writers.writePython3Bin "host-census" {
+  flakeIgnore = [
+    "E501"
+    "W503"
+  ];
+} (builtins.readFile ./host-census.py)
