@@ -2055,8 +2055,10 @@ in
             in
             pkgs.runCommand "torrent-library-recyclarr-offline" { nativeBuildInputs = [ pkgs.jq ]; } ''
               fail() { echo "$1"; exit 1; }
-              s=${files."recyclarr/settings.yml".source}
-              c=${files."recyclarr/configs/library.yml".source}
+              # `.text`, rewritten with this system's pkgs: `.source` is a darwin derivation, and
+              # push CI builds checks on aarch64-linux only (a platform mismatch, 2026-12-31).
+              s=${pkgs.writeText "recyclarr-settings.yml" files."recyclarr/settings.yml".text}
+              c=${pkgs.writeText "recyclarr-library.yml" files."recyclarr/configs/library.yml".text}
               # Both provider types are local and replacing: the built-in config-templates one
               # git-fetches at every sync (measured), so it must not survive either.
               jq -e '.resource_providers | length == 2 and all(.[]; .replace_default == true and (.path | startswith("/nix/store/")) and (has("clone_url") | not)) and ([.[].type] | sort == ["config-templates", "trash-guides"])' "$s" > /dev/null \
