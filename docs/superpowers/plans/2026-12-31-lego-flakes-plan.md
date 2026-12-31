@@ -103,9 +103,13 @@ The roadmap fixes their scope and gates now.
 `QUEUE_ENABLED` condition), so the hub dispatches `nix-ci` (`workflow_dispatch`) on the `asb/<id>` branch and
 quotes that run. Found in T7a, 2026-12-31, on PR #1168: its `pull_request` run skipped `legs` and the build leg.
 Dispatch run 52995704152 (head 1adc9156) ran the tests, 7 of 7 passing, and went red on treefmt only. Dispatch run 52996189184
-(head e7656946, after fix round 1) is green. That dispatch holds `CACHIX_AUTH_TOKEN` during a pure
-`nix eval` and sandboxed `nix build` of worker code; the security reviewer confirms no worker change
-reaches outside those (no impure eval, no edited `run:` script). A
+(head e7656946, after fix round 1) is green. Those two runs held `CACHIX_AUTH_TOKEN` during a pure
+`nix eval` and sandboxed `nix build` of worker code; the security reviewer confirmed no worker change
+reaches outside those (no impure eval, no edited `run:` script). Since G3 (nix-config 0a69d54a),
+both build legs withhold the token from sandbox-App PRs and from any `asb/*` run, so a dispatch on a
+worker branch builds and does not push. On `asb/*` refs the hub dispatches only `nix-ci`:
+`warm-raspberry-cache`, `build-installers` and `build-devcontainer` run with secrets on any ref, so
+they are never dispatched on `asb/*`. A
 unit that needs host-side Nix or python3 goes to a hub from the start. The W token holds
 `{contents, pull_requests}` only (`agent-sandbox.nix`, `nix-gh-app-token`), so W cannot push
 `.github/workflows/*`; the hub adds those files to the PR branch.

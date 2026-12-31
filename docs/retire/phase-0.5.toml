@@ -1,0 +1,53 @@
+# Phase 0.5 (lego-flakes T6): the 7 hand-kept shared-code copies in kattakath/skills'
+# scripts/check-shared-code.py COPIES list, retired for kattakath/plugin-lib (vendored by
+# skills' sync-plugin-lib, pinned by its plugin-lib-parity check). Each identifier is the exact
+# tuple text, as a TOML literal string so its double quotes stay literal. Schema: README.md here.
+# The rag/wordpress launch.sh pair is Phase 0.5's T8, not this lego.
+
+[[retired]]
+identifier = '("plugins/apify-harness/hooks/shellseg.py", "plugins/scrape-harness/hooks/shellseg.py")'
+kind = "shared-copy"
+replacement = "kattakath/plugin-lib"
+phase = "phase-0.5"
+
+[[retired]]
+identifier = '("plugins/opera-bookmarks/scripts/settings-doc.js", "plugins/opera-pinboards/scripts/settings-doc.js")'
+kind = "shared-copy"
+replacement = "kattakath/plugin-lib"
+phase = "phase-0.5"
+
+[[retired]]
+identifier = '("plugins/opera-bookmarks/scripts/shell-split.js", "plugins/opera-pinboards/scripts/shell-split.js")'
+kind = "shared-copy"
+replacement = "kattakath/plugin-lib"
+phase = "phase-0.5"
+
+[[retired]]
+identifier = '("plugins/opera-bookmarks/lib/config.js", "plugins/opera-pinboards/lib/config.js")'
+kind = "shared-copy"
+replacement = "kattakath/plugin-lib"
+phase = "phase-0.5"
+
+[[retired]]
+identifier = '("plugins/opera-bookmarks/scripts/settings-doc.js", "plugins/torrent-ops/scripts/settings-doc.js")'
+kind = "shared-copy"
+replacement = "kattakath/plugin-lib"
+phase = "phase-0.5"
+
+[[retired]]
+identifier = '("plugins/opera-bookmarks/scripts/shell-split.js", "plugins/torrent-ops/scripts/shell-split.js")'
+kind = "shared-copy"
+replacement = "kattakath/plugin-lib"
+phase = "phase-0.5"
+
+[[retired]]
+identifier = '("plugins/opera-bookmarks/lib/config.js", "plugins/torrent-ops/lib/config.js")'
+kind = "shared-copy"
+replacement = "kattakath/plugin-lib"
+phase = "phase-0.5"
+
+# This plan and its spec quote a retired tuple as an example (spec §9a: history is allowlisted).
+# plugin-lib's README is NOT listed: it names directories, never a full tuple, so a fixed-string
+# match cannot hit it, and a README.md glob would exempt every repo's README.
+[allow]
+paths = ["docs/superpowers/**"]
