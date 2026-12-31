@@ -322,10 +322,13 @@ def test_lists_set_original_language_ml():
     check("radarr lists: language 27 (Malayalam), vote floor min, released, quality profile",
           all(field_value(i, "filterCriteria.languageCode") == 27
               and field_value(i, "filterCriteria.minVoteAverage") == "0"
-              and field_value(i, "filterCriteria.minVotes") == "1"
               and i["minimumAvailability"] == "released" and i["qualityProfileId"] == 7
               and i["rootFolderPath"] == MOVIES and i["implementation"] == "TMDbPopularImport"
               for i in lists))
+    # An unreleased film has no votes yet: Upcoming takes none, In Theaters needs one.
+    check("radarr lists: Upcoming minVotes 0, In Theaters minVotes 1",
+          {i["name"]: field_value(i, "filterCriteria.minVotes") for i in lists}
+          == {"Malayalam In Theaters": "1", "Malayalam Upcoming": "0"})
     check("radarr lists: In Theaters and Upcoming, picked by option name",
           sorted(field_value(i, "tMDbListType") for i in lists) == [1, 3])
     check("new lists are created with auto-add off", all(i["enableAuto"] is False for i in lists))

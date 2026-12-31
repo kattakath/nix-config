@@ -331,8 +331,11 @@ def radarr(ctx, args, key):
             {"tMDbListType": select_value(tmpl, "tMDbListType", word),
              "filterCriteria.languageCode": 27,
              # New Malayalam releases have few votes: the floor is as low as it goes, and the
-             # operator sees the counts before automatic add turns on.
-             "filterCriteria.minVoteAverage": "0", "filterCriteria.minVotes": "1"},
+             # operator sees the counts before automatic add turns on. An unreleased film has
+             # none, so Upcoming takes 0 (with 1 it offered nothing, measured 2026-12-31);
+             # minimumAvailability "released" still holds its grab until release.
+             "filterCriteria.minVoteAverage": "0",
+             "filterCriteria.minVotes": "0" if word == "upcoming" else "1"},
             required=("filterCriteria.languageCode",))
 
 
