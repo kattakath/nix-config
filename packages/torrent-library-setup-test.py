@@ -211,7 +211,8 @@ def prowlarr_stub(key):
                      {"implementation": "Torznab", "name": "Other", "definitionName": "x", "fields": []},
                      {"implementation": "Torznab", "name": "Generic Torznab", "definitionName": "Torznab",
                       "fields": [fld("baseUrl", ""), fld("apiPath", "/api"), fld("apiKey", "")]}]},
-        coll={"/api/v1/applications": [], "/api/v1/indexer": [], "/api/v1/appprofile": [{"id": 1}]})
+        coll={"/api/v1/applications": [], "/api/v1/indexer": [], "/api/v1/appprofile": [{"id": 1}],
+              "/api/v1/tag": [{"id": 1, "label": "other"}], "/api/v1/command": []})
 
 
 class World:
@@ -447,6 +448,16 @@ def test_client_category_and_postimport():
           ix["implementation"] == "Torznab" and ix["name"] == "Jackett tamilmv"
           and field_value(ix, "baseUrl") == f"http://127.0.0.1:{w.jackett[1]}/api/v2.0/indexers/tamilmv/results/torznab/"
           and field_value(ix, "apiKey") == KEYS["jackett"] and ix["appProfileId"] == 1)
+    # A tagged application syncs only indexers sharing a tag (Prowlarr ApplicationService
+    # § ShouldHandleIndexer), so Radarr and Sonarr see tamilmv alone, never a general indexer
+    # whose same-title English release they would grab (measured live 2026-12-31).
+    tags = [t for t in w.prowlarr[0].coll["/api/v1/tag"] if t["label"] == "malayalam"]
+    tid = tags[0]["id"] if len(tags) == 1 else None
+    check("prowlarr: one malayalam tag, on both applications and the tamilmv indexer",
+          tid is not None and pa["Radarr"].get("tags") == [tid] and pa["Sonarr"].get("tags") == [tid]
+          and ix.get("tags") == [tid])
+    cmds = [c.get("name") for c in w.prowlarr[0].coll["/api/v1/command"]]
+    check("prowlarr: an indexer sync runs after a change", cmds == ["ApplicationIndexerSync"])
 
     # torrent-stack-check's own library classes find nothing on the result.
     findings, vacuous = [], []

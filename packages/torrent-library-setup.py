@@ -49,6 +49,7 @@ MOVIE_LISTS = (("Malayalam In Theaters", "theaters"),)
 CLIENT_NAME = "qBittorrent"
 PROWLARR_APPS = (("Radarr", "radarr"), ("Sonarr", "sonarr"))
 INDEXER_NAME = "Jackett tamilmv"
+TAG = "malayalam"
 ARR = {
     "radarr": {"category": "movieCategory", "imported": "movieImportedCategory"},
     "sonarr": {"category": "tvCategory", "imported": "tvImportedCategory"},
@@ -132,13 +133,17 @@ class Ctx:
     def ok(self, app, key):
         print(f"ok {app} {key}", flush=True)
 
+    writes = 0
+
     def apply(self, app, key, write):
         """Run `write` (a zero-argument callable) unless dry-running, then say so."""
         if self.dry:
             print(f"would-set {app} {key}", flush=True)
-            return
-        write()
+            return None
+        result = write()
+        self.writes += 1
         print(f"set {app} {key}", flush=True)
+        return result
 
 
 def norm(v):
@@ -404,6 +409,18 @@ def prowlarr(ctx, args, key, keys, jackett_key):
     mask as unchanged), so it is written on create and refreshed by a PUT only when a GET
     shows a different key."""
     c = Client("prowlarr", args.prowlarr_port, key)
+    writes_before = ctx.writes
+    # A tagged application syncs only the indexers sharing one of its tags (Prowlarr
+    # ApplicationService § ShouldHandleIndexer; under fullSync the rest are removed from the
+    # app). Radarr and Sonarr carry this tag and so does tamilmv alone: a general indexer
+    # offered a same-title English film, grabbed as the Malayalam one (measured 2026-12-31).
+    tag = next((t for t in c.call("GET", "/api/v1/tag") or [] if t.get("label") == TAG), None)
+    if tag is None:
+        tag = ctx.apply("prowlarr", f"tag-{TAG}",
+                        lambda: c.call("POST", "/api/v1/tag", {"label": TAG}))
+    else:
+        ctx.ok("prowlarr", f"tag-{TAG}")
+    tags = [tag["id"]] if tag else []  # empty only in a dry run that would create it
     apps = c.call("GET", "/api/v1/applications") or []
     for impl, app in PROWLARR_APPS:
         existing = next((a for a in apps if a.get("implementation") == impl
@@ -412,7 +429,7 @@ def prowlarr(ctx, args, key, keys, jackett_key):
         port = getattr(args, f"{app}_port")
         sync_collection(
             ctx, c, "/api/v1/applications", f"application-{app}", existing, schema,
-            {"name": impl, "syncLevel": "fullSync"},
+            {"name": impl, "syncLevel": "fullSync", "tags": tags},
             {"prowlarrUrl": f"http://{LOOPBACK}:{args.prowlarr_port}",
              "baseUrl": f"http://{LOOPBACK}:{port}", "apiKey": keys[app]})
 
@@ -430,7 +447,7 @@ def prowlarr(ctx, args, key, keys, jackett_key):
             raise ApiError("prowlarr: no Torznab indexer schema")
         schema = pick
     profiles = c.call("GET", "/api/v1/appprofile") or []
-    top = {"name": INDEXER_NAME, "enable": True}
+    top = {"name": INDEXER_NAME, "enable": True, "tags": tags}
     if profiles and existing is None:
         top["appProfileId"] = profiles[0]["id"]
     sync_collection(
@@ -438,6 +455,11 @@ def prowlarr(ctx, args, key, keys, jackett_key):
         {"baseUrl": f"http://{LOOPBACK}:{args.jackett_port}"
                     "/api/v2.0/indexers/tamilmv/results/torznab/",
          "apiKey": jackett_key})
+    # Push the change now rather than at Prowlarr's 6-hourly sync: until it runs, the apps
+    # keep the general indexers they already hold.
+    if ctx.writes > writes_before:
+        ctx.apply("prowlarr", "indexer-sync", lambda: c.call(
+            "POST", "/api/v1/command", {"name": "ApplicationIndexerSync", "forceSync": True}))
 
 
 def main(argv):
