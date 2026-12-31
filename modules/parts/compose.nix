@@ -385,8 +385,8 @@ let
         # services.egress.server option surface (the WireGuard egress roster). Same base-list
         # rationale; inert until a host enables it (checks.wg-egress-inert).
         wg-egress
-        # The `local.wgEgress` -> `services.egress.server` rename shim, beside the module it
-        # aliases, so every mkDarwin caller keeps the old name with one warning.
+        # The rename shim to `services.egress.server` (the roster's old local.* name), beside
+        # the module it aliases, so every mkDarwin caller keeps the old name with one warning.
         ../darwin/egress-shim.nix
         hostModule
         home-manager.darwinModules.home-manager
