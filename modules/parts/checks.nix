@@ -6293,7 +6293,7 @@ in
           #   (a) the plugin seeded with its launcher exists in the PINNED skills tree;
           #   (b) that plugin's `plugin.json` declares a `launcher` userConfig key, and
           #       its `.mcp.json` passes `${user_config.launcher}` to some server
-          #       (command, args or env — the pinned rag/wordpress pass it in env);
+          #       (command, args or env — the pinned rag passes it in env);
           #   (c) exactly one kattakath plugin is seeded with `nix-mcp-<name>`, and that
           #       binary is in the composed home.packages.
           # Read at EVAL time — `builtins.readFile` over a realised flake input, so no

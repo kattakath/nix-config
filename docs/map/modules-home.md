@@ -78,8 +78,8 @@ in the repo can catch that; see that fixture file's header for the measurement.
     - **The cost, stated:** `kattakath-skills` is load-bearing for this check; what an upstream
       rename or a new upstream server does to it is in the `mcp-launcher-parity` header comment
       in `modules/parts/checks.nix`.
-  - `local.pluginMcp.servers` → `nix-mcp-<name>` (macos declares `postgres` only; `wordpress`
-    stays defined but undeclared since 2026-11-01), the CREDENTIALED servers the purge left homeless (`apify` moved to Apify's official plugin 2026-10-26).
+  - `local.pluginMcp.servers` → `nix-mcp-<name>` (`postgres`, the only one left; `wordpress`
+    was retired in Phase 0.5, `docs/retire/phase-0.5.toml`), the CREDENTIALED servers the purge left homeless (`apify` moved to Apify's official plugin 2026-10-26).
     One generic `packages/keychain-mcp.nix` builds all of them —
     it is the extracted form of the gateway's own `mkGeneratedStdio`, so there is no second copy
     of "export N variables, exec a pinned interpreter". It writes NO file, so it needs no umask;
@@ -88,8 +88,7 @@ in the repo can catch that; see that fixture file's header for the measurement.
     `desktop-commander` used this lane, Seatbelt-fenced, from 2026-10-07 (#811) until
     2026-11-01, when the operator switched to the official, unfenced
     the claude.ai-synced `desktop-commander` plugin (since 2026-11-07); only its config.json is still planted here.
-  - Secret handles (NAMES only; values stay in the login Keychain):
-    `mcp:wordpress:wp_url` / `:wp_user` / `:wp_app_password` (host-free names since 2026-10-20). `postgres` needs none — its
+  - Secret handles (NAMES only; values stay in the login Keychain): none today. `postgres` needs none — its
     `DATABASE_URI` is the local-rag capsule's `local.rag.pgvector.databaseUri`, loopback `trust`
     with no password, and the module ASSERTS `local.rag.pgvector.enable` so it cannot declare a
     server pointing at a store that is switched off.
@@ -101,8 +100,7 @@ in the repo can catch that; see that fixture file's header for the measurement.
     The gateway never hit this because its launchd agent already carried `pkgs.nodejs` on PATH;
     a plugin-spawned launcher has no such PATH control.
   - Each was smoke-tested through a real MCP `initialize` before being declared, not just
-    evaluated: wordpress reported `Connection successful` against the PROD site, postgres
-    logged `Successfully connected to database`.
+    evaluated: postgres logged `Successfully connected to database`.
 - **Google Chrome has NO Home Manager module** (`google-chrome.nix`, `local.googleChrome`,
   retired 2026-11-15). Chrome is the fleet's only visible browser (the passkey reason is on the
   `google-chrome` cask in `hosts/macos.nix` and under `default-browser.nix` below), and its

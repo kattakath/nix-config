@@ -281,7 +281,7 @@ Smaller, single-purpose CLIs:
   fails on any write-capable git argv; `unpushed-report-fixture` runs it on throwaway repos
   and proves refs, index and stash unchanged. fleet-doctor step A points here.
 - **`resend-cli.nix`** — the official Resend CLI, not yet in nixpkgs so `npx`-wrapped and
-  version-pinned like `mcp-wordpress@<version>` in `modules/home/plugin-mcp.nix`; injects `RESEND_API_KEY` from the
+  version-pinned like `postgres-mcp==<version>` in `modules/home/plugin-mcp.nix`; injects `RESEND_API_KEY` from the
   login Keychain at run time — wired only via `home.packages`, no matching flake app. The
   lookup is by Keychain **service** `resend.com:api`, not by the env name, so set it with
   `pbpaste | secret set --env RESEND_API_KEY resend.com:api`.

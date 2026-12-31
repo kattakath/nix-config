@@ -1,9 +1,9 @@
 # Credentialed stdio-MCP launchers on PATH, for the PLUGIN lane.
 #
 # WHY: when the MCP gateway was deleted (2026-10-02), these credentialed servers had no
-# plugin owner, and the operator kept the capability:
-#   wordpress   site administration over the WP REST API against the operator's PROD site
-#   postgres    the LOCAL pgvector RAG store (NOT a hosted Postgres; the Neon connector
+# plugin owner, and the operator kept the capability (a `wordpress` launcher lived here
+# too; it was retired with its plugin in lego-flakes Phase 0.5, docs/retire/phase-0.5.toml):
+#   postgres   the LOCAL pgvector RAG store (NOT a hosted Postgres; the Neon connector
 #               covers Neon projects and cannot see 127.0.0.1:5433)
 #
 # THE SPLIT:
@@ -104,35 +104,6 @@ let
   # with this binary (see `pluginConfigs` below); it is stripped before the rest reaches
   # the factory.
   servers = {
-    # docdyhr/mcp-wordpress, ~59 tools over the WP REST API. `@3.3.30` pins the client
-    # library. Three Keychain reads, not one: the SITE URL is stored too, so the live
-    # host never appears in a public repo or in this file.
-    #
-    # VERIFIED LIVE 2026-10-02, because a plugin for a dead endpoint is worse than no
-    # plugin: the site's `/wp-json/` returns 200 with the `wp/v2` namespace
-    # present and advertises `application-passwords` auth, and
-    # `/wp-json/wp/v2/users/me` returns 401 `rest_not_logged_in` — the route exists and
-    # only authentication gates it. Its SIBLING `wordpress-adapter` is a different
-    # endpoint and is DEAD: the `mcp` namespace is absent from that same root and
-    # `/wp-json/mcp/mcp-adapter-default-server` 404s `rest_no_route` (the failure that
-    # darked all 25 gateway servers, removed in #725). The adapter is deliberately NOT
-    # given a home here.
-    wordpress = {
-      plugin = "wordpress";
-      interpreter = "npx";
-      args = [
-        "-y"
-        "mcp-wordpress@3.3.30"
-      ];
-      keychainEnv = {
-        # Service names carry no host: `wp_url` already holds the site, so a host in
-        # the NAME added nothing but a public client literal (renamed 2026-10-20).
-        WORDPRESS_SITE_URL = "mcp:wordpress:wp_url";
-        WORDPRESS_USERNAME = "mcp:wordpress:wp_user";
-        WORDPRESS_APP_PASSWORD = "mcp:wordpress:wp_app_password";
-      };
-    };
-
     # crystaldba's postgres-mcp ("Postgres MCP Pro") — a general SQL executor, so every
     # pgvector operation is just SQL it can run. The official
     # @modelcontextprotocol/server-postgres is ARCHIVED with an unpatched
@@ -187,9 +158,9 @@ in
 
       Empty by default and set PER HOST: which third-party accounts the operator holds is
       identity, not fleet shape — a template consumer wants the mechanism without
-      inheriting someone else's WordPress site.
+      inheriting someone else's accounts.
 
-      Credentials come from the login Keychain at launch (`wordpress`), so no
+      A credentialed server reads the login Keychain at launch (its `keychainEnv`), so no
       secret is in the store or in this list. `postgres` needs none — its URI is
       loopback `trust`.
     '';
@@ -252,8 +223,8 @@ in
         }
       ];
 
-      # A plugin that STARTS the launcher its operator names (kattakath/skills `rag` and
-      # `wordpress`, since 2026-11-01: no fleet default in a public `.mcp.json`) gets that
+      # A plugin that STARTS the launcher its operator names (kattakath/skills `rag`,
+      # since 2026-11-01: no fleet default in a public `.mcp.json`) gets that
       # name seeded into its `launcher` setting HERE, next to the binary it names, so the
       # two cannot drift apart. `pluginConfigs.<id>.options` is the store
       # `claude plugin configure` writes (measured, CLI 2.1.296), so this is that command,

@@ -347,9 +347,8 @@ in
     # The CREDENTIALED servers the gateway owned that no EXISTING plugin could carry.
     # Launchers land on PATH as `nix-mcp-<name>`; `postgres` serves the `rag` plugin.
     # A server is declared only after a real MCP `initialize` through its launcher.
-    # `wordpress` is NOT declared: its plugin is off, and an unused PROD-credentialed
-    # binary is cost without use (re-enable by adding the name). `wordpress-adapter` must
-    # never be added: its route is gone (404 `rest_no_route`).
+    # The `wordpress` launcher and its plugin are retired (docs/retire/phase-0.5.toml);
+    # `wordpress-adapter` must never be added either: its route is gone (404 `rest_no_route`).
     local.pluginMcp.servers = [
       "postgres"
     ];

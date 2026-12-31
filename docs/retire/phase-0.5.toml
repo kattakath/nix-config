@@ -46,6 +46,51 @@ kind = "shared-copy"
 replacement = "kattakath/plugin-lib"
 phase = "phase-0.5"
 
+# Task 8: the wordpress plugin, its fleet launcher and secret handles, and the last copy set with
+# the script that pinned it. wp-cli (modules/home/default.nix) is a different, kept tool.
+
+[[retired]]
+identifier = "wordpress@kattakath"
+kind = "plugin-id"
+replacement = "nothing: the wordpress plugin is retired"
+phase = "phase-0.5"
+
+[[retired]]
+identifier = "nix-mcp-wordpress"
+kind = "path"
+replacement = "nothing: the wordpress MCP launcher is retired"
+phase = "phase-0.5"
+
+[[retired]]
+identifier = "check-shared-code.py"
+kind = "path"
+replacement = "skills' plugin-lib-parity check (kattakath/plugin-lib)"
+phase = "phase-0.5"
+
+[[retired]]
+identifier = '("plugins/rag/scripts/launch.sh", "plugins/wordpress/scripts/launch.sh")'
+kind = "shared-copy"
+replacement = "nothing: rag no longer shares launch.sh"
+phase = "phase-0.5"
+
+[[retired]]
+identifier = "mcp:wordpress:wp_url"
+kind = "secret-handle"
+replacement = "nothing: delete the Keychain item"
+phase = "phase-0.5"
+
+[[retired]]
+identifier = "mcp:wordpress:wp_user"
+kind = "secret-handle"
+replacement = "nothing: delete the Keychain item"
+phase = "phase-0.5"
+
+[[retired]]
+identifier = "mcp:wordpress:wp_app_password"
+kind = "secret-handle"
+replacement = "nothing: delete the Keychain item"
+phase = "phase-0.5"
+
 # This plan and its spec quote a retired tuple as an example (spec §9a: history is allowlisted).
 # plugin-lib's README is NOT listed: it names directories, never a full tuple, so a fixed-string
 # match cannot hit it, and a README.md glob would exempt every repo's README.
