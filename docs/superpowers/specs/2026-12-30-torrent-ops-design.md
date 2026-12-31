@@ -1,9 +1,11 @@
 # torrent-ops — design
 
-Status: **ACCEPTED 2026-12-30**, rev 3, by the operator, **conditional on the Phase 0 gate**
-(§ Phase 0 gate) passing; if a Phase 0 item fails, that function falls back to approach B
-as that section says. Rev 3 takes in the builder check, the advisor audit, both repo audits
-and the completeness pass. The design covers two repos: the plugin in `kattakath/skills`
+Status: **ACCEPTED 2026-12-30**, rev 4, by the operator, after the Phase 0 gate ran
+(§ Phase 0 results). Rev 4 follows the operator's direction on the results: **"use
+whatever qbit_manage offers, nothing more or custom, stick to canon/motto"**. It drops
+every custom safety layer rev 3 added (§ Rejected in rev 4) and the B fallback. Rev 3 took
+in the builder check, the advisor audit, both repo audits and the completeness pass. The
+design covers two repos: the plugin in `kattakath/skills`
 and the services and checks in `kattakath/nix-config`. **This spec lives in nix-config's
 `docs/superpowers/specs/`**, as the chrome-only spec does (cross-repo precedent), and is
 linked from `docs/map/docs-index.md`.
@@ -29,10 +31,13 @@ meets the canon in nix-config's global `claude/CLAUDE.md` § Motto.
 ## Decisions (operator)
 
 1. All four modes are in scope. The model handles process, never content.
-2. The watcher **deletes by declared policy, unattended**, and logs each action.
+2. The watcher **deletes by declared policy, unattended**. qbit_manage's own log is the
+   record of each action (rev 4).
 3. **Approach A** (compose off-the-shelf tools; see Approaches).
-4. A policy delete removes the **torrent and its files**. The files go to qbit_manage's
-   recycle bin and are purged after **7 days**.
+4. A policy delete removes the **torrent and its files** through qbit_manage
+   `share_limits` with `cleanup: true` and the Default/Stop action (rev 4: Phase 0 found
+   that cleanup with Remove/RemoveWithContent is rejected by design). The files go to
+   qbit_manage's recycle bin, `empty_after_x_days: 7`.
 5. **Staged.** v1 covers on-demand, the watcher with policy deletes, and the guard. v2 adds
    Sonarr and Radarr after their spikes. autobrr comes later.
 6. **"Download X"**: the CLI ranks the search results by a declared rule and adds the top
@@ -51,8 +56,9 @@ meets the canon in nix-config's global `claude/CLAUDE.md` § Motto.
 
 - **Goals:** every operation is a script with a fixed output schema. Output is
   content-agnostic: IDs, info hashes, sizes, ratios, states and ages, with titles only
-  in `search` and `list`. The audit log records IDs only. Off-the-shelf engines do the
-  work, and the plugin is a thin layer over their APIs.
+  in `search` and `list`. Off-the-shelf engines do the work, and the plugin is a thin
+  layer over their APIs. qbit_manage's own (title-bearing) log is the policy record, and
+  the plugin never relays it.
 - **Non-goals:** recommending or judging content. Cloudflare-fronted indexers
   (FlareSolverr was removed 2026-12-30). Inbound peers (the provider documents no
   WireGuard port forward, accepted 2026-12-30). Service packaging inside the plugin.
@@ -76,21 +82,24 @@ B loses because it rebuilds qbit_manage. C loses on determinism and tokens. The
 qBittorrent CLIs were rejected: fedarovich (the nixpkgs one) was last pushed 2024-10, and
 ludviglundgren `qbt` is not in nixpkgs and covers neither Prowlarr nor the *arr apps.
 
-## Phase 0 gate: qbit_manage spike (approval is conditional on it)
+## Phase 0 results: qbit_manage spike (run 2026-12-30)
 
-`meta` evaluation is not a darwin build; nixpkgs `flaresolverr` failed exactly that way.
-Before any v1 work, the nix-config session spikes qbit_manage on this Mac:
+`meta` evaluation is not a darwin build (nixpkgs `flaresolverr` failed exactly that way),
+so the nix-config session ran qbit-manage 5.0.0 (pinned nixpkgs) on this Mac. Egress was
+measured with `torrent-leak-proof` (landed in 08d007ad, port-label fix 72d1de43), scoped
+by PID tree, with a positive control counted on every run.
 
-- It builds and runs on aarch64-darwin.
-- The pinned version has share limits plus recycle-bin retention.
-- `--dry-run` against the live torrent does **not** treat dead public trackers as
-  "unregistered".
-- With `--web-server=False`, notifications off and no proxy, it sends **0 off-loopback
-  packets** (it only needs 127.0.0.1:8080). Check for update checks and apprise or
-  notifiarr calls.
+| # | Item | Result | Evidence |
+|---|---|---|---|
+| 1 | Builds and runs on aarch64-darwin | **PASS** | substituted from cache.nixos.org; `--version` runs; dry runs exit 0 |
+| 2 | Share limits + recycle-bin retention | **PASS** | `max_ratio`, `max_seeding_time`, `min_seeding_time`, `last_active`, `cleanup` and `recyclebin.empty_after_x_days` in the pinned `modules/config.py`. `cleanup: true` with Remove/RemoveWithContent is rejected by design (it would bypass the bin) |
+| 3 | Dead public trackers not "unregistered" | **PASS** | 48 dead trackers ("timed out") on the live torrents → 0 flagged. The match is a list of tracker *rejection* phrases (`util.TorrentMessages.UNREGISTERED_MSGS`); network errors are not on it |
+| 4 | Lane down: what would it delete? | **PASS**, 0 deletes | lane booted out about 2 min, all 56 trackers not-working → 0 deletes, 0 unregistered. It would set the tracker-error tag on both torrents, a false exception that clears once the lane is back |
+| 5 | 0 off-loopback packets | **PASS with the env below** | empty notifier sections: LEAK, 30 packets (an empty notifiarr key still calls notifiarr.com). Sections absent: LEAK, 13 packets (an unconditional GitHub version check on every start, `util.get_version`, no flag). Sections absent + dead-end proxy env: **CLEAN, 0 packets**, with the full run still done |
+| 6 | Hash-bearing output for a cap and an audit | **FAIL** | action logs and every webhook payload carry titles and trackers, never the info hash (0 40-hex hashes in a DEBUG log). Titles are not unique, so mapping back is unsound |
 
-**If the spike fails, policy falls back to B for that function only**: a small rules
-script in nix-config over the qBittorrent API. The rest of the design is unchanged.
+Item 6 would have sent the cap and the audit to a B-fallback script. Per the operator's
+direction, rev 4 drops them instead (§ Rejected in rev 4).
 
 ## Architecture
 
@@ -115,20 +124,26 @@ url-router (landed 87cbe585…b6fa7f01): magnet/.torrent → /api/v2/torrents/ad
    spikes, never on a schedule.
 3. **qbit_manage** joins `local.torrentStack` as a launchd job using
    `StartInterval` + `--run`, with `--web-server=False`. It talks to loopback only and
-   uses **no proxy and no lane** (it never leaves the Mac, so it doesn't amend ADR-023).
+   uses **no lane** (it never leaves the Mac, so it doesn't amend ADR-023). **Egress
+   (Phase 0 item 5):**
+   - the apprise, notifiarr and webhooks sections are **absent** from its config, not
+     empty;
+   - its environment sets `HTTPS_PROXY`/`HTTP_PROXY=http://127.0.0.1:9` (refused) and
+     `NO_PROXY=127.0.0.1,localhost`, so the version check fails closed and the
+     qBittorrent API stays direct;
+   - a version assertion pins qbit-manage, and every bump is re-proved CLEAN with
+     `torrent-leak-proof` before the assertion moves.
+
    Its config is **rendered at start** (the wg-egress-run precedent) from the policy
    symlink:
    - **Fail closed:** a missing, dangling or invalid policy file means exit 78, a status
      class, and **zero deletes**.
    - `root_dir` comes from qBittorrent's own save path, read over its API at render time,
      so the app is the single source.
-   - A run that would delete more than the policy's `maxDeletesPerRun` aborts and raises
-     an exception.
-4. **Watcher signal:** the job is wrapped in the **heartbeat** (runitor,
-   `modules/parts/heartbeats.nix`, the jobseek-weekly precedent), so a failed or missed run alerts. New
-   gauges (`torrent_stalled`, `torrent_unregistered`, `torrent_policy_deletes`) and a
-   terranix alert rule cover exceptions. Routine deletes and purges are logged and
-   counted, never alerted. The gauge cadence is hourly and accepted.
+4. **Watcher signal: the runitor heartbeat only** (`modules/parts/heartbeats.nix`, the
+   jobseek-weekly precedent), so a failed or missed run alerts. Exceptions are
+   qbit_manage's own tags (unregistered, tracker error), counted by `torrent-ops status`
+   through the qBittorrent API. No new gauges or alert rules.
 5. **CLI delivery:** add a `packages/torrent-ops.nix` wrapper with nodejs_22,
    `TORRENT_OPS_NODE`, a pinned fallback and a `*-on-path` check. This follows
    `packages/opera-bookmarks.nix`; **not** a `plugin-script-shims.nix` entry, because
@@ -160,10 +175,10 @@ url-router (landed 87cbe585…b6fa7f01): magnet/.torrent → /api/v2/torrents/ad
   - `add [--pick N]`
   - `pause|resume|recheck|reannounce`
   - `remove`, gated by a PreToolUse `permissionDecision:"ask"`
-  - `policy dry-run|log`
+  - `policy dry-run` (runs qbit_manage `--dry-run`, prints counts only)
   - `doctor`
   Output is a compact table by default, or `--json`, and capped by rows. Prowlarr's key
-  is read in-process and masked in every output. The audit log records IDs only.
+  is read in-process and masked in every output.
 - **Skills:**
   - `torrent-ops:torrent-ops` holds the verb map and the content rule.
   - `torrent-ops:doctor` runs `torrent-stack-check` when it is on PATH. Otherwise it
@@ -187,22 +202,15 @@ url-router (landed 87cbe585…b6fa7f01): magnet/.torrent → /api/v2/torrents/ad
   - Stranger-smoke silence.
   - Version 1.0.0.
 
-## Safety and lifecycle (rev 3, from the completeness pass; calls made in this design)
+## Safety and lifecycle (rev 4: qbit_manage-native)
 
-**Unattended deletes: pre-run gate and cap**
-- **Pre-run gate:** the qbit_manage wrapper runs a **pre-run gate** before every run:
-  - lane listener up (E19 `PORT-DOWN` clean),
-  - `torrent-stack-check` clean,
-  - qBittorrent API reachable.
-- **Any check fails or can't be measured:** skip with **zero deletes** and raise an
-  exception. A lane outage then can't bleed deletes hour after hour. Phase 0 adds a
-  "lane down" `--dry-run` case.
-- **Cap and audit:** each run is `--dry-run` → count → real run, with the counted hash
-  set pinned. Phase 0 must name qbit_manage's hash-bearing output to parse. If the
-  output has no hashes, the cap and the audit move into the B-fallback rules script.
-- **Logs:** the IDs-only action log is written by the wrapper, and that log is the source
-  of `policy log` and `torrent_policy_deletes`. qbit_manage's own title-bearing logs are
-  kept out of the plugin and rotated (beside `modules/darwin/logging.nix`).
+**Unattended deletes**
+- qbit_manage `share_limits` decides, with `cleanup: true` and the Default/Stop action.
+  Nothing wraps its decision: no pre-run gate, no cap (§ Rejected in rev 4).
+- **Lane down** is safe as measured (Phase 0 item 4): 0 deletes, and only a
+  tracker-error tag that clears itself.
+- **The record** is qbit_manage's own log (title-bearing). The plugin never relays it.
+  It is rotated beside `modules/darwin/logging.nix`.
 
 **Kill switch and an absent policy**
 - **Kill switch:** `"enabled": false` in the policy file means a **quiet skip** (heartbeat
@@ -212,9 +220,8 @@ url-router (landed 87cbe585…b6fa7f01): magnet/.torrent → /api/v2/torrents/ad
   and grace match `StartInterval`, which defaults to hourly.
 
 **Undo**
-- **Ad-hoc `remove`:** it uses the **same recycle bin** as policy deletes. It never calls
-  `deleteFiles` straight away.
-- **New verb `policy restore <hash>`:** brings an item back from the bin within 7 days.
+- **The 7-day recycle bin** is the undo. The plugin README points to its folder; there is
+  no restore verb.
 
 **Fresh Mac**
 - **Start gate:** `qbittorrent-nox` refuses to start (exit 78, the wg-egress-run
@@ -244,7 +251,6 @@ url-router (landed 87cbe585…b6fa7f01): magnet/.torrent → /api/v2/torrents/ad
   through `torrent-ops doctor --leak`, which needs sudo, on demand, and only when on PATH.
 
 **No false green**
-- **Gauges** report `could not measure` as an exception, never as 0.
 - **VACUOUS or `skipped`** in `torrent-stack-check` counts as not clean.
 - **An unreadable `root_dir`** aborts the render.
 
@@ -255,7 +261,8 @@ url-router (landed 87cbe585…b6fa7f01): magnet/.torrent → /api/v2/torrents/ad
 
 **Upgrade, uninstall, scope**
 - **Upgrade:** a version assertion on qbit_manage. A nixpkgs bump that changes it
-  disables policy deletes until a `--dry-run` is approved again.
+  disables policy deletes until `torrent-leak-proof` proves the new version CLEAN and a
+  `--dry-run` is approved again.
 - **Uninstall:** `local.torrentStack.enable = false` also gates its heartbeat entry. The
   recycle bin and the Drive policy are left for the operator, and the runbook says so.
 - **Scope note:** "seed" is covered by policy share limits, with no separate verb.
@@ -274,16 +281,32 @@ url-router (landed 87cbe585…b6fa7f01): magnet/.torrent → /api/v2/torrents/ad
 | Scheduled-job alerting | `modules/parts/heartbeats.nix`, the jobseek-weekly runitor precedent | none |
 | Lane sharing | ADR-023 Prowlarr row | qbit_manage needs no lane (loopback only) |
 | Human gate | mail-cloak / disk-cleanup `permissionDecision:"ask"` | none |
-| id-only audit, one-word status | opera-bookmarks audit, ci-watch | none |
+| One-word status | ci-watch | none |
+
+## Rejected in rev 4
+
+Each was a custom layer around qbit_manage. Reasons: Phase 0 item 6 (qbit_manage emits no
+info hashes, so a cap or an IDs-only audit would need its own rules engine, i.e. approach
+B) and the operator's direction ("use whatever qbit_manage offers, nothing more or
+custom").
+
+| Rejected | Rev 3 role | What covers it now |
+|---|---|---|
+| Per-run delete cap (`maxDeletesPerRun`) | abort a run over N deletes | `share_limits` thresholds + the 7-day bin |
+| IDs-only audit log | wrapper-written action record | qbit_manage's own log |
+| Custom pre-run gate | skip runs while the lane is down | Phase 0 item 4: lane down → 0 deletes |
+| `policy restore` verb | restore from the bin | the bin's folder, pointed to by the README |
+| New gauges + alert rule | count stalled, unregistered, deletes | runitor heartbeat + `torrent-ops status` tag counts |
+| B-fallback rules script | home of the cap and audit | not built |
 
 ## Left to the builder
 
-Verb argument shapes and columns. The policy JSON schema (thresholds, `maxDeletesPerRun`,
-ranking rule). The gauge names. The order inside each phase.
+Verb argument shapes and columns. The policy JSON schema (thresholds, ranking rule). The
+order inside each phase.
 
 ## Weakest assumptions
 
-1. qbit_manage passes the Phase 0 spike (settled by the spike, with a B fallback).
+1. ~~qbit_manage passes the Phase 0 spike~~: settled 2026-12-30 (§ Phase 0 results).
 2. Sonarr and Radarr route their metadata calls through the proxy, with remote DNS
    (settled by the v2 spike).
 3. An hourly cadence for exceptions is acceptable (the operator can ask for tighter).
