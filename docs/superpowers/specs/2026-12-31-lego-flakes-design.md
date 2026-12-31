@@ -243,7 +243,9 @@ Rules:
   inherited org secret), scoped to nix-config only. Nix cannot mint or declare Actions secrets.
 - **New in nix-config:** a `lego-bump` job, triggered by `repository_dispatch`, that calls the same
   reusable lock-update workflow with `inputs-include: ${{ github.event.client_payload.input }}`, so it bumps
-  **only that input**. The job first rejects any payload that is not exactly one name from a committed list
+  **only that input**. (Its queueing is a Phase 2 proposal: today's `update-flake-lock.yml` uses `cancel-in-progress: true`, and a
+  GitHub concurrency group keeps only one pending run, so a second dispatch would replace a queued one.
+  The Phase 2 plan picks one group per input, or coalescing all pending inputs into one run.) The job first rejects any payload that is not exactly one name from a committed list
   of lego inputs (no spaces), so a token holder can never auto-land `nixpkgs` or a held input. It uses its own branch and its own concurrency group, so it never cancels or is
   cancelled by the weekly run. The weekly `update-flake-lock` (schedule + `workflow_dispatch`, all inputs,
   group `update-flake-lock`, `cancel-in-progress: true`) stays as it is. That job's `land` step self-merges,

@@ -69,8 +69,8 @@ The roadmap fixes their scope and gates now.
   - `.claude/skills/fleet-doctor/fleet-repos.txt`, with an ORBIT reason comment
 
   The terranix `github` plan is **import-only** (including `QUEUE_ENABLED` for an org repo), and its re-plan reads "No changes".
-- **Landing:** `ci-land`, with leak gates mandatory and no AI attribution. nix-config and skills changes
-  go through their project sessions.
+- **Landing:** `ci-land`, with leak gates mandatory and no AI attribution. Each step names its runner
+  (NH, SH, W or O; see Execution controls).
 - **Historical docs** are never rewritten: one dated "moved to" line plus an allowlist entry.
 - **Never build on `raspberry`.** Scratch dirs via `mktemp -d`, never reset with `rm -rf`. Multi-line
   scripts go in files.
@@ -90,11 +90,89 @@ The roadmap fixes their scope and gates now.
    bumps the three plugins' versions, so neither the parity check nor "Plugin version bumped" goes red.
    Pinned in Task 6, Step 5.
 
+## Execution controls (unattended run; from the SME review of 2026-12-31)
+
+**Runners.** Every task step names one:
+- **NH**: the nix-config hub session, or an NH subagent in its own `mktemp -d`.
+- **SH**: the skills hub session.
+- **W**: an `asb-nix-config --job <id>` worker (sandboxed, PR-only).
+- **O**: the operator.
+
+**Trust rule:** worker-authored code never runs on the host. PR CI is the only verifier of W code. A
+unit that needs host-side Nix or python3 goes to a hub from the start. The W token holds
+`{contents, pull_requests}` only (`agent-sandbox.nix`, `nix-gh-app-token`), so W cannot push
+`.github/workflows/*`; the hub adds those files to the PR branch.
+
+**Gates (4 sittings, one multi-select question each; a timeout is NO):**
+
+| Gate | Contents |
+|---|---|
+| **G1 go sheet** | plan go; the isolated Task 1 login (only if the Keychain-names pre-check passes); Task 5 loopback-only; Phase 0.5 code may start before the rows are approved; a freeze on the 5 vendoring plugins; the hub merge-block hook |
+| **G2 Phase 0 exit** | approve or rework the 5 decision rows and the T-ID result |
+| **G3 infra** | `new-repo.sh plugin-lib`, then the nix-config repo-settings / repos.nix / fleet-repos lines, then the terranix `github` plan read and apply, then the sandbox App install, then a check that the CI-bot App covers plugin-lib plus a canary `update-flake-lock` dispatch |
+| **G4 merge and activate** | merge the Task 7 PR (review verdict and run URLs shown), the healthchecks plan and apply, sudo activation |
+
+Real floors behind them: `refuseAutoApprove` (`modules/parts/terranix.nix`), the terranix state-dir **ask**
+rule (`claude-guardrails.nix`, a deny under `-p`), and `auto-merge.yml`, which never arms sandbox-App PRs.
+
+**Hub merge-block (approved at G1, removed after G4).** The `.github` ruleset gives repo admins
+`bypass_mode: always` with 0 required approvals, so today only prose stops a hub merge. A temporary
+PreToolUse hook in hub sessions blocks `gh pr merge`, `gh api graphql` containing `resolveReviewThread`,
+and the GitHub MCP merge tool. Only the operator resolves review threads (at G4).
+
+**Adversarial review.** The reviewer is a fresh host subagent with an empty memory directory, on a
+different model from the author. It gets the diff, the spec section, the Review Focus items and the CI run
+URLs, never the author's transcript. For H units, a clean verdict is a pre-push gate (no `ci-land`
+before it). For W PRs, the hub posts findings as review threads. Fix rounds use a new job id each, at most
+2 rounds.
+
+| Reviewer | Blocks on any of |
+|---|---|
+| Nix / identity | `drv-snapshot --compare` not empty without a stated expected diff; `no-build-change` not green for the head sha (run URL quoted) |
+| Plugin / marketplace | a dangling `index/routes.json` route; a version not above the new base; a removal before its census; stale `@kattakath` or `shared-code parity` text |
+| Security | a parser change (`shellseg.py`, `shell-split.js`) on a self-landing path; a deny-floor literal renamed; a real WireGuard key or `/run/agenix` touched; the host ran worker code; one job holding both `issues: write` and the clones |
+| Evidence | a PASS with no run URL or host log; VACUOUS or UNSURE reported as clean |
+
+**Concurrency.**
+- One land in flight per repo; on a lost push race, re-fetch and retry once.
+- One VM and one full `drv-snapshot` evaluation on the host at a time.
+- skills is one serial SH lane. On rebase, take upstream for generated files, re-run `build-index` and
+  sync, and re-bump from the new base.
+- NH is the single writer of spec §5.5, §7 and `docs/retire/phase-0.5.toml`.
+- terranix is written only inside G3 and G4.
+
+**Rehearsal before G1:** a 2-hour no-op chain (coordinator → hub → worker) settles the weakest assumption,
+that the chain survives hours unwatched (ADR-019 § 6 records about 1 in 3 handovers and an idle stop near
+1 h).
+
+**Lanes and critical path:**
+
+| Lane | Units (runner) | After |
+|---|---|---|
+| A | T2 (NH-sub); T3 (NH-sub); T-ID (NH-sub) | G1; T-ID after T3 |
+| B | T1 (NH) | G1 login |
+| C | T4 (NH-sub, VM slot), then T5 (NH-sub) | G1 |
+| — | P0-R: decision rows for §5.5 and §7 (NH `ci-land`) | T1-T5, T-ID |
+| D | T7a code and tests (W → PR); T7w workflow file (NH, onto the PR branch) | G1; T7w after T6c, T6d, T6g |
+| E | T6a (NH-sub); T6b/T6d/T6e (O, in G3); T6c (NH) | G2 |
+| F | T6f (SH); T6g (NH); then T8a (SH); T8b (NH) | T6c and the freeze; T8a waits for the T7w CI run |
+| — | re-run the T7 PR's real-gate job, then G4 | T8b |
+
+Critical path: G1 → (T4 ∥ T3 → T-ID) → P0-R → G2 → T6a → G3 → T6c → T6f → T6g → T7w CI → T8a → T8b → G4.
+
+**Inputs for the Phase 1 plan (not Phase 0.5):** rule R6 (legos export bare module paths, imported at
+the capsule's slot); each lego move as 4 ordered PRs (capsule-ize, manifest line, drv-identical lift,
+plugin move: register → activate → copy data → census → remove); a `follows` policy for `nixpkgs`,
+`flake-parts` and `repo-kit`; a skills removal checklist (`index/sources.json`, routes, validate steps,
+`@kattakath` literals such as scrape-harness `guard.py`); torrent capsule-ized in-tree first.
+
 ---
 
 ## Task 0: Commit the approved spec, this plan and the ADR status lines
 
-**Owner:** the nix-config project session (already queued and holding).
+**Done:** `8f351cdd` on nix-config main (2026-12-31).
+
+**Runner:** NH.
 
 - [ ] **Step 1:** Copy the verified spec to `docs/superpowers/specs/2026-12-31-lego-flakes-design.md` and
   this plan to `docs/superpowers/plans/2026-12-31-lego-flakes-plan.md`. Add the two dated status lines:
@@ -129,6 +207,11 @@ The roadmap fixes their scope and gates now.
   - whether uninstall deletes it, and whether `--keep-data` keeps it
   - whether `CLAUDE_PLUGIN_ROOT` is the store path for a store-path marketplace
 
+**Runner:** NH, as one guarded script in `$S`.
+
+- [ ] **Step 0: Keychain pre-check.** List Keychain service **names only** (never values), log in with
+  the scratch `CLAUDE_CONFIG_DIR`, list them again. Any change to an existing item means abort and report;
+  the scratch login must not touch the real credential.
 - [ ] **Step 1: Build the probe.** `write.sh` appends `$CLAUDE_PLUGIN_DATA|$CLAUDE_PLUGIN_ROOT` to
   `$S/probe.out` and touches `$CLAUDE_PLUGIN_DATA/marker`.
 - [ ] **Step 2: Run in isolation.**
@@ -141,9 +224,13 @@ The roadmap fixes their scope and gates now.
 - [ ] **Step 5: Uninstall.**
   - `claude plugin uninstall probe@probe-a` → does `marker` survive?
   - Reinstall, then `claude plugin uninstall probe@probe-a --keep-data` → does it survive?
+- [ ] **Step 5b: Forced removal.** skills `marketplace.json` sets `forceRemoveDeletedPlugins: true`. In
+  `probe-a`, set it, remove the probe entry, start a session, and record whether `marker` survives. Repeat
+  with the plugin still enabled in settings. The Phase 1+ order (register → enable new id → copy data →
+  census → remove) depends on this answer.
 - [ ] **Step 6: Store path.** Copy `mkt-a` into the store (`nix store add $S/mkt-a`; on an older Nix,
   `nix store add-path`), add it as a marketplace, run, and compare `CLAUDE_PLUGIN_ROOT` with the store path.
-- [ ] **Step 7: Record** the decision row: the version and the four answers. Where they differ from the
+- [ ] **Step 7: Record** the decision row (through P0-R): the version and the five answers. Where they differ from the
   docs (spec §9a.4), mark that section for correction.
 
 ### Task 2: Measurement (a), bump latency, from history only
@@ -192,6 +279,15 @@ The roadmap fixes their scope and gates now.
   missing piece.
 - [ ] **Step 3: Record** the decision row (adopt or helper; rejected option; weakest assumption).
 
+### Task 3b (T-ID): lift-identity rehearsal
+
+**Runner:** NH-sub (eval slot), after Task 3. Scratch copy of nix-config only.
+
+- [ ] **Step 1:** Import the wg-egress capsule from a `path:` input as a raw module path at its current
+  base-list slot (and keychain-secrets at its `extraSpecialArgs` slot).
+- [ ] **Step 2:** Run `scripts/drv-snapshot.sh --compare` against origin/main. Expected: empty. Any diff
+  names a module that needs bare-path export (R6) and goes in the G2 row.
+
 ### Task 4: O4, vet nixarr and VPN-Confinement for the NixOS server role
 
 **Files:**
@@ -212,8 +308,9 @@ The roadmap fixes their scope and gates now.
 - [ ] **Step 1: Read what ships.** At a pinned rev, read `nix-media-server/nixarr` (moved from
   rasmus-kirk) and VPN-Confinement. Record the rev, licence (VPN-Confinement: GPL-3.0), last commit date,
   option surface (qBittorrent, Prowlarr, VPN) and darwin support.
-- [ ] **Step 2: Run it.** Start the VM with a VPN-Confinement namespace whose WireGuard peer is any test
-  endpoint. Run qBittorrent inside the namespace.
+- [ ] **Step 2: Run it.** Start the VM with a VPN-Confinement namespace whose WireGuard peer is a
+  **throwaway peer inside the scratch setup** (never a real provider key, never `/run/agenix`), with the VM
+  uplink restricted to that peer. Run qBittorrent inside the namespace.
 - [ ] **Step 3: Leak proof.** Count packets leaving outside `wg0` (an nftables counter on the uplink)
   under a torrent add, then again with `wg0` down. Expected: 0 both times, and with the tunnel down the
   app is refused, never direct.
@@ -237,7 +334,8 @@ The roadmap fixes their scope and gates now.
   - Tailscale with ACLs
   - mTLS
   - a WebUI password from a handle
-- [ ] **Step 2: Spike the top scorer** against the VM's qBittorrent API from the Mac, with
+- [ ] **Step 2: Spike the top scorer, loopback and host-only** (no public tunnel, no new account) against
+  the VM's qBittorrent API from the Mac, with
   `LocalHostAuth=false` kept for loopback only. Expected: the authenticated call succeeds, and the
   unauthenticated call is refused.
 - [ ] **Step 3: Record** the decision row, with the exact option names.
@@ -270,13 +368,13 @@ The roadmap fixes their scope and gates now.
     `python3 -I hooks/shellseg.py` (the parser's self-test, which today runs only in skills' `shared-code
     parity` step, retired in Task 8)
   - `README.md` with a Provenance note
-- Modify (skills, through its project session):
+- Modify (skills, runner SH):
   - `flake.nix`: input `plugin-lib.url = "github:kattakath/plugin-lib"`, `checks.<system>.plugin-lib-parity`,
     `apps.<system>.sync-plugin-lib`
   - `scripts/check-shared-code.py`: drop the 7 vendored pairs (6 opera/torrent + `shellseg.py`) from
     `COPIES`. Task 8 retires the script once wordpress takes the last pair with it.
   - `.github/workflows/update-flake-lock.yml`: `pre-land-run`
-- Modify (nix-config, through its project session): `infra/github/repo-settings.nix`,
+- Modify (nix-config, runner O in G3 for the repo lines, NH for the retire file): `infra/github/repo-settings.nix`,
   `infra/github/repos.nix` (the ruleset id printed by `new-repo.sh`), `fleet-repos.txt` (ORBIT comment:
   "vendored into kattakath/skills plugins"), `docs/retire/phase-0.5.toml`
 
@@ -291,7 +389,10 @@ The roadmap fixes their scope and gates now.
     patch version in its `plugin.json`
 - Consumes: none.
 
-- [ ] **Step 1: Write the failing check** in skills `flake.nix`. `plugin-lib-parity` runs `cmp` for each
+**Runners:** T6a (Steps 2-3 tree and checks) NH-sub; T6b/T6d/T6e (repo creation, nix-config lines,
+terranix) O in G3; T6c (push content) NH; T6f (Steps 1, 4-6) SH; T6g (Step 7) NH.
+
+- [ ] **Step 1 (T6f; runs after Step 2 lands, since the input must exist to lock): Write the failing check** in skills `flake.nix`. `plugin-lib-parity` runs `cmp` for each
   (plugin, file) in `VENDORED`, against `${inputs.plugin-lib.packages.${system}.default}/<file>`. On a
   mismatch it prints `plugin-lib drift: plugins/<p>/<file> — run: nix run .#sync-plugin-lib` and exits 1.
 - [ ] **Step 2: Create plugin-lib** with `new-repo.sh` and the files above. Expected:
@@ -303,7 +404,10 @@ The roadmap fixes their scope and gates now.
   `plugin-lib drift: plugins/opera-bookmarks/lib/config.js`. (Review Focus 1.)
 - [ ] **Step 4: Wire skills.** Pin the input to the landed plugin-lib rev. Implement `sync-plugin-lib`
   and run it. Expected: only the header-comment change, plus patch bumps for the 5 plugins. Drop the 7
-  pairs from `COPIES`.
+  pairs from `COPIES`. Also rewrite the `shared-code parity` header comments in
+  `plugins/apify-harness/hooks/guard.py` and `plugins/scrape-harness/hooks/guard.py`, with patch bumps.
+  A later plugin-lib bump that changes a parser (`shellseg.py`, `shell-split.js`) never self-lands: it
+  goes to review.
 - [ ] **Step 5: Keep the weekly bump green.** Set skills `update-flake-lock.yml` `pre-land-run` to
   `nix run .#sync-plugin-lib && nix run .#write-files`. Test it with a scratch override as in Step 3.
   Expected: the synced files plus patch version bumps, and `validate`'s "Plugin version bumped" passes.
@@ -312,17 +416,18 @@ The roadmap fixes their scope and gates now.
   `python3 -I scripts/check-shared-code.py --self-test`, `python3 -I scripts/check-shared-code.py`
   (expected: `1 copy set(s), 0 problem(s)`; the rag/wordpress pair remains until Task 8) and the tests of
   all 5 vendoring plugins. All must pass.
-- [ ] **Step 7: Write `docs/retire/phase-0.5.toml`.** It holds 7 `[[retired]]` entries with
+- [ ] **Step 7 (T6g; after Step 4 lands): Write `docs/retire/phase-0.5.toml`.** It holds 7 `[[retired]]` entries with
   `kind = "shared-copy"`. Each `identifier` is the exact retired `COPIES` tuple text, e.g.
   `("plugins/opera-bookmarks/lib/config.js", "plugins/torrent-ops/lib/config.js")`, with
   `replacement = "kattakath/plugin-lib"` and `phase = "phase-0.5"`. Add
   `[allow] paths = ["docs/superpowers/**"]`, because this plan and the spec quote a retired tuple as an
-  example (spec §9a: historical docs are allowlisted).
+  example (spec §9a: historical docs are allowlisted), plus plugin-lib's `README.md` provenance note.
 - [ ] **Step 8: Land in order.**
-  1. skills (`ci-land`)
-  2. nix-config: repo-settings, repos.nix, fleet-repos and the retire file
-  3. the terranix `github` plan. Expected: imports only (repository, default branch, vulnerability alerts,
+  1. In G3 (operator present): `new-repo.sh`, then nix-config repo-settings, repos.nix and fleet-repos
+     (the hub acts on the G3 answer only), then
+  2. the terranix `github` plan. Expected: imports only (repository, default branch, vulnerability alerts,
      Dependabot, ruleset, the `QUEUE_ENABLED` actions variable), 0 adds. After apply, a re-plan reads "No changes".
+  3. After G3: plugin-lib content (NH), skills (SH `ci-land`), then the retire file (NH).
 
 ### Task 7: The fleet residue gate
 
@@ -331,6 +436,9 @@ The roadmap fixes their scope and gates now.
   `packages/residue-gate-test.py`, `docs/retire/README.md` (the schema),
   `.github/workflows/residue-gate.yml`
 - Modify (nix-config): `modules/parts/checks.nix` (the self-test only), the flake `apps` (`residue-gate`)
+- **Runners:** T7a (code, tests as a flake check, README, heartbeat entry) W → PR; T7w (the workflow file)
+  NH, committed onto the worker's `asb/<id>` branch from a fresh host clone, leak-gated. The host never
+  runs T7a code; PR CI does.
 
 **Interfaces:**
 - Consumes: `docs/retire/*.toml` and `.claude/skills/fleet-doctor/fleet-repos.txt`.
@@ -357,17 +465,19 @@ The roadmap fixes their scope and gates now.
   and `main(argv: list[str]) -> int`, stdlib only. Each repo is shallow-cloned into `--clone-root` (a fresh
   `mktemp -d` by default) at its default branch, then `git grep -n -F -e <identifier> HEAD` is run, so only
   committed files on `origin/<default>` are searched.
-- [ ] **Step 4: Run the tests.** Expected: PASS. Then run
-  `nix run .#residue-gate -- --phase phase-0.5`. Expected: exit 0 after Task 6.
+- [ ] **Step 4: Run the tests in PR CI** (flake check). Expected: PASS. The real run
+  (`residue-gate --phase phase-0.5`) runs in PR CI after T6c, T6d and T6g, over the live repo count (15
+  with plugin-lib). NH first rebases the PR onto main, so the job reads the landed `docs/retire/` files. Expected: exit 0; re-run after Task 8.
 - [ ] **Step 5: Wire it.**
   - The self-test goes in `modules/parts/checks.nix` (sandboxed, no network).
   - `.github/workflows/residue-gate.yml` runs the real gate weekly and on any change to `docs/retire/**`,
-    with a read-only token. Because it has a `cron:`, `checks.<system>.heartbeat-workflow-parity` requires a
+    with a read-only token. The scan job and the reporting job are separate: no job holds both
+    `issues: write` and the clones. Because it has a `cron:`, `checks.<system>.heartbeat-workflow-parity` requires a
     `pingers` entry with a `fleet.heartbeats` slug (`residue-gate`) and the same cron. Add both in the same
     change.
   - Failures are reported through `issue-keeper`, as `update-flake-lock`'s report-only jobs do (ci-watch
     watches only pushes made in a session, so it never sees a scheduled run).
-  - Land through the nix-config project session.
+  - The PR merges at G4 (operator), then the healthchecks plan and apply run in the same sitting.
 
 ### Task 8: Retire wordpress and `check-shared-code.py`
 
@@ -376,8 +486,11 @@ The roadmap fixes their scope and gates now.
   the `shared-code parity` step in `.github/workflows/validate.yml` with the comment block above it. Regenerate `INDEX.md` with the repo's
   own generator.
 - Modify (skills): `plugins/rag/scripts/launch.sh`, whose header names `scripts/check-shared-code.py`;
-  point it at nothing (rag no longer shares the file), and bump rag's patch version. The `wordpress` rows
-  in `INDEX.md` and `index/routes.json` go when `scripts/build-index.py` regenerates them.
+  point it at nothing (rag no longer shares the file), and bump rag's patch version. Delete the
+  `wordpress` route in `index/routes.json` **by hand first** (it is an input to `scripts/build-index.py`,
+  which fails on a dangling route), then regenerate `INDEX.md`.
+- **Runners:** T8a (skills deletions) SH `ci-land`; T8b (nix-config launcher and its retire entries, in
+  one push) NH `ci-land`, after T8a.
 - Modify (nix-config docs): the `wordpress` row in `docs/mcp-gateway.md` and the `mcp:wordpress:*`
   handle note in `docs/map/modules-home.md`. Older `docs/superpowers/**` hits are history and stay
   (Task 6's allowlist).
@@ -389,7 +502,8 @@ The roadmap fixes their scope and gates now.
   `mcp:wordpress:*` secret handles), and any check that names it. Append to `docs/retire/phase-0.5.toml`.
 
 **Interfaces:**
-- Consumes: Task 6 (the other 7 pairs are already gone) and Task 7 (the residue gate).
+- Consumes: Task 6 (the other 7 pairs are already gone). Task 7 need not be merged; its PR's real-gate
+  job re-runs after T8b.
 - Produces: a skills repo with no copy sets; `plugin-lib-parity` is the only shared-code mechanism.
 
 - [ ] **Step 1: Write the retire entries first.** In `phase-0.5.toml`, add `[[retired]]` entries:
@@ -398,8 +512,9 @@ The roadmap fixes their scope and gates now.
   - `check-shared-code.py` (`path`)
   - the rag/wordpress `COPIES` tuple (`shared-copy`)
   - each `mcp:wordpress:*` handle named in `plugin-mcp.nix` (`secret-handle`)
-- [ ] **Step 2: Watch the gate fail.** Run `nix run .#residue-gate -- --phase phase-0.5`. Expected:
-  exit 1, listing the wordpress and `check-shared-code` hits in skills and nix-config.
+- [ ] **Step 2: Watch the gate fail, in CI only.** The gate is unmerged worker code, so the host never
+  runs it. NH pushes the Step 1 entries onto the Task 7 PR branch; that PR's real-gate job must exit 1,
+  listing the wordpress and `check-shared-code` hits in skills and nix-config.
 - [ ] **Step 3: Remove them** (Files above). First confirm that no host enables wordpress:
   `git grep -n wordpress -- hosts modules`. Expected hits, none of which enables it:
   - `hosts/macos.nix`, the "`wordpress` is NOT declared" note
@@ -412,8 +527,9 @@ The roadmap fixes their scope and gates now.
 - [ ] **Step 4: Verify.**
   - skills: `nix flake check`, and validate's remaining steps locally
   - nix-config: `nix flake check`
-  - The residue gate exits 0.
-- [ ] **Step 5: Land** skills, then nix-config (`ci-land`, through their project sessions).
+- [ ] **Step 5: Land** T8a (SH `ci-land`), then T8b (NH `ci-land`: the launcher removal and the retire
+  entries in one push).
+- [ ] **Step 6:** NH rebases the Task 7 PR onto main and re-runs its real-gate job. Expected: exit 0.
 
 ---
 
@@ -435,6 +551,9 @@ The roadmap fixes their scope and gates now.
   - Pass 4 (narrow, on that delta) confirmed the fixes and the 14-repo census, and found 4 minor issues
     (Task 8 grep hits, a `validate.yml` comment, the house-style status, the `pingKeyFile` assumption).
     All are addressed.
+  - An SME team (5 studies, 2 adversarial reviewers) reviewed unattended parallel execution after
+    `8f351cdd`. Its 9 plan edits are in "Execution controls" and Tasks 0-8 (runners, the trust rule,
+    T-ID, T6g, T7w, forced removal, the hub merge-block, 4 gates).
   - The 3 partials and the 6 new issues are addressed in this version (heartbeat and issue-keeper,
     the `docs/superpowers/**` allowlist, payload validation, `QUEUE_ENABLED`, the scratch VM disk, no
     machine paths). The 7 items it
