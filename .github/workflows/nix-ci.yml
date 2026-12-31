@@ -236,8 +236,11 @@ jobs:
     uses: ./.github/workflows/nix-ci-impl.yml
     # NOT `secrets: inherit`: the token is withheld from merge-queue runs (header,
     # READ from the kattakath Cachix cache). Empty = nix-ci-impl.yml's fork path.
+    # Also withheld from worker code, defence in depth (the Linux build is sandboxed):
+    # a sandbox-App PR, or any run whose branch is `asb/*` — the PR head, or the ref a
+    # hub `workflow_dispatch` names. Same keys as build-darwin; each only narrows.
     secrets:
-      CACHIX_AUTH_TOKEN: ${{ github.event_name != 'merge_group' && secrets.CACHIX_AUTH_TOKEN || '' }}
+      CACHIX_AUTH_TOKEN: ${{ github.event_name != 'merge_group' && github.event.pull_request.user.login != 'kattakath-agent-sandbox[bot]' && !startsWith(github.head_ref || github.ref_name, 'asb/') && secrets.CACHIX_AUTH_TOKEN || '' }}
     with:
       system: aarch64-linux
       runs-on: ubuntu-24.04-arm
