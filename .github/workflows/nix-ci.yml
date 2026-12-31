@@ -256,7 +256,15 @@ jobs:
     name: build (aarch64-darwin, advisory)
     if: github.event_name == 'pull_request'
     uses: ./.github/workflows/nix-ci-impl.yml
-    secrets: inherit
+    # Explicit, never `secrets: inherit`: macOS Nix builds UNSANDBOXED, so a sandbox-App
+    # (worker-authored) PR's checks would run beside every repo secret. Its leg still
+    # builds; it just gets an empty token ("built, not pushed" in nix-ci-impl.yml), the
+    # same mechanism build-linux uses to withhold the token from merge-queue runs.
+    # Two keys, either withholds: the PR author (the App opens its own PRs), and the
+    # head branch (asb-host pushes only `asb/<job id>`, so a PR someone ELSE opens on a
+    # worker branch is still withheld). Both can only narrow access, so they fail closed.
+    secrets:
+      CACHIX_AUTH_TOKEN: ${{ github.event.pull_request.user.login != 'kattakath-agent-sandbox[bot]' && !startsWith(github.event.pull_request.head.ref, 'asb/') && secrets.CACHIX_AUTH_TOKEN || '' }}
     with:
       system: aarch64-darwin
       runs-on: macos-latest
