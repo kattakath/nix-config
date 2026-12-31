@@ -132,6 +132,10 @@ in
           pingKeyItem = (import ../_lib/keychain-items.nix).healthchecksPingKey;
           stateDirName = (import ../_lib/terranix-stacks.nix).driveOrganizeStateDirName;
         };
+        # Fleet residue gate: fails while an identifier retired in docs/retire/*.toml survives on
+        # any fleet repo's default branch. Pure Python + git, so every system; self-test:
+        # checks.<system>.residue-gate.
+        residue-gate = pkgs.callPackage ../../packages/residue-gate.nix { };
       }
       // lib.optionalAttrs (system == "aarch64-linux") {
         # The LIVE raspberry SD image (not a separate installer): prebuilt in CI
@@ -183,9 +187,6 @@ in
           # "not pushed = doesn't exist": read-only scan of ~/Developer for work only this disk
           # holds. Names and counts only; checks.<system>.unpushed-report-read-only holds it.
           unpushed-report = pkgs.callPackage ../../packages/unpushed-report.nix { };
-          # Fleet residue gate: fails while an identifier retired in docs/retire/*.toml survives on
-          # any fleet repo's default branch. Read-only; self-test: checks.<system>.residue-gate.
-          residue-gate = pkgs.callPackage ../../packages/residue-gate.nix { };
 
           # Ad-hoc inspection CLI for the household's Rogers CGM4981 (RDK-B)
           # gateway, which exposes NO shell (22/23 closed, 161 silent; only
@@ -338,6 +339,11 @@ in
           program = "${config.packages.link-hook-types}/bin/link-hook-types";
           meta.description = "Link .claude/hooks/node_modules (GC-rooted) to the store tree checks.<system>.hook-types uses, so the editor's TypeScript LSP sees CI's types";
         };
+        residue-gate = {
+          type = "app";
+          program = "${config.packages.residue-gate}/bin/residue-gate";
+          meta.description = "Fleet residue gate: fails while an identifier retired in docs/retire/*.toml still appears on a fleet repo's default branch; --phase, --clone-root";
+        };
       }
       // lib.optionalAttrs isDarwin {
         # `nix run .#nixos` — build the build-vm variant and boot it in a native
@@ -399,12 +405,6 @@ in
           type = "app";
           program = "${config.packages.disk-report}/bin/disk-report";
           meta.description = "Read-only disk report: per item WHERE, category, reclaimable upper bound and risk (safe/ask/keep); --deep, --json, --redact";
-        };
-
-        residue-gate = {
-          type = "app";
-          program = "${config.packages.residue-gate}/bin/residue-gate";
-          meta.description = "Fleet residue gate: fails while an identifier retired in docs/retire/*.toml still appears on a fleet repo's default branch; --phase, --clone-root";
         };
 
         unpushed-report = {

@@ -121,7 +121,7 @@ CLAUDE.md § Overview and [`hosts.md`](hosts.md).
 | `raspberry-provision` | yes |  |
 | `raspberry-wifi-creds` | yes |  |
 | `raspberry-wifi-push` | yes |  |
-| `residue-gate` | yes |  |
+| `residue-gate` | yes | yes |
 | `rogers-gw` | yes |  |
 | `secret` | yes |  |
 | `set-secret` | yes |  |
