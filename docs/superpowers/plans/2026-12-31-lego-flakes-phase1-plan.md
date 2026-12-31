@@ -575,6 +575,11 @@ follows by `ci-land`.
   `claudeCodePluginInstall` is `entryBetween [ claudeCodeSettingsReassert ] [ … claudeCodePlugins ]`,
   gated by `checks.claude-plugin-install-order`, which failed first on the old order. T11 needs
   no hand install.
+
+  As executed, Step 8 (2026-12-31): skills dropped its copy at be409ba3e109; the `mkForce false`
+  line went, and both retire entries landed. The census's one hit outside the allowed paths,
+  `packages/host-census-test.py`, used `wireproxy-mail` only as a fixture label, so it now uses
+  `example-retired-agent`.
 - [ ] **Step 3 (G3a):** O merges T3's PR (first G3a only). NH runs `git -C <main> merge --ff-only origin/main`, then `activate` (sudo prompt to O).
 - [ ] **Step 4 (G3a):** `torrent-leak-proof --seconds 60 -- <a torrent-ops search>`, run by NH; the script runs sudo for tcpdump itself. Expected: exit 0 CLEAN.
 - [ ] **Step 5 (G3a), the inert probe in a fresh session:**

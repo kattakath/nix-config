@@ -99,11 +99,11 @@ def test_enabled_true_only(mod):
 def test_label_plist(mod):
     no_launchctl(mod)
     with tempfile.TemporaryDirectory() as base:
-        files = {"Library/LaunchAgents/wireproxy-mail.plist": "<plist/>"}
-        code, lines = run(mod, base, entry("wireproxy-mail", "launchd-label"), files)
+        files = {"Library/LaunchAgents/example-retired-agent.plist": "<plist/>"}
+        code, lines = run(mod, base, entry("example-retired-agent", "launchd-label"), files)
         expect(code == 1, f"plist: exit {code}, want 1 ({lines})")
         expect(
-            any(l.startswith("CENSUS launchd-label wireproxy-mail ") and "LaunchAgents" in l for l in lines),
+            any(l.startswith("CENSUS launchd-label example-retired-agent ") and "LaunchAgents" in l for l in lines),
             f"plist: lines {lines}",
         )
 
@@ -165,7 +165,7 @@ def test_unreadable_json(mod):
 def test_launchctl_absent(mod):
     no_launchctl(mod)
     with tempfile.TemporaryDirectory() as base:
-        code, lines = run(mod, base, entry("wireproxy-mail", "launchd-label"))
+        code, lines = run(mod, base, entry("example-retired-agent", "launchd-label"))
         expect(code == 0, f"launchctl absent: exit {code}, want 0 ({lines})")
         expect(any(l.startswith("SKIP launchd") for l in lines), f"launchctl absent: {lines}")
 
