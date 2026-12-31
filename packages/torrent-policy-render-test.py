@@ -1,0 +1,284 @@
+"""Tests torrent-policy-render.py: the policy validator/renderer and the `run` entry.
+
+Usage: python3 -I torrent-policy-render-test.py <torrent-policy-render.py>
+
+Every refusal has a positive control (the valid policy renders), or a parser that rejects
+everything would pass. `run` is driven with a fake qbit_manage on PATH and a stub qBittorrent
+API on loopback.
+"""
+
+import contextlib
+import importlib.util
+import io
+import json
+import os
+import stat
+import sys
+import tempfile
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+spec = importlib.util.spec_from_file_location("tpr", sys.argv[1])
+tpr = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tpr)
+
+failures = []
+
+
+def check(name, ok):
+    print(("ok   " if ok else "FAIL ") + name)
+    if not ok:
+        failures.append(name)
+
+
+POLICY = {
+    "version": 1,
+    "enabled": True,
+    "shareLimits": [
+        {"name": "default", "maxRatio": 2.0, "maxSeedingTimeMinutes": 20160, "minSeedingTimeMinutes": 1440},
+        {"name": "fast", "maxRatio": 1.0, "maxSeedingTimeMinutes": 4320, "minSeedingTimeMinutes": 60},
+    ],
+    "orphanMinAgeMinutes": 180,
+    "ranking": {"sort": "seeders", "maxSizeBytes": 10737418240},
+}
+SAVE = "/tmp/save-path-fixture"
+TMP = tempfile.mkdtemp()
+
+
+def write(name, obj):
+    p = os.path.join(TMP, name)
+    with open(p, "w") as f:
+        json.dump(obj, f)
+    return p
+
+
+def run_render(policy_path, out=None):
+    out = out or os.path.join(TMP, "out.yml")
+    if os.path.exists(out):
+        os.unlink(out)
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+        rc = tpr.main(["--policy", policy_path, "--save-path", SAVE, "--webui-port", "8080", "--out", out])
+    return rc, out, err.getvalue()
+
+
+def rendered(policy):
+    rc, out, _ = run_render(write("p.json", policy))
+    assert rc == 0, rc
+    with open(out) as f:
+        return json.load(f)  # YAML 1.2 accepts JSON; the renderer emits JSON
+
+
+# -- the valid policy renders (positive control for every refusal below) ----------------
+cfg = rendered(POLICY)
+check("valid policy renders (exit 0)", run_render(write("p.json", POLICY))[0] == 0)
+
+# test_valid_policy_renders_share_limits_cleanup_default
+sl = cfg["share_limits"]
+check("share_limits has one group per policy entry", set(sl) == {"default", "fast"})
+check("every group: cleanup True", all(g["cleanup"] is True for g in sl.values()))
+check("no share_limit_action other than Default",
+      all(g.get("share_limit_action", "Default") == "Default" for g in sl.values()))
+check("limits map to qbit_manage keys",
+      sl["default"]["max_ratio"] == 2.0 and sl["default"]["max_seeding_time"] == 20160
+      and sl["default"]["min_seeding_time"] == 1440)
+check("groups carry an explicit priority in list order",
+      sl["default"]["priority"] == 1 and sl["fast"]["priority"] == 2)
+
+# test_recyclebin_7_days
+check("recyclebin == enabled, 7 days", cfg["recyclebin"] == {"enabled": True, "empty_after_x_days": 7})
+
+# test_no_notifier_sections / test_no_commands_section
+check("no apprise/notifiarr/webhooks", not ({"apprise", "notifiarr", "webhooks"} & set(cfg)))
+check("no commands section (else --dry-run is ignored)", "commands" not in cfg)
+
+# test_root_dir_from_save_path
+check("directory.root_dir == --save-path", cfg["directory"]["root_dir"] == SAVE)
+check("recycle_bin and orphaned_dir sit under the save path",
+      cfg["directory"]["recycle_bin"].startswith(SAVE) and cfg["directory"]["orphaned_dir"].startswith(SAVE))
+check("qbt host is loopback:port, empty credentials",
+      cfg["qbt"] == {"host": "127.0.0.1:8080", "user": "", "pass": ""})
+
+# test_orphaned_min_age_and_bin
+check("orphaned.min_file_age_minutes == orphanMinAgeMinutes", cfg["orphaned"]["min_file_age_minutes"] == 180)
+check("orphaned.empty_after_x_days == 7", cfg["orphaned"]["empty_after_x_days"] == 7)
+
+# test_ranking_ignored
+check("ranking absent from the YAML", "ranking" not in cfg and "ranking" not in json.dumps(cfg))
+
+# -- exit codes -------------------------------------------------------------------------
+# test_disabled_exit_10
+off = dict(POLICY, enabled=False)
+rc, out, _ = run_render(write("off.json", off))
+check("enabled:false exits 10 and writes nothing", rc == 10 and not os.path.exists(out))
+
+# test_missing_file_exit_78
+rc, out, _ = run_render(os.path.join(TMP, "nope.json"))
+check("missing file exits 78, writes nothing", rc == 78 and not os.path.exists(out))
+
+# test_dangling_symlink_exit_78
+dang = os.path.join(TMP, "dangling.json")
+os.symlink(os.path.join(TMP, "gone-drive-target.json"), dang)
+rc, out, _ = run_render(dang)
+check("dangling symlink exits 78, writes nothing", rc == 78 and not os.path.exists(out))
+
+# a symlink to a good file still works (the operator's real layout)
+ok_link = os.path.join(TMP, "link.json")
+os.symlink(write("target.json", POLICY), ok_link)
+check("symlink to a valid policy renders", run_render(ok_link)[0] == 0)
+
+# test_unknown_key_exit_78
+bad = json.loads(json.dumps(POLICY))
+bad["shareLimits"][0]["maxRaito"] = bad["shareLimits"][0].pop("maxRatio")
+rc, out, err = run_render(write("typo.json", bad))
+check("misspelled key (maxRaito) exits 78", rc == 78 and not os.path.exists(out))
+check("the refusal names the key", "maxRaito" in err)
+extra = dict(POLICY, surprise=1)
+check("unknown top-level key exits 78", run_render(write("extra.json", extra))[0] == 78)
+check("unknown ranking key exits 78",
+      run_render(write("r.json", dict(POLICY, ranking={"sort": "seeders", "maxSizeBytes": 1, "x": 1})))[0] == 78)
+
+# the other invalid shapes (each fails closed)
+def mut(f):
+    p = json.loads(json.dumps(POLICY))
+    f(p)
+    return run_render(write("m.json", p))[0]
+
+
+check("version 2 exits 78", mut(lambda p: p.update(version=2)) == 78)
+check("missing key exits 78", mut(lambda p: p.pop("orphanMinAgeMinutes")) == 78)
+check("enabled as a string exits 78", mut(lambda p: p.update(enabled="true")) == 78)
+check("maxRatio as bool exits 78", mut(lambda p: p["shareLimits"][0].update(maxRatio=True)) == 78)
+check("negative minutes exit 78", mut(lambda p: p["shareLimits"][0].update(minSeedingTimeMinutes=-1)) == 78)
+check("min > max seeding time exits 78",
+      mut(lambda p: p["shareLimits"][0].update(minSeedingTimeMinutes=99999)) == 78)
+check("duplicate group name exits 78", mut(lambda p: p["shareLimits"][1].update(name="default")) == 78)
+check("empty shareLimits exits 78", mut(lambda p: p.update(shareLimits=[])) == 78)
+check("ranking.sort other than seeders exits 78", mut(lambda p: p["ranking"].update(sort="size")) == 78)
+check("a top-level array exits 78", run_render(write("arr.json", []))[0] == 78)
+garbage = os.path.join(TMP, "garbage.json")
+with open(garbage, "w") as f:
+    f.write("{not json")
+check("invalid JSON exits 78", run_render(garbage)[0] == 78)
+
+# -- torrent-policy-run -----------------------------------------------------------------
+CALLS = os.path.join(TMP, "calls.json")
+FAKE = os.path.join(TMP, "bin")
+os.makedirs(FAKE)
+fake = os.path.join(FAKE, "qbit_manage")
+with open(fake, "w") as f:
+    f.write("#!/bin/sh\n" + sys.executable + " -I " + os.path.join(TMP, "fake.py") + ' "$@"\n')
+with open(os.path.join(TMP, "fake.py"), "w") as f:
+    f.write(
+        "import json, os, sys\n"
+        "cfg = sys.argv[sys.argv.index('--config-file') + 1]\n"
+        "d = {'argv': sys.argv[1:], 'cfg_exists': os.path.exists(cfg),\n"
+        "     'env': {k: os.environ.get(k) for k in ('HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY')}}\n"
+        "open(" + repr(CALLS) + ", 'w').write(json.dumps(d))\n"
+        "print('qbit_manage stdout line')\n"
+        "sys.exit(int(os.environ.get('FAKE_RC', '0')))\n"
+    )
+os.chmod(fake, os.stat(fake).st_mode | stat.S_IXUSR)
+
+
+class Api(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/api/v2/app/defaultSavePath":
+            body = SAVE.encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        else:
+            self.send_response(404)
+            self.end_headers()
+
+    def log_message(self, *a):
+        pass
+
+
+srv = HTTPServer(("127.0.0.1", 0), Api)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+PORT = srv.server_address[1]
+
+
+def run(args, policy_path, port=PORT):
+    if os.path.exists(CALLS):
+        os.unlink(CALLS)
+    old = os.environ.get("PATH", "")
+    os.environ["PATH"] = FAKE + os.pathsep + old
+    os.environ["HTTP_PROXY"] = "http://127.0.0.1:1"  # a proxy the API call must NOT use
+    out, err = io.StringIO(), io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = tpr.main_run(["--policy", policy_path, "--webui-port", str(port)] + args)
+    finally:
+        os.environ["PATH"] = old
+        os.environ.pop("HTTP_PROXY", None)
+    calls = json.load(open(CALLS)) if os.path.exists(CALLS) else None
+    return rc, calls, out.getvalue()
+
+
+good = write("good.json", POLICY)
+
+# test_run_dry_run_passes_flag
+rc, calls, stdout = run(["--dry-run"], good)
+check("run --dry-run exits 0 and calls qbit_manage", rc == 0 and calls is not None)
+av = calls["argv"] if calls else []
+check("passes --dry-run", "--dry-run" in av)
+check("passes --run, --share-limits, --rem-orphaned, --tag-tracker-error",
+      all(x in av for x in ("--run", "--share-limits", "--rem-orphaned", "--tag-tracker-error")))
+check("passes --web-server=False", "--web-server=False" in av)
+check("never --rem-unregistered", not any("unregistered" in x for x in av))
+check("the rendered config existed when qbit_manage ran", calls and calls["cfg_exists"])
+check("proxy env is set for qbit_manage",
+      calls and calls["env"] == {"HTTP_PROXY": "http://127.0.0.1:9", "HTTPS_PROXY": "http://127.0.0.1:9",
+                                 "NO_PROXY": "127.0.0.1,localhost"})
+# The child writes to fd 1 itself, so this one is checked through a real process.
+import subprocess  # noqa: E402
+
+proc = subprocess.run(
+    [sys.executable, "-I", sys.argv[1], "run", "--policy", good, "--webui-port", str(PORT)],
+    capture_output=True, text=True, env={**os.environ, "PATH": FAKE + os.pathsep + os.environ["PATH"]},
+)
+check("qbit_manage's stdout passes through unchanged", proc.returncode == 0 and proc.stdout == "qbit_manage stdout line\n")
+
+rc, calls, _ = run([], good)
+check("run without --dry-run omits the flag", rc == 0 and "--dry-run" not in calls["argv"])
+
+rc, calls, _ = run([], good)
+check("run passes --log-file when given",
+      "--log-file" not in calls["argv"])  # none given here: no flag invented
+rc, calls, _ = run(["--log-file", "/tmp/x.log"], good)
+check("run passes the given --log-file", calls["argv"][calls["argv"].index("--log-file") + 1] == "/tmp/x.log")
+
+# qbit_manage's own exit code is propagated (runitor must see it)
+os.environ["FAKE_RC"] = "3"
+rc, _, _ = run([], good)
+del os.environ["FAKE_RC"]
+check("qbit_manage's non-zero exit propagates", rc == 3)
+
+# fail closed: nothing runs
+rc, calls, _ = run([], os.path.join(TMP, "nope.json"))
+check("run: missing policy exits 78 and never runs qbit_manage", rc == 78 and calls is None)
+rc, calls, _ = run([], dang)
+check("run: dangling symlink exits 78 and never runs qbit_manage", rc == 78 and calls is None)
+rc, calls, _ = run([], write("off2.json", off))
+check("run: enabled:false exits 0 and never runs qbit_manage", rc == 0 and calls is None)
+
+# qBittorrent API down: exit 78, never a run against a guessed path
+dead = HTTPServer(("127.0.0.1", 0), Api)
+dead_port = dead.server_address[1]
+dead.server_close()
+rc, calls, _ = run([], good, port=dead_port)
+check("run: API down exits 78 and never runs qbit_manage", rc == 78 and calls is None)
+
+# policy checked before the API: an invalid policy with the API down still exits 78 (not a crash)
+rc, calls, _ = run([], write("typo2.json", bad), port=dead_port)
+check("run: invalid policy exits 78", rc == 78 and calls is None)
+
+srv.shutdown()
+if failures:
+    print("\nFAILED: " + ", ".join(failures))
+    sys.exit(1)
+print("\nall torrent-policy-render checks passed")

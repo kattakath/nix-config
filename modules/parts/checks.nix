@@ -1812,6 +1812,17 @@ in
                 cat "$out"
               '';
 
+          # ---- torrent-policy-render: schema, fail-closed exits, the run entry ------------
+          #
+          # The renderer is the policy's validator; `run` is driven with a fake qbit_manage on
+          # PATH and a stub qBittorrent API on loopback. All systems: it is stdlib Python.
+          torrent-policy-render =
+            pkgs.runCommand "torrent-policy-render" { nativeBuildInputs = [ pkgs.python3 ]; }
+              ''
+                python3 -I ${../../packages/torrent-policy-render-test.py} ${../../packages/torrent-policy-render.py} > "$out" || { cat "$out"; exit 1; }
+                cat "$out"
+              '';
+
           # ---- disk-report stays READ-ONLY -------------------------------------------------
           #
           # The tool's promise is that it measures and never frees. This scans every file it
@@ -2763,7 +2774,8 @@ in
                 # the launchd agent nix-jobseek-weekly; its module binds the slug
                 jobseek-weekly = ../../modules/home/jobseek-weekly.nix;
                 # the launchd agent nix-jobseek-career-sites; its module binds the slug
-                jobseek-career-sites = ../../modules/home/jobseek-career-sites.nix; # the launchd agent nix-drive-organize-audit; its package holds the slug default
+                jobseek-career-sites = ../../modules/home/jobseek-career-sites.nix;
+                # the launchd agent nix-drive-organize-audit; its package holds the slug default
                 nix-config-drive-organize-audit = ../../packages/drive-organize-audit.nix;
               };
               hb = config.fleet.heartbeats;
@@ -2794,6 +2806,8 @@ in
                   media-queue-power = failRule;
                   opera-cdp-idle = failRule;
                   tart-base-images = failRule;
+                  # heartbeat deferred: healthchecks.io free plan full (20/20); enabling the policy is gated on adding one
+                  torrent-policy = "${failRule}; exit 78 (policy refused) shows in launchd_unit_last_exit";
                 };
               scheduledAgents = lib.attrNames (
                 lib.filterAttrs (

@@ -34,6 +34,16 @@
 #     key to any local caller (measured); the key in config.xml (dataDir, 0700) is no
 #     barrier on this Mac, and nothing copies it.
 #
+# POLICY JOB: `nix-torrent-policy` runs qbit_manage hourly through `torrent-policy-run`, the ONE way
+# qbit_manage is started (the plugin's `policy dry-run` calls it too). The operator's policy
+# is `~/.config/nix-config/torrent-policy.json`, a symlink into Drive; the config is rendered
+# from it at each start, so a missing, dangling or invalid policy exits 78 (zero deletes;
+# launchd records it, `launchd_unit_last_exit` shows it in Grafana). No heartbeat: the
+# healthchecks.io free plan is full (20/20), see `unwatchedAgents` in modules/parts/checks.nix. Schema, exit codes and the no-leak rules: packages/torrent-policy-render.py.
+# qbit_manage 5.0.0 sent 0 off-loopback packets with notifiers absent, the proxy env set and
+# --web-server=False (torrent-leak-proof, Phase 0 spike), so ADR-023 is not amended: it is
+# loopback only. A new qbit_manage version can add a startup call, hence the pin below.
+#
 # No FlareSolverr (tried and removed 2026-12-30): on the Homebrew Chrome the enrolled
 # browser's RemoteDebuggingAllowed=false (infra/google-workspace/chrome.nix) kills its
 # DevTools session; on the pinned Chrome for Testing, Turnstile never passed (headless or
@@ -81,6 +91,11 @@ let
   stackCheck = pkgs.callPackage ../../packages/torrent-stack-check.nix {
     inherit (cfg) webuiPort prowlarrPort lanePort;
     inherit laneKind;
+  };
+
+  # torrent-policy-render and torrent-policy-run, the Web UI port and the log path baked in.
+  policy = pkgs.callPackage ../../packages/torrent-policy-render.nix {
+    inherit (cfg) webuiPort;
   };
 
   prowlarrRun = pkgs.writeShellApplication {
@@ -141,6 +156,14 @@ in
         message = "local.torrentStack needs the wg-egress roster's `torrent` consumer: without it nothing proxies the traffic.";
       }
       {
+        # torrent-leak-proof measured 0 off-loopback packets for THIS qbit_manage (2026-12-30,
+        # notifiers absent, proxy env set). A bump may add a startup call: re-run
+        # `sudo torrent-leak-proof` over one `torrent-policy-run` BEFORE changing this, then
+        # update the version, the date and the result here.
+        assertion = pkgs.qbit-manage.version == "5.0.0";
+        message = "local.torrentStack: qbit-manage is ${pkgs.qbit-manage.version}, not the 5.0.0 that torrent-leak-proof measured. Re-run torrent-leak-proof over a torrent-policy-run before changing this assertion (modules/home/torrent-stack.nix).";
+      }
+      {
         assertion = lanePort == null || roster.consumers.torrent.listener.kind == "socks5-udp";
         message = "local.torrentStack: the torrent lane must be socks5-udp, or DHT and UDP trackers leave outside it (ADR-023 § UDP reopen).";
       }
@@ -150,6 +173,7 @@ in
     # plugin call ONE copy of each.
     home.packages = [
       pkgs.qbittorrent-nox
+      policy
       stackCheck
       (pkgs.callPackage ../../packages/torrent-leak-proof.nix { })
     ];
@@ -163,6 +187,17 @@ in
         ThrottleInterval = 30;
         StandardOutPath = "${logDir}/qbittorrent-nox.log";
         StandardErrorPath = "${logDir}/qbittorrent-nox.log";
+      };
+    };
+
+    launchd.agents.torrent-policy = {
+      enable = true;
+      config = {
+        ProgramArguments = [ (lib.getExe' policy "torrent-policy-run") ];
+        # Hourly. A run missed while the Mac sleeps is simply the next one (StartInterval does not queue).
+        StartInterval = 3600;
+        StandardOutPath = "${logDir}/torrent-policy.log";
+        StandardErrorPath = "${logDir}/torrent-policy.log";
       };
     };
 
