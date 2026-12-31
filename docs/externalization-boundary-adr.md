@@ -4,6 +4,7 @@
 no such option and no overlay directory. The boundary itself has been applied piecemeal since;
 §10 records each application. It records a boundary and a rejection, so that the next time the "let a CLI install it at
 runtime" idea arrives it is answered from a decision rather than re-litigated.
+**Superseded in part, 2026-12-31:** §10's 'version decision out of flake.lock' no longer applies to lego plugins (store-path marketplaces from their flake inputs) — see docs/superpowers/specs/2026-12-31-lego-flakes-design.md.
 
 **Read §10 before trusting §§1-9.** ADR-002 exists
 in two states, design and execution, and its §9 correction record had to overturn four of its own

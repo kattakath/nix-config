@@ -6,6 +6,7 @@
 (ADR-001), which said *"do not migrate nix-config's core engine to flake-parts"*. ADR-001 is not
 deleted — §6 below answers its three objections one by one, and one of them still stands; its own
 Status is now *Superseded in part*.
+**Superseded in part, 2026-12-31:** decision 1 for every capsule re-extracted as a lego flake — see docs/superpowers/specs/2026-12-31-lego-flakes-design.md.
 
 **Read §9 before trusting §§1-8.** This document is the DESIGN as written before execution. Four
 of its "ADOPT" rows did not ship as designed, one of its own mechanisms was measured to change
