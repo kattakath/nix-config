@@ -3414,9 +3414,9 @@ in
                 }
                 {
                   # Also mail-cloak's listener, so fleet-gauges reads it from here.
-                  name = "local.wgEgress.consumers.mail.listener.port";
+                  name = "services.egress.server.consumers.mail.listener.port";
                   home = "hosts/macos.nix";
-                  value = toString self.darwinConfigurations.macos.config.local.wgEgress.consumers.mail.listener.port;
+                  value = toString self.darwinConfigurations.macos.config.services.egress.server.consumers.mail.listener.port;
                 }
               ];
             in

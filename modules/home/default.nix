@@ -441,7 +441,7 @@ in
   local.claudeOtel.liRuns.enable = isMacosHost;
 
   # The scraping harness's and mail-cloak's egress lanes are wg-egress consumers
-  # (hosts/macos.nix local.wgEgress, ADR-023).
+  # (hosts/macos.nix services.egress.server, ADR-023).
   local.fleetGauges = {
     enable = isMacosHost;
     cloudflareItems = with (import ../_lib/keychain-items.nix).cloudflare; [

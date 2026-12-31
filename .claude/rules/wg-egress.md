@@ -10,7 +10,7 @@ paths:
 
 # wg-egress — WireGuard egress roster (floating licences)
 
-Scope: modules/features/wg-egress/**, secrets/wg-*.age, hosts/macos.nix local.wgEgress.
+Scope: modules/features/wg-egress/**, secrets/wg-*.age, hosts/macos.nix services.egress.server.
 
 - Names are roles, never places. Consumer, role, label, file, log and metric names say
   what the lane does, never where it exits. Server identity in Nix is an opaque label

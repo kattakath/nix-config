@@ -19,7 +19,7 @@ let
   # The wg-egress roster (modules/features/wg-egress), read from the darwin config. Only
   # `enable`, `consumers` and `age.secretsDir` are touched: `dns`, `servers` and
   # `endpointsFile` have no default and throw while the capsule is off.
-  wg = osConfig.local.wgEgress or null;
+  wg = osConfig.services.egress.server or null;
   wgOn = wg != null && wg.enable;
   wgConsumers = if wgOn then wg.consumers else { };
   # Listener URL from the roster, never from a conf. tcp-forward is left out: it is a

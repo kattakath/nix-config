@@ -51,7 +51,8 @@ afterwards. Servers here are opaque labels, and no host or exit address is recor
 ## Decision
 
 A capsule, `modules/features/wg-egress/`, declares the whole egress roster under
-`local.wgEgress`.
+`local.wgEgress`. (2026-12-31: renamed `services.egress.server`, with a rename shim in
+`modules/darwin/egress-shim.nix`; lego-flakes Phase 1, T5a.)
 
 | Part | Choice |
 |---|---|

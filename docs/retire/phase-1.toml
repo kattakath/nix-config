@@ -1,0 +1,23 @@
+# Phase 1 (lego-flakes, Wave 1 providers): nix-egress and nix-secrets. Schema: README.md here.
+# Plan: docs/superpowers/plans/2026-12-31-lego-flakes-phase1-plan.md, Task 4. Each entry lands
+# with the change that makes it true, after a fleet-wide census (Task 4 Step 2).
+
+# T5a: the roster's option path. Never the bare `wgEgress`: `wgEgressRules` and
+# `wgEgressConsumers` (Grafana, fleet-gauges) keep their names.
+[[retired]]
+identifier = "local.wgEgress"
+kind = "option"
+replacement = "services.egress.server"
+phase = "phase-1"
+
+# The rename shim and its admission check are live code, not history: spec §9a lists rename
+# shims among the allowed places, and the mkRemovedOptionModule that replaces each shim at
+# G4's removal date still names the old path. Each entry goes when that module is dropped.
+# The dated ADR keeps one pointer line naming the old path.
+[allow]
+paths = [
+  "docs/superpowers/**",
+  "modules/darwin/egress-shim.nix",
+  "modules/parts/rename-shims.nix",
+  "docs/wireproxy-bind-adr.md",
+]

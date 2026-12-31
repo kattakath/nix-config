@@ -770,7 +770,7 @@ in
           };
           repeat = "1w";
         })
-        # Egress: an HTTPS request THROUGH each local proxy (every local.wgEgress
+        # Egress: an HTTPS request THROUGH each local proxy (every services.egress.server
         # consumer, plus mail-cloak) must get its 204 (fleet-gauges,
         # hourly; packages/fleet-gauges.py egress()). A port probe would stay green through
         # a revoked WireGuard key; only a request that crosses the tunnel goes red.
@@ -828,7 +828,7 @@ in
           uid = "fleet-egress-wireproxy-orphan";
           name = "Unsupervised egress engine running";
           summary = "A wireproxy or sing-box has run under no launchd job for {{ $values.A }} fleet-gauges runs in a row";
-          description = "From orphan_processes{kind=~\"wireproxy|sing-box\"} and its streak (fleet-gauges). Find it with ps -axo pid,ppid,ucomm | grep -E 'wireproxy|sing-box', and compare with launchctl print gui/$UID. Stop it, or make it a local.wgEgress consumer.";
+          description = "From orphan_processes{kind=~\"wireproxy|sing-box\"} and its streak (fleet-gauges). Find it with ps -axo pid,ppid,ucomm | grep -E 'wireproxy|sing-box', and compare with launchctl print gui/$UID. Stop it, or make it a services.egress.server consumer.";
           expr = ''max(last_over_time(orphan_processes_streak{kind=~"wireproxy|sing-box"}[${h.macHold}]))'';
           op = "gt";
           threshold = 1;

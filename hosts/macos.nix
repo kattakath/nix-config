@@ -163,7 +163,7 @@ in
   # each label is lives only in secrets/wg-endpoints.age, and so does its server key
   # (`pub=` per line, peerPublicKey null): the key, though public, names the provider.
   # dns is the in-tunnel resolver (gate M-PK: 1 distinct value across all confs, 2026-12-10).
-  local.wgEgress = {
+  services.egress.server = {
     enable = true;
     peerPublicKey = null;
     dns = [ "10.35.53.1" ];

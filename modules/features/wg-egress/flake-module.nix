@@ -1,9 +1,9 @@
 # ---- CAPSULE: wg-egress (ADR-023, docs/wireproxy-bind-adr.md) ----------------
 #
 # THE ONLY FILE ANYTHING OUTSIDE THIS DIRECTORY IMPORTS. Born in-tree 2026-12-10: the
-# WireGuard egress roster (`local.wgEgress`), its admission assertions and the
+# WireGuard egress roster (`services.egress.server`), its admission assertions and the
 # render-at-start launcher `wg-egress-run`. No consumer, role or secret is declared here or
-# on any host yet; the module is inert until a host sets `local.wgEgress.enable`.
+# on any host yet; the module is inert until a host sets `services.egress.server.enable`.
 #
 # Darwin class through the RAW seam, like tart-vms: it writes `home-manager.users.<u>` and
 # `age.secrets`, and modules/parts/compose.nix lists it by path in mkDarwin's base list

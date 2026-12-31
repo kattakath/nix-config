@@ -1,4 +1,4 @@
-# local.wgEgress — the WireGuard egress roster (ADR-023, docs/wireproxy-bind-adr.md).
+# services.egress.server — the WireGuard egress roster (ADR-023, docs/wireproxy-bind-adr.md).
 #
 # Floating licences: the provider account allows `maxSessions` live devices and `maxKeys`
 # keys. Each ROLE is one key (`secrets/wg-<role>.age`, two lines: PrivateKey, Address);
@@ -37,8 +37,8 @@
   ...
 }:
 let
-  cfg = config.local.wgEgress;
-  opt = options.local.wgEgress;
+  cfg = config.services.egress.server;
+  opt = options.services.egress.server;
   inherit (lib) types mkOption;
 
   user = config.system.primaryUser;
@@ -193,7 +193,7 @@ let
   };
 in
 {
-  options.local.wgEgress = {
+  options.services.egress.server = {
     enable = lib.mkEnableOption "the wg-egress WireGuard roster";
 
     account = {
@@ -284,7 +284,7 @@ in
 
   config = lib.mkIf cfg.enable {
     # The user-domain agents and their home-manager entries need a primary user.
-    system.requiresPrimaryUser = [ "local.wgEgress" ];
+    system.requiresPrimaryUser = [ "services.egress.server" ];
 
     assertions = [
       (assertion "A1" (ao + ext + cfg.account.reserve + cfg.account.headroom <= cfg.account.maxSessions)

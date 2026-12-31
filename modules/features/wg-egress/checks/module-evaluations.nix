@@ -115,7 +115,7 @@ let
         darwinStubs
         {
           _module.args.pkgs = pkgs;
-          local.wgEgress = roster;
+          services.egress.server = roster;
         }
       ];
     };
@@ -124,7 +124,7 @@ let
   forced =
     eval:
     let
-      c = eval.config.local.wgEgress;
+      c = eval.config.services.egress.server;
     in
     builtins.deepSeq [
       c.dns
@@ -445,7 +445,7 @@ in
         secrets = lib.concatStringsSep " " (lib.attrNames cfgOut.age.secrets);
         scrapeOwner = cfgOut.age.secrets.wg-scrape.owner;
         scrapeMode = cfgOut.age.secrets.wg-scrape.mode;
-        sOd = toString cfgOut.local.wgEgress.derived.S_od;
+        sOd = toString cfgOut.services.egress.server.derived.S_od;
         activation = (cfgOut.home-manager.users.tester.home.activation.wgEgressDirs or { data = ""; }).data;
         assertionsOk = if lib.all (a: a.assertion) cfgOut.assertions then "1" else "0";
         homePackages = map toString (cfgOut.home-manager.users.tester.home.packages or [ ]);

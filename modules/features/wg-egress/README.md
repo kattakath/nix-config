@@ -11,7 +11,7 @@ ADR-023 ([`docs/wireproxy-bind-adr.md`](../../../docs/wireproxy-bind-adr.md)); t
 ## Shape
 
 ```nix
-local.wgEgress = {
+services.egress.server = {
   enable = true;
   dns = [ "<in-tunnel resolver>" ];
   servers = [ "s1" "s2" "s3" ];
@@ -36,7 +36,7 @@ local.wgEgress = {
 | A8 | runtime: two labels on one host → `render-invalid:endpoint-dup` | on only |
 
 `EXT = (wgApp ? 1 : 0) + max(0, devices − reserve)`; `S_od = maxSessions − reserve − headroom −
-AO − EXT` is the lease-slot count (`local.wgEgress.derived`). A consumer on an external role and a
+AO − EXT` is the lease-slot count (`services.egress.server.derived`). A consumer on an external role and a
 non-`sN` label are type errors. A9 (the runtime pair lock) is `wg-lease`'s, on `<role>@<sN>`:
 in strict mode A8 makes a label the one name of its host, so no host-derived lock name is needed.
 

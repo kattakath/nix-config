@@ -908,7 +908,7 @@ tags only; a model pulled but never declared is not reported.
 ### E19. wg-egress roster: sessions, supervision, modes, ports (macos) — `FD-E19-wg-roster`
 
 The provider account admits `maxSessions` live WireGuard sessions, and `reserve` of them belong
-to the phone and other devices (`local.wgEgress`, ADR-023 in `docs/wireproxy-bind-adr.md`). The
+to the phone and other devices (`services.egress.server`, ADR-023 in `docs/wireproxy-bind-adr.md`). The
 roster's eval-time admission proves only what Nix declares; this step counts what runs. It reads
 the roster's numbers, consumer names, modes and ports only, never `dns`, labels, keys or confs.
 It prints counts, pids, consumer names, port numbers and finding classes. It never prints a
@@ -923,9 +923,9 @@ command -v scutil >/dev/null || { echo "skipped: no scutil (not macOS)"; exit 0;
 # WG_ROSTER_JSON (the same shape) overrides it, for a test's fake roster.
 if [ -n "${WG_ROSTER_JSON:-}" ]; then r=$WG_ROSTER_JSON; src=WG_ROSTER_JSON
 else
-  r=$(nix eval --json "$snap#darwinConfigurations.macos.config.local.wgEgress" --apply \
+  r=$(nix eval --json "$snap#darwinConfigurations.macos.config.services.egress.server" --apply \
     'c: { inherit (c) enable account; consumers = builtins.mapAttrs (_: x: { inherit (x) mode; port = x.listener.port; }) c.consumers; }') \
-    || { echo "skipped: could not evaluate local.wgEgress"; exit 0; }
+    || { echo "skipped: could not evaluate services.egress.server"; exit 0; }
   src=$(printf '%s' "$r" | jq -r 'if .enable then "the macos roster" else "capsule defaults (enable = false)" end')
 fi
 budget=$(printf '%s' "$r" | jq '.account.maxSessions - .account.reserve')
@@ -974,7 +974,7 @@ if [ "$(printf '%s' "$r" | jq .enable)" = true ]; then
 else echo "skipped: roster not enabled (port drift)"; fi
 ```
 
-The `budget:` line names its source. While `local.wgEgress.enable` is false, the numbers are the
+The `budget:` line names its source. While `services.egress.server.enable` is false, the numbers are the
 capsule's defaults as the macos config evaluates them. Each class is a finding:
 
 | Class | Meaning | Remedy (the operator's) |

@@ -3,7 +3,7 @@
 #
 # EGRESS (ADR-023, docs/wireproxy-bind-adr.md § UDP reopen). Both share the roster's
 # `torrent` consumer, a sing-box `socks5-udp` listener; the port is read from the roster
-# (osConfig.local.wgEgress), never repeated here.
+# (osConfig.services.egress.server), never repeated here.
 #   * qbittorrent-nox: the proxy lives in the app's own ini (~/.config/qBittorrent, the
 #     profile the GUI used), which the app rewrites, so Nix cannot own it. fleet-doctor
 #     § E15 (torrent-stack-check) watches it, with the Web UI's loopback bind.
@@ -66,7 +66,7 @@
 let
   cfg = config.local.torrentStack;
   home = config.home.homeDirectory;
-  roster = osConfig.local.wgEgress or null;
+  roster = osConfig.services.egress.server or null;
   lanePort =
     if roster != null && roster.enable && roster.consumers ? torrent then
       roster.consumers.torrent.listener.port
