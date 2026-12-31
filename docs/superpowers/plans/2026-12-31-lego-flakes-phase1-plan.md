@@ -50,6 +50,8 @@ It waits for the operator's approval. Nothing in it runs before the operator's g
 | D8 | **msmtp and himalaya stay in nix-config** (`modules/home/default.nix`); nix-egress takes the plugin, `wg-lease` and the roster. This **amends spec §9b's mail-cloak row.** | Operator, 2026-12-31. §9b's own header: "a stock nixpkgs binary that nix-config merely installs is not coupling". Two reviewers showed a separate module cannot hold their `home.packages` slot (the `capsules.nix` RAW-seam finding). | Moving them: a stated `home-manager-path` diff and one more activation, for no coupling gain. |
 | D9 | **The lego exports raw modules:** `darwinModules.server` and `homeModules.client` are plain paths, never `flake.modules.*` (a deferredModule). | `modules/parts/capsules.nix`, "The RAW module seam": the deferredModule merge reorders `home.packages` and changes the darwin drv. | flake-parts `flake.modules`: measured drv change. |
 
+| D10 | **"4 ordered PRs" become 4 ordered commits, each landed by the hub with `ci-land`.** A PR is opened only for worker (W) code. | The fleet's landing default is a direct push to main (global CLAUDE.md § Landing on the fleet; `.claude/rules/landing-changes.md`), and a PR is the exception for bots, forks and third-party pins. Each commit still gets a fresh reviewer's clean verdict before its push, and `drv-snapshot --compare` evidence. The four stay strictly ordered, each green before the next. | 4 PRs per lego: each adds a merge-queue wait and an evidence-store entry, with no extra check over a pre-push review plus `ci-land`'s suite. |
+
 ## Global Constraints
 
 - **No data in a lego (R1).** Options holding personal facts (servers, ports, dns, the endpoint file,
@@ -81,9 +83,9 @@ It waits for the operator's approval. Nothing in it runs before the operator's g
   operator. There are two hand-overs:
   - the terranix apply, because `savedPlanRun` refuses a yes without a TTY (`modules/parts/terranix.nix`,
     `refuseAutoApprove`), so it runs in a `ghostty-split`
-  - the sandbox App install, only if NH's own
-    `gh api -X PUT /user/installations/<id>/repositories/<repo_id>` is refused; then the operator does it
-    in the UI, as at Phase 0.5's G3
+  - the sandbox App install: NH opens the App's installation page and the operator saves the repo
+    selection, as at Phase 0.5's G3 ("Open page, you save"). No API route for an org installation was
+    verified, so none is assumed.
 - **Never build on `raspberry`.** Scratch dirs come from `mktemp -d`, never reset with `rm -rf`.
   Multi-line scripts go in files.
 
@@ -373,7 +375,8 @@ The `[allow] paths` globs apply in every scanned repo:
 - nix-egress's and nix-secrets' `docs/provenance.md`, which names the old paths
 
 - [ ] **Step 1:** create the file with the allow list.
-- [ ] **Step 2:** each listed task appends its entry. The gate's push trigger (`docs/retire/**`) runs. Expected: 0 hits.
+- [ ] **Step 2: a fleet-wide census before each entry lands.** Reader lists came back incomplete in all three review rounds, so they are not trusted. NH shallow-clones origin's default branch of every repo in `fleet-repos.txt` into a `mktemp -d` and runs `git grep -n -F -e <identifier> HEAD` in each (Phase 0.5's T8 census pattern). Expected: hits only in the allowed paths, plus the files the landing push itself fixes. Any other hit is fixed in that push or holds the entry back.
+- [ ] **Step 3:** each listed task appends its entry. The gate's push trigger (`docs/retire/**`) runs. Expected: 0 hits.
 
 ## Task 5: nix-egress in-tree (move step 1)
 
@@ -426,7 +429,7 @@ its push.
 - [ ] **Step 1:** `scripts/new-repo.sh kattakath/nix-egress "WireGuard egress roster and mail-cloak as a lego"` and `kattakath/nix-secrets "Keychain-backed secrets CLI and totp as a lego"`. Expected: PUBLIC, a ruleset id, `QUEUE_ENABLED` set.
 - [ ] **Step 2:** the 6 manifest lines in one `ci-land`, after the terranix-infra-reviewer agent says SAFE TO APPLY.
 - [ ] **Step 3:** the `github` stack plan (import-only), then the apply in a ghostty-split, which `refuseAutoApprove` requires. Expected: imports only, 0 changes or destroys; the re-plan reads "No changes".
-- [ ] **Step 4:** NH adds both repos to the sandbox App's installation with `gh api -X PUT /user/installations/<id>/repositories/<repo_id>`. Only if that is refused does the operator do it in the UI (the second hand-over). NH verifies with the App JWT that `repos/kattakath/<r>/installation` answers 200.
+- [ ] **Step 4:** NH opens the sandbox App's installation page and the operator saves both repos in the UI (the second hand-over). NH verifies with the App JWT that `repos/kattakath/<r>/installation` answers 200.
 - [ ] **Step 5:** CI-bot App coverage, then one canary run each. Expected: success.
 
 ## Task 7: nix-egress lift (move step 3)
@@ -463,7 +466,7 @@ its push.
 follows by `ci-land`.
 
 - [ ] **Step 1:** baseline `.baseline/p1-t7-pre` on main.
-- [ ] **Step 2:** push the tree into nix-egress, then run `nix flake check` in the scratch clone. Expected: 7 checks plus the off switch pass.
+- [ ] **Step 2:** push the tree into nix-egress, then run `nix flake check` in the scratch clone. Expected: 7 checks plus the off switch pass. Then nix-egress's main CI goes green and its `promote-stable` creates `stable` (`gh api repos/kattakath/nix-egress/branches/stable` answers 200 at the pushed SHA). Step 3 cannot lock `github:kattakath/nix-egress/stable` before that.
 - [ ] **Step 3:** in a nix-config worktree, swap the import and delete the capsule, then `git add -A` and compare. **Stated diff:** `outputs.tsv` and `flake-show.json` lose the `checks:*:wg-egress-*` rows. Expected: IDENTICAL `hosts.tsv`.
 - [ ] **Step 4:** `nix eval` of `options.services.egress.server.enable.declarations` resolves to the nix-egress store path. `nix flake metadata --json` shows one `nixpkgs` node. This is the T-ID row's weakest-assumption re-check, with a real lock and real inputs.
 - [ ] **Step 5:** run `grep -c` on the deny floors (Global Constraints). Expected: unchanged counts.
@@ -548,7 +551,7 @@ The **value** of `loaderRelPath` stays `.config/secrets/loader.sh`. The retire e
 `local.keychainSecrets` lands here. **Runner:** NH.
 
 - [ ] **Step 1:** baseline `.baseline/p1-t9-start`.
-- [ ] **Step 2, the failing case first:** `keychain-secrets-module` gains a case that sets `local.keychainSecrets.enable` and expects `programs.secrets.enable` plus one warning. Expected: FAIL, then PASS.
+- [ ] **Step 2, the failing case first:** a new glue check `secrets-shim-admission` in `modules/parts/checks.nix` (it stays in nix-config with the shim, after T10 too) sets `local.keychainSecrets.enable` and expects `programs.secrets.enable` plus one warning. Expected: FAIL, then PASS. **Stated diff:** that check's rows in `outputs.tsv` and `flake-show.json`.
 - [ ] **Step 3:** the grep, then the compare. Expected: IDENTICAL `hosts.tsv`. Then the reviewer, then `ci-land`.
 
 ## Task 10: nix-secrets lift (move step 3)
@@ -581,7 +584,7 @@ The **value** of `loaderRelPath` stays `.config/secrets/loader.sh`. The retire e
 **Runner:** NH.
 
 - [ ] **Step 1:** baseline `.baseline/p1-t10-pre`.
-- [ ] **Step 2:** `nix flake check` in the nix-secrets scratch clone. Expected: all moved checks pass.
+- [ ] **Step 2:** `nix flake check` in the nix-secrets scratch clone. Expected: all moved checks pass. Then its main CI is green and `stable` exists at the pushed SHA, as in T7 Step 2.
 - [ ] **Step 3:** compare. **Stated diff:** `outputs.tsv` and `flake-show.json` lose `checks:*:keychain-secrets-*`. The `packages:*:secret`/`totp` rows and `checks:*:credential-guard-parity` are IDENTICAL (D4). Expected: IDENTICAL `hosts.tsv`.
 - [ ] **Step 4:** `bedrock-gate-after-loader` and `claude-managed-settings` pass, and `grep -c 'secret reveal'` is unchanged in both settings files. Expected: PASS, unchanged.
 - [ ] **Step 5:** reviewer, then `ci-land`.
