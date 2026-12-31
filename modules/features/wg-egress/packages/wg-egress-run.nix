@@ -239,7 +239,10 @@ writeShellApplication {
       {
         printf '{"log":{"level":"warn"},\n'
         printf '"dns":{"servers":[{"type":"local","tag":"local"},{"type":"udp","tag":"tunnel","server":"%s","detour":"wg"}],"final":"tunnel","strategy":"%s"},\n' ${q (lib.head dns)} "$strategy"
-        printf '"inbounds":[{"type":"socks","tag":"in","listen":"127.0.0.1","listen_port":%s}],\n' "$port"
+        # mixed = SOCKS5 (UDP ASSOCIATE kept: same socks.HandleConnectionEx, UDP on) plus HTTP
+        # CONNECT on the same port, for clients whose SOCKS path is broken (Jackett's
+        # SocksWebProxy bridge got HTTP 400 here, 2026-12-31) at no extra WireGuard session.
+        printf '"inbounds":[{"type":"mixed","tag":"in","listen":"127.0.0.1","listen_port":%s}],\n' "$port"
         printf '"endpoints":[{"type":"wireguard","tag":"wg","system":false,"domain_resolver":"local",'
         printf '"address":["%s"],' "''${sec_addr//,/\",\"}"
         printf '"private_key":"%s",' "$sec_pk"

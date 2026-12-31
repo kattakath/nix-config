@@ -105,6 +105,12 @@ the VPN. Every `udp://` tracker read "Permission denied", which is libtorrent 2.
   only, so no DHT); mihomo (sing-box passed first, and runs one process per lane).
 - **Still off:** LSD (LAN multicast, which no proxy carries) and port mapping. fleet-doctor § E15
   allows DHT and PeX only while the torrent kind is `socks5-udp`.
+- **Inbound `mixed` (operator, 2026-12-31):** the `socks5-udp` render's sing-box inbound is
+  `mixed`, which adds HTTP CONNECT on the same port and keeps SOCKS5 UDP ASSOCIATE (sing-box
+  `protocol/mixed/inbound.go` hands SOCKS to the same `socks.HandleConnectionEx`, UDP on).
+  Why: Jackett's SOCKS path (the SocksWebProxy bridge) got HTTP 400 from the `socks` inbound
+  on every request, and a separate HTTP lane would break A1 (9 of 10 sessions used). The
+  qBittorrent proof above is re-run after the switch.
 - **Accepted risk:** the loopback listeners are unauthenticated. Any process of the same user
   can use them. That matches the threat model of a single-user Mac.
 
