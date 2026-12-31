@@ -1,9 +1,11 @@
 # Lego Flakes: Roadmap + Phase 0 / 0.5 Implementation Plan
 
-**Status:** ACCEPTED 2026-12-31 by the operator; not yet executed (waits for the operator's go).
+**Status:** EXECUTED 2026-12-31 for Phases 0 and 0.5 (accepted, run and closed at G4 the same day; see
+§ Execution record). Phases 1-5 stay planned: each needs its own plan and the operator's go.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-> **Do not start:** the operator gives the go. Nothing in this plan runs before that, except Task 0 (committing the approved documents).
+> **Phases 0 and 0.5 are done.** The task text below is the plan as run, amended where execution changed it;
+> § Execution record holds what actually happened.
 
 **Goal:** close the spec's Phase 0 unknowns with measured decisions, and ship Phase 0.5 (`kattakath/plugin-lib`,
 the fleet residue gate and the wordpress retirement), so that Phases 1-5 (every lego in spec §9b) are planned
@@ -105,8 +107,9 @@ quotes that run. Found in T7a, 2026-12-31, on PR #1168: its `pull_request` run s
 Dispatch run 52995704152 (head 1adc9156) ran the tests, 7 of 7 passing, and went red on treefmt only. Dispatch run 52996189184
 (head e7656946, after fix round 1) is green. Those two runs held `CACHIX_AUTH_TOKEN` during a pure
 `nix eval` and sandboxed `nix build` of worker code; the security reviewer confirmed no worker change
-reaches outside those (no impure eval, no edited `run:` script). Since G3 (nix-config 0a69d54a),
-both build legs withhold the token from sandbox-App PRs and from any `asb/*` run, so a dispatch on a
+reaches outside those (no impure eval, no edited `run:` script). Since G2 (`build-darwin`, nix-config
+e373e44a) and G3 (`build-linux`, nix-config 0a69d54a), both build legs withhold the token from sandbox-App
+PRs and from any `asb/*` run, so a dispatch on a
 worker branch builds and does not push. On `asb/*` refs the hub dispatches only `nix-ci`:
 `warm-raspberry-cache`, `build-installers` and `build-devcontainer` run with secrets on any ref, so
 they are never dispatched on `asb/*`. A
@@ -121,7 +124,7 @@ unit that needs host-side Nix or python3 goes to a hub from the start. The W tok
 | **G1 go sheet** | plan go; the isolated Task 1 login (only if the Keychain-names pre-check passes); Task 5 loopback-only; Phase 0.5 code may start before the rows are approved; a freeze on the 5 vendoring plugins; the hub merge-block hook |
 | **G2 Phase 0 exit** | approve or rework the 5 decision rows and the T-ID result |
 | **G3 infra** | `new-repo.sh plugin-lib`, then the nix-config repo-settings / repos.nix / fleet-repos lines, then the terranix `github` plan read and apply, then the sandbox App install, then a check that the CI-bot App covers plugin-lib plus a canary `update-flake-lock` dispatch; plugin-lib is public, so skills CI fetches it with no token |
-| **G4 merge and activate** | merge the Task 7 PR (review verdict and run URLs shown), the healthchecks plan and apply, sudo activation |
+| **G4 merge and activate** | merge the Task 7 PR (review verdict and run URLs shown), sudo activation, and the hub merge-block removal. No healthchecks apply: Task 7 adds no heartbeat (Task 7 Step 5), and the plan at G4 read "No changes" |
 
 Real floors behind them: `refuseAutoApprove` (`modules/parts/terranix.nix`), the terranix state-dir **ask**
 rule (`claude-guardrails.nix`, a deny under `-p`), and `auto-merge.yml`, which never arms sandbox-App PRs.
@@ -450,7 +453,7 @@ terranix) O in G3; T6c (push content) NH; T6f (Steps 1, 4-6) SH; T6g (Step 7) NH
   `packages/residue-gate-test.py`, `docs/retire/README.md` (the schema),
   `.github/workflows/residue-gate.yml`
 - Modify (nix-config): `modules/parts/checks.nix` (the self-test only), the flake `apps` (`residue-gate`)
-- **Runners:** T7a (code, tests as a flake check, README, heartbeat entry) W → PR; T7w (the workflow file)
+- **Runners:** T7a (code, tests as a flake check, README) W → PR; T7w (the workflow file)
   NH, committed onto the worker's `asb/<id>` branch from a fresh host clone, leak-gated. The host never
   runs T7a code; PR CI does.
 
@@ -484,14 +487,19 @@ terranix) O in G3; T6c (push content) NH; T6f (Steps 1, 4-6) SH; T6g (Step 7) NH
   with plugin-lib). NH first rebases the PR onto main, so the job reads the landed `docs/retire/` files. Expected: exit 0; re-run after Task 8.
 - [ ] **Step 5: Wire it.**
   - The self-test goes in `modules/parts/checks.nix` (sandboxed, no network).
-  - `.github/workflows/residue-gate.yml` runs the real gate weekly and on any change to `docs/retire/**`,
-    with a read-only token. The scan job and the reporting job are separate: no job holds both
-    `issues: write` and the clones. Because it has a `cron:`, `checks.<system>.heartbeat-workflow-parity` requires a
-    `pingers` entry with a `fleet.heartbeats` slug (`residue-gate`) and the same cron. Add both in the same
-    change.
+  - `.github/workflows/residue-gate.yml` runs the real gate on any change to `docs/retire/**` (push to
+    main and PRs), by dispatch, and weekly, with a read-only token. The scan job and the reporting job
+    are separate: no job holds both `issues: write` and the clones.
+  - **The weekly run has no `cron:` of its own (operator, 2026-12-31).** The workflow is `workflow_call`
+    and rides `update-flake-lock.yml`'s weekly schedule as a `residue-gate` job. A `cron:` would need a
+    `pingers` entry with a `fleet.heartbeats` slug (`checks.<system>.heartbeat-workflow-parity`), and the
+    registry is at the healthchecks.io free plan's 20 checks (`infra/healthchecks/checks.nix`
+    `freePlanLimit`): the first push with that entry went red on the limit. update-flake-lock's run is
+    already heartbeat-watched, so the weekly gate is watched with no new check. Rejected: dropping
+    another heartbeat, or a paid plan.
   - Failures are reported through `issue-keeper`, as `update-flake-lock`'s report-only jobs do (ci-watch
     watches only pushes made in a session, so it never sees a scheduled run).
-  - The PR merges at G4 (operator), then the healthchecks plan and apply run in the same sitting.
+  - The PR merges at G4 (operator). No healthchecks apply follows (no new heartbeat).
 
 ### Task 8: Retire wordpress and `check-shared-code.py`
 
@@ -549,6 +557,42 @@ terranix) O in G3; T6c (push content) NH; T6f (Steps 1, 4-6) SH; T6g (Step 7) NH
 - [ ] **Step 6:** NH rebases the Task 7 PR onto main and re-runs its real-gate job. Expected: exit 0.
 
 ---
+
+## Execution record (Phases 0 and 0.5, 2026-12-31)
+
+**Gates.** G1 through G4 each sat once, with live operator answers. At G4 the operator merged the Task 7 PR
+(#1168, merge commit 83e48cf4) and chose only the hub merge-block removal. The hardening follow-ups,
+`activate`, and deleting the retired `mcp:wordpress:*` Keychain items were not taken.
+
+**What execution changed against the plan as written:**
+
+| Change | Why | Where |
+|---|---|---|
+| Fix rounds reuse the job id (`--continue`, same `asb/<id>` branch and PR) | a new id clones from origin/main and opens a second PR | § Execution controls; T7a took 2 rounds |
+| On `asb/*` the hub dispatches only `nix-ci` | a same-repo PR skips the gated build leg; the other workflows run with secrets on any ref | § Execution controls, trust rule |
+| Both build legs withhold `CACHIX_AUTH_TOKEN` from sandbox-App PRs and `asb/*` runs | worker code was built while the token was in scope | e373e44a (`build-darwin`), 0a69d54a (`build-linux`); proven by both legs printing "built, not pushed" on #1168 |
+| `drv-snapshot` `EXCLUDE_RE` gains the 5 self-tracking check rows | a true no-op lift otherwise compares non-empty | 262a69bf; the T-ID control and lift both compare IDENTICAL |
+| Weekly residue run rides `update-flake-lock` (no cron, no heartbeat) | heartbeat registry at the free plan's 20 | Task 7 Step 5 |
+| Residue workflow splits `scan` / `verdict` / `report` | a failed job's outputs are not reliably readable downstream; the report job holds `issues: write` and no clone | `.github/workflows/residue-gate.yml` |
+
+**Task 8, the real-gate flow as run:**
+1. NH pushed the Step 1 entries onto #1168 (head 22f9f089). The PR's residue-gate run went **red** on
+   the expected hits in skills and nix-config, and nowhere else
+   (https://github.com/kattakath/nix-config/actions/runs/53015208886).
+2. T8a landed in skills ae495ae99726 (SH). T8b landed in nix-config 10f5b9e6 (NH), with byte-identical
+   retire entries.
+3. NH rebased #1168 onto main. Git dropped the Step 1 commit as already upstream (head e4191bdf), and the
+   re-run read `residue-gate: 15 repo(s), 0 hit(s)`
+   (https://github.com/kattakath/nix-config/actions/runs/53016941741). The nix-ci dispatch was green
+   (https://github.com/kattakath/nix-config/actions/runs/53016934077).
+
+**Landed:**
+- nix-config: e373e44a, 262a69bf, b8fa471f (plugin-lib settings), 0a69d54a, 6fca4029 (T6g), 10f5b9e6
+  (T8b), 83e48cf4 (#1168).
+- plugin-lib: d8f38b8 (T6c).
+- skills: 015fdf99658a (T6f), ae495ae99726 (T8a).
+
+The Phase 0 decision rows are in spec §5.5 and §7 (f7512f13).
 
 ## Self-review
 
