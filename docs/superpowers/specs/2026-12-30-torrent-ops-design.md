@@ -163,6 +163,9 @@ url-router (landed 87cbe585…b6fa7f01): magnet/.torrent → /api/v2/torrents/ad
   `lib/cli.mjs` (Node 22, no npm deps). There is no `bin/` (claude.ai sync skips it).
   - Settings come from `config.schema.json` (`x-env` → `$XDG_CONFIG_HOME/torrent-ops/config.json`
     → default), and the README settings table is generated.
+  - Amended 2026-12-30 (1.0.1): `qbittorrent.addConfirmSeconds` (env
+    `TORRENT_OPS_ADD_CONFIRM_SECONDS`, 1–120, default 15) joins the settings: how long `add`
+    waits for the torrent to be listed. nix-config does not seed it.
   - `lib/config.js`, `scripts/shell-split.js` and `scripts/settings-doc.js` are shared by
     copy (`check-shared-code.py`).
   - Not `requires-fleet`. The fleet helpers (`torrent-stack-check`, `torrent-leak-proof`)
@@ -266,6 +269,17 @@ url-router (landed 87cbe585…b6fa7f01): magnet/.torrent → /api/v2/torrents/ad
 - **Loopback only:** the CLI refuses any non-loopback URL.
 - **Indexer download URLs** go to qBittorrent's `urls=`, which fetches through its proxied
   profile. The CLI never fetches them itself.
+- Amended 2026-12-30 (1.0.1), superseding the line above for **Prowlarr's loopback
+  links**: Prowlarr rewrites every result link to its own proxy (`127.0.0.1:9696/…`), and
+  qBittorrent fetches `urls=` through the SOCKS5 lane (`Proxy\Profiles\Misc=true`), so the
+  fetch died at the VPN exit and 1.0.0 dropped the add silently. The CLI now fetches those
+  links itself on loopback and posts the magnet, or uploads the `.torrent`. A redirect off
+  loopback is still refused: an indexer with Prowlarr's "Redirect" on fails `add` by
+  design, so turn Redirect off on it. The proxy posture is unchanged (`Misc=false` was
+  rejected as a leak).
+- **`add` success** (amended 2026-12-30, 1.0.1) means the torrent is listed in
+  `/torrents/info` within `qbittorrent.addConfirmSeconds`; only then does the CLI print
+  `added <hash>`.
 
 **Upgrade, uninstall, scope**
 - **Upgrade:** a version assertion on qbit_manage. A nixpkgs bump that changes it
