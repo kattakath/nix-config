@@ -48,6 +48,8 @@
         wg-egress-module = evalChecks.module;
         wg-egress-inert = evalChecks.inert;
         wg-egress-admission = evalChecks.admission;
+        wg-egress-adapter-wireguard = evalChecks.adapterWireguard;
+        wg-egress-confinement-match = evalChecks.confinementMatch;
         wg-egress-launcher = import ./checks/launcher.nix { inherit pkgs mkLauncher; };
         wg-egress-lease = import ./checks/lease.nix { inherit pkgs mkLauncher mkLease; };
       };

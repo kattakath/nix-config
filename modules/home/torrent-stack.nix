@@ -583,6 +583,14 @@ in
           assertion = lanePort == null || roster.consumers.torrent.listener.kind == "socks5-udp";
           message = "local.torrentStack: the torrent lane must be socks5-udp, or DHT and UDP trackers leave outside it (ADR-023 § UDP reopen).";
         }
+        {
+          # The proxy confinement is what keeps a down lane "refused at 127.0.0.1, never
+          # direct" (§ EGRESS); the roster advertises the modes its platform offers.
+          assertion = roster == null || lib.elem "proxy" roster.offers.confinement;
+          message = "local.torrentStack: the egress roster offers no `proxy` confinement on this host (it offers ${
+            lib.concatStringsSep ", " (if roster == null then [ ] else roster.offers.confinement)
+          }), so nothing keeps qBittorrent and Prowlarr off the direct route. Keep the lane on a host whose egress offers proxy.";
+        }
       ];
 
       # torrent-leak-proof and torrent-stack-check are on PATH so fleet-doctor and the torrent-ops

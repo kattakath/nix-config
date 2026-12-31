@@ -390,6 +390,86 @@ let
 
   results = lib.mapAttrsToList (name: c: "${name}|${c.expect}|${outcome c.roster}") cases;
 
+  # The self-hosted WireGuard stub (adapters/wireguard.nix): one peer, no account caps.
+  # One always-on lane and one on-demand lane on the one label; WireGuard.app stays an
+  # external role (no budget to count it against).
+  wgBase = {
+    enable = true;
+    adapter = "wireguard";
+    dns = [ "10.64.0.1" ];
+    servers = [ "s1" ];
+    endpointsFile = "/fixture/wg-endpoints.age";
+    roles = {
+      scrape.ageFile = "/fixture/wg-scrape.age";
+      mail.ageFile = "/fixture/wg-mail.age";
+      desktop.external = "wgApp";
+    };
+    consumers = {
+      scrape-a = base.consumers.scrape-a;
+      inherit (base.consumers) mail;
+    };
+  };
+  wgCases = {
+    wg-valid = {
+      roster = wgBase;
+      expect = "pass";
+    };
+    # The caps are the PrivateVPN adapter's; under wireguard `account` declares nothing.
+    wg-account-rejected = {
+      roster = wgBase // {
+        account.maxSessions = 5;
+      };
+      expect = "type-error";
+    };
+    wg-two-peers = {
+      roster = wgBase // {
+        servers = [
+          "s1"
+          "s2"
+        ];
+      };
+      expect = "WG1";
+    };
+  };
+  wgResults = lib.mapAttrsToList (name: c: "${name}|${c.expect}|${outcome c.roster}") wgCases;
+  wgOut = (evalWith wgBase).config;
+  wgAgents = (wgOut.home-manager.users.tester or { }).launchd.agents or { };
+
+  # Confinement: darwin's egress offers `proxy` only, so a consumer that requires `netns`
+  # fails admission with the fix-it message, and the default (`proxy`) passes.
+  netnsRoster = setConsumer "mail" (c: c // { confinement = "netns"; });
+  netnsMessages = failing (evalWith netnsRoster);
+  confinementResults = [
+    "default-proxy|pass|${outcome base}"
+    "requires-netns|confinement|${outcome netnsRoster}"
+  ];
+
+  # The shared harness for a list of `name|expect|got` lines.
+  tableCheck =
+    name: lines: extra:
+    pkgs.runCommand name
+      (
+        {
+          results = lib.concatStringsSep "\n" lines;
+        }
+        // extra.env
+      )
+      ''
+        fail() { echo "$*" >&2; exit 1; }
+        bad=0
+        while IFS='|' read -r name expect got; do
+          if [ "$expect" = "$got" ]; then
+            echo "ok   $name: $got"
+          else
+            echo "FAIL $name: expected $expect, got $got" >&2
+            bad=1
+          fi
+        done <<< "$results"
+        [ "$bad" = 0 ] || exit 1
+        ${extra.script}
+        touch "$out"
+      '';
+
   configured = evalWith base;
   cfgOut = configured.config;
   agents = (cfgOut.home-manager.users.tester or { }).launchd.agents or { };
@@ -514,4 +594,28 @@ in
         [ "$assertions" = 0 ] || fail "unconfigured wg-egress added $assertions assertion(s)"
         touch "$out"
       '';
+
+  # The stub adapter evaluates, builds its lane, sizes the lease from its on-demand lanes,
+  # and rejects the PrivateVPN-only caps.
+  adapterWireguard = tableCheck "wg-egress-adapter-wireguard" wgResults {
+    env = {
+      unit = toString (wgAgents ? wireproxy-scrape-a);
+      sOd = toString wgOut.services.egress.server.derived.S_od;
+    };
+    script = ''
+      [ "$unit" = 1 ] || fail "wireguard adapter built no wireproxy-scrape-a agent"
+      [ "$sOd" = 1 ] || fail "wireguard S_od: $sOd (one on-demand lane)"
+    '';
+  };
+
+  confinementMatch = tableCheck "wg-egress-confinement-match" confinementResults {
+    env = {
+      offers = toString cfgOut.services.egress.server.offers.confinement;
+      messages = lib.concatStringsSep "\n" netnsMessages;
+    };
+    script = ''
+      [ "$offers" = proxy ] || fail "darwin offers: $offers"
+      case "$messages" in *'confinement = "proxy"'*) : ;; *) fail "no fix-it in: $messages" ;; esac
+    '';
+  };
 }

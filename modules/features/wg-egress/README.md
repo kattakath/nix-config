@@ -40,6 +40,16 @@ AO − EXT` is the lease-slot count (`services.egress.server.derived`). A consum
 non-`sN` label are type errors. A9 (the runtime pair lock) is `wg-lease`'s, on `<role>@<sN>`:
 in strict mode A8 makes a label the one name of its host, so no host-derived lock name is needed.
 
+## Adapters, confinement, mkService
+
+- **`adapter`** (`adapters/`): `privatevpn` (default) owns `account.*`, `EXT`, `S_od`, A1's session
+  sum and A2. `wireguard` is the self-hosted stub: one peer (`WG1`), no caps (`account.*` fails
+  evaluation), one lease slot per on-demand consumer. As a stub it has no key cap (A2) and does not
+  count external roles.
+- **`offers.confinement`** (read-only): darwin offers `[ "proxy" ]`. A consumer's `confinement`
+  (default `proxy`) must be offered, or admission fails with the fix-it. torrent-stack asserts `proxy`.
+- **`lib/mk-service.nix`**: `mkService.darwin` writes each `wireproxy-<c>` agent (`exec` is an argv list).
+
 ## The launcher
 
 `wg-egress-run [--check] <consumer>` renders one conf into `~/Library/Caches/wg-egress/run/<c>/`
@@ -64,6 +74,7 @@ it `WG-UNSUPERVISED`).
 ## Checks
 
 `wg-egress-module` (wiring), `wg-egress-inert` (unconfigured contributes nothing),
-`wg-egress-admission` (mutation cases), `wg-egress-launcher` (sandbox run, keys made at build
+`wg-egress-admission` (mutation cases), `wg-egress-adapter-wireguard` (the stub adapter),
+`wg-egress-confinement-match` (a `netns` requirement fails on darwin), `wg-egress-launcher` (sandbox run, keys made at build
 time), `wg-egress-lease` (the lease against a real wireproxy: N+1 → 75, pair lock, SIGKILL
 matrix, fds 8/9 kept from the command, detached cool-down). Both systems.

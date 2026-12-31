@@ -1,7 +1,7 @@
 # services.egress.server — the WireGuard egress roster (ADR-023, docs/wireproxy-bind-adr.md).
 #
-# Floating licences: the provider account allows `maxSessions` live devices and `maxKeys`
-# keys. Each ROLE is one key (`secrets/wg-<role>.age`, two lines: PrivateKey, Address);
+# Floating licences: the provider adapter (adapters/, default privatevpn) owns the account's
+# caps and the session budget; `wireguard` is the self-hosted stub. Each ROLE is one key (`secrets/wg-<role>.age`, two lines: PrivateKey, Address);
 # each CONSUMER is one wireproxy listener on one opaque server label (`sN`). The
 # label-to-host map lives only in `wg-endpoints.age`, so no place reaches Nix.
 #
@@ -57,12 +57,35 @@ let
 
   # ---- Derived values: the one source wg-lease and the gauges read --------
   ao = lib.length (lib.attrNames alwaysOn);
-  wgApp = lib.any (r: r.external == "wgApp") (lib.attrValues cfg.roles);
-  devices = lib.count (r: r.external == "device") (lib.attrValues cfg.roles);
-  # WireGuard.app holds one session whatever its entries; devices beyond `reserve` are
-  # not covered by it and count on top.
-  ext = (if wgApp then 1 else 0) + lib.max 0 (devices - cfg.account.reserve);
-  sOd = cfg.account.maxSessions - cfg.account.reserve - cfg.account.headroom - ao - ext;
+  # The provider adapter: its account options, its session budget (EXT, S_od) and its
+  # admission assertions. Picked by value, not by `imports` (see adapters/privatevpn.nix).
+  adapters = {
+    privatevpn = import ./adapters/privatevpn.nix { inherit lib; };
+    wireguard = import ./adapters/wireguard.nix { inherit lib; };
+  };
+  adapter = adapters.${cfg.adapter};
+  adapterArgs = {
+    inherit (cfg) account roles servers;
+    inherit
+      ao
+      ext
+      onDemand
+      assertion
+      ;
+  };
+  inherit (adapter.budget adapterArgs) ext;
+  sOd = (adapter.budget adapterArgs).slots;
+
+  # Confinement: how a lane is kept off the direct route. On darwin it is the loopback
+  # proxy only (the lane down = "refused at 127.0.0.1, never direct"); `netns` (the Pi) and
+  # `pf-user` (a Mac spike) are spec §5.6's later modes.
+  confinementMode = types.enum [
+    "proxy"
+    "netns"
+    "pf-user"
+  ];
+  offeredConfinement = [ "proxy" ];
+  mkService = import ./lib/mk-service.nix;
 
   strict = !cfg.pairSharing;
   nameOk = n: builtins.match "[a-z][a-z0-9-]{0,14}" n != null;
@@ -179,6 +202,11 @@ let
           description = "tcp-forward only: forward to the SAME label's `socks=` host in wg-endpoints.";
         };
       };
+      confinement = mkOption {
+        type = confinementMode;
+        default = "proxy";
+        description = "The confinement this consumer requires; admission fails unless `offers.confinement` has it.";
+      };
       leaseWaitSeconds = mkOption {
         type = types.ints.unsigned;
         default = 0;
@@ -196,27 +224,24 @@ in
   options.services.egress.server = {
     enable = lib.mkEnableOption "the wg-egress WireGuard roster";
 
-    account = {
-      maxSessions = mkOption {
-        type = types.ints.positive;
-        default = 10;
-        description = "Simultaneous devices the provider account allows (provider FAQ: 10).";
-      };
-      maxKeys = mkOption {
-        type = types.ints.positive;
-        default = 8;
-        description = "Keys the provider control panel allows (cap: 8).";
-      };
-      reserve = mkOption {
-        type = types.ints.unsigned;
-        default = 2;
-        description = "Sessions kept free for the phone and other devices (operator decision D-G).";
-      };
-      headroom = mkOption {
-        type = types.ints.unsigned;
-        default = 1;
-        description = "Sessions that absorb a session lingering after a swap.";
-      };
+    adapter = mkOption {
+      type = types.enum (lib.attrNames adapters);
+      default = "privatevpn";
+      description = "The provider adapter (adapters/): its account caps, session budget and admission.";
+    };
+
+    account = mkOption {
+      # A type computed from config, as `types.enum keyRoles` is: the adapter's own options.
+      type = types.submodule { options = adapter.accountOptions; };
+      default = { };
+      description = "The provider account's caps; only the privatevpn adapter declares any.";
+    };
+
+    offers.confinement = mkOption {
+      type = types.listOf confinementMode;
+      readOnly = true;
+      default = offeredConfinement;
+      description = "The confinement modes this platform's egress offers (darwin: proxy only).";
     };
 
     pairSharing = mkOption {
@@ -286,69 +311,74 @@ in
     # The user-domain agents and their home-manager entries need a primary user.
     system.requiresPrimaryUser = [ "services.egress.server" ];
 
-    assertions = [
-      (assertion "A1" (ao + ext + cfg.account.reserve + cfg.account.headroom <= cfg.account.maxSessions)
-        "always-on ${toString ao} + external ${toString ext} + reserve ${toString cfg.account.reserve} + headroom ${toString cfg.account.headroom} exceeds maxSessions ${toString cfg.account.maxSessions} (EXT = wgApp ? 1 : 0, plus devices beyond reserve)"
-      )
-      (assertion "A1" (
-        onDemand == { } || sOd >= 1
-      ) "on-demand consumers need a lease slot, but S_od = ${toString sOd}")
-      (assertion "A2" (lib.length (lib.attrNames cfg.roles) <= cfg.account.maxKeys)
-        "${toString (lib.length (lib.attrNames cfg.roles))} roles (external included) exceed maxKeys ${toString cfg.account.maxKeys}"
-      )
-      (
-        let
-          d = dups (lib.mapAttrsToList (_: c: c.listener.port) cfg.consumers);
-        in
-        assertion "A3" (d == [ ]) "listener port(s) used twice: ${lib.concatMapStringsSep ", " toString d}"
-      )
-      (
-        let
-          bad = lib.attrNames (
-            lib.filterAttrs (_: c: c.listener.socksTarget != (c.listener.kind == "tcp-forward")) cfg.consumers
-          );
-        in
-        assertion "A4" (bad == [ ])
-          "socksTarget goes with tcp-forward and only with it (its one Target source): ${lib.concatStringsSep ", " bad}"
-      )
-      (
-        let
-          bad = lib.attrNames (
-            lib.filterAttrs (_: r: (r.external == "none") != (r.ageFile != null)) cfg.roles
-          );
-        in
-        assertion "A5" (
-          bad == [ ]
-        ) "a key role needs an ageFile and an external role has none: ${lib.concatStringsSep ", " bad}"
-      )
-      (
-        let
-          bad =
-            lib.filter (n: !nameOk n) consumerNames
-            ++ lib.filter (n: !nameOk n || n == "endpoints") (lib.attrNames cfg.roles);
-        in
-        assertion "names" (bad == [ ])
-          "consumer and role names match ^[a-z][a-z0-9-]{0,14}$ and no role is called endpoints: ${lib.concatStringsSep ", " bad}"
-      )
-    ]
-    ++ lib.optionals strict [
-      (
-        let
-          d = dups (lib.mapAttrsToList (_: pair) alwaysOn);
-        in
-        assertion "A6" (
-          d == [ ]
-        ) "pairSharing = false: always-on consumers share (role@server) ${lib.concatStringsSep ", " d}"
-      )
-      (
-        let
-          aoPairs = lib.mapAttrsToList (_: pair) alwaysOn;
-          bad = lib.attrNames (lib.filterAttrs (_: c: lib.elem (pair c) aoPairs) onDemand);
-        in
-        assertion "A7" (bad == [ ])
-          "pairSharing = false: on-demand consumer(s) share a (role, server) with an always-on one: ${lib.concatStringsSep ", " bad}"
-      )
-    ];
+    assertions =
+      adapter.assertions adapterArgs
+      ++ [
+        (assertion "A1" (
+          onDemand == { } || sOd >= 1
+        ) "on-demand consumers need a lease slot, but S_od = ${toString sOd}")
+        (
+          let
+            bad = lib.attrNames (
+              lib.filterAttrs (_: c: !lib.elem c.confinement cfg.offers.confinement) cfg.consumers
+            );
+          in
+          assertion "confinement" (bad == [ ])
+            "consumer(s) ${lib.concatStringsSep ", " bad} require a confinement this platform's egress does not offer (offers: ${lib.concatStringsSep ", " cfg.offers.confinement}). Set consumers.<name>.confinement = \"proxy\", or run the lane on a host that offers it."
+        )
+        (
+          let
+            d = dups (lib.mapAttrsToList (_: c: c.listener.port) cfg.consumers);
+          in
+          assertion "A3" (d == [ ]) "listener port(s) used twice: ${lib.concatMapStringsSep ", " toString d}"
+        )
+        (
+          let
+            bad = lib.attrNames (
+              lib.filterAttrs (_: c: c.listener.socksTarget != (c.listener.kind == "tcp-forward")) cfg.consumers
+            );
+          in
+          assertion "A4" (bad == [ ])
+            "socksTarget goes with tcp-forward and only with it (its one Target source): ${lib.concatStringsSep ", " bad}"
+        )
+        (
+          let
+            bad = lib.attrNames (
+              lib.filterAttrs (_: r: (r.external == "none") != (r.ageFile != null)) cfg.roles
+            );
+          in
+          assertion "A5" (
+            bad == [ ]
+          ) "a key role needs an ageFile and an external role has none: ${lib.concatStringsSep ", " bad}"
+        )
+        (
+          let
+            bad =
+              lib.filter (n: !nameOk n) consumerNames
+              ++ lib.filter (n: !nameOk n || n == "endpoints") (lib.attrNames cfg.roles);
+          in
+          assertion "names" (bad == [ ])
+            "consumer and role names match ^[a-z][a-z0-9-]{0,14}$ and no role is called endpoints: ${lib.concatStringsSep ", " bad}"
+        )
+      ]
+      ++ lib.optionals strict [
+        (
+          let
+            d = dups (lib.mapAttrsToList (_: pair) alwaysOn);
+          in
+          assertion "A6" (
+            d == [ ]
+          ) "pairSharing = false: always-on consumers share (role@server) ${lib.concatStringsSep ", " d}"
+        )
+        (
+          let
+            aoPairs = lib.mapAttrsToList (_: pair) alwaysOn;
+            bad = lib.attrNames (lib.filterAttrs (_: c: lib.elem (pair c) aoPairs) onDemand);
+          in
+          assertion "A7" (bad == [ ])
+            "pairSharing = false: on-demand consumer(s) share a (role, server) with an always-on one: ${lib.concatStringsSep ", " bad}"
+        )
+      ];
 
     age.secrets =
       lib.mapAttrs' (
@@ -390,37 +420,27 @@ in
         let
           rolePath = config.age.secrets.${secretName c.role}.path;
         in
-        lib.nameValuePair "wireproxy-${name}" {
-          # REQUIRED: home-manager renders no plist without it.
-          enable = true;
-          # Explicit, because a capsule may not assume modules/home/launchd-launcher.nix.
-          waitForNixStore = false;
-          launcher = {
-            name = "nix-wireproxy-${name}";
-            shell = pkgs.runtimeShell;
-          };
-          # A new ciphertext restarts the running agent at activation.
-          restartTriggers = [
-            cfg.roles.${c.role}.ageFile
-            cfg.endpointsFile
-          ];
-          config = {
-            ProgramArguments = [
+        lib.nameValuePair "wireproxy-${name}" (
+          mkService.darwin {
+            name = "wireproxy-${name}";
+            exec = [
               "${launcher}/bin/wg-egress-run"
               name
             ];
-            RunAtLoad = true;
+            shell = pkgs.runtimeShell;
             # Down until agenix has written both files; restarted while they exist.
-            KeepAlive.PathState = {
+            keepAlive.PathState = {
               ${rolePath} = true;
               ${config.age.secrets.wg-endpoints.path} = true;
             };
-            ThrottleInterval = 30;
-            ProcessType = "Background";
-            StandardOutPath = "${logDir}/${name}.log";
-            StandardErrorPath = "${logDir}/${name}.log";
-          };
-        }
+            log = "${logDir}/${name}.log";
+            # A new ciphertext restarts the running agent at activation.
+            restartTriggers = [
+              cfg.roles.${c.role}.ageFile
+              cfg.endpointsFile
+            ];
+          }
+        )
       ) alwaysOn;
     };
   };

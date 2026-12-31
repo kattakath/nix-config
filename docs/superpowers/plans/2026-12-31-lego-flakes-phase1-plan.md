@@ -418,6 +418,18 @@ its push.
     and `[ "proxy" ]` on darwin.
   - In nix-config glue, `torrent-stack.nix` asserts `elem "proxy" offers.confinement`, with a fix-it message.
 - `lib/mk-service.nix` (D5) writes the `wireproxy-<c>` agents.
+- **As executed (T5b):**
+  - The adapters are plain functions that `module.nix` picks by `cfg.adapter` (account options,
+    budget, assertions), because a conditional `imports` recurses. `account` is a submodule whose
+    options come from the adapter, as `types.enum keyRoles` does. Under `wireguard`, setting
+    `account.*` fails evaluation with "does not exist", which the harness's `type-error` bucket
+    catches (`types.addCheck` was measured NOT to fire on a submodule). The stub asserts one peer
+    (`WG1`) and gives one lease slot per on-demand consumer.
+  - Added per-consumer `confinement` (enum, default `proxy`), checked against `offers.confinement`
+    by the `confinement` assertion. It is the requirement that `wg-egress-confinement-match` sets to
+    `netns`.
+  - `mkService.nixos` is deferred to its first consumer (nix-torrent's server role, Phase 2). Only
+    `mkService.darwin` ships now: with no caller, the nixos half would be untested surface.
 
 - [ ] **Step 1:** `scripts/drv-snapshot.sh --out .baseline/p1-t5-start` on main.
 - [ ] **Step 2 (T5a), the failing case first:** a new glue check `egress-shim-admission` in `modules/parts/rename-shims.nix` (as executed: its own file, so the shims and their checks retire together as one delete at G4; it stays in nix-config with the shim, after T7 too) sets the roster through `local.wgEgress` and expects it at `services.egress.server` with one warning. Run `nix build --no-link .#checks.aarch64-darwin.egress-shim-admission`. Expected: FAIL before the shim, PASS after. **Stated diff:** `outputs.tsv` and `flake-show.json` gain that check's rows. T9's `secrets-shim-admission` is handled the same way.
