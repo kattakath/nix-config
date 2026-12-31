@@ -34,12 +34,15 @@
 #     key to any local caller (measured); the key in config.xml (dataDir, 0700) is no
 #     barrier on this Mac, and nothing copies it.
 #
-# POLICY JOB: `nix-torrent-policy` runs qbit_manage hourly through `torrent-policy-run`, the ONE way
-# qbit_manage is started (the plugin's `policy dry-run` calls it too). The operator's policy
+# POLICY JOB: `nix-torrent-policy` runs qbit_manage hourly through `torrent-policy-run`, the
+# ONE way qbit_manage is started (the plugin's `policy dry-run` calls it too). The operator's policy
 # is `~/.config/nix-config/torrent-policy.json`, a symlink into Drive; the config is rendered
 # from it at each start, so a missing, dangling or invalid policy exits 78 (zero deletes;
 # launchd records it, `launchd_unit_last_exit` shows it in Grafana). No heartbeat: the
-# healthchecks.io free plan is full (20/20), see `unwatchedAgents` in modules/parts/checks.nix. Schema, exit codes and the no-leak rules: packages/torrent-policy-render.py.
+# healthchecks.io free plan is full (20/20), see `unwatchedAgents` in
+# modules/parts/checks.nix. The job also refuses (78) unless qBittorrent's default save path is
+# `savePath` below: --rem-orphaned sweeps that folder, so it must hold torrents only.
+# Schema, exit codes and the no-leak rules: packages/torrent-policy-render.py.
 # qbit_manage 5.0.0 sent 0 off-loopback packets with notifiers absent, the proxy env set and
 # --web-server=False (torrent-leak-proof, Phase 0 spike), so ADR-023 is not amended: it is
 # loopback only. A new qbit_manage version can add a startup call, hence the pin below.
@@ -93,9 +96,10 @@ let
     inherit laneKind;
   };
 
-  # torrent-policy-render and torrent-policy-run, the Web UI port and the log path baked in.
+  # torrent-policy-render and torrent-policy-run, the Web UI port, expected save path and log file baked in.
   policy = pkgs.callPackage ../../packages/torrent-policy-render.nix {
-    inherit (cfg) webuiPort;
+    inherit (cfg) webuiPort savePath;
+    logFile = "${logDir}/qbit-manage.log";
   };
 
   prowlarrRun = pkgs.writeShellApplication {
@@ -139,6 +143,17 @@ in
       type = lib.types.nullOr lib.types.port;
       default = lanePort;
       description = "The wg-egress torrent consumer's loopback port, from the roster (one source).";
+    };
+    savePath = lib.mkOption {
+      readOnly = true;
+      type = lib.types.str;
+      default = "Downloads/torrents";
+      description = ''
+        qBittorrent's default save path, relative to $HOME. The policy job's --rem-orphaned
+        sweeps it recursively, so it must be a folder only torrents use. The operator sets it
+        in qBittorrent (Settings > Downloads); Nix never writes the ini. torrent-policy-run
+        refuses (exit 78) unless the API reports exactly this path.
+      '';
     };
     check = lib.mkOption {
       readOnly = true;

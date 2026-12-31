@@ -8,9 +8,12 @@ Two entry points in one file (one implementation; the nix wrapper bakes the port
            dangling, invalid or an unknown key (nothing written). The renderer IS the
            validator: nix-config owns the schema.
 
-  run      --policy PATH --webui-port N [--dry-run] [--log-file PATH] [--qbit-manage CMD]
+  run      --policy PATH --webui-port N --expected-save-path PATH [--dry-run]
+           [--log-file PATH] [--qbit-manage CMD]
            The ONE way qbit_manage is started. Reads qBittorrent's default save path from
-           its loopback API (failure = 78: never a run against a guessed path), renders into
+           its loopback API (failure = 78: never a run against a guessed path) and refuses
+           (78) unless it is exactly --expected-save-path: --rem-orphaned sweeps root_dir
+           recursively, so root_dir must be a folder only torrents use. Renders into
            a fresh temp config dir (10 = exit 0 without running), then execs qbit_manage with
            the command flags and the proxy env. qbit_manage's stdout is passed through
            unchanged (the plugin parses its summary) and its exit code is returned.
@@ -21,6 +24,9 @@ Schema v1 (every key required, unknown keys rejected so a typo can never silentl
                     "minSeedingTimeMinutes": int}, ...],        # >= 1, unique names
    "orphanMinAgeMinutes": int >= 0,
    "ranking": {"sort": "seeders", "maxSizeBytes": int >= 0}}    # read by the plugin, ignored here
+
+The renderer itself refuses (78) a save path that is $HOME, a direct child of $HOME (such as
+~/Downloads) or outside $HOME, whatever the caller expects.
 
 The config keeps three promises (a no-leak, no-surprise-delete job):
   * No `commands:` section: qbit_manage 5.0.0 (Config.process_config_commands) ignores every
@@ -56,8 +62,14 @@ RANKING_KEYS = {"sort", "maxSizeBytes"}
 PROXY_ENV = {
     "HTTPS_PROXY": "http://127.0.0.1:9",
     "HTTP_PROXY": "http://127.0.0.1:9",
-    "NO_PROXY": "127.0.0.1,localhost",
+    "NO_PROXY": "127.0.0.1,localhost,::1",
 }
+PROXY_ENV.update({k.lower(): v for k, v in PROXY_ENV.items()})  # urllib prefers the lowercase
+
+# The child's environment is an allowlist: qbit_manage reads QBT_* variables over its CLI flags
+# (QBT_DRY_RUN=false would turn --dry-run into a real run), and a stray lowercase proxy or
+# ALL_PROXY would defeat the black-hole proxy.
+ENV_KEEP = ("PATH", "HOME", "TMPDIR", "LANG")
 
 
 class Refused(Exception):
@@ -81,6 +93,29 @@ def exact_keys(obj, allowed, where):
         raise Refused(f"{where}: unknown key(s) {', '.join(unknown)}")
     if missing:
         raise Refused(f"{where}: missing key(s) {', '.join(missing)}")
+
+
+def no_dup_keys(pairs):
+    keys = [k for k, _ in pairs]
+    dups = sorted({k for k in keys if keys.count(k) > 1})
+    if dups:
+        raise Refused(f"duplicate key(s) {', '.join(dups)}")
+    return dict(pairs)
+
+
+def no_constant(name):
+    raise Refused(f"{name} is not a valid number")
+
+
+def check_save_path(save_path):
+    """root_dir is swept recursively by --rem-orphaned: never $HOME, a direct child of it
+    (~/Downloads, ~/Desktop, ~/Documents) or anything outside it."""
+    home = os.path.realpath(os.environ.get("HOME", ""))
+    real = os.path.realpath(save_path)
+    if not home or home == "/" or not real.startswith(home + os.sep):
+        raise Refused(f"save path {save_path!r} is not inside $HOME")
+    if os.path.dirname(real) == home:
+        raise Refused(f"save path {save_path!r} is $HOME or a direct child of it; torrents need a folder of their own")
 
 
 def validate(policy):
@@ -121,7 +156,7 @@ def validate(policy):
 def load_policy(path):
     try:
         with open(path, encoding="utf-8") as f:  # follows the operator's symlink into Drive
-            policy = json.load(f)
+            policy = json.load(f, object_pairs_hook=no_dup_keys, parse_constant=no_constant)
     except FileNotFoundError:  # also a dangling symlink
         raise Refused(f"policy file not found (or its symlink dangles): {path}")
     except (OSError, ValueError) as e:
@@ -174,6 +209,8 @@ def main(argv=None):
     a = ap.parse_args(argv)
     try:
         policy = load_policy(a.policy)
+        if policy["enabled"]:
+            check_save_path(a.save_path)
     except Refused as e:
         print(f"torrent-policy-render: refused: {e}", file=sys.stderr)
         return EXIT_REFUSED
@@ -202,6 +239,7 @@ def main_run(argv=None):
     ap = argparse.ArgumentParser(prog="torrent-policy-run")
     ap.add_argument("--policy", required=True)
     ap.add_argument("--webui-port", type=int, required=True)
+    ap.add_argument("--expected-save-path", required=True)
     ap.add_argument("--qbit-manage", default="qbit_manage")
     ap.add_argument("--log-file")
     ap.add_argument("--dry-run", action="store_true")
@@ -211,6 +249,12 @@ def main_run(argv=None):
         if not policy["enabled"]:
             return 0
         save_path = default_save_path(a.webui_port)
+        check_save_path(save_path)
+        if os.path.realpath(save_path) != os.path.realpath(a.expected_save_path):
+            raise Refused(
+                f"qBittorrent's default save path {save_path!r} is not {a.expected_save_path!r}: "
+                "set it in Settings > Downloads before enabling the policy"
+            )
     except Refused as e:
         print(f"torrent-policy-run: refused: {e}", file=sys.stderr)
         return EXIT_REFUSED
@@ -225,7 +269,8 @@ def main_run(argv=None):
         if a.dry_run:
             cmd.append("--dry-run")
         sys.stdout.flush()
-        return subprocess.run(cmd, env={**os.environ, **PROXY_ENV}, check=False).returncode
+        env = {k: v for k, v in os.environ.items() if k in ENV_KEEP or k.startswith("LC_")}
+        return subprocess.run(cmd, env={**env, **PROXY_ENV}, check=False).returncode
 
 
 if __name__ == "__main__":

@@ -1,12 +1,12 @@
 # `torrent-policy-render` and `torrent-policy-run` — the torrent stack's qbit_manage policy job
 # (torrent-ops design, rev 4). One Python file holds both (packages/torrent-policy-render.py:
 # the policy schema, the exit codes and the config it renders); this wrapper bakes in the Web UI
-# port, the qbit_manage binary and the policy path, so a caller runs plain
+# port, the expected save path, the log file, the qbit_manage binary and the policy path, so a caller runs plain
 # `torrent-policy-run [--dry-run]` (the agent and the plugin's `policy dry-run` both do).
 #
 # The policy is `~/.config/nix-config/torrent-policy.json`, an operator-made symlink into Drive:
-# no path to it is a literal here ($HOME is expanded at run time). qbit_manage's own log goes
-# beside the other agents' logs, never into a repo. "$@" comes last so a test or the plugin can
+# no path to it is a literal here ($HOME is expanded at run time). The log file comes from the
+# module (beside the other agents' logs), never into a repo. "$@" comes last so a test or the plugin can
 # pass --dry-run.
 #
 # UPSTREAM FIRST: qbit_manage IS the off-the-shelf tool (nixpkgs `qbit-manage`, 5.0.0); this
@@ -19,6 +19,8 @@
   symlinkJoin,
   qbit-manage,
   webuiPort,
+  savePath,
+  logFile,
 }:
 let
   script = writers.writePython3Bin "torrent-policy-py" {
@@ -39,8 +41,9 @@ let
       exec ${lib.getExe script} run \
         --policy "$HOME/.config/nix-config/torrent-policy.json" \
         --webui-port ${toString webuiPort} \
+        --expected-save-path "$HOME/"${lib.escapeShellArg savePath} \
         --qbit-manage ${lib.getExe qbit-manage} \
-        --log-file "$HOME/Library/Logs/qbit-manage.log" \
+        --log-file ${lib.escapeShellArg logFile} \
         "$@"
     '';
   };
