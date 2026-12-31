@@ -218,6 +218,25 @@ def test_no_lane_port_is_vacuous():
     check("no roster port: VACUOUS (PORT-DRIFT could not be measured)", (rc, rep["status"]) == (2, "VACUOUS"))
 
 
+def test_usage_error_is_ex_usage():
+    for label, argv in (("no arguments", []), ("an unknown flag", ["--ini", "x", "--bogus"])):
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                tsc.main(argv)
+            code = None
+        except SystemExit as e:
+            code = e.code
+        check(f"usage error ({label}): exit 64, never VACUOUS's 2", code == 64)
+
+
+def test_json_carries_vacuous_key():
+    _, rep, _ = run()
+    check("--json: status, findings and vacuous are always present", set(rep) == {"status", "findings", "vacuous"})
+    check("CLEAN: vacuous is an empty list", rep["vacuous"] == [])
+    _, rep, _ = run(lane=None)
+    check("VACUOUS: vacuous names what was skipped", len(rep["vacuous"]) == 1 and "PORT-DRIFT" in rep["vacuous"][0])
+
+
 def test_key_never_printed():
     for kw in ({}, {"host": {**HOST, "proxyEnabled": False}}):
         _, _, raw = run(**kw)

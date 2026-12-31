@@ -3,7 +3,8 @@
 # the plugin's `doctor`, so there is one implementation. The logic and its verdicts are
 # torrent-stack-check.py's docstring.
 #
-# The wrapper bakes in every flag from local.torrentStack's read-only options and the roster
+# The wrapper bakes in every flag from local.torrentStack's read-only options (Prowlarr's
+# data directory included, so its config.xml path has one source) and the roster
 # (modules/home/torrent-stack.nix), so a caller runs plain `torrent-stack-check [--json]
 # [--ini-only]`. "$@" comes last: argparse takes the last value, so a test may override a path.
 # $HOME is expanded at run time, never a literal home path in the store.
@@ -19,6 +20,7 @@
   prowlarrPort,
   lanePort,
   laneKind,
+  prowlarrDataDir,
 }:
 let
   script = writers.writePython3Bin "torrent-stack-check-py" {
@@ -33,7 +35,7 @@ writeShellApplication {
   text = ''
     exec ${lib.getExe script} \
       --ini "$HOME/.config/qBittorrent/qBittorrent.ini" \
-      --prowlarr-config "$HOME/.local/state/prowlarr/config.xml" \
+      --prowlarr-config "$HOME/"${lib.escapeShellArg prowlarrDataDir}/config.xml \
       --webui-port ${toString webuiPort} \
       --prowlarr-port ${toString prowlarrPort} \
       ${lib.optionalString (lanePort != null) "--lane-port ${toString lanePort}"} \

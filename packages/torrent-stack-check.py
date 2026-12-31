@@ -5,8 +5,16 @@ gate and the plugin's `doctor` run ONE implementation. The Nix wrapper
 (torrent-stack-check.nix) supplies every flag, so callers run plain
 `torrent-stack-check [--json] [--ini-only]`.
 
-Exit 0 CLEAN, 1 FINDINGS, 2 VACUOUS (something could not be measured; counts as not clean).
-FINDINGS outranks VACUOUS. Finding classes are E15's, verbatim (the table in
+Exit 0 CLEAN, 1 FINDINGS, 2 VACUOUS (something could not be measured; counts as not clean),
+64 a usage error (EX_USAGE, never argparse's own 2, which would read as VACUOUS). FINDINGS
+outranks VACUOUS. An uncaught exception exits 1, the same as FINDINGS: a caller keys on the
+JSON `status`, never the exit code alone.
+
+--json prints one object, every key always present:
+  {"status": "CLEAN"|"FINDINGS"|"VACUOUS",
+   "findings": [{"class": <one of CLASSES>, "detail": str}, ...],
+   "vacuous": [str, ...]}     # why a check could not be measured; non-empty iff something
+                              # was skipped (status is VACUOUS unless a finding outranks it) Finding classes are E15's, verbatim (the table in
 .claude/skills/fleet-doctor/SKILL.md § E15; the fixture test pins the two together).
 
 Prints finding classes, key names and port numbers only. Prowlarr's API key is read from its
@@ -34,6 +42,15 @@ CLASSES = frozenset({
 })
 
 LOOPBACK = "127.0.0.1"
+EXIT_USAGE = 64  # EX_USAGE
+
+
+class Parser(argparse.ArgumentParser):
+    """argparse with EX_USAGE instead of its default exit 2 (2 is VACUOUS here)."""
+
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        self.exit(EXIT_USAGE, f"{self.prog}: error: {message}\n")
 
 
 def read_ini(path):
@@ -140,7 +157,7 @@ def check_prowlarr(config_path, port, lane_port, findings, vacuous):
 
 
 def main(argv):
-    ap = argparse.ArgumentParser(prog="torrent-stack-check", description=__doc__.split("\n")[0])
+    ap = Parser(prog="torrent-stack-check", description=__doc__.split("\n")[0])
     ap.add_argument("--json", action="store_true", help="machine-readable verdict")
     ap.add_argument("--ini-only", action="store_true",
                     help="read the ini only: no HTTP call, Prowlarr included")

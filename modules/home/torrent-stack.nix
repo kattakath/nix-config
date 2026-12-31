@@ -41,7 +41,9 @@
 # launchd records it, `launchd_unit_last_exit` shows it in Grafana). No heartbeat: the
 # healthchecks.io free plan is full (20/20), see `unwatchedAgents` in
 # modules/parts/checks.nix. The job also refuses (78) unless qBittorrent's default save path is
-# `savePath` below: --rem-orphaned sweeps that folder, so it must hold torrents only.
+# `savePath` below (--rem-orphaned sweeps that folder, so it must hold torrents only), and while
+# ANY torrent is saved outside it (qbit_manage's recycle move is a no-op there, so a share-limit
+# delete would skip the bin). `--dry-run` runs even at enabled:false: the rehearsal needs no flip.
 # Schema, exit codes and the no-leak rules: packages/torrent-policy-render.py.
 # qbit_manage 5.0.0 sent 0 off-loopback packets with notifiers absent, the proxy env set and
 # --web-server=False (torrent-leak-proof, Phase 0 spike), so ADR-023 is not amended: it is
@@ -69,7 +71,7 @@ let
       null;
   laneKind = if lanePort != null then roster.consumers.torrent.listener.kind else null;
   proxyUrl = "socks5://127.0.0.1:${toString lanePort}";
-  dataDir = "${home}/.local/state/prowlarr";
+  dataDir = "${home}/${cfg.prowlarrDataDir}";
   logDir = "${home}/Library/Logs";
 
   prowlarrEnv = {
@@ -92,7 +94,12 @@ let
 
   # fleet-doctor E15 as one package: every port, the lane kind and the paths are baked in.
   stackCheck = pkgs.callPackage ../../packages/torrent-stack-check.nix {
-    inherit (cfg) webuiPort prowlarrPort lanePort;
+    inherit (cfg)
+      webuiPort
+      prowlarrPort
+      lanePort
+      prowlarrDataDir
+      ;
     inherit laneKind;
   };
 
@@ -152,6 +159,15 @@ in
       default = lanePort;
       description = "The wg-egress torrent consumer's loopback port, from the roster (one source).";
     };
+    prowlarrDataDir = lib.mkOption {
+      readOnly = true;
+      type = lib.types.str;
+      default = ".local/state/prowlarr";
+      description = ''
+        Prowlarr's data directory (config.xml, its database), relative to $HOME. One source:
+        the agent's -data flag and torrent-stack-check's config.xml path both derive from it.
+      '';
+    };
     savePath = lib.mkOption {
       readOnly = true;
       type = lib.types.str;
@@ -159,8 +175,9 @@ in
       description = ''
         qBittorrent's default save path, relative to $HOME. The policy job's --rem-orphaned
         sweeps it recursively, so it must be a folder only torrents use. The operator sets it
-        in qBittorrent (Settings > Downloads); Nix never writes the ini. torrent-policy-run
-        refuses (exit 78) unless the API reports exactly this path.
+        in qBittorrent (Settings > Downloads) and moves existing torrents into it (Set
+        location); Nix never writes the ini. torrent-policy-run refuses (exit 78) unless the
+        API reports exactly this path and every torrent's save_path lies under it.
       '';
     };
     check = lib.mkOption {

@@ -208,10 +208,19 @@ with open(os.path.join(TMP, "fake.py"), "w") as f:
 os.chmod(fake, os.stat(fake).st_mode | stat.S_IXUSR)
 
 
+# What the stub API's /api/v2/torrents/info serves: a list (dumped as JSON) or raw bytes.
+INSIDE_TORRENTS = [{"save_path": SAVE}, {"save_path": SAVE + "/"}, {"save_path": os.path.join(SAVE, "Show")}]
+TORRENTS = INSIDE_TORRENTS
+
+
 class Api(BaseHTTPRequestHandler):
     def do_GET(self):
+        body = None
         if self.path == "/api/v2/app/defaultSavePath":
             body = SAVE.encode()
+        elif self.path == "/api/v2/torrents/info":
+            body = TORRENTS if isinstance(TORRENTS, bytes) else json.dumps(TORRENTS).encode()
+        if body is not None:
             self.send_response(200)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
@@ -230,9 +239,11 @@ PORT = srv.server_address[1]
 
 
 EXPECTED = SAVE
+LAST_ERR = ""
 
 
 def run(args, policy_path, port=PORT):
+    global LAST_ERR
     if os.path.exists(CALLS):
         os.unlink(CALLS)
     old = os.environ.get("PATH", "")
@@ -247,6 +258,7 @@ def run(args, policy_path, port=PORT):
         os.environ["PATH"] = old
         os.environ.pop("HTTP_PROXY", None)
     calls = json.load(open(CALLS)) if os.path.exists(CALLS) else None
+    LAST_ERR = err.getvalue()
     return rc, calls, out.getvalue()
 
 
@@ -325,8 +337,80 @@ rc, calls, _ = run([], os.path.join(TMP, "nope.json"))
 check("run: missing policy exits 78 and never runs qbit_manage", rc == 78 and calls is None)
 rc, calls, _ = run([], dang)
 check("run: dangling symlink exits 78 and never runs qbit_manage", rc == 78 and calls is None)
-rc, calls, _ = run([], write("off2.json", off))
+off2 = write("off2.json", off)
+rc, calls, stdout = run([], off2)
 check("run: enabled:false exits 0 and never runs qbit_manage", rc == 0 and calls is None)
+check("run: enabled:false prints nothing on stdout and the one fixed skip line on stderr",
+      stdout == "" and LAST_ERR == "torrent-policy-run: policy disabled; skipped\n")
+
+# I1: a dry run is always safe, so it runs while the policy is off (no live flip to rehearse)
+rc, calls, _ = run(["--dry-run"], off2)
+check("run --dry-run with enabled:false runs qbit_manage --dry-run",
+      rc == 0 and calls is not None and "--dry-run" in calls["argv"] and LAST_ERR == "")
+check("run --dry-run with enabled:false still renders share limits (the rehearsal is real)",
+      calls is not None and calls["cfg_exists"])
+rc, calls, _ = run(["--dry-run"], os.path.join(TMP, "nope.json"))
+check("run --dry-run: a missing policy still exits 78", rc == 78 and calls is None)
+SAVE_BACKUP = SAVE
+SAVE = os.path.join(HOME, "Downloads")
+rc, calls, _ = run(["--dry-run"], off2)
+SAVE = SAVE_BACKUP
+check("run --dry-run with enabled:false: a shared save path still exits 78", rc == 78 and calls is None)
+
+# C2: a torrent saved outside the root would be hard-deleted (the recycle move is a no-op)
+OUT_DIR = os.path.join(HOME, "Downloads", "old")
+for label, torrents in (
+    ("one torrent outside", INSIDE_TORRENTS + [{"save_path": OUT_DIR}]),
+    ("a sibling folder sharing the prefix (torrents-old)", [{"save_path": SAVE + "-old"}]),
+    ("a torrent in $HOME", [{"save_path": HOME}]),
+):
+    TORRENTS = torrents
+    for mode in ([], ["--dry-run"]):
+        rc, calls, stdout = run(mode, good)
+        check(f"run {' '.join(mode) or '(live)'}: {label} exits 78 and never runs qbit_manage",
+              rc == 78 and calls is None and stdout == "")
+TORRENTS = INSIDE_TORRENTS + [{"save_path": OUT_DIR}]
+run([], good)
+check("the refusal gives a count, never a torrent's path",
+      "1 of 4 torrent(s)" in LAST_ERR and OUT_DIR not in LAST_ERR)
+TORRENTS = [{"save_path": OUT_DIR}]
+rc, calls, _ = run(["--dry-run"], off2)
+check("run --dry-run with enabled:false: a torrent outside still exits 78", rc == 78 and calls is None)
+link_in = os.path.join(HOME, "t-alias")  # outside the root as a string, inside after realpath
+os.symlink(SAVE, link_in)
+for mode in ([], ["--dry-run"]):
+    TORRENTS = [{"save_path": os.path.join(link_in, "Show")}]
+    rc, calls, _ = run(mode, good)
+    check(f"run {' '.join(mode) or '(live)'}: a save path that symlinks INTO the root from outside exits 78 "
+          "(qbit_manage matches root_dir as a string)", rc == 78 and calls is None)
+link = os.path.join(SAVE, "link-out")
+os.makedirs(OUT_DIR, exist_ok=True)
+os.symlink(OUT_DIR, link)
+TORRENTS = [{"save_path": link}]
+rc, calls, _ = run([], good)
+check("a save path that symlinks out of the root exits 78 (compared after realpath)", rc == 78 and calls is None)
+for label, raw in (("not JSON", b"<html>"), ("not a list", b"{}"), ("an entry without save_path", b"[{}]"),
+                   ("a relative save_path", b'[{"save_path": "torrents"}]')):
+    TORRENTS = raw
+    rc, calls, _ = run(["--dry-run"], good)
+    check(f"run: torrent list {label} exits 78", rc == 78 and calls is None)
+TORRENTS = INSIDE_TORRENTS
+rc, calls, _ = run([], good)
+check("run: every torrent inside the root (root, root/, a subfolder) runs", rc == 0 and calls is not None)
+TORRENTS = []
+rc, calls, _ = run([], good)
+check("run: no torrents at all runs", rc == 0 and calls is not None)
+TORRENTS = INSIDE_TORRENTS
+
+# usage errors are EX_USAGE (64), never 2
+for label, fn, argv in (("render", tpr.main, []), ("run", tpr.main_run, ["--policy", good])):
+    try:
+        with contextlib.redirect_stderr(io.StringIO()):
+            fn(argv)
+        code = None
+    except SystemExit as e:
+        code = e.code
+    check(f"{label}: a usage error exits 64", code == 64)
 
 # qBittorrent API down: exit 78, never a run against a guessed path
 dead = HTTPServer(("127.0.0.1", 0), Api)

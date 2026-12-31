@@ -1020,24 +1020,60 @@ in
           # ---- torrent-stack-start-gate: qbittorrent-nox never starts on an unproxied ini ----
           #
           # The agent's first argument must be the gate, and the gate must refuse (78) a
-          # missing ini (a fresh Mac) and an exposed one (Web UI on all interfaces, no proxy)
-          # before it can exec qbittorrent-nox. The run uses the REAL torrent-stack-check
-          # wrapper with HOME pointed at a scratch tree, so the ini it reads is the fixture.
+          # missing ini (a fresh Mac) and an exposed one before it can exec qbittorrent-nox,
+          # and must end by exec'ing it on the module's port. The run uses the REAL
+          # torrent-stack-check wrapper with HOME pointed at a scratch tree, so the ini it
+          # reads is the fixture. The exposed fixture is the clean one with only [WebUI]
+          # Address=* changed, and the clean one is proven clean by the check itself (never
+          # by the gate: that would exec the daemon), so the 78 can only come from
+          # WEBUI-NOT-LOOPBACK. Password_PBKDF2 is a dummy: the check tests presence only.
           torrent-stack-start-gate =
             let
               hm = config.flake.darwinConfigurations.macos.config.home-manager.users.${loginName};
+              ts = hm.local.torrentStack;
               gate = builtins.head hm.launchd.agents.qbittorrent-nox.config.ProgramArguments;
+              iniWith = address: ''
+                [BitTorrent]
+                Session\AnonymousModeEnabled=true
+                Session\LSDEnabled=false
+                Session\ProxyPeerConnections=true
+
+                [Network]
+                PortForwardingEnabled=false
+                Proxy\HostnameLookupEnabled=true
+                Proxy\IP=127.0.0.1
+                Proxy\Port=${toString ts.lanePort}
+                Proxy\Profiles\BitTorrent=true
+                Proxy\Profiles\Misc=true
+                Proxy\Profiles\RSS=true
+                Proxy\Type=SOCKS5
+
+                [WebUI]
+                Address=${address}
+                Password_PBKDF2=dummy
+              '';
+              cleanIni = pkgs.writeText "qBittorrent-clean.ini" (iniWith "127.0.0.1");
+              exposedIni = pkgs.writeText "qBittorrent-exposed.ini" (iniWith "*");
             in
             pkgs.runCommand "torrent-stack-start-gate" { } ''
               grep -q 'torrent-stack-check --ini-only' ${gate} || { echo "gate does not run torrent-stack-check --ini-only"; exit 1; }
+              last=$(grep -v '^[[:space:]]*$' ${gate} | tail -n1)
+              printf '%s\n' "$last" | grep -Eq '^[[:space:]]*exec [^ ]*qbittorrent-nox .*--webui-port=${toString ts.webuiPort}$' \
+                || { echo "gate does not end with exec qbittorrent-nox --webui-port=${toString ts.webuiPort}: $last"; exit 1; }
               export HOME="$TMPDIR/home"
-              mkdir -p "$HOME/.config/qBittorrent"
+              ini="$HOME/.config/qBittorrent/qBittorrent.ini"
+              mkdir -p "$(dirname "$ini")"
               rc=0; ${gate} > out 2>&1 || rc=$?
               [ "$rc" = 78 ] || { echo "missing ini: gate exited $rc, want 78"; cat out; exit 1; }
-              printf '[Preferences]\nWebUI\\Address=*\n' > "$HOME/.config/qBittorrent/qBittorrent.ini"
+              cat ${cleanIni} > "$ini"
+              rc=0; ${lib.getExe ts.check} --ini-only > out 2>&1 || rc=$?
+              [ "$rc" = 0 ] || { echo "clean fixture: torrent-stack-check exited $rc, want 0"; cat out; exit 1; }
+              cat ${exposedIni} > "$ini"
               rc=0; ${gate} > out 2>&1 || rc=$?
               [ "$rc" = 78 ] || { echo "exposed ini: gate exited $rc, want 78"; cat out; exit 1; }
-              echo "ok: gate refuses a missing and an exposed ini (78) before qbittorrent-nox" > "$out"
+              [ "$(sed -n 1,2p out)" = "$(printf 'FINDINGS\nWEBUI-NOT-LOOPBACK')" ] && ! sed -n 3p out | grep -q '^[A-Z-]*$' \
+                || { echo "exposed ini: want exactly one finding, WEBUI-NOT-LOOPBACK"; cat out; exit 1; }
+              echo "ok: gate refuses a missing ini and a WEBUI-NOT-LOOPBACK one (78); ends with exec qbittorrent-nox" > "$out"
               cat "$out"
             '';
 

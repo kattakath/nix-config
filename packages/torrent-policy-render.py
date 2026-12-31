@@ -5,18 +5,33 @@ Two entry points in one file (one implementation; the nix wrapper bakes the port
   render   --policy PATH --save-path PATH --webui-port N --out PATH
            Validate the operator's policy JSON (schema v1, below) and write the qbit_manage
            config. Exit 0 rendered, 10 enabled:false (skip, nothing written), 78 missing,
-           dangling, invalid or an unknown key (nothing written). The renderer IS the
+           dangling, invalid or an unknown key (nothing written), 64 a usage error. The renderer IS the
            validator: nix-config owns the schema.
 
   run      --policy PATH --webui-port N --expected-save-path PATH [--dry-run]
            [--log-file PATH] [--qbit-manage CMD]
-           The ONE way qbit_manage is started. Reads qBittorrent's default save path from
-           its loopback API (failure = 78: never a run against a guessed path) and refuses
-           (78) unless it is exactly --expected-save-path: --rem-orphaned sweeps root_dir
-           recursively, so root_dir must be a folder only torrents use. Renders into
-           a fresh temp config dir (10 = exit 0 without running), then execs qbit_manage with
-           the command flags and the proxy env. qbit_manage's stdout is passed through
-           unchanged (the plugin parses its summary) and its exit code is returned.
+           The ONE way qbit_manage is started. Contract:
+             * enabled:false without --dry-run: exit 0, qbit_manage not started, empty stdout,
+               and exactly one stderr line, `torrent-policy-run: policy disabled; skipped`
+               (the plugin tells "skipped" from "ran, nothing matched" by it).
+             * enabled:false WITH --dry-run runs qbit_manage --dry-run anyway: a dry run never
+               deletes (qbit_manage 5.0.0 guards every delete with config.dry_run: ShareLimits
+               before each tor_delete_recycle, RemoveOrphaned, Config.cleanup_dirs), so the
+               rehearsal needs no live flip.
+             * Every refusal below applies to a dry run too, and exits 78 before qbit_manage
+               starts, with one `torrent-policy-run: refused: ...` line on stderr.
+           Refusals: a missing or invalid policy; qBittorrent's loopback API not answering
+           (never a run against a guessed path); its default save path not exactly
+           --expected-save-path (--rem-orphaned sweeps root_dir recursively, so root_dir must
+           be a folder only torrents use); ANY torrent whose save_path lies outside that root,
+           as a string prefix or after realpath.
+           The last one is because qbit_manage's recycle move is a no-op for a file outside
+           root_dir (qbittorrent.py tor_delete_recycle: path_replace leaves it absolute, so
+           dest == src) and qBittorrent then deletes it for good: no bin, no undo.
+           Then it renders into a fresh temp config dir and runs qbit_manage with the command
+           flags and the proxy env. qbit_manage's stdout is passed through unchanged (the
+           plugin parses its summary) and its exit code is returned.
+           Usage errors exit 64 (EX_USAGE), as in the render entry.
 
 Schema v1 (every key required, unknown keys rejected so a typo can never silently drop a limit):
   {"version": 1, "enabled": bool,
@@ -50,7 +65,9 @@ import tempfile
 import urllib.request
 
 EXIT_SKIP = 10
+EXIT_USAGE = 64  # EX_USAGE: argparse's own 2 could be read as a qbit_manage exit code
 EXIT_REFUSED = 78  # EX_CONFIG
+SKIP_LINE = "torrent-policy-run: policy disabled; skipped"
 BIN_DAYS = 7
 MAX_SEED_MINUTES = 525600  # qBittorrent's own one-year ceiling (qbit_manage rejects more)
 
@@ -74,6 +91,14 @@ ENV_KEEP = ("PATH", "HOME", "TMPDIR", "LANG")
 
 class Refused(Exception):
     """The policy is missing or invalid: fail closed (exit 78)."""
+
+
+class Parser(argparse.ArgumentParser):
+    """argparse with EX_USAGE instead of its default exit 2."""
+
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        self.exit(EXIT_USAGE, f"{self.prog}: error: {message}\n")
 
 
 def is_int(v):
@@ -110,7 +135,8 @@ def no_constant(name):
 def check_save_path(save_path):
     """root_dir is swept recursively by --rem-orphaned: never $HOME, a direct child of it
     (~/Downloads, ~/Desktop, ~/Documents) or anything outside it."""
-    home = os.path.realpath(os.environ.get("HOME", ""))
+    raw_home = os.environ.get("HOME", "")
+    home = os.path.realpath(raw_home) if raw_home else ""  # realpath("") would be the cwd
     real = os.path.realpath(save_path)
     if not home or home == "/" or not real.startswith(home + os.sep):
         raise Refused(f"save path {save_path!r} is not inside $HOME")
@@ -201,7 +227,7 @@ def render(policy, save_path, webui_port=8080):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="torrent-policy-render")
+    ap = Parser(prog="torrent-policy-render")
     ap.add_argument("--policy", required=True)
     ap.add_argument("--save-path", required=True)
     ap.add_argument("--webui-port", type=int, required=True)
@@ -221,22 +247,64 @@ def main(argv=None):
     return 0
 
 
-def default_save_path(port):
-    """qBittorrent's default save path (plain text; no auth from localhost). No proxy: the
-    API is loopback and the lane is not where it lives."""
+def api_get(port, endpoint):
+    """One GET on qBittorrent's loopback API (no auth from localhost). No proxy: the API is
+    loopback and the lane is not where it lives."""
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
-        with opener.open(f"http://127.0.0.1:{port}/api/v2/app/defaultSavePath", timeout=10) as r:
-            path = r.read().decode("utf-8").strip()
-    except OSError as e:
-        raise Refused(f"qBittorrent API on 127.0.0.1:{port} did not answer: {e}")
+        with opener.open(f"http://127.0.0.1:{port}{endpoint}", timeout=10) as r:
+            return r.read().decode("utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        raise Refused(f"qBittorrent API on 127.0.0.1:{port} did not answer {endpoint}: {e}")
+
+
+def default_save_path(port):
+    """qBittorrent's default save path (plain text)."""
+    path = api_get(port, "/api/v2/app/defaultSavePath").strip()
     if not path.startswith("/"):
         raise Refused(f"qBittorrent returned no usable save path: {path!r}")
     return path
 
 
+def inside(path, root):
+    """`path` is `root` or below it, both compared after realpath (a bare prefix test would
+    let a sibling such as torrents-old through)."""
+    real, top = os.path.realpath(path), os.path.realpath(root)
+    return real == top or real.startswith(top + os.sep)
+
+
+def check_torrents_inside(port, root):
+    """Every torrent's save_path lies under root, or refuse: see the module docstring. Reads
+    save paths only and prints a count, never a path (a path can carry a title).
+
+    Two tests, both required. qbit_manage matches root_dir as a literal string prefix
+    (util.path_replace; Config gives root_dir a trailing "/"), so a save path that only
+    RESOLVES into the root through a symlink would still miss the bin: hence the raw prefix
+    against the root string that is rendered. The realpath test keeps the files themselves
+    inside."""
+    prefix = os.path.join(root, "")
+    try:
+        torrents = json.loads(api_get(port, "/api/v2/torrents/info"))
+    except ValueError as e:
+        raise Refused(f"qBittorrent's torrent list is not JSON: {e}")
+    if not isinstance(torrents, list):
+        raise Refused("qBittorrent's torrent list is not a list")
+    outside = 0
+    for t in torrents:
+        sp = t.get("save_path") if isinstance(t, dict) else None
+        if not isinstance(sp, str) or not sp.startswith("/"):
+            raise Refused("a torrent in qBittorrent's list has no usable save_path")
+        if not os.path.join(sp, "").startswith(prefix) or not inside(sp, root):
+            outside += 1
+    if outside:
+        raise Refused(
+            f"{outside} of {len(torrents)} torrent(s) are saved outside {root!r}: a policy delete "
+            "would skip the recycle bin; move them into it (Set location) before running"
+        )
+
+
 def main_run(argv=None):
-    ap = argparse.ArgumentParser(prog="torrent-policy-run")
+    ap = Parser(prog="torrent-policy-run")
     ap.add_argument("--policy", required=True)
     ap.add_argument("--webui-port", type=int, required=True)
     ap.add_argument("--expected-save-path", required=True)
@@ -246,7 +314,8 @@ def main_run(argv=None):
     a = ap.parse_args(argv)
     try:
         policy = load_policy(a.policy)  # before the API: a bad policy never reaches qBittorrent
-        if not policy["enabled"]:
+        if not policy["enabled"] and not a.dry_run:
+            print(SKIP_LINE, file=sys.stderr)
             return 0
         save_path = default_save_path(a.webui_port)
         check_save_path(save_path)
@@ -255,6 +324,7 @@ def main_run(argv=None):
                 f"qBittorrent's default save path {save_path!r} is not {a.expected_save_path!r}: "
                 "set it in Settings > Downloads before enabling the policy"
             )
+        check_torrents_inside(a.webui_port, save_path)
     except Refused as e:
         print(f"torrent-policy-run: refused: {e}", file=sys.stderr)
         return EXIT_REFUSED
