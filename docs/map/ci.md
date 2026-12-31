@@ -41,6 +41,7 @@ is [`auto-merge-and-merge-queue.md`](../auto-merge-and-merge-queue.md)):
 |---|---|---|---|
 | `legs`, `build (aarch64-linux)`, `gitleaks`, `cclint` | yes — the HEAVY jobs | push to `main` + merge queue + fork PRs + dispatch (own PRs too while `QUEUE_ENABLED` is off) | linux: **every** host, macos included |
 | `build (aarch64-darwin, advisory)` | never — nothing `needs` it | PRs only | macos |
+| `lego-bump-scope` | yes | `lego-bump-*` PRs | none |
 
 - **`gate` asserts each needed job ended EXACTLY as the event expects** — `success` where it
   should run, `skipped` where it should not — via `kattakath/.github/actions/gate`. Its
@@ -111,6 +112,8 @@ More, each self-documenting in its header:
 - `warm-raspberry-cache.yml` — **keeps the Pi from ever building**: builds `raspberry`'s toplevel on a
   real `ubuntu-24.04-arm` runner and pushes the closure to Cachix on every raspberry-closure change,
   so the Mac and the Pi substitute. Why it matters: [`hosts.md`](hosts.md).
+- `lego-bump.yml` — a lego's `lego-dispatch` rings it after `stable` moves: it bumps that ONE
+  input (a line of `.github/lego-inputs.txt`) on `lego-bump-<input>`, landed.
 - `update-flake-lock.yml` — the scheduled counterpart to `/update-input`: a thin caller of
   `kattakath/.github`'s reusable `update-flake-lock.yml` (SHA-pinned), which opens the weekly
   `nix flake update` PR with a GitHub App token, so `nix-ci` runs on it, and arms it.
