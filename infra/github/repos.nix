@@ -13,6 +13,8 @@
     "nix-config".main = 18461567;
     "nix-apify".main = 29276942;
     "plugin-lib".main = 30987484;
+    "nix-egress".main = 30998142;
+    "nix-secrets".main = 30998155;
     "apify-structured-data".main = 30107391;
     "skills".main = 23878103;
     "ircc-whatsapp-bot".main = 21202488;
