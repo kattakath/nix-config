@@ -252,6 +252,15 @@
       url = "github:obra/superpowers/v7.1.0";
       flake = false;
     };
+    # TRaSH guides, read OFFLINE by Recyclarr (modules/home/torrent-stack.nix renders a
+    # settings.yml whose trash-guides resource provider points at this store path, so
+    # `torrent-library-sync` never clones). Third-party, no release tags: pinned by
+    # flake.lock, bumped by PR, never auto-armed.
+    trash-guides = {
+      url = "github:TRaSH-Guides/Guides";
+      flake = false;
+    };
+
     # ---- THIS OPERATOR'S OWN agent resources (source-only, flake = false) -----
     # Pinned exactly like the third-party `agent-skills-*` above. OUT OF TREE, unlike
     # the ADR-002 capsules: Claude Code loads them, not Nix, and they are useful to

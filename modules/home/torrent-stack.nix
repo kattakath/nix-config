@@ -58,6 +58,9 @@
   lib,
   pkgs,
   osConfig ? { },
+  # The pinned TRaSH guides (flake input `trash-guides`, flake = false): Recyclarr reads this
+  # store path and never clones. Threaded in by modules/parts/compose.nix.
+  trash-guides ? null,
   ...
 }:
 let
@@ -251,6 +254,158 @@ let
       ${exportEnv proxyEnv}
       exec ${lib.getExe pkgs.jackett} --NoUpdates --Port ${toString libCfg.jackettPort} --ListenPrivate -d ${lib.escapeShellArg jackettDir}
     '';
+  };
+
+  # ---- Recyclarr (quality, sizes, custom formats), OFFLINE --------------------------------
+  # UPSTREAM FIRST: grepped home-manager and nix-darwin modules/ for recyclarr (2026-12-31): no
+  # option exists; Recyclarr itself is the off-the-shelf owner of profiles and formats, and
+  # it takes a local trash-guides resource provider (docs: settings > resource-providers),
+  # which settings.yml points at the pinned flake input. The two files are JSON (YAML's
+  # subset) with one exception: the API keys are `!env_var` tags, swapped in below, so no key
+  # is ever in the store; torrent-library-sync exports them into the recyclarr process.
+  recyclarrAppData = ".config/recyclarr";
+  profileName = "Malayalam";
+  # Quality: 1080p preferred, 720p fallback, cutoff 1080p. Sizes are Radarr/Sonarr's MB per
+  # minute of runtime, chosen so a ~2 h film lands in about 2-8 GB (17-67 MB/min at 1080p;
+  # 720p is capped near 4 GB) and a ~45 min episode in about 0.5-2 GB (11-44 MB/min).
+  sizes = {
+    movie = {
+      "1080p" = {
+        min = 17;
+        preferred = 40;
+        max = 67;
+      };
+      "720p" = {
+        min = 8;
+        preferred = 20;
+        max = 34;
+      };
+    };
+    series = {
+      "1080p" = {
+        min = 11;
+        preferred = 25;
+        max = 44;
+      };
+      "720p" = {
+        min = 6;
+        preferred = 12;
+        max = 22;
+      };
+    };
+  };
+  qualityNames = {
+    "1080p" = [
+      "Bluray-1080p"
+      "WEBDL-1080p"
+      "WEBRip-1080p"
+      "HDTV-1080p"
+    ];
+    "720p" = [
+      "Bluray-720p"
+      "WEBDL-720p"
+      "WEBRip-720p"
+      "HDTV-720p"
+    ];
+  };
+  recyclarrInstance = kind: port: dataKey: {
+    base_url = "http://127.0.0.1:${toString port}";
+    api_key = "!env_var ${dataKey}";
+    quality_definition = {
+      type = kind;
+      qualities = lib.concatLists (
+        lib.mapAttrsToList (res: names: map (n: { name = n; } // sizes.${kind}.${res}) names) qualityNames
+      );
+    };
+    quality_profiles = [
+      {
+        name = profileName;
+        reset_unmatched_scores.enabled = true;
+        upgrade = {
+          allowed = true;
+          until_quality = "1080p";
+        };
+        min_format_score = 0;
+        qualities =
+          map
+            (res: {
+              name = res;
+              qualities = qualityNames.${res};
+            })
+            [
+              "1080p"
+              "720p"
+            ];
+      }
+    ];
+    custom_formats = [
+      {
+        # TRaSH `Language: Not Original`: blocks a release whose audio is not the title's
+        # original language (a dub of a Malayalam film).
+        trash_ids = [ "d6e9318c875905d6cfb5bee961afcea9" ];
+        assign_scores_to = [
+          {
+            name = profileName;
+            score = -10000;
+          }
+        ];
+      }
+    ];
+  };
+  withEnvTags =
+    json:
+    builtins.replaceStrings
+      [ ''"!env_var RADARR_API_KEY"'' ''"!env_var SONARR_API_KEY"'' ]
+      [ "!env_var RADARR_API_KEY" "!env_var SONARR_API_KEY" ]
+      json;
+  recyclarrSettings = builtins.toJSON {
+    resource_providers = [
+      {
+        name = "trash-local";
+        type = "trash-guides";
+        path = "${trash-guides}";
+        replace_default = true;
+      }
+      {
+        # The built-in `official` config-templates provider git-fetches recyclarr/config-templates
+        # at every sync (measured 2026-12-31: `git fetch` to github.com). This config uses no
+        # template, so an empty directory replaces it: nothing is fetched.
+        name = "templates-local";
+        type = "config-templates";
+        path = "${pkgs.emptyDirectory}";
+        replace_default = true;
+      }
+    ];
+  };
+  recyclarrConfig = withEnvTags (
+    builtins.toJSON {
+      # Instance names are unique across services in Recyclarr.
+      radarr.movies = recyclarrInstance "movie" libCfg.radarrPort "RADARR_API_KEY";
+      sonarr.series = recyclarrInstance "series" libCfg.sonarrPort "SONARR_API_KEY";
+    }
+  );
+
+  # torrent-library-setup (the one-time API setup) and torrent-library-sync (recyclarr sync).
+  libraryTools = pkgs.callPackage ../../packages/torrent-library-setup.nix {
+    inherit (cfg)
+      lanePort
+      webuiPort
+      prowlarrPort
+      prowlarrDataDir
+      savePath
+      ;
+    inherit (libCfg)
+      radarrPort
+      sonarrPort
+      jackettPort
+      radarrDataDir
+      sonarrDataDir
+      jackettDataDir
+      libraryMoviesDir
+      librarySeriesDir
+      ;
+    inherit recyclarrAppData;
+    recyclarrDataDir = ".local/state/recyclarr";
   };
 
   noxRun = pkgs.writeShellApplication {
@@ -454,6 +609,10 @@ in
           message = "local.torrentStack.library: radarr/sonarr/jackett/recyclarr are not the 7.0.3.10918 / 5.0.0.2997 / 0.25.72 / 8.8.1 that torrent-leak-proof measured. Re-run it over a cold start before changing these pins (modules/home/torrent-stack.nix).";
         }
         {
+          assertion = trash-guides != null;
+          message = "local.torrentStack.library: the `trash-guides` flake input is not threaded into home-manager (modules/parts/compose.nix extraSpecialArgs); Recyclarr would have to clone.";
+        }
+        {
           # The policy's --rem-orphaned sweeps savePath recursively: a library root under it
           # would be deleted as orphaned.
           assertion = lib.all (d: d != cfg.savePath && !(lib.hasPrefix "${cfg.savePath}/" d)) [
@@ -464,7 +623,17 @@ in
         }
       ];
 
-      home.packages = [ pkgs.recyclarr ];
+      home.packages = [
+        pkgs.recyclarr
+        libraryTools
+      ];
+
+      # Recyclarr's app data: files only (it creates its cache beside them). Rendered at every
+      # activation from the pinned guides; `torrent-library-sync` is operator-run.
+      xdg.configFile."${lib.removePrefix ".config/" recyclarrAppData}/settings.yml".text =
+        recyclarrSettings;
+      xdg.configFile."${lib.removePrefix ".config/" recyclarrAppData}/configs/library.yml".text =
+        recyclarrConfig;
 
       launchd.agents =
         lib.mapAttrs

@@ -506,6 +506,7 @@
         "repo-kit": "repo-kit",
         "superpowers": "superpowers",
         "terranix": "terranix",
+        "trash-guides": "trash-guides",
         "treefmt-nix": "treefmt-nix"
       }
     },
@@ -565,6 +566,22 @@
       "original": {
         "owner": "terranix",
         "repo": "terranix",
+        "type": "github"
+      }
+    },
+    "trash-guides": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798694882,
+        "narHash": "sha256-PF+qg0TuDeEMUmTRUR1O2B6CDP8eeS0UGgsr/48gQTs=",
+        "owner": "TRaSH-Guides",
+        "repo": "Guides",
+        "rev": "4ac860d2de3a320d136c8cefbcd934820c1efa30",
+        "type": "github"
+      },
+      "original": {
+        "owner": "TRaSH-Guides",
+        "repo": "Guides",
         "type": "github"
       }
     },

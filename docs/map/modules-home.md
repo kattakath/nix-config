@@ -574,7 +574,7 @@ in the repo can catch that; see that fixture file's header for the measurement.
   The `qbittorrent-nox` agent starts behind a gate (`torrent-stack-check --ini-only`; not clean = exit 78,
   no exec). The hourly `torrent-policy` agent runs qbit_manage through `torrent-policy-run`, which refuses
   unless qBittorrent's default save path is `savePath` (`~/Downloads/torrents`) and every torrent lies
-  under it. It runs under runitor (`fleet.heartbeats.torrent-policy`, `-no-output-in-ping`: torrent names stay off healthchecks.io). `prowlarrDataDir` is the one source of Prowlarr's data path. `library.enable` adds loopback Radarr, Sonarr and Jackett agents on the same lane (Jackett behind a start gate; `torrent-library-agents`).
+  under it. It runs under runitor (`fleet.heartbeats.torrent-policy`, `-no-output-in-ping`: torrent names stay off healthchecks.io). `prowlarrDataDir` is the one source of Prowlarr's data path. `library.enable` adds loopback Radarr, Sonarr and Jackett agents on the same lane (Jackett behind a start gate; `torrent-library-agents`). It renders Recyclarr's `settings.yml` (both providers local: the pinned `trash-guides` input and an empty config-templates dir) and `configs/library.yml` (API keys as `!env_var` only; `torrent-library-recyclarr-offline`).
 
 - **`torrent-ops.nix`** (macos only, with `torrentStack`) — the `torrent-ops` PLUGIN's Nix side
   (enabled in `claude-plugins.nix`): the PATH wrapper (`packages/torrent-ops.nix`, Node 22 via

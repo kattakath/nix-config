@@ -31,6 +31,7 @@ let
     agent-sandbox
     superpowers
     kattakath-skills
+    trash-guides
     ;
 
   # The fleet store-retention policy (darwin customSettings min-free/max-free).
@@ -118,6 +119,9 @@ let
             # kattakath-skills: modules/home/default.nix imports
             # plugins/markup-lsp/servers.nix from it (checks.nix also reads the input).
             kattakath-skills
+            # trash-guides: modules/home/torrent-stack.nix points Recyclarr's offline resource
+            # provider at this pin (torrent-library-sync never clones).
+            trash-guides
             # jsonResumeUrl: the raw resume.json URL (or null), consumed by modules/home/default.nix
             # to bake into the jsonresume package as its default --url (darwin
             # home.packages; inert on the NixOS hosts).

@@ -2030,6 +2030,48 @@ in
                 cat "$out"
               '';
 
+          # ---- torrent-library-setup: idempotence, dry run, lists, client, no key in output ----
+          #
+          # Stateful stub qBittorrent, Radarr, Sonarr, Prowlarr and Jackett on loopback; the end
+          # state is then fed to torrent-stack-check's own library classes. All systems: stdlib Python.
+          torrent-library-setup =
+            pkgs.runCommand "torrent-library-setup" { nativeBuildInputs = [ pkgs.python3 ]; }
+              ''
+                python3 -I ${../../packages/torrent-library-setup-test.py} ${../../packages/torrent-library-setup.py} ${../../packages/torrent-stack-check.py} > "$out" || { cat "$out"; exit 1; }
+                cat "$out"
+              '';
+
+          # ---- torrent-library-recyclarr-offline: Recyclarr never clones, no key in the store ----
+          #
+          # Reads the REAL rendered files of macos's home profile: settings.yml's trash-guides
+          # provider points at a store path and replaces the default (so a sync never fetches),
+          # and the config carries the API keys only as `!env_var` tags, with the
+          # `Language: Not Original` format scored negative in both apps and the profile cutoff
+          # at 1080p. settings.yml is JSON (YAML's subset), so jq reads it.
+          torrent-library-recyclarr-offline =
+            let
+              hm = config.flake.darwinConfigurations.macos.config.home-manager.users.${loginName};
+              files = hm.xdg.configFile;
+            in
+            pkgs.runCommand "torrent-library-recyclarr-offline" { nativeBuildInputs = [ pkgs.jq ]; } ''
+              fail() { echo "$1"; exit 1; }
+              s=${files."recyclarr/settings.yml".source}
+              c=${files."recyclarr/configs/library.yml".source}
+              # Both provider types are local and replacing: the built-in config-templates one
+              # git-fetches at every sync (measured), so it must not survive either.
+              jq -e '.resource_providers | length == 2 and all(.[]; .replace_default == true and (.path | startswith("/nix/store/")) and (has("clone_url") | not)) and ([.[].type] | sort == ["config-templates", "trash-guides"])' "$s" > /dev/null \
+                || fail "settings.yml: a provider is not a replacing /nix/store path, or a type is missing"
+              grep -q '"api_key":!env_var RADARR_API_KEY' "$c" || fail "radarr api_key is not an !env_var tag"
+              grep -q '"api_key":!env_var SONARR_API_KEY' "$c" || fail "sonarr api_key is not an !env_var tag"
+              [ "$(grep -o 'api_key' "$c" | wc -l)" = 2 ] || fail "api_key appears other than twice"
+              [ "$(grep -o 'd6e9318c875905d6cfb5bee961afcea9' "$c" | wc -l)" = 2 ] || fail "Language: Not Original is not in both apps"
+              [ "$(grep -o '"score":-10000' "$c" | wc -l)" = 2 ] || fail "Language: Not Original is not scored to block in both apps"
+              [ "$(grep -o '"until_quality":"1080p"' "$c" | wc -l)" = 2 ] || fail "the cutoff is not 1080p in both apps"
+              ! grep -Eq '[0-9a-f]{32}' <(sed 's/d6e9318c875905d6cfb5bee961afcea9//g' "$c") || fail "a 32-hex string (an API key?) is in the config"
+              echo "ok: recyclarr reads a replacing /nix/store trash-guides provider; keys are !env_var tags; Language: Not Original blocks in radarr and sonarr; cutoff 1080p" > "$out"
+              cat "$out"
+            '';
+
           # ---- torrent-policy-render: schema, fail-closed exits, the run entry ------------
           #
           # The renderer is the policy's validator; `run` is driven with a fake qbit_manage on

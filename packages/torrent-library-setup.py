@@ -1,0 +1,443 @@
+"""torrent-library-setup: the one-time, idempotent API setup of the library stack.
+
+Radarr, Sonarr, Prowlarr, Jackett and the two qBittorrent categories, on loopback. Operator-run
+(the GCP-backup precedent), never at activation. The Nix wrapper (torrent-library-setup.nix)
+bakes every port and path in, so callers run plain `torrent-library-setup [--dry-run]
+[--auto-add on|off]`. Quality profiles and custom formats are Recyclarr's
+(`torrent-library-sync`, run it first): this tool needs its "Malayalam" profile to exist.
+
+Idempotent: it changes only what differs. Output is `set <app> <key>` or `ok <app> <key>` per
+managed key (`would-set` under --dry-run, which makes no write), plus `need sonarr
+tmdb-signin` when Sonarr has no TMDb Discover list yet (the list needs the operator's TMDb
+sign-in, so setup never creates it: not an error). Exit 0 done, 1 an API error, 78 an app
+unreachable (checked for all of them before the first write).
+
+--auto-add on|off (default off) is the lists' automatic add. The first run leaves it off so
+the operator sees the counts; a re-run with `on` turns it on. Without the flag a re-run
+turns it back off.
+
+Prints fixed key names only: never an API key, a title or a list name beyond the fixed ones
+setup creates. Keys are read from each app's config.xml (Jackett: ServerConfig.json) in
+this process and go only into a request header or body to loopback. No proxy handler is ever
+installed: a loopback call must not enter the tunnel. HTTP errors print the status, never a
+body. Stdlib only.
+"""
+
+import argparse
+import http.cookiejar
+import json
+import os
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+
+LOOPBACK = "127.0.0.1"
+EXIT_USAGE = 64
+EXIT_UNREACHABLE = 78
+PROFILE = "Malayalam"  # the quality profile Recyclarr's config creates (torrent-stack.nix)
+IMPORTED = "imported"
+MIN_FREE_MB = 51200  # 50 GB
+TAMILMV_SITELINK = "https://www.1tamilmv.ch/"
+MOVIE_LISTS = (("Malayalam In Theaters", "theaters"), ("Malayalam Upcoming", "upcoming"))
+CLIENT_NAME = "qBittorrent"
+PROWLARR_APPS = (("Radarr", "radarr"), ("Sonarr", "sonarr"))
+INDEXER_NAME = "Jackett tamilmv"
+ARR = {
+    "radarr": {"category": "movieCategory", "imported": "movieImportedCategory"},
+    "sonarr": {"category": "tvCategory", "imported": "tvImportedCategory"},
+}
+
+
+class Unreachable(Exception):
+    pass
+
+
+class ApiError(Exception):
+    pass
+
+
+class Parser(argparse.ArgumentParser):
+    """argparse with EX_USAGE instead of its default exit 2."""
+
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        self.exit(EXIT_USAGE, f"{self.prog}: error: {message}\n")
+
+
+class Client:
+    """One loopback JSON API. The key lives only in a header."""
+
+    def __init__(self, app, port, key=None, cookies=False):
+        handlers = [urllib.request.ProxyHandler({})]
+        if cookies:
+            handlers.append(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        self.app, self.port, self.key = app, port, key
+        self.opener = urllib.request.build_opener(*handlers)
+
+    def call(self, method, path, body=None, form=None, expect_json=True):
+        headers = {"X-Api-Key": self.key} if self.key else {}
+        data = None
+        if body is not None:
+            data = json.dumps(body).encode()
+            headers["Content-Type"] = "application/json"
+        elif form is not None:
+            data = urllib.parse.urlencode(form).encode()
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+        req = urllib.request.Request(f"http://{LOOPBACK}:{self.port}{path}", data=data,
+                                     method=method, headers=headers)
+        try:
+            with self.opener.open(req, timeout=60) as resp:
+                raw = resp.read()
+        except urllib.error.HTTPError as e:
+            raise ApiError(f"{self.app}: {method} answered HTTP {e.code}") from None
+        except (urllib.error.URLError, OSError):
+            raise Unreachable(self.app) from None
+        if not expect_json or not raw.strip():
+            return None
+        try:
+            return json.loads(raw)
+        except ValueError:
+            raise ApiError(f"{self.app}: {method} answered a non-JSON body") from None
+
+
+def config_xml_key(path):
+    """The <ApiKey> of a servarr config.xml; Unreachable-style failure when absent."""
+    try:
+        node = ET.parse(path).getroot().find("ApiKey")
+    except (OSError, ET.ParseError):
+        return ""
+    return (node.text or "").strip() if node is not None else ""
+
+
+def jackett_config(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            cfg = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return cfg if isinstance(cfg, dict) else None
+
+
+class Ctx:
+    def __init__(self, dry):
+        self.dry = dry
+
+    def ok(self, app, key):
+        print(f"ok {app} {key}", flush=True)
+
+    def apply(self, app, key, write):
+        """Run `write` (a zero-argument callable) unless dry-running, then say so."""
+        if self.dry:
+            print(f"would-set {app} {key}", flush=True)
+            return
+        write()
+        print(f"set {app} {key}", flush=True)
+
+
+def norm(v):
+    if isinstance(v, (list, dict)):
+        return json.dumps(v, sort_keys=True)
+    return str(v).strip().lower()
+
+
+def get_field(item, name):
+    for fd in item.get("fields") or []:
+        if isinstance(fd, dict) and fd.get("name") == name:
+            return fd
+    return None
+
+
+def coerce(cur, val):
+    """Send `val` in the JSON type the server already holds, so a re-run compares equal."""
+    if isinstance(cur, bool) or isinstance(val, bool):
+        return val
+    if isinstance(cur, str) and not isinstance(val, str):
+        return str(val)
+    if isinstance(cur, int) and isinstance(val, str) and val.lstrip("-").isdigit():
+        return int(val)
+    return val
+
+
+def apply_item(item, top, fields):
+    """Set `top` keys and `fields` entries on `item`; True when anything changed. A field the
+    item does not carry is skipped (the app version does not know it)."""
+    changed = False
+    for k, v in top.items():
+        if norm(item.get(k)) != norm(v):
+            item[k] = v
+            changed = True
+    for name, v in fields.items():
+        fd = get_field(item, name)
+        if fd is None:
+            continue
+        v = coerce(fd.get("value"), v)
+        if norm(fd.get("value")) != norm(v):
+            fd["value"] = v
+            changed = True
+    return changed
+
+
+def find_schema(client, path, implementation, **match):
+    for s in client.call("GET", f"{path}/schema") or []:
+        if s.get("implementation") == implementation and all(s.get(k) == v for k, v in match.items()):
+            return s
+    raise ApiError(f"{client.app}: no {implementation} schema")
+
+
+def sync_collection(ctx, client, path, key, existing, schema, top, fields):
+    """Create (from `schema`) or update (`existing`) one item of a collection."""
+    if existing is not None:
+        if apply_item(existing, top, fields):
+            ctx.apply(client.app, key, lambda: client.call(
+                "PUT", f"{path}/{existing['id']}?forceSave=true", existing))
+        else:
+            ctx.ok(client.app, key)
+        return
+    item = json.loads(json.dumps(schema))
+    item.pop("id", None)
+    apply_item(item, top, fields)
+    ctx.apply(client.app, key, lambda: client.call("POST", f"{path}?forceSave=true", item))
+
+
+def sync_singleton(ctx, client, path, key, want):
+    cfg = client.call("GET", path)
+    if not isinstance(cfg, dict):
+        raise ApiError(f"{client.app}: {path} not an object")
+    if apply_item(cfg, want, {}):
+        ctx.apply(client.app, key, lambda: client.call("PUT", f"{path}/{cfg['id']}", cfg))
+    else:
+        ctx.ok(client.app, key)
+
+
+def qbittorrent(ctx, client, save_path):
+    cats = client.call("GET", "/api/v2/torrents/categories")
+    if not isinstance(cats, dict):
+        raise ApiError("qbittorrent: categories not an object")
+    for name in ("radarr", "sonarr"):
+        want = os.path.join(save_path, name)
+        cur = cats.get(name)
+        if cur is None:
+            ctx.apply("qbittorrent", f"category-{name}", lambda n=name, w=want: client.call(
+                "POST", "/api/v2/torrents/createCategory",
+                form={"category": n, "savePath": w}, expect_json=False))
+        elif cur.get("savePath") != want:
+            ctx.apply("qbittorrent", f"category-{name}", lambda n=name, w=want: client.call(
+                "POST", "/api/v2/torrents/editCategory",
+                form={"category": n, "savePath": w}, expect_json=False))
+        else:
+            ctx.ok("qbittorrent", f"category-{name}")
+    if IMPORTED not in cats:  # the apps relabel to it after import; no save path of its own
+        ctx.apply("qbittorrent", f"category-{IMPORTED}", lambda: client.call(
+            "POST", "/api/v2/torrents/createCategory",
+            form={"category": IMPORTED, "savePath": ""}, expect_json=False))
+    else:
+        ctx.ok("qbittorrent", f"category-{IMPORTED}")
+
+
+def select_value(item, name, word):
+    fd = get_field(item, name)
+    for opt in (fd or {}).get("selectOptions") or []:
+        if word in str(opt.get("name", "")).lower().replace(" ", ""):
+            return opt.get("value")
+    raise ApiError(f"radarr: no {word} option in {name}")
+
+
+def arr_common(ctx, app, client, args, root):
+    """Proxy, minimum free space, hardlinks, the root folder, the qBittorrent client."""
+    sync_singleton(ctx, client, "/api/v3/config/host", "proxy", {
+        "proxyEnabled": True, "proxyType": "socks5", "proxyHostname": LOOPBACK,
+        "proxyPort": args.lane_port, "proxyBypassLocalAddresses": True,
+        "analyticsEnabled": False})
+    sync_singleton(ctx, client, "/api/v3/config/mediamanagement", "mediamanagement", {
+        "minimumFreeSpaceWhenImporting": MIN_FREE_MB, "copyUsingHardlinks": True})
+
+    roots = client.call("GET", "/api/v3/rootfolder") or []
+    if any(os.path.normpath(r.get("path", "")) == os.path.normpath(root) for r in roots):
+        ctx.ok(app, "rootfolder")
+    else:
+        def add_root():
+            os.makedirs(root, exist_ok=True)
+            client.call("POST", "/api/v3/rootfolder", {"path": root})
+        ctx.apply(app, "rootfolder", add_root)
+
+    names = ARR[app]
+    clients = client.call("GET", "/api/v3/downloadclient") or []
+    existing = next((c for c in clients if c.get("implementation") == "QBittorrent"), None)
+    schema = None if existing else find_schema(client, "/api/v3/downloadclient", "QBittorrent")
+    sync_collection(ctx, client, "/api/v3/downloadclient", "downloadclient", existing, schema,
+                    {"name": CLIENT_NAME, "enable": True, "removeCompletedDownloads": False,
+                     "removeFailedDownloads": False},
+                    {"host": LOOPBACK, "port": args.webui_port, "useSsl": False,
+                     "urlBase": "", "username": "", "password": "",
+                     names["category"]: app, names["imported"]: IMPORTED})
+
+
+def profile_id(client):
+    for p in client.call("GET", "/api/v3/qualityprofile") or []:
+        if p.get("name") == PROFILE:
+            return p["id"]
+    raise ApiError(f"{client.app}: quality profile {PROFILE} is missing (run torrent-library-sync)")
+
+
+def radarr(ctx, args, key):
+    c = Client("radarr", args.radarr_port, key)
+    arr_common(ctx, "radarr", c, args, args.library_movies)
+    pid = profile_id(c)
+    lists = c.call("GET", "/api/v3/importlist") or []
+    schema = None
+    for name, word in MOVIE_LISTS:
+        existing = next((i for i in lists if i.get("name") == name
+                         and i.get("implementation") == "TMDbPopularImport"), None)
+        if existing is None and schema is None:
+            schema = find_schema(c, "/api/v3/importlist", "TMDbPopularImport")
+        tmpl = existing if existing is not None else schema
+        sync_collection(
+            ctx, c, "/api/v3/importlist", f"list-{word}", existing, schema,
+            {"name": name, "enabled": True, "enableAuto": args.auto_add == "on",
+             "searchOnAdd": True, "monitor": "movieOnly", "minimumAvailability": "released",
+             "rootFolderPath": args.library_movies, "qualityProfileId": pid},
+            {"tMDbListType": select_value(tmpl, "tMDbListType", word),
+             "filterCriteria.languageCode": 27,
+             # New Malayalam releases have few votes: the floor is as low as it goes, and the
+             # operator sees the counts before automatic add turns on.
+             "filterCriteria.minVoteAverage": "0", "filterCriteria.minVotes": "1"})
+
+
+def sonarr(ctx, args, key):
+    c = Client("sonarr", args.sonarr_port, key)
+    arr_common(ctx, "sonarr", c, args, args.library_series)
+    pid = profile_id(c)
+    lists = c.call("GET", "/api/v3/importlist") or []
+    existing = next((i for i in lists if i.get("implementation") == "TmdbDiscoverImport"), None)
+    if existing is None:
+        # The list needs the operator's TMDb sign-in (a masked authToken), so setup never
+        # creates it. Once signed in, a re-run enforces it; the masked token is sent back as
+        # GET returned it, which Servarr reads as unchanged.
+        print("need sonarr tmdb-signin", flush=True)
+        return
+    top = {"enabled": True, "enableAutomaticAdd": args.auto_add == "on",
+           "rootFolderPath": args.library_series, "qualityProfileId": pid}
+    if "shouldMonitor" in existing:
+        top["shouldMonitor"] = "all"
+    sync_collection(ctx, c, "/api/v3/importlist", "list-discover", existing, None, top,
+                    {"originalLanguage": 102, "voteCountMinimum": 1, "voteAverageMinimum": 0})
+
+
+def jackett(ctx, args, cfg):
+    """Verify the server proxy on disk (never set over the API), then add `tamilmv`."""
+    ptype = cfg.get("ProxyType")
+    if (isinstance(ptype, bool) or ptype != 0 or cfg.get("ProxyUrl") != LOOPBACK
+            or str(cfg.get("ProxyPort")) != str(args.lane_port)):
+        raise ApiError("jackett: server proxy is not ProxyType 0 on the lane "
+                       "(ProxyType, ProxyUrl, ProxyPort)")
+    ctx.ok("jackett", "server-proxy")
+    c = Client("jackett", args.jackett_port, cookies=True)
+    c.call("GET", "/UI/Dashboard", expect_json=False)  # the cookie session; no admin password
+    configured = c.call("GET", "/api/v2.0/indexers?configured=true") or []
+    is_added = any(i.get("id") == "tamilmv" for i in configured)
+    items = c.call("GET", "/api/v2.0/indexers/tamilmv/config")
+    if not isinstance(items, list):
+        raise ApiError("jackett: indexer config not a list")
+    site = next((i for i in items if i.get("id") == "sitelink"), None)
+    if site is None:
+        raise ApiError("jackett: indexer has no sitelink item")
+    if is_added and site.get("value") == TAMILMV_SITELINK:
+        ctx.ok("jackett", "indexer-tamilmv")
+        return
+    site["value"] = TAMILMV_SITELINK
+    ctx.apply("jackett", "indexer-tamilmv", lambda: c.call(
+        "POST", "/api/v2.0/indexers/tamilmv/config", items, expect_json=False))
+
+
+def prowlarr(ctx, args, key, keys, jackett_key):
+    c = Client("prowlarr", args.prowlarr_port, key)
+    apps = c.call("GET", "/api/v1/applications") or []
+    for impl, app in PROWLARR_APPS:
+        existing = next((a for a in apps if a.get("implementation") == impl
+                         and a.get("name") == impl), None)
+        schema = None if existing else find_schema(c, "/api/v1/applications", impl)
+        port = getattr(args, f"{app}_port")
+        # apiKey is masked in a GET (Servarr reads the mask as unchanged), so it is only ever
+        # written when the application is created.
+        sync_collection(
+            ctx, c, "/api/v1/applications", f"application-{app}", existing, schema,
+            {"name": impl, "syncLevel": "fullSync"},
+            {"prowlarrUrl": f"http://{LOOPBACK}:{args.prowlarr_port}",
+             "baseUrl": f"http://{LOOPBACK}:{port}",
+             **({} if existing else {"apiKey": keys[app]})})
+
+    indexers = c.call("GET", "/api/v1/indexer") or []
+    existing = next((i for i in indexers if i.get("name") == INDEXER_NAME), None)
+    schema = None
+    if existing is None:
+        schemas = [s for s in c.call("GET", "/api/v1/indexer/schema") or []
+                   if s.get("implementation") == "Torznab"]
+        generic = [s for s in schemas
+                   if "generic" in str(s.get("name", "")).lower()
+                   or s.get("definitionName") == "Torznab"]
+        pick = (generic or schemas or [None])[0]
+        if pick is None:
+            raise ApiError("prowlarr: no Torznab indexer schema")
+        schema = pick
+    profiles = c.call("GET", "/api/v1/appprofile") or []
+    top = {"name": INDEXER_NAME, "enable": True}
+    if profiles and existing is None:
+        top["appProfileId"] = profiles[0]["id"]
+    sync_collection(
+        ctx, c, "/api/v1/indexer", "indexer-tamilmv", existing, schema, top,
+        {"baseUrl": f"http://{LOOPBACK}:{args.jackett_port}"
+                    "/api/v2.0/indexers/tamilmv/results/torznab/",
+         **({} if existing else {"apiKey": jackett_key})})
+
+
+def main(argv):
+    ap = Parser(prog="torrent-library-setup", description=__doc__.split("\n")[0])
+    ap.add_argument("--dry-run", action="store_true", help="read only: no write of any kind")
+    ap.add_argument("--auto-add", choices=("on", "off"), default="off",
+                    help="the lists' automatic add (default off)")
+    ap.add_argument("--lane-port", type=int, required=True)
+    ap.add_argument("--webui-port", type=int, required=True)
+    ap.add_argument("--save-path", required=True, help="qBittorrent's absolute default save path")
+    ap.add_argument("--library-movies", required=True)
+    ap.add_argument("--library-series", required=True)
+    for app in ("radarr", "sonarr", "prowlarr", "jackett"):
+        ap.add_argument(f"--{app}-port", type=int, required=True)
+        ap.add_argument(f"--{app}-config", required=True,
+                        help=f"{app}'s config.xml (jackett: ServerConfig.json)")
+    args = ap.parse_args(argv)
+
+    try:
+        keys = {a: config_xml_key(getattr(args, f"{a}_config")) for a in ("radarr", "sonarr", "prowlarr")}
+        jcfg = jackett_config(args.jackett_config)
+        for app, k in keys.items():
+            if not k:
+                raise Unreachable(app)
+        if jcfg is None or not jcfg.get("APIKey"):
+            raise Unreachable("jackett")
+        # Reachability of every app before the first write.
+        for app, port, path in (("qbittorrent", args.webui_port, "/api/v2/app/version"),
+                                ("radarr", args.radarr_port, "/api/v3/system/status"),
+                                ("sonarr", args.sonarr_port, "/api/v3/system/status"),
+                                ("prowlarr", args.prowlarr_port, "/api/v1/system/status"),
+                                ("jackett", args.jackett_port, "/UI/Dashboard")):
+            Client(app, port, keys.get(app)).call("GET", path, expect_json=False)
+
+        ctx = Ctx(args.dry_run)
+        qbittorrent(ctx, Client("qbittorrent", args.webui_port), args.save_path)
+        jackett(ctx, args, jcfg)
+        radarr(ctx, args, keys["radarr"])
+        sonarr(ctx, args, keys["sonarr"])
+        prowlarr(ctx, args, keys["prowlarr"], keys, jcfg["APIKey"])
+    except Unreachable as e:
+        print(f"torrent-library-setup: {e} is unreachable", file=sys.stderr)
+        return EXIT_UNREACHABLE
+    except ApiError as e:
+        print(f"torrent-library-setup: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
