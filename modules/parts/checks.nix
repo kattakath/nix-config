@@ -2066,10 +2066,12 @@ in
               grep -q '"api_key":!env_var RADARR_API_KEY' "$c" || fail "radarr api_key is not an !env_var tag"
               grep -q '"api_key":!env_var SONARR_API_KEY' "$c" || fail "sonarr api_key is not an !env_var tag"
               [ "$(grep -o 'api_key' "$c" | wc -l)" = 2 ] || fail "api_key appears other than twice"
-              [ "$(grep -o 'd6e9318c875905d6cfb5bee961afcea9' "$c" | wc -l)" = 2 ] || fail "Language: Not Original is not in both apps"
+              # One trash_id per app: Recyclarr refuses Radarr's id for Sonarr (measured 2026-12-31).
+              [ "$(grep -o 'd6e9318c875905d6cfb5bee961afcea9' "$c" | wc -l)" = 1 ] || fail "radarr's Language: Not Original id is not there once"
+              [ "$(grep -o 'ae575f95ab639ba5d15f663bf019e3e8' "$c" | wc -l)" = 1 ] || fail "sonarr's Language: Not Original id is not there once"
               [ "$(grep -o '"score":-10000' "$c" | wc -l)" = 2 ] || fail "Language: Not Original is not scored to block in both apps"
               [ "$(grep -o '"until_quality":"1080p"' "$c" | wc -l)" = 2 ] || fail "the cutoff is not 1080p in both apps"
-              ! grep -Eq '[0-9a-f]{32}' <(sed 's/d6e9318c875905d6cfb5bee961afcea9//g' "$c") || fail "a 32-hex string (an API key?) is in the config"
+              ! grep -Eq '[0-9a-f]{32}' <(sed -e 's/d6e9318c875905d6cfb5bee961afcea9//g' -e 's/ae575f95ab639ba5d15f663bf019e3e8//g' "$c") || fail "a 32-hex string (an API key?) is in the config"
               echo "ok: recyclarr reads a replacing /nix/store trash-guides provider; keys are !env_var tags; Language: Not Original blocks in radarr and sonarr; cutoff 1080p" > "$out"
               cat "$out"
             '';

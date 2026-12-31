@@ -341,8 +341,11 @@ let
     custom_formats = [
       {
         # TRaSH `Language: Not Original`: blocks a release whose audio is not the title's
-        # original language (a dub of a Malayalam film).
-        trash_ids = [ "d6e9318c875905d6cfb5bee961afcea9" ];
+        # original language (a dub of a Malayalam film). Each app has its own trash_id
+        # (docs/json/{radarr,sonarr}/cf/language-not-original.json); Recyclarr rejects the other.
+        trash_ids = [
+          (if kind == "movie" then "d6e9318c875905d6cfb5bee961afcea9" else "ae575f95ab639ba5d15f663bf019e3e8")
+        ];
         assign_scores_to = [
           {
             name = profileName;
