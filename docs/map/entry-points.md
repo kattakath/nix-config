@@ -110,6 +110,7 @@ CLAUDE.md § Overview and [`hosts.md`](hosts.md).
 | `hc-checks-apply` | yes | yes |
 | `hc-checks-plan` | yes | yes |
 | `hook-types-sdk-sync` | yes | yes |
+| `host-census` | yes | yes |
 | `jobspy` | yes |  |
 | `jsonresume` | yes |  |
 | `launchd-doctor` | yes |  |
