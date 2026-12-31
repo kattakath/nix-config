@@ -58,9 +58,10 @@ let
   # shared files would be collected twice. Named as the capsule spells it, then
   # used as a bare path below.
   inherit (config.capsuleModules.darwin) tart-gitlab-runner;
-  # wg-egress (born in-tree 2026-12-10): writes `age.secrets` and the primary user's
-  # home-manager agents, so darwin class, same RAW seam.
-  inherit (config.capsuleModules.darwin) wg-egress;
+  # The nix-egress lego's service role: writes `age.secrets` and the primary user's
+  # home-manager agents, so darwin class. A plain path from the flake input (D9), so the
+  # module system dedupes it by path identity like the capsules above.
+  egressServer = inputs.nix-egress.darwinModules.server;
 
   inherit (config.fleet)
     identityArgs
@@ -383,8 +384,8 @@ let
         # (hosts/macos.nix does both).
         tart-gitlab-runner
         # services.egress.server option surface (the WireGuard egress roster). Same base-list
-        # rationale; inert until a host enables it (checks.wg-egress-inert).
-        wg-egress
+        # rationale; inert until a host enables it (nix-egress's wg-egress-inert check).
+        egressServer
         # The rename shim to `services.egress.server` (the roster's old local.* name), beside
         # the module it aliases, so every mkDarwin caller keeps the old name with one warning.
         ../darwin/egress-shim.nix

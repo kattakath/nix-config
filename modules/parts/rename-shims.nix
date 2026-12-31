@@ -15,8 +15,8 @@
   ...
 }:
 let
-  # The option half of the darwin surface the wg-egress module writes to (as its own
-  # capsule checks stub it), plus `warnings`, which mkRenamedOptionModule writes.
+  # The option half of the darwin surface the nix-egress server module writes to (as its own
+  # checks stub it), plus `warnings`, which mkRenamedOptionModule writes.
   darwinStubs = {
     options = {
       assertions = lib.mkOption {
@@ -60,7 +60,7 @@ in
     let
       egress = lib.evalModules {
         modules = [
-          config.capsuleModules.darwin.wg-egress
+          inputs.nix-egress.darwinModules.server
           ../darwin/egress-shim.nix
           darwinStubs
           {

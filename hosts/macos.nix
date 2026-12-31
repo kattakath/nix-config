@@ -158,7 +158,7 @@ in
     owner = loginName;
     mode = "0400";
   };
-  # wg-egress roster (modules/features/wg-egress, ADR-023): ROLE keys, opaque server labels.
+  # wg-egress roster (the nix-egress lego, ADR-023): ROLE keys, opaque server labels.
   # Roles and labels only in this commit; consumers move in one at a time (C6+). Which host
   # each label is lives only in secrets/wg-endpoints.age, and so does its server key
   # (`pub=` per line, peerPublicKey null): the key, though public, names the provider.
@@ -166,6 +166,14 @@ in
   services.egress.server = {
     enable = true;
     peerPublicKey = null;
+    # The operator's decisions (the lego gives them no default, R1): two sessions kept free
+    # for the phone and other devices (D-G), one for a session lingering after a swap, and a
+    # released lease slot held 180 s (D-H, until M-DEV).
+    account = {
+      reserve = 2;
+      headroom = 1;
+    };
+    cooldownSeconds = 180;
     dns = [ "10.35.53.1" ];
     servers = [
       "s1"

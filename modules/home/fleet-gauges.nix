@@ -16,9 +16,9 @@
 }:
 let
   cfg = config.local.fleetGauges;
-  # The wg-egress roster (modules/features/wg-egress), read from the darwin config. Only
-  # `enable`, `consumers` and `age.secretsDir` are touched: `dns`, `servers` and
-  # `endpointsFile` have no default and throw while the capsule is off.
+  # The wg-egress roster (the nix-egress lego's services.egress.server), read from the darwin
+  # config. Only `enable`, `consumers` and `age.secretsDir` are touched: `dns`, `servers` and
+  # `endpointsFile` have no default and throw while the roster is off.
   wg = osConfig.services.egress.server or null;
   wgOn = wg != null && wg.enable;
   wgConsumers = if wgOn then wg.consumers else { };

@@ -131,7 +131,7 @@ Dispatch audit and recheck lanes as this type.
 
 `pr-title` and `landing-changes` are unscoped (loaded in every session). The others load by path: `git-purity`,
 `launchd-naming` and `upstream-first` for `**/*.nix`, `store-copied-trees` for `sites/**`,
-`wg-egress` for the wg-egress capsule, `secrets/wg-*.age` and `hosts/macos.nix` — each
+`wg-egress` for `secrets/wg-*.age`, `hosts/macos.nix` and the egress shim — each
 file's `paths:` frontmatter is the source of truth.
 
 - [`git-purity.md`](../../.claude/rules/git-purity.md) — stage `.nix` files before eval.

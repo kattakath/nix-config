@@ -4,7 +4,7 @@
 # ssh-to-age step), plus the operator's YubiKeys (age-plugin-yubikey PIV recipients,
 # `yubikeys` in ./operator-recipients.nix) on every file. Every file here is
 # HOST-DECRYPTED on `macos` at activation, via `age.secrets.*` (hosts/macos.nix,
-# modules/darwin/chrome-enterprise.nix, modules/features/wg-egress), so each
+# modules/darwin/chrome-enterprise.nix, the nix-egress lego's server module), so each
 # also carries the `macos` host-key recipient below; a secret added without it is one
 # the host silently cannot decrypt. (The one OPERATOR-ONLY file, raspberry's tunnel
 # token `cloudflared-token.age`, was retired 2026-12-10: the cf-tunnel state holds that
@@ -49,7 +49,7 @@ builtins.listToAttrs (
     # browser keeps working across a rotation — it holds its own device token.
     # Content is the bare token, one line.
     "chrome-enrollment-token.age"
-    # wg-egress role keys (modules/features/wg-egress, ADR-023): one per ROLE, never a place.
+    # wg-egress role keys (the nix-egress lego, ADR-023): one per ROLE, never a place.
     # Content is exactly two lines from the provider's conf, `PrivateKey = …` and
     # `Address = …`; the launcher renders the rest at start. Sealed by the operator.
     "wg-scrape.age"

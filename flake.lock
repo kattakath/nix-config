@@ -359,6 +359,33 @@
         "type": "github"
       }
     },
+    "nix-egress": {
+      "inputs": {
+        "flake-parts": [
+          "flake-parts"
+        ],
+        "nixpkgs": [
+          "nixpkgs"
+        ],
+        "repo-kit": [
+          "repo-kit"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798751453,
+        "narHash": "sha256-XybGgJwILDFYdVMS6Lx5iTVVnoS+BCll61hXkcRH3Sg=",
+        "owner": "kattakath",
+        "repo": "nix-egress",
+        "rev": "a7d703e703a4e353c5f1c827707c8e201425758b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "kattakath",
+        "ref": "stable",
+        "repo": "nix-egress",
+        "type": "github"
+      }
+    },
     "nix-homebrew": {
       "inputs": {
         "brew-src": "brew-src"
@@ -498,6 +525,7 @@
         "marketplace-grafana-skills": "marketplace-grafana-skills",
         "marketplace-trailofbits": "marketplace-trailofbits",
         "nix-darwin": "nix-darwin",
+        "nix-egress": "nix-egress",
         "nix-homebrew": "nix-homebrew",
         "nix-plist-manager": "nix-plist-manager",
         "nix-vscode-extensions": "nix-vscode-extensions",

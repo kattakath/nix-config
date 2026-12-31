@@ -3,14 +3,15 @@
 # when the roster, its secrets or the host block that sets them is touched.
 description: The wg-egress roster — role names, operator-only secrets, file-to-file secret bytes, no out-of-band wireproxy.
 paths:
-  - "modules/features/wg-egress/**"
   - "secrets/wg-*.age"
   - "hosts/macos.nix"
+  - "modules/darwin/egress-shim.nix"
 ---
 
 # wg-egress — WireGuard egress roster (floating licences)
 
-Scope: modules/features/wg-egress/**, secrets/wg-*.age, hosts/macos.nix services.egress.server.
+Scope: the nix-egress lego (github:kattakath/nix-egress, whose CLAUDE.md points here),
+secrets/wg-*.age, hosts/macos.nix services.egress.server and its rename shim.
 
 - Names are roles, never places. Consumer, role, label, file, log and metric names say
   what the lane does, never where it exits. Server identity in Nix is an opaque label

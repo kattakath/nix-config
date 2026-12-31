@@ -18,6 +18,13 @@ kind = "option"
 replacement = "programs.secrets"
 phase = "phase-1"
 
+# T7: the roster capsule's directory, lifted into the nix-egress lego.
+[[retired]]
+identifier = "modules/features/wg-egress"
+kind = "path"
+replacement = "github:kattakath/nix-egress (darwinModules.server)"
+phase = "phase-1"
+
 # The rename shims and their admission checks are live code, not history: spec §9a lists rename
 # shims among the allowed places, and the mkRemovedOptionModule that replaces each shim at
 # G4's removal date still names the old path. Each entry goes when that module is dropped.

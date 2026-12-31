@@ -177,6 +177,15 @@
     # the fleet locks one repo-kit, not two.
     ircc-whatsapp-bot.inputs.repo-kit.follows = "repo-kit";
 
+    # nix-egress, the WireGuard egress roster as a lego (the wg-egress capsule, lifted in
+    # lego-flakes Phase 1 T7): mkDarwin's base list imports its darwinModules.server. `stable`
+    # is its last green main; nix-config's lego-bump workflow moves this node (D2). Follows
+    # policy D4: nixpkgs, flake-parts and repo-kit, so the fleet locks one of each.
+    nix-egress.url = "github:kattakath/nix-egress/stable";
+    nix-egress.inputs.nixpkgs.follows = "nixpkgs";
+    nix-egress.inputs.flake-parts.follows = "flake-parts";
+    nix-egress.inputs.repo-kit.follows = "repo-kit";
+
     # repo-kit, the fleet repo shape (ADR-016): read for its pure `lib.dependabot`
     # generator (modules/parts/dependabot.nix). The flakeModule is NOT imported: this
     # repo's other generated files have their own owners. Its own inputs dedupe onto ours.

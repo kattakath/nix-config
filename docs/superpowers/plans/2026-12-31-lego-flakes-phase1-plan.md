@@ -491,6 +491,25 @@ follows by `ci-land`.
 - [ ] **Step 5:** the floor check. Expected: unchanged counts.
 - [ ] **Step 6:** reviewer clean, then `ci-land`. No activation, because the system did not change.
 
+**As executed (2026-12-31):**
+- **Order:** the nix-config side was proven first against the scratch clone's local commit
+  (`--override-input`), then the tree was pushed. The re-lock to `github:…/stable` carries the
+  same narHash, so the compare holds for the real lock.
+- **R1 applied in the lift:** `account.reserve`, `account.headroom` and `cooldownSeconds` lost
+  their defaults (operator decisions). `hosts/macos.nix` sets the same values (2, 1, 180), and
+  the lego's checks set them as fixtures at `mkDefault`. The provider caps (`maxSessions` 10,
+  `maxKeys` 8) and the measured `pairSharing = false` keep theirs.
+- **The off switch:** `wg-egress-off-switch` evaluates a full roster with `enable = false`. A
+  mutation (`mkIf true`) fails it.
+- **Two commits:** the swap is drv-identical. The `packages/fleet-gauges.py` comment
+  rewording moves the `fleet-gauges` drv (the file is in the store), so it lands as its own
+  commit with a stated diff, as T9's strings did.
+- **Extra files the list did not name:** `modules/parts/rename-shims.nix` (the shim check now
+  imports the lego), `docs/map/claude-code.md` and `docs/wireproxy-bind-adr.md` (a dated
+  pointer line). The rule's `paths:` drop the deleted directory and add the shim.
+- **`outputs.tsv` also moves on** `capsule-registry`, `fleet-input-in-manifest` and `zizmor`
+  (the directory set, the inputs and `.github/` changed). All three build.
+
 ## Task 8: mail-cloak plugin move (move step 4)
 
 **Files:**

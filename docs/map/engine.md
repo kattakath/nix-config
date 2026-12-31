@@ -54,13 +54,13 @@ marketplace that was itself deleted 2026-11-01, when client sign-ins became offi
 same each time: the repo ships shape, the operator's content stays out of the repo. Where each
 file lives now (Google Drive): [`new-mac-runbook.md`](../new-mac-runbook.md) § Hand-placed files.
 
-## `modules/features/` — the eight capsules
+## `modules/features/` — the seven capsules
 
-**Eight capsules, but only six are absorbed satellites.** Seven satellite flakes were absorbed
+**Seven capsules, but only six are absorbed satellites.** Seven satellite flakes were absorbed
 in-tree by **ADR-002** and archived at origin; six remain — `vast-provision` was removed
-wholesale on 2026-09-12 along with the rest of the off-fleet GPU control plane. Two capsules
-have **no satellite provenance at all**: `cloud-cli`, born in-tree 2026-09-20, and `wg-egress`,
-born 2026-12-10 (both below). `checks.<system>.capsule-registry` holds `readDir modules/features` == the set
+wholesale on 2026-09-12 along with the rest of the off-fleet GPU control plane. One capsule
+has **no satellite provenance at all**: `cloud-cli`, born in-tree 2026-09-20 (below). The
+roster capsule born 2026-12-10 is now the `nix-egress` lego (below). `checks.<system>.capsule-registry` holds `readDir modules/features` == the set
 `import-tree` loaded: it gates the SET, not this prose count (`ls modules/features` is the inventory). See
 [`monoflake-capsule-adr.md`](../monoflake-capsule-adr.md), and **§9 of it first** — the correction
 record supersedes the design where they disagree.
@@ -85,7 +85,7 @@ Every capsule is entered **only** through `flake-module.nix`. From there it publ
 | Seam | Type | Used by | Why |
 |---|---|---|---|
 | `flake.modules.<class>.<name>` | flake-parts' own module registry (`extras/modules.nix:32-73`) | `cloudflared-connector`, `firmware-secrets` (both NixOS) | pure reuse; the `_class` stamp comes free |
-| `capsuleModules.<class>.<name>` | `lazyAttrsOf raw` — a definition passed through **UNWRAPPED** (`modules/parts/capsules.nix`) | `keychain-secrets`, `media-cli`, `local-rag`, `cloud-cli` (home-manager), `tart-vms`, `wg-egress` (darwin) | **measured, not stylistic.** `flake.modules`' element type is `types.deferredModule`, whose merge always wraps in `{ imports = [ … ]; }` (pinned nixpkgs `lib/types.nix`, `deferredModuleWith`), and flake-parts wraps again for any class but `generic`. For a NixOS module that is invisible. For a **home-manager** module it is not: `home.packages` is a LIST, merged in module-collection order = `buildEnv`'s `paths` order = **who wins a filename collision**. Routing `keychain-secrets` through `flake.modules` moved its four CLIs ahead of postgresql and `nix-bedrock-gate` and **changed `darwin-system`'s drvPath**, with byte-identical package derivations. |
+| `capsuleModules.<class>.<name>` | `lazyAttrsOf raw` — a definition passed through **UNWRAPPED** (`modules/parts/capsules.nix`) | `keychain-secrets`, `media-cli`, `local-rag`, `cloud-cli` (home-manager), `tart-vms` (darwin) | **measured, not stylistic.** `flake.modules`' element type is `types.deferredModule`, whose merge always wraps in `{ imports = [ … ]; }` (pinned nixpkgs `lib/types.nix`, `deferredModuleWith`), and flake-parts wraps again for any class but `generic`. For a NixOS module that is invisible. For a **home-manager** module it is not: `home.packages` is a LIST, merged in module-collection order = `buildEnv`'s `paths` order = **who wins a filename collision**. Routing `keychain-secrets` through `flake.modules` moved its four CLIs ahead of postgresql and `nix-bedrock-gate` and **changed `darwin-system`'s drvPath**, with byte-identical package derivations. |
 
 A capsule may also export flake **packages** from its `flake-module.nix`; each capsule's
 `flake-module.nix` is the list, not this map.
@@ -349,14 +349,14 @@ placeholders only.** It NEVER writes `~/.aws/config`. That file is the human's, 
 - It is the worked example of **ADR-003's "content out, governance in"** applied to a cloud
   CLI: the flake ships the TOOL and the SHAPE, the human writes the CONTENT.
 
-### `wg-egress` (born in-tree 2026-12-10) — the WireGuard egress roster
+### The `nix-egress` lego (born in-tree 2026-12-10, lifted 2026-12-31) — the WireGuard egress roster
 
-Capsule README (the why; `ls` the directory for its files): [`modules/features/wg-egress/README.md`](../../modules/features/wg-egress/README.md). Decision: ADR-023.
+README (the why and the checks): [kattakath/nix-egress](https://github.com/kattakath/nix-egress). Decision: ADR-023.
 
-- **Seam:** `capsuleModules.darwin.wg-egress`, in mkDarwin's base list. Darwin class because it
-  writes `age.secrets`; it reaches the primary user's home-manager `launchd.agents` the way
-  `tart-vms`' gitlab lane does. File options have no default: the host passes its `.age` paths.
-- **Checks, both systems:** the `wg-egress-*` checks; the list is the README's § Checks.
+- **Seam:** the input `nix-egress` (`stable`); its `darwinModules.server`, a plain path like the
+  RAW seam's, sits in mkDarwin's base list. Darwin class: it writes `age.secrets` and the
+  primary user's `launchd.agents`. Operator facts have no default; `hosts/macos.nix` sets them.
+- **Checks:** the lego's own CI. Here, `egress-shim-admission` proves the old option name's rename shim.
 
 ## `modules/_lib/` — shared DATA, not modules
 
