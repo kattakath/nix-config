@@ -222,6 +222,8 @@ url-router (landed 87cbe585…b6fa7f01): magnet/.torrent → /api/v2/torrents/ad
 **Undo**
 - **The 7-day recycle bin** is the undo. The plugin README points to its folder; there is
   no restore verb.
+- **Ad-hoc `remove`** deletes the torrent only (`deleteFiles=false`); qbit_manage
+  `rem_orphaned` then moves its files to its orphan bin, also purged after 7 days.
 
 **Fresh Mac**
 - **Start gate:** `qbittorrent-nox` refuses to start (exit 78, the wg-egress-run

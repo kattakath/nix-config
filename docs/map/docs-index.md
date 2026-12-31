@@ -239,7 +239,8 @@ the ten docs CLAUDE.md alone used to name. Add a new `docs/*.md` row HERE.
 - `docs/superpowers/{plans,specs}/` — dated plan and spec records written by the `superpowers`
   skills. As-of documents: today the 2026-11-14 Chrome-only browser design and its two plans,
   and the [torrent-ops design](../superpowers/specs/2026-12-30-torrent-ops-design.md)
-  (**ACCEPTED 2026-12-30**, conditional on its Phase 0 qbit_manage gate).
+  (**ACCEPTED 2026-12-30**, rev 4) with its [nix-config](../superpowers/plans/2026-12-30-torrent-ops-nix-config.md)
+  and [plugin](../superpowers/plans/2026-12-30-torrent-ops-plugin.md) plans.
 - [`docs/flakehub-input-freshness.md`](../flakehub-input-freshness.md) — the weekly automated
   `flake.lock` bump flow.
 - [`docs/nix-media-cli-extraction-grant.md`](../nix-media-cli-extraction-grant.md) + its
