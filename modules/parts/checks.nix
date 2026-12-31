@@ -2171,6 +2171,23 @@ in
                 cat "$out"
               '';
 
+          # ---- host-census-test: the host census reports retired items on a host ----------
+          #
+          # Fixture homes in a temp dir (packages/host-census-test.py): plugin installed, plugin
+          # data dir, enabledPlugins true-only, a launchd plist, a clean home, an unreadable
+          # JSON (exit 2), and launchctl absent (SKIP). Nothing reads the real home.
+          host-census-test =
+            pkgs.runCommand "host-census-test"
+              {
+                nativeBuildInputs = [ pkgs.python3 ];
+              }
+              ''
+                python3 -I ${../../packages/host-census-test.py} \
+                  ${pkgs.callPackage ../../packages/host-census.nix { }}/bin/host-census > "$out" \
+                  || { cat "$out"; exit 1; }
+                cat "$out"
+              '';
+
           # ---- skills-cli-contracts: disk-report still offers what disk-cleanup uses ------
           #
           # The pinned kattakath/skills disk-cleanup plugin requires disk-report's flags and

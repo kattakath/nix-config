@@ -136,6 +136,9 @@ in
         # any fleet repo's default branch. Pure Python + git, so every system; self-test:
         # checks.<system>.residue-gate.
         residue-gate = pkgs.callPackage ../../packages/residue-gate.nix { };
+        # Host census (fleet-doctor E25): retired launchd labels, plugins and ~/ paths still live
+        # on this host. Pure Python, every system; self-test: checks.<system>.host-census-test.
+        host-census = pkgs.callPackage ../../packages/host-census.nix { };
       }
       // lib.optionalAttrs (system == "aarch64-linux") {
         # The LIVE raspberry SD image (not a separate installer): prebuilt in CI
@@ -338,6 +341,11 @@ in
           type = "app";
           program = "${config.packages.link-hook-types}/bin/link-hook-types";
           meta.description = "Link .claude/hooks/node_modules (GC-rooted) to the store tree checks.<system>.hook-types uses, so the editor's TypeScript LSP sees CI's types";
+        };
+        host-census = {
+          type = "app";
+          program = "${config.packages.host-census}/bin/host-census";
+          meta.description = "Host census (fleet-doctor E25): fails while an item docs/retire/*.toml retired (launchd label, Claude plugin, ~/ path) is still live on this host; --phase, --home, --json";
         };
         residue-gate = {
           type = "app";
