@@ -141,6 +141,11 @@ let
           # instead of half-resolving. Same move as the two nixos capsules'
           # cloudflaredConnectorModule / firmwareSecretsModule in mkNixos below.
           keychainSecretsModule = inputs.nix-secrets.homeModules.client;
+          # The nix-egress lego's client role (services.egress.client.enable, nothing else),
+          # and its packages: modules/home/default.nix registers `.marketplace` for this
+          # host's system as the `nix-egress` plugin marketplace, under that switch.
+          egressClientModule = inputs.nix-egress.homeModules.client;
+          egressPackages = inputs.nix-egress.packages;
           # Same shape, same reason, one wave later: the `media-cli` flake INPUT
           # (consumed as `.homeManagerModules.default`) became the ABSORBED
           # capsule modules/features/media-cli/ in ADR-002 wave 5. A MODULE, so

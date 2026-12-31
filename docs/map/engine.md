@@ -306,7 +306,11 @@ README (the why and the checks): [kattakath/nix-egress](https://github.com/katta
 - **Seam:** the input `nix-egress` (`stable`); its `darwinModules.server`, a plain path like the
   RAW seam's, sits in mkDarwin's base list. Darwin class: it writes `age.secrets` and the
   primary user's `launchd.agents`. Operator facts have no default; `hosts/macos.nix` sets them.
-- **Checks:** the lego's own CI. Here, `egress-shim-admission` proves the old option name's rename shim.
+- **Client role:** `homeModules.client` (`egressClientModule`) is only `services.egress.client.enable`;
+  under it, home/default.nix registers `packages.<system>.marketplace` as the `nix-egress`
+  marketplace and claude-plugins.nix enables `mail-cloak@nix-egress`.
+- **Checks:** the lego's own CI. Here, `egress-shim-admission` proves the old option name's rename
+  shim, and `mail-cloak-gate-contract` the locked plugin's id and guard hook.
 
 ### The `nix-secrets` lego (absorbed in wave 4, lifted 2026-12-31) — the login-Keychain secret store
 

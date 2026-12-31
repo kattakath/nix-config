@@ -2071,6 +2071,61 @@ in
               }
             '';
 
+          # mail-cloak's gate, re-checked on every nix-egress pin bump. Glue, not the lego: it
+          # pins what THIS repo relies on, the id mail-cloak@nix-egress (home/claude-plugins.nix)
+          # and the PreToolUse guard behind it. Building it builds the LOCKED lego's own guard
+          # and egress case suites; the legs read the locked source tree at eval time (no IFD).
+          mail-cloak-gate-contract =
+            let
+              src = inputs.nix-egress;
+              lego = inputs.nix-egress.checks.${pkgs.stdenv.hostPlatform.system};
+              readJSON = f: if builtins.pathExists f then builtins.fromJSON (builtins.readFile f) else { };
+              market = readJSON "${src}/.claude-plugin/marketplace.json";
+              plugin = readJSON "${src}/plugins/mail-cloak/.claude-plugin/plugin.json";
+              hooks = readJSON "${src}/plugins/mail-cloak/hooks/hooks.json";
+              preToolUse = lib.concatMap (m: m.hooks or [ ]) (hooks.hooks.PreToolUse or [ ]);
+              legs = [
+                {
+                  name = "the locked marketplace is named nix-egress (the @nix-egress in the plugin id)";
+                  ok = (market.name or "") == "nix-egress";
+                }
+                {
+                  name = "it lists mail-cloak at ./plugins/mail-cloak";
+                  ok = lib.any (p: p.name == "mail-cloak" && p.source == "./plugins/mail-cloak") (
+                    market.plugins or [ ]
+                  );
+                }
+                {
+                  name = "plugins/mail-cloak/.claude-plugin/plugin.json names mail-cloak";
+                  ok = (plugin.name or "") == "mail-cloak";
+                }
+                {
+                  name = "a PreToolUse hook runs scripts/mail-cloak-guard.js";
+                  ok = lib.any (h: lib.hasInfix "mail-cloak-guard.js" (h.command or "")) preToolUse;
+                }
+              ];
+              bad = builtins.filter (l: !l.ok) legs;
+            in
+            pkgs.runCommand "mail-cloak-gate-contract"
+              {
+                guardCases = lego.mail-cloak-guard-cases;
+                egressCases = lego.mail-cloak-egress-cases;
+              }
+              ''
+                ${lib.concatMapStrings (
+                  l: "echo ${lib.escapeShellArg "${if l.ok then "ok  " else "FAIL"} ${l.name}"}\n"
+                ) legs}
+                ${
+                  if bad == [ ] then
+                    ''echo ok > "$out"''
+                  else
+                    ''
+                      echo "mail-cloak-gate-contract: ${toString (builtins.length bad)} leg(s) failed. The locked nix-egress moved the marketplace, the plugin or its guard hook; fix home/claude-plugins.nix's id or the lego, then bump the pin." >&2
+                      exit 1
+                    ''
+                }
+              '';
+
           # ---- launchd-doctor, run against a fixture tree --------------------------------
           #
           # The doctor reads launchd through absolute system paths, so it is driven through

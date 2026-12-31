@@ -63,35 +63,38 @@ let
   #   tool-habits  declared so a fresh Mac gets it too.
   #   house-style  needs this Mac's $HOUSE_STYLE_PYTHON (modules/home/house-style.nix).
   #   totp  guards + skill over the darwin-only `totp` CLI (nix-secrets lego).
-  operatorIds = lib.optionals isMacosHost [
-    "ci-watch@kattakath"
-    "slack-etiquette@kattakath"
-    "page-tools@kattakath"
-    "project-sessions@kattakath"
-    "markup-lsp@kattakath"
-    "nixd@kattakath"
-    "bash-language-server@kattakath"
-    "canon-review@kattakath"
-    "tool-habits@kattakath"
-    "house-style@kattakath"
-    "totp@kattakath"
-    # Operator decision 2026-12-09. mail-cloak carries the human-approval PreToolUse gate
-    # for the mail CLIs already on PATH; disk-cleanup carries its own guard hook;
-    # opera-bookmarks' CLI runs on OPERA_BOOKMARKS_NODE (./opera-bookmarks.nix).
-    "opera-bookmarks@kattakath"
-    # Operator decision 2026-12-22: its guard routes Pinboards API/CDP work through the CLI
-    # (packages/opera-pinboards.nix puts the same CLI on the user PATH).
-    "opera-pinboards@kattakath"
-    "mail-cloak@kattakath"
-    "disk-cleanup@kattakath"
-    # Operator decision 2026-12-30: its CLI runs on TORRENT_OPS_NODE via the PATH wrapper
-    # (packages/torrent-ops.nix); settings seeded by ./torrent-ops.nix.
-    "torrent-ops@kattakath"
-    # NOT kattakath-workspace: operator decision 2026-12-23 (reversing the same day's
-    # local-copy choice) runs it from claude.ai's @synced copy, accepting that a guard fix
-    # reaches this Mac on claude.ai's sync schedule rather than when kattakath/skills
-    # `stable` moves. Re-add "kattakath-workspace@kattakath" here if that lag ever bites.
-  ];
+  operatorIds =
+    lib.optionals isMacosHost [
+      "ci-watch@kattakath"
+      "slack-etiquette@kattakath"
+      "page-tools@kattakath"
+      "project-sessions@kattakath"
+      "markup-lsp@kattakath"
+      "nixd@kattakath"
+      "bash-language-server@kattakath"
+      "canon-review@kattakath"
+      "tool-habits@kattakath"
+      "house-style@kattakath"
+      "totp@kattakath"
+      # Operator decision 2026-12-09. disk-cleanup carries its own guard hook;
+      # opera-bookmarks' CLI runs on OPERA_BOOKMARKS_NODE (./opera-bookmarks.nix).
+      "opera-bookmarks@kattakath"
+      # Operator decision 2026-12-22: its guard routes Pinboards API/CDP work through the CLI
+      # (packages/opera-pinboards.nix puts the same CLI on the user PATH).
+      "opera-pinboards@kattakath"
+      "disk-cleanup@kattakath"
+      # Operator decision 2026-12-30: its CLI runs on TORRENT_OPS_NODE via the PATH wrapper
+      # (packages/torrent-ops.nix); settings seeded by ./torrent-ops.nix.
+      "torrent-ops@kattakath"
+      # NOT kattakath-workspace: operator decision 2026-12-23 (reversing the same day's
+      # local-copy choice) runs it from claude.ai's @synced copy, accepting that a guard fix
+      # reaches this Mac on claude.ai's sync schedule rather than when kattakath/skills
+      # `stable` moves. Re-add "kattakath-workspace@kattakath" here if that lag ever bites.
+    ]
+    # mail-cloak (operator decision 2026-12-09): the human-approval PreToolUse gate for the mail
+    # CLIs on PATH. From the nix-egress lego's marketplace since lego-flakes P1 T8, under the
+    # lego's client switch; ./default.nix registers that marketplace under the same switch.
+    ++ lib.optional (isMacosHost && config.services.egress.client.enable) "mail-cloak@nix-egress";
 
   # ONE predicate for "this marketplace is a store path", shared by the three
   # places that must agree: the assertion, the settings-shape branch, and the
@@ -294,7 +297,13 @@ in
     # declined, as it would make their toggles non-durable again. The remaining as-code
     # gap — a plugin whose MARKETPLACE Nix does not register — is reported by
     # `claude-state-gc`, a report not a check: the enabled set is runtime state.
-    programs.claude-code.settings.enabledPlugins = lib.genAttrs (alwaysOnIds ++ operatorIds) (_: true);
+    programs.claude-code.settings.enabledPlugins =
+      lib.genAttrs (alwaysOnIds ++ operatorIds) (_: true)
+      # The kattakath copy of mail-cloak stays installed until skills drops it (T8 G3b), so
+      # it is switched OFF explicitly: two copies of the same gate would both fire.
+      // lib.optionalAttrs config.services.egress.client.enable {
+        "mail-cloak@kattakath" = lib.mkForce false;
+      };
 
     # ONE `marketplace add` per store-path marketplace, and nothing else. It
     # buys exactly one thing: the FIRST session after a fresh install or a

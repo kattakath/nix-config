@@ -47,6 +47,8 @@
   # The nix-secrets lego's client module (macOS `secret` CLI + every-shell
   # loader) — a MODULE, not a flake. Threaded in by modules/parts/compose.nix.
   keychainSecretsModule,
+  egressClientModule,
+  egressPackages,
   # The ABSORBED media-cli capsule (local.mediaCli — the CLIs, the launchd
   # work queue and the Finder Services) — a MODULE, not a flake, since ADR-002
   # wave 5 brought it in-tree as modules/features/media-cli/. Threaded in by
@@ -327,6 +329,10 @@ in
     # lego's client module, enabled below.
     # Internally darwin-gated, so it's a clean no-op on the NixOS hosts.
     keychainSecretsModule
+    # The nix-egress lego's client role: only the services.egress.client.enable switch. The
+    # glue it gates (the `nix-egress` marketplace below, mail-cloak@nix-egress in
+    # ./claude-plugins.nix) is this repo's.
+    egressClientModule
     # The rename shim to `programs.secrets` (the capsule's old local.* name), beside the
     # module it aliases, so an out-of-tree setter keeps working with one warning.
     ./secrets-shim.nix
@@ -350,6 +356,10 @@ in
   # Enable the nix-secrets lego's module (installs the secret/set-secret
   # CLIs + the ~/.config/secrets/loader.sh every-shell loader).
   programs.secrets.enable = true;
+
+  # mail-cloak (the human-approval gate over the mail CLIs) comes from the nix-egress lego's
+  # marketplace, on macos only, as before the move.
+  services.egress.client.enable = isMacosHost;
 
   # The ONE claude-code derivation: the profile wrappers (./claude-profiles.nix) exec it
   # by store path, and claude-plugins.nix runs `plugin marketplace add` with it.
@@ -604,6 +614,13 @@ in
       ref = marketplaceRevs.context7-marketplace;
     };
 
+    # The nix-egress lego's marketplace (mail-cloak), a /nix/store path from the locked input:
+    # its plugin moves with a pin bump, like the lego's server module, never on its own.
+    # The KEY is the name its .claude-plugin/marketplace.json declares.
+    nix-egress = lib.mkIf config.services.egress.client.enable {
+      source = lib.mkDefault "${egressPackages.${pkgs.stdenv.hostPlatform.system}.marketplace}";
+    };
+
     # This operator's OWN published marketplace, github:kattakath/skills, as a
     # GIT source with auto-update, not a pinned store path. Content ships from that repo alone:
     # each plugin's semver `version` is bumped on every change, and Claude Code's background
@@ -804,7 +821,7 @@ in
     ++ lib.optionals isMacosHost [
       gmail-filters # `gmail-filters <login|download|diff|test|apply>` — Gmail filters + labels as gmailctl Jsonnet in Drive, client from the Keychain, token 0600 under XDG state (packages/gmail-filters.nix, ADR-012 § 5 step 4)
     ]
-    # OPERATOR-ONLY: the tools the mail-cloak plugin (github:kattakath/skills) drives —
+    # OPERATOR-ONLY: the tools the mail-cloak plugin (the nix-egress lego's marketplace) drives —
     # SMTP through a local SOCKS5 proxy, so the Mac's own IP never lands in a Received:
     # header. Packages only, on purpose: HM's programs.msmtp would write the account (an
     # address) into this public repo, so the msmtprc and the plugin's

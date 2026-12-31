@@ -561,6 +561,11 @@ follows by `ci-land`.
 - [ ] **Step 1:** EH adds the plugin, the tests as checks, and the `marketplace` output. `nix flake check` passes, including `claude plugin validate` through the shared gate.
 - [ ] **Step 2:** **first** the pin bump (T2's receiver, or `/update-input nix-egress`) is merged; **then** NH lands the glue. That order keeps main green on `inputs.nix-egress.packages`.
 - [ ] **Step 2a:** the floor check on the glue commit, before its `ci-land`. Expected: unchanged counts.
+
+  As executed (2026-12-31): no shared `claude plugin validate` reusable exists, so nix-egress runs
+  Anthropic's validate-plugins action at skills' pins in its own `plugin-validate` job, which `gate`
+  needs. The pin bump landed alone and drv-identical; the glue landed after it. The plugin's narrowed
+  test PATHs take `MAIL_CLOAK_TEST_SYSPATH`, so the suites run in the Linux sandbox.
 - [ ] **Step 3 (G3a):** O merges T3's PR (first G3a only). NH runs `git -C <main> merge --ff-only origin/main`, then `activate` (sudo prompt to O).
 - [ ] **Step 4 (G3a):** `torrent-leak-proof --seconds 60 -- <a torrent-ops search>`, run by NH; the script runs sudo for tcpdump itself. Expected: exit 0 CLEAN.
 - [ ] **Step 5 (G3a), the inert probe in a fresh session:**
