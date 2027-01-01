@@ -459,6 +459,10 @@ in
 {
   options.local.torrentStack = {
     enable = lib.mkEnableOption "headless qBittorrent (qbittorrent-nox) and Prowlarr on 127.0.0.1, behind the wg-egress torrent lane";
+    pluginDir = lib.mkOption {
+      type = lib.types.str;
+      description = "The torrent-ops plugin tree the CLI wrapper runs and the seeded config is validated against (a store path). Glue sets it; after the nix-torrent lift it is that lego's marketplace.";
+    };
     webuiPort = lib.mkOption {
       readOnly = true;
       type = lib.types.port;

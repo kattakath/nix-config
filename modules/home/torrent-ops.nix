@@ -27,7 +27,7 @@
 let
   ts = config.local.torrentStack;
   lib' = ts.library;
-  pluginDir = "${kattakath-skills}/plugins/torrent-ops";
+  inherit (ts) pluginDir;
   schemaFile = "${pluginDir}/config.schema.json";
 
   # A leading ~/ is expanded by the plugin, so no home path is baked into the store.
@@ -68,8 +68,13 @@ let
       '';
 in
 {
-  config = lib.mkIf (ts.enable && pkgs.stdenv.hostPlatform.isDarwin) {
-    home.packages = [ (pkgs.callPackage ../../packages/torrent-ops.nix { src = pluginDir; }) ];
-    xdg.configFile."torrent-ops/config.json".source = configJson;
-  };
+  # Glue: the plugin tree comes from the skills pin until the nix-torrent lift (lego-flakes
+  # Phase 2 T6) points it at that lego's marketplace.
+  config = lib.mkMerge [
+    { local.torrentStack.pluginDir = lib.mkDefault "${kattakath-skills}/plugins/torrent-ops"; }
+    (lib.mkIf (ts.enable && pkgs.stdenv.hostPlatform.isDarwin) {
+      home.packages = [ (pkgs.callPackage ../../packages/torrent-ops.nix { src = pluginDir; }) ];
+      xdg.configFile."torrent-ops/config.json".source = configJson;
+    })
+  ];
 }

@@ -186,6 +186,29 @@ Critical path: G1 → T3 → G2 → G1b (→ T2 if D5 applies) → T6 → T8 G3a
   O), then write a decision row: the winner, the numbers, the rejected option and the weakest assumption.
   **G1b** asks it.
 
+  As executed (2027-01-01): a dummy item `p2-probe-ping`, no healthchecks.io call. runitor 1.4.1 pinged
+  a local `nc` listener from two throwaway launchd agents, `p2-probe.a` and `p2-probe.b`. Both were
+  kickstarted; each delivered 1 request and exited 0.
+
+  | | (a) wrapper option `secret exec PING_KEY=<handle> --` | (b) `pingKeyFile` |
+  |---|---|---|
+  | key files at rest | **0** | **1** (the 0600 key file) |
+  | key in any argv (`ps -axww`) | 0 | 0 |
+  | key in process env (`ps -E`, same uid) | +1 (runitor) | +1 (runitor) |
+  | new `secret` verb needed | no | yes, or the `secret exec … sh -c 'umask 077; printf …'` wrapper |
+
+  - **Winner: (a).** Its leak surface is a strict subset of (b)'s: both expose the key in the agent's env
+    at run time, and only (b) also leaves it on disk.
+  - **Rejected: (b).** It needs a plaintext copy plus a file-export path that `secret` lacks.
+  - **Weakest assumption:** the Keychain is unlocked whenever the agent fires. The probe did not test
+    it (D9). The live `torrent-policy-heartbeat` agent already runs through `secret exec` under launchd.
+  - **Scan caveats:** the scanner runs under `secret exec`, so its own processes carry the key (a baseline
+    of 3). It reads the pattern from fd 3, never from argv.
+  - **Cleanup:** both agents booted out, the item removed, the scratch dir deleted.
+    `~/.local/state/lego-flakes/key-leak-scan` stays for T6.
+
+  **G1b (operator, 2027-01-01): (a), the wrapper option.** T6 applies it.
+
 ## Task 2: `mkService` moves to `plugin-lib` (D5, conditional)
 
 **Runner:** NH. plugin-lib, then nix-egress, each by `ci-land`. Runs only if T3b's compare keeps D4's
@@ -229,6 +252,8 @@ All in nix-config. **Runner:** NH, two commits, each compared against `.baseline
   replace the installed-copy lookup in `packages/torrent-ops.nix` with it; glue sets it to the skills pin
   (the T6 interim, D7 done early). **Stated diff:** `packages/torrent-ops.nix`'s drv and the rows that
   embed it, named before the compare. Land it, then take the baseline `.baseline/p2-t3-start`.
+  As executed: against `.baseline/p2-t3-pre2a-v2`, exactly `darwin:macos` and
+  `checks:aarch64-darwin:torrent-ops-on-path` moved; NixOS and raspberry stayed IDENTICAL.
 - [ ] **Step 2:** the shim check (FAIL → PASS). **Stated diff:** that check's rows.
 - [ ] **Step 3:** the grep exit, `git add -A`, compare against `p2-t3-start`. Expected: IDENTICAL `hosts.tsv`.
 - [ ] **Step 3a (T3b), the D4 measurement:** on a scratch branch, write the server role as a nix-darwin
