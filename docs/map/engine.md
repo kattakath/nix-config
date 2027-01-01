@@ -329,6 +329,16 @@ README (the CLIs, the backend, the checks): [kattakath/nix-secrets](https://gith
   `totp-guard-contract` and pins its contract.json's sha256, so a contract change needs a human.
   The totp plugin (`totp@nix-secrets`) and its marketplace come from the lego.
 
+### The `nix-apify` lego (joined 2027-01-01) — the Apify Actor runner
+
+README: [kattakath/nix-apify](https://github.com/kattakath/nix-apify).
+
+- **Seam:** the input `nix-apify` (`stable`), read only for `packages.<system>.marketplace`. compose.nix
+  passes it as `apifyPackages`, home/default.nix registers it as the `nix-apify` marketplace, and
+  claude-plugins.nix enables `apify-harness@nix-apify`. The lego ships no module, so both sit under
+  the operator-host gate.
+- **Checks:** the lego's own CI (the plugin tests, `plugin-lib-parity`).
+
 ## `modules/_lib/` — shared DATA, not modules
 
 The layer exists for its files' shape rather than their count:

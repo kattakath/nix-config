@@ -482,6 +482,16 @@ As T8, for three plugins in one swap. opera-pinboards needs opera-bookmarks, so 
   with D4 follows, `lego-inputs.txt` lines, the marketplace registrations, landed as "the commit that adds
   an input". Neither id is in `operatorIds` today (the host has no `-kattakath` dir for either), so glue
   adds `<p>@<repo>` under the client switch and needs no `mkForce false`.
+  As executed (2027-01-01), the nix-apify half only (scrape-harness waits for Step 0).
+  - The input `nix-apify` is locked at `06fb66b`, the fail-open fix, with follows for nixpkgs, flake-parts and
+    repo-kit. The lock keeps one nixpkgs and one repo-kit node.
+  - The `lego-inputs.txt` line is added.
+  - The `nix-apify` marketplace comes from `packages.marketplace`, and `apify-harness@nix-apify` is enabled.
+    The lego ships no module, so both sit under the operator-host gate every `operatorIds` entry uses.
+  - Stated diff: `darwin:macos`, plus `lego-inputs-declared`, `fleet-input-in-manifest`, `zizmor` and
+    `claude-settings-merger`. NixOS and raspberry stay IDENTICAL.
+  - Step 3a for apify-harness: 0 consumer repos. No project settings on the Mac, and no code under either
+    GitHub owner, name `apify-harness@kattakath`; the plan itself is the only hit.
 - [ ] **Step 3a, the consumer-side swap:** the ids are enabled in consumer repos' `.claude/settings.json`,
   not in nix-config. NH lists every repo on the Mac whose project settings name `scrape-harness@kattakath`
   or `apify-harness@kattakath` (a local `grep`, printed in the session only, never written to a file). In

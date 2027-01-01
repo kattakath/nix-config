@@ -1,2 +1,3 @@
 nix-egress
 nix-secrets
+nix-apify

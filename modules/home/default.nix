@@ -50,6 +50,7 @@
   egressClientModule,
   egressPackages,
   secretsPackages,
+  apifyPackages,
   # The ABSORBED media-cli capsule (local.mediaCli — the CLIs, the launchd
   # work queue and the Finder Services) — a MODULE, not a flake, since ADR-002
   # wave 5 brought it in-tree as modules/features/media-cli/. Threaded in by
@@ -632,6 +633,12 @@ in
     # locked input, so the guard moves only with the contract it reads.
     nix-secrets = lib.mkIf (isMacosHost && config.programs.secrets.enable) {
       source = lib.mkDefault "${secretsPackages.${pkgs.stdenv.hostPlatform.system}.marketplace}";
+    };
+
+    # The nix-apify lego's marketplace (apify-harness), the same way. The lego ships no module,
+    # so its switch is the operator-host gate every operatorIds entry uses.
+    nix-apify = lib.mkIf isMacosHost {
+      source = lib.mkDefault "${apifyPackages.${pkgs.stdenv.hostPlatform.system}.marketplace}";
     };
 
     # This operator's OWN published marketplace, github:kattakath/skills, as a

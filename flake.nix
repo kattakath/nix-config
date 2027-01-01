@@ -196,6 +196,15 @@
     nix-secrets.inputs.repo-kit.follows = "repo-kit";
     nix-secrets.inputs.home-manager.follows = "home-manager";
 
+    # nix-apify, the Apify Actor runner as a lego (lego-flakes Phase 2 T10, a join): read only for
+    # its `packages.marketplace` (the apify-harness plugin), registered as the `nix-apify`
+    # marketplace by modules/home/default.nix. Same `stable` and lego-bump wiring as nix-secrets;
+    # D4's follows dedupe its repo-kit, nixpkgs and flake-parts onto ours.
+    nix-apify.url = "github:kattakath/nix-apify/stable";
+    nix-apify.inputs.nixpkgs.follows = "nixpkgs";
+    nix-apify.inputs.flake-parts.follows = "flake-parts";
+    nix-apify.inputs.repo-kit.follows = "repo-kit";
+
     # repo-kit, the fleet repo shape (ADR-016): read for its pure `lib.dependabot`
     # generator (modules/parts/dependabot.nix). The flakeModule is NOT imported: this
     # repo's other generated files have their own owners. Its own inputs dedupe onto ours.

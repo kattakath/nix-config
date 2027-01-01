@@ -85,6 +85,23 @@
         "type": "github"
       }
     },
+    "apify-actor-templates": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797004888,
+        "narHash": "sha256-ot3LkGcYFx66k6I5JDHObcFG997X0D7mgcN4EurnFe0=",
+        "owner": "apify",
+        "repo": "actor-templates",
+        "rev": "a54e6087056a6b4cb058484d172b3d3fe60c58a4",
+        "type": "github"
+      },
+      "original": {
+        "owner": "apify",
+        "repo": "actor-templates",
+        "rev": "a54e6087056a6b4cb058484d172b3d3fe60c58a4",
+        "type": "github"
+      }
+    },
     "brew-src": {
       "flake": false,
       "locked": {
@@ -339,6 +356,35 @@
         "type": "github"
       }
     },
+    "nix-apify": {
+      "inputs": {
+        "apify-actor-templates": "apify-actor-templates",
+        "flake-parts": [
+          "flake-parts"
+        ],
+        "nixpkgs": [
+          "nixpkgs"
+        ],
+        "plugin-lib": "plugin-lib",
+        "repo-kit": [
+          "repo-kit"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798781173,
+        "narHash": "sha256-IFU+RFM6wzPbJTd5omI9ZTYLf5vf2FmJxqH8NSDuLEQ=",
+        "owner": "kattakath",
+        "repo": "nix-apify",
+        "rev": "06fb66b7c71f1a4910a941a93829a986b5f44765",
+        "type": "github"
+      },
+      "original": {
+        "owner": "kattakath",
+        "ref": "stable",
+        "repo": "nix-apify",
+        "type": "github"
+      }
+    },
     "nix-darwin": {
       "inputs": {
         "nixpkgs": [
@@ -508,6 +554,39 @@
         "url": "https://flakehub.com/f/DeterminateSystems/nixpkgs-weekly/0.1"
       }
     },
+    "plugin-lib": {
+      "inputs": {
+        "flake-parts": [
+          "nix-apify",
+          "plugin-lib",
+          "repo-kit",
+          "flake-parts"
+        ],
+        "nixpkgs": [
+          "nix-apify",
+          "plugin-lib",
+          "repo-kit",
+          "nixpkgs"
+        ],
+        "repo-kit": [
+          "nix-apify",
+          "repo-kit"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798761173,
+        "narHash": "sha256-cdJpieR886ugUDA9aKzQpTQ80XHB3Ms5ModiJQEmwRU=",
+        "owner": "kattakath",
+        "repo": "plugin-lib",
+        "rev": "aaaf75a2248a1866e44e5a41c8c3ce30950d0773",
+        "type": "github"
+      },
+      "original": {
+        "owner": "kattakath",
+        "repo": "plugin-lib",
+        "type": "github"
+      }
+    },
     "repo-kit": {
       "inputs": {
         "files": "files",
@@ -554,6 +633,7 @@
         "marketplace-fullstack-dev-skills": "marketplace-fullstack-dev-skills",
         "marketplace-grafana-skills": "marketplace-grafana-skills",
         "marketplace-trailofbits": "marketplace-trailofbits",
+        "nix-apify": "nix-apify",
         "nix-darwin": "nix-darwin",
         "nix-egress": "nix-egress",
         "nix-homebrew": "nix-homebrew",
