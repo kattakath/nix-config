@@ -325,8 +325,9 @@ README (the CLIs, the backend, the checks): [kattakath/nix-secrets](https://gith
   reference (the lego's module check pins its default as a literal), and
   `checks.<system>.bedrock-gate-after-loader` holds the loader's `mkAfter` (1500) before the
   Bedrock gate's `mkOrder 1600` (proven to fire by flipping 1600 → 1400).
-- **`credential-guard-parity`** (glue, `modules/parts/checks.nix`): the totp plugin's guard
-  builds on the lego's `lib.cliContract`, never a copy.
+- **`totp-guard-pinned`** (glue, `modules/parts/checks.nix`): builds the locked lego's
+  `totp-guard-contract` and pins its contract.json's sha256, so a contract change needs a human.
+  The totp plugin (`totp@nix-secrets`) and its marketplace come from the lego.
 
 ## `modules/_lib/` — shared DATA, not modules
 

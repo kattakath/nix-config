@@ -49,6 +49,7 @@
   keychainSecretsModule,
   egressClientModule,
   egressPackages,
+  secretsPackages,
   # The ABSORBED media-cli capsule (local.mediaCli — the CLIs, the launchd
   # work queue and the Finder Services) — a MODULE, not a flake, since ADR-002
   # wave 5 brought it in-tree as modules/features/media-cli/. Threaded in by
@@ -619,6 +620,12 @@ in
     # The KEY is the name its .claude-plugin/marketplace.json declares.
     nix-egress = lib.mkIf config.services.egress.client.enable {
       source = lib.mkDefault "${egressPackages.${pkgs.stdenv.hostPlatform.system}.marketplace}";
+    };
+
+    # The nix-secrets lego's marketplace (totp), the same way: a /nix/store path from the
+    # locked input, so the guard moves only with the contract it reads.
+    nix-secrets = lib.mkIf (isMacosHost && config.programs.secrets.enable) {
+      source = lib.mkDefault "${secretsPackages.${pkgs.stdenv.hostPlatform.system}.marketplace}";
     };
 
     # This operator's OWN published marketplace, github:kattakath/skills, as a

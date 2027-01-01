@@ -715,6 +715,21 @@ in the capsule, then `p1-t10-pre2` re-baselined it, so the lift itself compares 
 - [ ] **Step 3:** `totp-guard-pinned` with a wrong committed hash. Expected: FAIL. With the right one → PASS.
 - [ ] **Step 4:** the pin bump is merged first; **then** NH lands the glue.
 - [ ] **Step 4a:** the floor check on the glue commit, before its `ci-land`. Expected: unchanged counts.
+
+  As executed, Steps 1–4a (2027-01-01):
+  - A Nix build cannot `nix store add-path`, so `totp-cases` builds the fixture `secret`
+    packages in one derivation (`guard-cases.js --make-fixtures`) and the cases read them from
+    its store path. 170/170 and 8/8, the same totals as the skills copy by hand.
+  - Steps 1–2 failed on the fixture and execEnv legs; Step 3 failed on an all-zero hash and
+    passed on the fixture's sha256 (both systems). The hashed file is the locked
+    `plugins/totp/tests/fixtures/contract.json`, which `totp-guard-contract` holds equal to
+    `lib.cliContract`, so it exists on both systems.
+  - Step 4 went through T2: `lego-bump-nix-secrets` #1175 merged itself, drv-identical against
+    the pre-T11 baseline.
+  - Compare on the glue: the stated diff, plus `claude-settings-merger` (darwin), which embeds
+    the enabledPlugins change, as at T8. Floors 6/6.
+  - The retire entry needs one temporary allow: skills' frozen `plugins/totp/README.md` names
+    the retired check until SH removes it after G3b; Step 8 drops that line.
 - [ ] **Step 5 (G3a):** `git merge --ff-only`, then `activate`.
 - [ ] **Step 6 (G3a), the inert probe:**
   - `totp@nix-secrets` is installed and enabled, and `totp@kattakath` is `false`.

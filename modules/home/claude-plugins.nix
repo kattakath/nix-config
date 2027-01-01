@@ -75,7 +75,6 @@ let
       "canon-review@kattakath"
       "tool-habits@kattakath"
       "house-style@kattakath"
-      "totp@kattakath"
       # Operator decision 2026-12-09. disk-cleanup carries its own guard hook;
       # opera-bookmarks' CLI runs on OPERA_BOOKMARKS_NODE (./opera-bookmarks.nix).
       "opera-bookmarks@kattakath"
@@ -94,7 +93,11 @@ let
     # mail-cloak (operator decision 2026-12-09): the human-approval PreToolUse gate for the mail
     # CLIs on PATH. From the nix-egress lego's marketplace since lego-flakes P1 T8, under the
     # lego's client switch; ./default.nix registers that marketplace under the same switch.
-    ++ lib.optional (isMacosHost && config.services.egress.client.enable) "mail-cloak@nix-egress";
+    ++ lib.optional (isMacosHost && config.services.egress.client.enable) "mail-cloak@nix-egress"
+    # totp: from the nix-secrets lego's marketplace since lego-flakes P1 T11, beside the
+    # contract its guard reads, under the lego's switch; ./default.nix registers that
+    # marketplace under the same switch.
+    ++ lib.optional (isMacosHost && config.programs.secrets.enable) "totp@nix-secrets";
 
   # ONE predicate for "this marketplace is a store path", shared by the three
   # places that must agree: the assertion, the settings-shape branch, and the
@@ -297,7 +300,13 @@ in
     # declined, as it would make their toggles non-durable again. The remaining as-code
     # gap — a plugin whose MARKETPLACE Nix does not register — is reported by
     # `claude-state-gc`, a report not a check: the enabled set is runtime state.
-    programs.claude-code.settings.enabledPlugins = lib.genAttrs (alwaysOnIds ++ operatorIds) (_: true);
+    programs.claude-code.settings.enabledPlugins =
+      lib.genAttrs (alwaysOnIds ++ operatorIds) (_: true)
+      # The kattakath copy of totp stays installed until skills drops it (T11 G3b), so it is
+      # switched OFF explicitly: two copies of the same guard would both fire.
+      // lib.optionalAttrs (isMacosHost && config.programs.secrets.enable) {
+        "totp@kattakath" = lib.mkForce false;
+      };
 
     # ONE `marketplace add` per store-path marketplace, and nothing else. It
     # buys exactly one thing: the FIRST session after a fresh install or a

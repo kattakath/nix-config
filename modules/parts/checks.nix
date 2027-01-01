@@ -2019,82 +2019,32 @@ in
             };
         }
         // {
-          # credential-guard-parity: the totp plugin's guard (github:kattakath/skills, pinned as
-          # `kattakath-skills`) must build on the nix-secrets contract (its `lib.cliContract`,
-          # the same data it renders to contract.json beside `secret`), never a copy of it.
-          # Glue, not the lego: it joins two other repositories. Read at EVAL time from the
-          # pinned trees, so a rename on either side turns this RED at the next pin bump instead
-          # of silently disarming a guard rule. Same shape and cost as mcp-launcher-parity.
-          #   (a) the plugin and its guard exist in the pinned tree;
-          #   (b) the guard resolves contract.json next to `secret` and insists on a
-          #       /nix/store realpath (never a mutable path);
-          #   (c) it holds NO quoted copy of a reserved prefix, totp flag, internal verb
-          #       or the exec env name; its by-design literals (secret/totp/oathtool,
-          #       add/exec/bind, --help/--version) are allowed, and one is the scan's
-          #       positive control;
-          #   (d) the plugin's fixture equals the contract nix-secrets exports.
-          credential-guard-parity =
+          # totp-guard-pinned: the totp plugin's guard and the contract it reads both ship from
+          # the nix-secrets lego, whose own totp-guard-contract check proves the guard builds on
+          # lib.cliContract and copies none of its values. Glue, not the lego: it pins what THIS
+          # repo relies on. Building it builds the LOCKED lego's check, and the contract's hash
+          # is committed here, so a pin bump that changes the contract goes RED until a human
+          # reads the change and updates `contractSha256`.
+          totp-guard-pinned =
             let
-              contract = inputs.nix-secrets.lib.cliContract;
-              dir = "${inputs.kattakath-skills}/plugins/totp";
-              guardFile = "${dir}/scripts/totp-guard.js";
-              guard = if builtins.pathExists guardFile then builtins.readFile guardFile else "";
-              fixtureFile = "${dir}/tests/fixtures/contract.json";
-              quoted =
-                x:
-                lib.any (q: lib.hasInfix "${q}${x}${q}" guard) [
-                  "\""
-                  "'"
-                  "`"
-                ];
-              forbidden = lib.unique (
-                builtins.attrNames contract.reservedPrefixes
-                ++ contract.noExportPrefixes
-                ++ lib.flatten (builtins.attrValues contract.totp.flags)
-                ++ contract.totp.internalVerbs
-                ++ [ contract.totp.execEnv ]
-              );
-              legs = [
-                {
-                  name = "plugin totp and scripts/totp-guard.js exist in the pinned kattakath-skills tree";
-                  ok = guard != "";
-                }
-                {
-                  name = "the guard builds the contract path share/keychain-secrets/contract.json";
-                  ok = lib.hasInfix "\"keychain-secrets\"" guard && lib.hasInfix "\"contract.json\"" guard;
-                }
-                {
-                  name = "the guard insists on a /nix/store realpath for the contract";
-                  ok = lib.hasInfix "startsWith(\"/nix/store/\")" guard;
-                }
-                {
-                  name = "scan control: the by-design literal oathtool IS seen quoted in the guard";
-                  ok = quoted "oathtool";
-                }
-                {
-                  name = "the plugin fixture equals the contract this capsule renders";
-                  ok =
-                    builtins.pathExists fixtureFile
-                    &&
-                      builtins.fromJSON (builtins.readFile fixtureFile) == builtins.fromJSON (builtins.toJSON contract);
-                }
-              ]
-              ++ map (x: {
-                name = "the guard holds no quoted copy of contract value ${x}";
-                ok = !(quoted x);
-              }) forbidden;
-              bad = builtins.filter (l: !l.ok) legs;
+              system = pkgs.stdenv.hostPlatform.system;
+              fixture = "${inputs.nix-secrets}/plugins/totp/tests/fixtures/contract.json";
+              contractSha256 = "3a3daacbd78a1890b8f52956856ce8a28575ab13f44a08e0592405bbc8efb6a8";
+              got = if builtins.pathExists fixture then builtins.hashFile "sha256" fixture else "absent";
+              lego = inputs.nix-secrets.checks.${system}.totp-guard-contract;
             in
-            pkgs.runCommand "credential-guard-parity" { } ''
-              ${lib.concatMapStrings (
-                l: "echo ${lib.escapeShellArg "${if l.ok then "ok  " else "FAIL"} ${l.name}"}\n"
-              ) legs}
+            pkgs.runCommand "totp-guard-pinned" { } ''
+              echo "ok   the locked lego's totp-guard-contract builds: ${lego}"
               ${
-                if bad == [ ] then
-                  ''echo ok > "$out"''
+                if got == contractSha256 then
+                  ''
+                    echo "ok   the locked contract.json hashes to the committed sha256"
+                    echo ok > "$out"
+                  ''
                 else
                   ''
-                    echo "credential-guard-parity: ${toString (builtins.length bad)} leg(s) failed. A contract value moved in cli-contract.nix, or the guard copied one; fix the guard to read contract.json, then bump the kattakath-skills pin." >&2
+                    echo "FAIL the locked contract.json hashes to ${got}, not the committed ${contractSha256}." >&2
+                    echo "totp-guard-pinned: the nix-secrets pin changed the totp contract. Read the change, then set contractSha256 in modules/parts/checks.nix." >&2
                     exit 1
                   ''
               }

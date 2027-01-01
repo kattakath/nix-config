@@ -146,6 +146,8 @@ let
           # host's system as the `nix-egress` plugin marketplace, under that switch.
           egressClientModule = inputs.nix-egress.homeModules.client;
           egressPackages = inputs.nix-egress.packages;
+          # The nix-secrets lego's packages, for its marketplace (home/default.nix).
+          secretsPackages = inputs.nix-secrets.packages;
           # Same shape, same reason, one wave later: the `media-cli` flake INPUT
           # (consumed as `.homeManagerModules.default`) became the ABSORBED
           # capsule modules/features/media-cli/ in ADR-002 wave 5. A MODULE, so
