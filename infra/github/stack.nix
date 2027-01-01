@@ -122,6 +122,17 @@ let
   # default-branch resources look the NEW name up at plan time and force a replace on a 404
   # (provider 6.13.0 util_diff.go diffRepository); a live rename keeps the repo id, which
   # makes it an in-place update.
+  # An OWNER change (a transfer) is the same mechanism: `toOwner` names the new owner, and a pair
+  # whose two addresses are equal is skipped (the ruleset's address carries no owner). Transfer on
+  # GitHub FIRST, as for a rename. A user-to-org transfer takes TWO applies (measured 2027-01-01,
+  # scrape-harness, in a scratch-state plan):
+  #   1. The user repo's per-repo CI_BOT_CLIENT_ID and OPERATOR_ID stay declared, now under the org
+  #      provider: state ties them to github.user, whose token gets 403 on an org repo, so neither
+  #      a refresh, a destroy nor a `removed` block can reach them until the provider moves.
+  #      QUEUE_ENABLED is CREATED, not imported (it does not exist yet; the ORDER rule above forbids
+  #      making it by hand before the merge-queue rule).
+  #   2. `userVariablesDropped = true` drops both (the org's copies reach an org repo); the drop
+  #      guard names exactly those two addresses.
   renamedRepos = [
     {
       owner = userOwner;
@@ -130,7 +141,27 @@ let
       securityResources = false;
       variables = [ "ci_bot_client_id" ];
     }
+    # D11 (lego-flakes Phase 2 G1c): transferred to the org on 2027-01-01; it keeps its repo id.
+    {
+      owner = userOwner;
+      toOwner = orgOwner;
+      from = "scrape-harness";
+      to = "scrape-harness";
+      variables = [ ];
+    }
   ];
+  transfersToOrg = lib.filter (
+    r: (r.toOwner or r.owner) == orgOwner && r.owner != orgOwner
+  ) renamedRepos;
+  # Stage 1 of a transfer (above): the old user-repo variables, kept under the org provider.
+  keepsUserVariables = map (r: r.to) (
+    lib.filter (r: !(r.userVariablesDropped or false)) transfersToOrg
+  );
+  # QUEUE_ENABLED is created on a transferred repo, never imported. Once applied it is in state,
+  # so a later import block would be a no-op; leaving it out for good keeps this list stable.
+  # Cost: on an EMPTY-state rebuild the import count is one short per entry, so the empty-state
+  # guard refuses (loudly); drop the entry from queueCreated for that run.
+  queueCreated = map (r: r.to) transfersToOrg;
   repoSettings = import ./repo-settings.nix;
   readTemplate = f: builtins.fromJSON (builtins.readFile "${rulesetTemplates}/rulesets/${f}");
 
@@ -268,7 +299,16 @@ let
           in
           (
             if owner == orgOwner then
-              [ (mk "QUEUE_ENABLED" "true" { depends_on = [ "github_repository_ruleset.${slug repo}" ]; }) ]
+              [
+                (
+                  mk "QUEUE_ENABLED" "true" { depends_on = [ "github_repository_ruleset.${slug repo}" ]; }
+                  // lib.optionalAttrs (lib.elem repo queueCreated) { noImport = true; }
+                )
+              ]
+              ++ lib.optionals (lib.elem repo keepsUserVariables) [
+                (mk "CI_BOT_CLIENT_ID" "\${var.ci_bot_client_id}" { })
+                (mk "OPERATOR_ID" operatorId { })
+              ]
             else
               # An org variable never reaches a user-owned repo, so these two are per repo.
               # OPERATOR_ID gates the shared auto-merge arm (kattakath/.github) to the
@@ -434,7 +474,7 @@ in
         ]
     ) repositoryEntries
     ++ map (importOf "github_repository_ruleset") rulesetEntries
-    ++ map (importOf "github_actions_variable") variableEntries
+    ++ map (importOf "github_actions_variable") (lib.filter (e: !(e.noImport or false)) variableEntries)
     ++ [
       {
         to = "github_actions_organization_variable.ci_bot_client_id";
@@ -482,22 +522,27 @@ in
   moved = lib.concatMap (
     r:
     let
-      side = if r.owner == orgOwner then "org" else "user";
+      sideOf = o: if o == orgOwner then "org" else "user";
+      fromSide = sideOf r.owner;
+      toSide = sideOf (r.toOwner or r.owner);
+      # f gets the side and the slug, so an owner change moves the owner-keyed addresses.
       pair = f: {
-        from = f (slug r.from);
-        to = f (slug r.to);
+        from = f fromSide (slug r.from);
+        to = f toSide (slug r.to);
       };
     in
-    [
-      (pair (s: "github_repository.${side}_${s}"))
-      (pair (s: "github_branch_default.${side}_${s}"))
-      (pair (s: "github_repository_ruleset.${s}"))
-    ]
-    ++ lib.optionals (r.securityResources or true) [
-      (pair (s: "github_repository_vulnerability_alerts.${side}_${s}"))
-      (pair (s: "github_repository_dependabot_security_updates.${side}_${s}"))
-    ]
-    ++ map (v: pair (s: "github_actions_variable.${s}_${v}")) r.variables
+    lib.filter (p: p.from != p.to) (
+      [
+        (pair (side: s: "github_repository.${side}_${s}"))
+        (pair (side: s: "github_branch_default.${side}_${s}"))
+        (pair (_: s: "github_repository_ruleset.${s}"))
+      ]
+      ++ lib.optionals (r.securityResources or true) [
+        (pair (side: s: "github_repository_vulnerability_alerts.${side}_${s}"))
+        (pair (side: s: "github_repository_dependabot_security_updates.${side}_${s}"))
+      ]
+      ++ map (v: pair (_: s: "github_actions_variable.${s}_${v}")) r.variables
+    )
   ) renamedRepos;
 
   # The deploy gate's reviewer, read by login so no account id is written here.

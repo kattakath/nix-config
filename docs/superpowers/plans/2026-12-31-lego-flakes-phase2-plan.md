@@ -509,6 +509,15 @@ As T8, for three plugins in one swap. opera-pinboards needs opera-bookmarks, so 
     `docs/decisions/NA-0001-producing-actors.md`, a dated decision record, which gets one "moved to
     kattakath/scrape-harness" pointer line and an allow entry.
   - The project session SC is created after the transfer, at the new path. AP's lane does not wait.
+  As executed (2027-01-01): the transfer kept repo id 1457288551, and NH moved the local clone and fixed
+  its remote. Two differences from the plan:
+  - **`actions-policies.nix` also moves:** the pull_request_target policy is keyed by owner too.
+  - **The scratch plan of the planned shape failed,** so the transfer takes TWO applies. The user repo's
+    per-repo variables are tied to `github.user`, whose token gets 403 on an org repo: apply 1 re-declares
+    them under the org provider, and apply 2 (`userVariablesDropped`) drops them. `QUEUE_ENABLED` did not
+    exist, so it is created (`noImport`) after the ruleset, never imported or made by hand.
+  - **Stage-1 plan:** 1 to add, 1 to change, 0 to destroy; the 4 moves; the ruleset also regains the
+    `bypass_actors` the transfer cleared.
 - [ ] **Step 1:** each session moves its plugin in from the freeze SHA, with its vendored `shellseg.py`, a marketplace named after the repo, `packages.<system>.marketplace`, the
   plugin tests as checks, its own `plugin-lib-parity` check (D12), and the version above skills'
   (scrape-harness 1.4.12, apify-harness 1.0.10).

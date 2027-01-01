@@ -40,6 +40,6 @@
   kattakath."kattakath.github.io" = ".github/workflows/status-labels.yml";
   kattakath."nix-apify" = ".github/workflows/status-labels.yml";
   kattakath."apify-structured-data" = ".github/workflows/status-labels.yml";
-  ismailkattakath."scrape-harness" = ".github/workflows/status-labels.yml";
+  kattakath."scrape-harness" = ".github/workflows/status-labels.yml";
   ismailkattakath."design-system" = ".github/workflows/status-labels.yml";
 }

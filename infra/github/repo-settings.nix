@@ -236,40 +236,6 @@
       visibility = "public";
       web_commit_signoff_required = false;
     };
-    scrape-harness = {
-      allow_auto_merge = true;
-      allow_forking = true;
-      allow_merge_commit = true;
-      allow_rebase_merge = true;
-      allow_squash_merge = true;
-      allow_update_branch = false;
-      default_branch = "main";
-      delete_branch_on_merge = true;
-      description = "A site-agnostic harness for careful, approval-gated scraping pipelines";
-      has_discussions = false;
-      has_issues = true;
-      has_projects = true;
-      has_wiki = true;
-      homepage_url = "";
-      is_template = false;
-      merge_commit_message = "PR_TITLE";
-      merge_commit_title = "MERGE_MESSAGE";
-      squash_merge_commit_message = "COMMIT_MESSAGES";
-      squash_merge_commit_title = "COMMIT_OR_PR_TITLE";
-      topics = [
-        "crawlee"
-        "nix"
-        "nix-flake"
-        "playwright"
-        "python"
-        "web-scraping"
-        "claude-code"
-        "human-in-the-loop"
-        "robots-txt"
-      ];
-      visibility = "public";
-      web_commit_signoff_required = false;
-    };
     userscripts = {
       allow_auto_merge = true;
       allow_forking = true;
@@ -655,6 +621,40 @@
       squash_merge_commit_message = "COMMIT_MESSAGES";
       squash_merge_commit_title = "COMMIT_OR_PR_TITLE";
       topics = [ ];
+      visibility = "public";
+      web_commit_signoff_required = false;
+    };
+    scrape-harness = {
+      allow_auto_merge = true;
+      allow_forking = true;
+      allow_merge_commit = true;
+      allow_rebase_merge = true;
+      allow_squash_merge = true;
+      allow_update_branch = false;
+      default_branch = "main";
+      delete_branch_on_merge = true;
+      description = "A site-agnostic harness for careful, approval-gated scraping pipelines";
+      has_discussions = false;
+      has_issues = true;
+      has_projects = true;
+      has_wiki = true;
+      homepage_url = "";
+      is_template = false;
+      merge_commit_message = "PR_TITLE";
+      merge_commit_title = "MERGE_MESSAGE";
+      squash_merge_commit_message = "COMMIT_MESSAGES";
+      squash_merge_commit_title = "COMMIT_OR_PR_TITLE";
+      topics = [
+        "crawlee"
+        "nix"
+        "nix-flake"
+        "playwright"
+        "python"
+        "web-scraping"
+        "claude-code"
+        "human-in-the-loop"
+        "robots-txt"
+      ];
       visibility = "public";
       web_commit_signoff_required = false;
     };

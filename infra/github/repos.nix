@@ -16,6 +16,7 @@
     "nix-egress".main = 30998142;
     "nix-secrets".main = 30998155;
     "apify-structured-data".main = 30107391;
+    "scrape-harness".main = 27248510;
     "skills".main = 23878103;
     "ircc-whatsapp-bot".main = 21202488;
     ".github".main = 26393290;
@@ -31,7 +32,6 @@
       main = 25995382;
       releaseTags = 25995384;
     };
-    "scrape-harness".main = 27248510;
     "userscripts".main = 23271873;
     "design-system".main = 28197899;
     "free-rag".main = 26397055;
