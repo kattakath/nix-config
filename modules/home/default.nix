@@ -656,9 +656,9 @@ in
     #
     # The `kattakath-skills` flake input is pinned for Nix-side reads only: the
     # checks (grep `inputs.kattakath-skills` in modules/parts/checks.nix), markup-lsp's
-    # servers.nix below, ./opera-bookmarks.nix (its settings schema), and the FALLBACK of
-    # the `opera-bookmarks` PATH wrapper (packages/opera-bookmarks.nix), which otherwise
-    # runs the marketplace-installed copy, so the CLI and its hooks share one channel.
+    # servers.nix below, ./opera-bookmarks.nix (its settings schema), and, through
+    # `local.opera.pluginDirs`, the plugin trees the `opera-bookmarks` and `opera-pinboards`
+    # PATH wrappers run, until the nix-browser lift.
     # Plugins themselves still install from the marketplace, not from this pin.
     #
     # Adding or changing a plugin = a merge IN THAT REPO; nothing to list here.

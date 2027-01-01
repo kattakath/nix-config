@@ -153,8 +153,9 @@ Smaller, single-purpose CLIs:
 - **`plugin-script-shims.nix`** — PATH shims for the CLIs skills plugins ship under `scripts/`,
   resolved to the installed plugin at run time (`checks.<system>.plugin-script-shims`).
 - **`opera-bookmarks.nix`** — `opera-bookmarks` on the user PATH (LaunchAgents, shells): a
-  wrapper that runs the marketplace-installed plugin copy, else the flake pin. `opera-pinboards.nix`:
-  the same for its sibling, each copy paired with its own channel's opera-bookmarks.
+  wrapper that runs the plugin tree at `local.opera.pluginDirs.opera-bookmarks` (a store path, no
+  installed-copy lookup). `opera-pinboards.nix`: the same for its sibling, with the same tree's
+  opera-bookmarks first on PATH.
 - **The media packages are NOT here — they are in the `media-cli` capsule.** Every media
   package, plus the media-*adjacent* tool `obs-fb-setup.nix`,
   lives in `modules/features/media-cli/packages/` — read that directory, not a list here. The

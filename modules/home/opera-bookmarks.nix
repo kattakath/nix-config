@@ -40,9 +40,12 @@
 let
   cfg = config.local.opera.bookmarks;
   rd = config.local.opera.remoteDebugging;
-  pluginDir = "${kattakath-skills}/plugins/opera-bookmarks";
+  dirs = config.local.opera.pluginDirs;
+  pluginDir = dirs.opera-bookmarks;
   operaBookmarks = pkgs.callPackage ../../packages/opera-bookmarks.nix { src = pluginDir; };
-  schemaFile = "${pluginDir}/config.schema.json";
+  # The OPTIONS are generated from this schema, and an option declaration cannot read `config`,
+  # so the schema stays on the pin rather than following pluginDirs.
+  schemaFile = "${kattakath-skills}/plugins/opera-bookmarks/config.schema.json";
   schema = builtins.fromJSON (builtins.readFile schemaFile);
 
   # JSON Schema leaf -> option type. An unmapped type fails EVAL, naming it, so a new
@@ -133,8 +136,25 @@ in
     settings = toOptions [ ] schema;
   };
 
+  # The plugin trees the two CLI wrappers run (store paths, no default: glue sets them). The
+  # page-tools plugin has no Nix-side reader, so it has no entry here.
+  options.local.opera.pluginDirs = lib.genAttrs [ "opera-bookmarks" "opera-pinboards" ] (
+    p:
+    lib.mkOption {
+      type = lib.types.str;
+      description = "The ${p} plugin tree its CLI wrapper runs (a store path). Glue sets it; after the nix-browser lift it is that lego's marketplace.";
+    }
+  );
+
   config = lib.mkIf cfg.enable (
     lib.mkMerge [
+      # Glue: the plugin trees come from the skills pin until the nix-browser lift (lego-flakes
+      # Phase 2 T9) points them at that lego's marketplace.
+      {
+        local.opera.pluginDirs = lib.genAttrs [ "opera-bookmarks" "opera-pinboards" ] (
+          p: lib.mkDefault "${kattakath-skills}/plugins/${p}"
+        );
+      }
       {
         home.sessionVariables.OPERA_BOOKMARKS_NODE = "${pkgs.nodejs_22}/bin/node";
         # On the user PATH for callers outside Claude sessions (LaunchAgents, shells):
@@ -145,7 +165,7 @@ in
           # boards through opera-bookmarks; same wrapper shape (../../packages/opera-pinboards.nix).
           (pkgs.callPackage ../../packages/opera-pinboards.nix {
             opera-bookmarks = operaBookmarks;
-            src = "${kattakath-skills}/plugins/opera-pinboards";
+            src = dirs.opera-pinboards;
             bookmarksSrc = pluginDir;
             thumbMarker =
               let

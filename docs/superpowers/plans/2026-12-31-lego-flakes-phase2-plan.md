@@ -338,6 +338,15 @@ Same shape as T3. **Runner:** NH, after T3 lands.
   sets them to the skills pin until T9 (D7 done early; its own stated-diff commit, as T3b).
 - [ ] **Step 2a:** the `pluginDirs` commit first, added under the current `local.opera` tree (the shim carries it), with its stated diff (the two packages' drvs), then the
   baseline `.baseline/p2-t4-start`, as T3 Step 2a.
+  As executed (2027-01-01):
+  - **Pin bump first.** At the old pin the CLIs trailed the installed copies by one patch (2.1.5 vs
+    2.1.6, 1.8.3 vs 1.8.4), so the operator chose to bump `kattakath-skills` first, in its own commit.
+  - **Only two entries:** `local.opera.pluginDirs.{opera-bookmarks,opera-pinboards}`. No Nix code
+    reads the page-tools tree (qwen installs it from the marketplace URL; Claude Code from
+    `operatorIds`), so it gets no entry (operator's choice).
+  - **The settings schema stays on the pin:** the options are generated from it, and an option
+    declaration cannot read `config`.
+  - Stated diff: `darwin:macos` and `opera-{bookmarks,pinboards}-on-path` on both systems.
 - [ ] **Steps 1-5:** as T3 (no D4 step: the browser has no server role), with `browser-off-switch`.
   Nothing in T4 launches or focuses Opera (D9).
 

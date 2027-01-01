@@ -181,7 +181,7 @@ in the repo can catch that; see that fixture file's header for the measurement.
   on demand (`opera-cdp exec`; closed by an idle tick after 15 min unused + user idle;
   packages/opera-cdp.nix); the header says why.
 - **`opera-bookmarks.nix`** — `local.opera.bookmarks`: settings for the `opera-bookmarks`
-  PLUGIN (enabled in `claude-plugins.nix`; its CLI is the plugin's `bin/`, run on
+  PLUGIN (enabled in `claude-plugins.nix`; its CLI is the plugin's `scripts/`, run on
   `OPERA_BOOKMARKS_NODE` = Nix Node 22). `settings` options are GENERATED from the plugin's
   `config.schema.json`; a schema-validated `config.json` is written only for non-default
   values; `cdp.port` follows `remoteDebugging.port`. `checks.<system>.opera-bookmarks-schema-parity` keeps it 1:1.
