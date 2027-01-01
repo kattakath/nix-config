@@ -41,5 +41,9 @@
   kattakath."nix-apify" = ".github/workflows/status-labels.yml";
   kattakath."apify-structured-data" = ".github/workflows/status-labels.yml";
   kattakath."scrape-harness" = ".github/workflows/status-labels.yml";
+  kattakath."nix-egress" = ".github/workflows/status-labels.yml";
+  kattakath."nix-secrets" = ".github/workflows/status-labels.yml";
+  kattakath."nix-torrent" = ".github/workflows/status-labels.yml";
+  kattakath."nix-browser" = ".github/workflows/status-labels.yml";
   ismailkattakath."design-system" = ".github/workflows/status-labels.yml";
 }
