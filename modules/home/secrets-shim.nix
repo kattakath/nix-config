@@ -4,7 +4,7 @@
 # overlay, the template's users) working with one warning.
 #
 # UPSTREAM FIRST: upstream option lib.mkRenamedOptionModule exists (nixpkgs lib/modules.nix)
-# → using it. At G4's removal date it becomes lib.mkRemovedOptionModule, so a stale read throws.
+# → using it. On G4's removal date, 2027-01-31, it becomes lib.mkRemovedOptionModule, so a stale read throws.
 { lib, ... }:
 {
   imports = [

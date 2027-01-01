@@ -7,7 +7,7 @@
 # the old path. They stay in nix-config after the lift, beside the shim they test.
 #
 # Own file, not checks.nix: the shims and their checks are retired together at G4's
-# removal date, and keeping them apart keeps that a one-file delete.
+# removal date (2027-01-31), and keeping them apart keeps that a one-file delete.
 {
   lib,
   inputs,

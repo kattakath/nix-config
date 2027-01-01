@@ -762,6 +762,15 @@ in the capsule, then `p1-t10-pre2` re-baselined it, so the lift itself compares 
   - memory and Drive notes
 - [ ] **Step 5 (G4):** the shim removal date, then remove the merge-block hook from both hubs.
 
+  As executed (2027-01-01): residue-gate.yml run 53082607470 gave 17 repos, 0 hits; host-census
+  exit 0 (after removing the empty `mail-cloak-kattakath` data dir, which sessions started before
+  T8's G3a recreate); fleet-doctor E19 and E25 clean. §9a: no open PR or issue cites a retired
+  name; both legos list `gate` as required; Grafana names unchanged; Grok enables neither plugin
+  (its stale kattakath cache was deleted); memory and Drive notes clean; both legos cloned
+  under `~/Developer`; git-tidy ran in nix-config and skills. G4: the operator set the shim
+  removal date to **2027-01-31** (nix-config has no release cadence) and removed the
+  merge-block hook from both hubs; the script stays in `~/.local/state/lego-flakes/`.
+
 ---
 
 ## Self-review
