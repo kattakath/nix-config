@@ -2681,20 +2681,42 @@ in
           # The stub bypasses the real `ioreg | awk` idle read, so its SIGPIPE (an awk that
           # exits early, killing ioreg under pipefail: exit 141 on every idle-close tick until
           # 2026-12-21) is guarded by the text instead: no `exit` inside that awk program.
-          opera-cdp = pkgs.runCommand "opera-cdp-check" { nativeBuildInputs = [ pkgs.shellcheck ]; } ''
-            if grep -nE "ioreg .*\| */usr/bin/awk '[^']*exit[^']*'" ${../features/browser/packages/opera-cdp.nix}; then
-              echo "opera-cdp: the ioreg | awk idle read exits early (SIGPIPE -> 141 under pipefail)" >&2
-              exit 1
-            fi
-            shellcheck ${../features/browser/packages/opera-cdp-test.sh}
-            bash ${../features/browser/packages/opera-cdp-test.sh} \
-              ${pkgs.callPackage ../features/browser/packages/opera-cdp.nix { }}/bin/opera-cdp \
-              ${
-                pkgs.callPackage ../features/browser/packages/opera-cdp.nix { closeOnLastLease = true; }
-              }/bin/opera-cdp > "$out" 2>&1 \
-              || { cat "$out"; exit 1; }
-            cat "$out"
-          '';
+          #
+          # Then the REAL probe (packages/opera-cdp-probe-test.sh), which the stub bypasses: a 4 MB
+          # /json/version carrying OPR/ must read as up (`| grep -q` under pipefail read it as
+          # down, and a false down makes `on`/`exec` relaunch Opera), and a body without OPR/ as
+          # down. It runs only the read-only `status` verb, against a loopback stand-in server.
+          opera-cdp =
+            pkgs.runCommand "opera-cdp-check"
+              {
+                nativeBuildInputs = [
+                  pkgs.shellcheck
+                  pkgs.python3
+                  pkgs.curl
+                ];
+                # the probe test's stand-in /json/version listens on 127.0.0.1 only
+                __darwinAllowLocalNetworking = true;
+              }
+              ''
+                if grep -nE "ioreg .*\| */usr/bin/awk '[^']*exit[^']*'" ${../features/browser/packages/opera-cdp.nix}; then
+                  echo "opera-cdp: the ioreg | awk idle read exits early (SIGPIPE -> 141 under pipefail)" >&2
+                  exit 1
+                fi
+                shellcheck ${../features/browser/packages/opera-cdp-test.sh}
+                bash ${../features/browser/packages/opera-cdp-test.sh} \
+                  ${pkgs.callPackage ../features/browser/packages/opera-cdp.nix { }}/bin/opera-cdp \
+                  ${
+                    pkgs.callPackage ../features/browser/packages/opera-cdp.nix { closeOnLastLease = true; }
+                  }/bin/opera-cdp > "$out" 2>&1 \
+                  || { cat "$out"; exit 1; }
+                shellcheck ${../features/browser/packages/opera-cdp-probe-test.sh}
+                bash ${../features/browser/packages/opera-cdp-probe-test.sh} \
+                  ${
+                    pkgs.callPackage ../features/browser/packages/opera-cdp.nix { port = 39223; }
+                  }/bin/opera-cdp 39223 >> "$out" 2>&1 \
+                  || { cat "$out"; exit 1; }
+                cat "$out"
+              '';
 
           # ---- opera-devtools-mcp: attach only, never relaunch Opera ----------------------
           #

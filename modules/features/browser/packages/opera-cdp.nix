@@ -91,7 +91,9 @@ writeShellApplication {
 
     cdp_up() {
       if [ -n "$stub" ]; then "$stub" probe; return; fi
-      curl -fsS --max-time 2 "http://127.0.0.1:$port/json/version" 2>/dev/null | grep -q 'OPR/'
+      # grep -c reads the whole body: -q exits at the first match, curl then fails writing into
+      # the closed pipe, and pipefail reads that as DOWN, which makes `on`/`exec` relaunch Opera.
+      curl -fsS --max-time 2 "http://127.0.0.1:$port/json/version" 2>/dev/null | grep -c 'OPR/' >/dev/null
     }
     running() { if [ -n "$stub" ]; then "$stub" running; else /usr/bin/pgrep -xq Opera; fi; }
     # --restore-last-session is MANDATORY on every launch: the operator's profile does NOT
