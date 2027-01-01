@@ -329,6 +329,16 @@ existing `release` workflow tags it.
   - From T11 on, a lego push bumps this pin by itself, so T11's hand-bump step becomes "wait for
     the lego-bump PR", and the residue gate runs after the lego push, before the glue push.
 
+  As executed, Steps 4–5 (2027-01-01):
+  - Step 4: `nixpkgs` (not a line of lego-inputs.txt), `"nix-egress x"` and a two-line payload
+    (not one line of the pattern) each failed in `validate`, with `bump` skipped.
+  - Step 5: an empty commit on nix-egress main ran nix-egress CI (promote-stable and
+    lego-dispatch green), then repository_dispatch, the receiver, #1174 (flake.lock only;
+    `lego-bump-scope` passed), and the merge queue. Its advisory darwin leg printed "no
+    CACHIX_AUTH_TOKEN … built, not pushed".
+  - Timings from the push: nix-egress CI done +146 s, PR opened +145 s, receiver done +183 s,
+    merged **+305 s**, against §5.5's ≈ 929 s.
+
 ## Task 3: The host census (fleet-doctor E25)
 
 **Files** (nix-config):
