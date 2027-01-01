@@ -1114,6 +1114,62 @@ in
           # scratch dirs: absent config seeds the required keys (0600), a config with another
           # ProxyType is refused (78) naming the key and printing no key material. The
           # library roots must lie outside savePath, and library.enable=false removes the agents.
+          # The torrent capsule's off switch (lego-flakes P2 T3 Step 4): with
+          # services.torrent.server.enable off, the capsule contributes no agent, no package, no
+          # plugin registration and no seeded config. The ON config must have all four, so the
+          # check cannot pass vacuously.
+          torrent-off-switch =
+            let
+              user = config.flake.darwinConfigurations.macos;
+              agentNames = [
+                "qbittorrent-nox"
+                "torrent-policy"
+                "prowlarr"
+                "radarr"
+                "sonarr"
+                "jackett"
+              ];
+              pkgPrefixes = [
+                "qbittorrent"
+                "torrent-"
+                "recyclarr"
+              ];
+              pick =
+                c:
+                let
+                  h = c.home-manager.users.${loginName};
+                in
+                {
+                  agents = lib.filter (n: lib.elem n agentNames) (lib.attrNames h.launchd.agents);
+                  packages = lib.filter (n: lib.any (p: lib.hasPrefix p n) pkgPrefixes) (
+                    map (p: p.pname or p.name or "") h.home.packages
+                  );
+                  plugins = lib.filter (n: n == "torrent-ops@kattakath") (
+                    lib.attrNames h.programs.claude-code.settings.enabledPlugins
+                  );
+                  # The torrent-ops seed and Recyclarr's rendered app data.
+                  configs = lib.filter (n: lib.hasPrefix "torrent-ops/" n || lib.hasInfix "recyclarr" n) (
+                    lib.attrNames h.xdg.configFile
+                  );
+                };
+              on = pick user.config;
+              off =
+                pick
+                  (user.extendModules {
+                    modules = [
+                      { home-manager.users.${loginName}.services.torrent.server.enable = lib.mkForce false; }
+                    ];
+                  }).config;
+              nonEmpty = s: s.agents != [ ] && s.packages != [ ] && s.plugins != [ ] && s.configs != [ ];
+              total = s: lib.length (s.agents ++ s.packages ++ s.plugins ++ s.configs);
+            in
+            assert lib.assertMsg (nonEmpty on)
+              "torrent-off-switch: the ON config lacks a torrent contribution, so the check would pass vacuously: ${builtins.toJSON on}";
+            assert lib.assertMsg (total off == 0)
+              "torrent-off-switch: services.torrent.server.enable = false still contributes ${builtins.toJSON off}";
+            pkgs.runCommand "torrent-off-switch" { }
+              "echo 'torrent off: 0 agents, 0 packages, 0 plugin registrations, 0 seeded configs' > $out";
+
           torrent-library-agents =
             let
               user = config.flake.darwinConfigurations.macos;

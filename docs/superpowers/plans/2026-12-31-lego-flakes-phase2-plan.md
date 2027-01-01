@@ -296,8 +296,15 @@ All in nix-config. **Runner:** NH, two commits, each compared against `.baseline
   module through `mkService.darwin` and compare against `p2-t3-start`. IDENTICAL `hosts.tsv` → keep `darwinModules.server` and
   run T2. Any diff → keep the home-manager module (`homeModules.server` at the current slot), record the
   diff in the as-executed note, and skip T2.
-- [ ] **Step 4:** a check `torrent-off-switch`: both roles off contribute 0 agents, 0 packages, 0 plugin
+- [x] **Step 4:** a check `torrent-off-switch`: both roles off contribute 0 agents, 0 packages, 0 plugin
   registrations. A mutation (`mkIf true`) fails it.
+  As executed (one switch until T3b's split): it first FAILED on `torrent-ops@kattakath`, which was registered
+  unconditionally. The plugin moved under `services.torrent.server.enable` at the same list position, and then it
+  PASSED. The mutation of the server block to `mkIf true` failed it (3 agents, 4 packages). It also covers
+  the seeded configs (torrent-ops, Recyclarr). Hosts IDENTICAL; stated diff: the new check.
+- **Step 5 as executed:** the floor check and the reviewer ran late for `97860f88`..`a15422c4`. The floors
+  were 10/10 unchanged from `998c12a5`. The reviewer found no code defect, only stale living docs, which
+  land as a fix-forward commit.
 - [ ] **Step 5:** per commit: the floor check, the reviewer's clean verdict, `ci-land`.
 
 ## Task 4: nix-browser in-tree (move step 1)

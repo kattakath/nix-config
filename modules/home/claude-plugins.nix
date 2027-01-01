@@ -82,14 +82,16 @@ let
       # (packages/opera-pinboards.nix puts the same CLI on the user PATH).
       "opera-pinboards@kattakath"
       "disk-cleanup@kattakath"
-      # Operator decision 2026-12-30: its CLI runs on TORRENT_OPS_NODE via the PATH wrapper
-      # (modules/features/torrent/packages/torrent-ops.nix); settings seeded by modules/features/torrent/client.nix.
-      "torrent-ops@kattakath"
       # NOT kattakath-workspace: operator decision 2026-12-23 (reversing the same day's
       # local-copy choice) runs it from claude.ai's @synced copy, accepting that a guard fix
       # reaches this Mac on claude.ai's sync schedule rather than when kattakath/skills
       # `stable` moves. Re-add "kattakath-workspace@kattakath" here if that lag ever bites.
     ]
+    # torrent-ops (operator decision 2026-12-30): its CLI runs on TORRENT_OPS_NODE via the PATH
+    # wrapper (modules/features/torrent/packages/torrent-ops.nix); settings seeded by
+    # modules/features/torrent/client.nix. Under the torrent capsule's switch, in the same list
+    # position (checks.<system>.torrent-off-switch).
+    ++ lib.optional (isMacosHost && config.services.torrent.server.enable) "torrent-ops@kattakath"
     # mail-cloak (operator decision 2026-12-09): the human-approval PreToolUse gate for the mail
     # CLIs on PATH. From the nix-egress lego's marketplace since lego-flakes P1 T8, under the
     # lego's client switch; ./default.nix registers that marketplace under the same switch.
