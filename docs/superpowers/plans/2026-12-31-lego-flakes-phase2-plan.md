@@ -347,6 +347,17 @@ Same shape as T3. **Runner:** NH, after T3 lands.
   - **The settings schema stays on the pin:** the options are generated from it, and an option
     declaration cannot read `config`.
   - Stated diff: `darwin:macos` and `opera-{bookmarks,pinboards}-on-path` on both systems.
+  Step 1 as executed (the move), against `.baseline/p2-t4-start`, changed `capsule-registry` only.
+  Every capsule path goes through `flake-module.nix`, the RAW seam, or an option:
+  - **`_lib/chrome-devtools-mcp.nix` is retired, not moved.** A capsule-local `_lib` file would need a
+    `..` path to reach `packages/`, which `capsule-must-not-reach-out` forbids. Both modules now
+    `callPackage ./packages/chrome-devtools-mcp.nix { }`, and the one pin still lives in that package.
+  - **qwen's page-tools marketplace URL** arrives as the new option `local.pinnedChrome.pageToolsMarketplace`,
+    set by the glue file `modules/home/browser.nix`.
+  - **The generic Pinboard CSS** is exposed as the read-only option `local.opera.pinboardThumbwallCss`,
+    because `home-must-not-cross-layers` forbids `default.nix` naming a path inside the capsule.
+  - **The `pluginDirs` skills-pin default** moves to the same glue file. `opera-bookmarks-schema-parity`
+    stubs the glue's value, since it evaluates the bare module.
 - [ ] **Steps 1-5:** as T3 (no D4 step: the browser has no server role), with `browser-off-switch`.
   Nothing in T4 launches or focuses Opera (D9).
 

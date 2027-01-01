@@ -2,7 +2,7 @@ Part of the [repo map](../repo-map.md) — the full fleet architecture.
 
 ## `modules/home/`
 
-`modules/home/{default.nix,agent-sandbox.nix,plugin-mcp.nix,pinned-chrome.nix,default-browser.nix,kdeconnect.nix,opera.nix,opera-bookmarks.nix,terminal-theme.nix,house-style.nix,terminal-app.nix,launchd-launcher.nix,containers.nix,beancount.nix,metube.nix,yt-dlp-web-ui.nix,torrent.nix,torrent-shim.nix,url-router.nix,macos-user-agents.nix,claude-otel.nix,fleet-gauges.nix,terranix-drift.nix,jobseek-weekly.nix,jobseek-career-sites.nix,drive-organize-audit.nix,claude-bedrock-gate.nix,claude-brain.nix,claude-code-settings.nix,grok-sandbox.nix,claude-plugins.nix,claude-guardrails.nix,claude-profiles.nix,tor-browser-backup-exclusion.nix}`
+`modules/home/{default.nix,agent-sandbox.nix,plugin-mcp.nix,default-browser.nix,kdeconnect.nix,terminal-theme.nix,house-style.nix,terminal-app.nix,launchd-launcher.nix,containers.nix,beancount.nix,metube.nix,yt-dlp-web-ui.nix,torrent.nix,browser.nix,torrent-shim.nix,url-router.nix,macos-user-agents.nix,claude-otel.nix,fleet-gauges.nix,terranix-drift.nix,jobseek-weekly.nix,jobseek-career-sites.nix,drive-organize-audit.nix,claude-bedrock-gate.nix,claude-brain.nix,claude-code-settings.nix,grok-sandbox.nix,claude-plugins.nix,claude-guardrails.nix,claude-profiles.nix,tor-browser-backup-exclusion.nix}`
 — the Home Manager profile loaded on every host, and **nothing else**: it is the `.nix` files,
 all home-manager, since `nix-cache.nix` and `nix-ld-libraries.nix` left on 2026-10-02
 (ADR-009 §9b) and `macos-user-agents.nix` arrived from `modules/darwin/core.nix` the
@@ -118,7 +118,7 @@ in the repo can catch that; see that fixture file's header for the measurement.
     cask with pinned CRXes and recommended policies (`local.ungoogledChromium`); its measured
     dead ends (search-engine and new-tab policies are mandatory-only) are in git history —
     `git log -S ungoogledChromium -- docs/map/modules-home.md`.
-- **`pinned-chrome.nix`** — `local.pinnedChrome`, darwin only: a content-hash-pinned Chrome for
+- **`modules/features/browser/pinned-chrome.nix`** (the browser capsule) — `local.pinnedChrome`, darwin only: a content-hash-pinned Chrome for
   Testing (nixpkgs `playwright-driver.browsers-chromium`) exported as
   `PUPPETEER_EXECUTABLE_PATH`, so a résumé PDF render never changes because the daily Chrome
   auto-updated. It also ships the two `page-tools` launchers (`playwright-chrome-mcp`,
@@ -175,12 +175,12 @@ in the repo can catch that; see that fixture file's header for the measurement.
   go to every device in `trusted_devices`, so no device ID is in the repo. home-manager's
   `services.kdeconnect` is Linux-only. The phone half (the Android 10+ clipboard grants) is
   `android-phone kdeconnect-grants`.
-- **`opera.nix`** — `local.opera`, macOS-only. It merges Opera's NON-synced appearance keys
+- **`modules/features/browser/opera.nix`** (the browser capsule) — `local.opera`, macOS-only. It merges Opera's NON-synced appearance keys
   into `Default/Preferences` with HM's `mkImpureConfigMerger`, only while Opera is closed.
   `opera-prefs-drift` compares them read-only. `remoteDebugging` opens CDP on 127.0.0.1:9222
   on demand (`opera-cdp exec`; closed by an idle tick after 15 min unused + user idle;
-  packages/opera-cdp.nix); the header says why.
-- **`opera-bookmarks.nix`** — `local.opera.bookmarks`: settings for the `opera-bookmarks`
+  modules/features/browser/packages/opera-cdp.nix); the header says why.
+- **`modules/features/browser/opera-bookmarks.nix`** (the browser capsule) — `local.opera.bookmarks`: settings for the `opera-bookmarks`
   PLUGIN (enabled in `claude-plugins.nix`; its CLI is the plugin's `scripts/`, run on
   `OPERA_BOOKMARKS_NODE` = Nix Node 22). `settings` options are GENERATED from the plugin's
   `config.schema.json`; a schema-validated `config.json` is written only for non-default

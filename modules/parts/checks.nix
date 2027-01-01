@@ -1955,7 +1955,7 @@ in
             in
             assert lib.assertMsg (
               drifts != [ ]
-            ) "opera-prefs-drift is not in macos's home.packages (modules/home/opera.nix).";
+            ) "opera-prefs-drift is not in macos's home.packages (modules/features/browser/opera.nix).";
             assert lib.assertMsg (
               entries != [ ]
             ) "macos declares no local.opera.userStyles; this check has nothing to watch.";
@@ -2447,11 +2447,11 @@ in
               wrapper = builtins.head wrappers;
             in
             assert lib.assertMsg (wrappers != [ ])
-              "opera-bookmarks is not in macos's home.packages: LaunchAgents and shells lose the CLI (see packages/opera-bookmarks.nix).";
+              "opera-bookmarks is not in macos's home.packages: LaunchAgents and shells lose the CLI (see modules/features/browser/packages/opera-bookmarks.nix).";
             pkgs.runCommand "opera-bookmarks-on-path" { } ''
               export HOME="$TMPDIR"
               v="$(${
-                pkgs.callPackage ../../packages/opera-bookmarks.nix {
+                pkgs.callPackage ../features/browser/packages/opera-bookmarks.nix {
                   src = "${inputs.kattakath-skills}/plugins/opera-bookmarks";
                 }
               }/bin/opera-bookmarks version)"
@@ -2462,7 +2462,7 @@ in
 
           # ---- opera-pinboards-on-path: the sibling CLI is on the USER PATH too -------------
           #
-          # Same contract as opera-bookmarks-on-path, for packages/opera-pinboards.nix: in
+          # Same contract as opera-bookmarks-on-path, for modules/features/browser/packages/opera-pinboards.nix: in
           # macos's home.packages (eval), and the wrapper runs the pinned plugin (`version`).
           opera-pinboards-on-path =
             let
@@ -2471,14 +2471,13 @@ in
               wrapper = builtins.head wrappers;
               plugins = "${inputs.kattakath-skills}/plugins";
             in
-            assert lib.assertMsg (
-              wrappers != [ ]
-            ) "opera-pinboards is not in macos's home.packages (see packages/opera-pinboards.nix).";
+            assert lib.assertMsg (wrappers != [ ])
+              "opera-pinboards is not in macos's home.packages (see modules/features/browser/packages/opera-pinboards.nix).";
             pkgs.runCommand "opera-pinboards-on-path" { } ''
               export HOME="$TMPDIR"
               v="$(${
-                pkgs.callPackage ../../packages/opera-pinboards.nix {
-                  opera-bookmarks = pkgs.callPackage ../../packages/opera-bookmarks.nix {
+                pkgs.callPackage ../features/browser/packages/opera-pinboards.nix {
+                  opera-bookmarks = pkgs.callPackage ../features/browser/packages/opera-bookmarks.nix {
                     src = "${plugins}/opera-bookmarks";
                   };
                   src = "${plugins}/opera-pinboards";
@@ -2515,7 +2514,7 @@ in
             let
               src = "${inputs.kattakath-skills}/plugins/opera-bookmarks";
               # The plugin's OWN launcher, as Claude Code runs it, on the Node that
-              # modules/home/opera-bookmarks.nix exports as OPERA_BOOKMARKS_NODE. Since
+              # modules/features/browser/opera-bookmarks.nix exports as OPERA_BOOKMARKS_NODE. Since
               # 1.2.2 it uses shell builtins only, so it also runs in a linux sandbox.
               # scripts/ since plugin 2.0.0 (claude.ai's marketplace sync skips a plugin with bin/).
               bin = "${src}/scripts/opera-bookmarks";
@@ -2546,7 +2545,7 @@ in
 
           # ---- opera-cdp: never relaunch Opera under a lease ------------------------------
           #
-          # Against a stub Opera (packages/opera-cdp-test.sh): overlapping leases cause ONE
+          # Against a stub Opera (modules/features/browser/packages/opera-cdp-test.sh): overlapping leases cause ONE
           # relaunch and the last lease out leaves the port open (the default); the opt-in
           # closeOnLastLease build closes on the last lease; a concurrent cold start opens
           # once; off and idle-close refuse under a lease; idle-close needs port AND user
@@ -2555,15 +2554,15 @@ in
           # exits early, killing ioreg under pipefail: exit 141 on every idle-close tick until
           # 2026-12-21) is guarded by the text instead: no `exit` inside that awk program.
           opera-cdp = pkgs.runCommand "opera-cdp-check" { nativeBuildInputs = [ pkgs.shellcheck ]; } ''
-            if grep -nE "ioreg .*\| */usr/bin/awk '[^']*exit[^']*'" ${../../packages/opera-cdp.nix}; then
+            if grep -nE "ioreg .*\| */usr/bin/awk '[^']*exit[^']*'" ${../features/browser/packages/opera-cdp.nix}; then
               echo "opera-cdp: the ioreg | awk idle read exits early (SIGPIPE -> 141 under pipefail)" >&2
               exit 1
             fi
-            shellcheck ${../../packages/opera-cdp-test.sh}
-            bash ${../../packages/opera-cdp-test.sh} \
-              ${pkgs.callPackage ../../packages/opera-cdp.nix { }}/bin/opera-cdp \
+            shellcheck ${../features/browser/packages/opera-cdp-test.sh}
+            bash ${../features/browser/packages/opera-cdp-test.sh} \
+              ${pkgs.callPackage ../features/browser/packages/opera-cdp.nix { }}/bin/opera-cdp \
               ${
-                pkgs.callPackage ../../packages/opera-cdp.nix { closeOnLastLease = true; }
+                pkgs.callPackage ../features/browser/packages/opera-cdp.nix { closeOnLastLease = true; }
               }/bin/opera-cdp > "$out" 2>&1 \
               || { cat "$out"; exit 1; }
             cat "$out"
@@ -2572,7 +2571,7 @@ in
           # ---- opera-devtools-mcp: attach only, never relaunch Opera ----------------------
           #
           # The launcher built with the stub-driven opera-cdp and a fake chrome-devtools-mcp
-          # (packages/opera-devtools-mcp-test.sh): a closed port is never opened, an open one
+          # (modules/features/browser/packages/opera-devtools-mcp-test.sh): a closed port is never opened, an open one
           # is joined under one lease that ends with the process.
           opera-devtools-mcp =
             let
@@ -2587,15 +2586,15 @@ in
                   printf '{"jsonrpc":"2.0","id":%s,"result":{"leases":%s}}\n' "$id" "$n"
                 done
               '';
-              opera-cdp = pkgs.callPackage ../../packages/opera-cdp.nix { };
-              launcher = pkgs.callPackage ../../packages/opera-devtools-mcp.nix {
+              opera-cdp = pkgs.callPackage ../features/browser/packages/opera-cdp.nix { };
+              launcher = pkgs.callPackage ../features/browser/packages/opera-devtools-mcp.nix {
                 inherit opera-cdp;
                 chrome-devtools-mcp = fake;
               };
             in
             pkgs.runCommand "opera-devtools-mcp-check" { nativeBuildInputs = [ pkgs.shellcheck ]; } ''
-              shellcheck ${../../packages/opera-devtools-mcp-test.sh}
-              bash ${../../packages/opera-devtools-mcp-test.sh} ${lib.getExe launcher} ${lib.getExe opera-cdp} > "$out" 2>&1 \
+              shellcheck ${../features/browser/packages/opera-devtools-mcp-test.sh}
+              bash ${../features/browser/packages/opera-devtools-mcp-test.sh} ${lib.getExe launcher} ${lib.getExe opera-cdp} > "$out" 2>&1 \
                 || { cat "$out"; exit 1; }
               cat "$out"
             '';
@@ -6678,7 +6677,7 @@ in
           # added over there turns this RED at the next kattakath-skills bump, not sooner.
           # ---- opera-bookmarks: options GENERATED from the plugin's schema, still 1:1 --------
           #
-          # modules/home/opera-bookmarks.nix builds local.opera.bookmarks.settings from the
+          # modules/features/browser/opera-bookmarks.nix builds local.opera.bookmarks.settings from the
           # pinned kattakath-skills plugin's config.schema.json. Read at EVAL time, like
           # mcp-launcher-parity: the schema parses; every schema leaf has type/default/
           # description/x-env; the generated option leaves and the schema leaves are the SAME
@@ -6718,7 +6717,13 @@ in
                     inherit (inputs) kattakath-skills;
                   };
                   modules = [
-                    ../home/opera-bookmarks.nix
+                    ../features/browser/opera-bookmarks.nix
+                    # What glue (modules/home/browser.nix) sets on a real host.
+                    {
+                      local.opera.pluginDirs = lib.genAttrs [ "opera-bookmarks" "opera-pinboards" ] (
+                        p: "${inputs.kattakath-skills}/plugins/${p}"
+                      );
+                    }
                     {
                       options = {
                         local.opera.remoteDebugging = {
@@ -6854,7 +6859,7 @@ in
                 ];
                 advice = [
                   "local.opera.bookmarks.settings is generated from the kattakath-skills plugin's"
-                  "config.schema.json (modules/home/opera-bookmarks.nix). A RED leg after a pin bump"
+                  "config.schema.json (modules/features/browser/opera-bookmarks.nix). A RED leg after a pin bump"
                   "means the schema changed shape: map the new type in typeOf, or fix the plugin."
                 ];
               };

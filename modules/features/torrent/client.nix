@@ -6,7 +6,7 @@
 # config.xml paths, and the policy file's operator-side symlink. Everything else stays at the
 # schema default (output.maxRows included), so the plugin can still change a default for this Mac.
 #
-# Seeding follows modules/home/opera-bookmarks.nix: `xdg.configFile` links a store file, rewritten at every
+# Seeding follows modules/features/browser/opera-bookmarks.nix: `xdg.configFile` links a store file, rewritten at every
 # activation, so the file always equals what the options say and an operator edit does not
 # survive; operator overrides go in the plugin's x-env variables. The file is validated against
 # the pinned plugin's config.schema.json at build time (check-jsonschema, the validator

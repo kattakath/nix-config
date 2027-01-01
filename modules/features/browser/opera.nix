@@ -113,14 +113,14 @@ let
   # Opera. MEASURED on a throwaway Opera 141 (Chromium 158) with no unsafe flag: an
   # extension loaded, and was gone after a relaunch (session-only, as upstream's
   # ExtensionMarkedAsInstalledViaCdp test expects). No flag closes it, so the port itself
-  # is closed unless something holds a lease (packages/opera-cdp.nix has the verbs and
+  # is closed unless something holds a lease (./packages/opera-cdp.nix has the verbs and
   # the never-restart-under-a-lease rule). Rejected: Chromium policy
   # ExtensionInstallBlocklist ["*"], because Opera's honouring of Chromium policy is
   # undocumented and it would block every new extension install.
   #
   # Opening or closing the port RELAUNCHES Opera (the switch is a launch flag); in-page
   # state does not survive. Tabs do: every opera-cdp launch carries --restore-last-session
-  # and a tab snapshot that reopens anything missing (packages/opera-cdp.nix), proven on
+  # and a tab snapshot that reopens anything missing (./packages/opera-cdp.nix), proven on
   # the operator's profile. A PLAIN (Dock/Spotlight) launch of this profile does not
   # restore (Chromium's sessions.event_log: start, no restore; cause unexplained). Opera
   # starts WITHOUT CDP: there is no login agent.
@@ -163,12 +163,12 @@ let
       # opera-pinboards picks the board and opera-bookmarks resolves its URL (both on PATH via
       # local.opera.bookmarks); the token never leaves the check's process.
       export OPERA_PINBOARDS_THUMB_HIDE=${lib.escapeShellArg thumbHide}
-      exec ${lib.getExe opera-cdp} exec -- node ${../../packages/opera-pinboard-check.mjs} ${pkgs.writeText "${pinboardStyle.id}.css" (renderStyle pinboardStyle)} "$@"
+      exec ${lib.getExe opera-cdp} exec -- node ${./packages/opera-pinboard-check.mjs} ${pkgs.writeText "${pinboardStyle.id}.css" (renderStyle pinboardStyle)} "$@"
     '';
   };
 
   rd = cfg.remoteDebugging;
-  opera-cdp = pkgs.callPackage ../../packages/opera-cdp.nix {
+  opera-cdp = pkgs.callPackage ./packages/opera-cdp.nix {
     inherit (rd) port;
     inherit (tun.remoteDebugging) closeOnLastLease;
     inherit (tun.remoteDebugging.autoClose) idleMinutes;
@@ -183,12 +183,12 @@ let
     text = "exec ${lib.getExe opera-cdp} apply-prefs -- ${prefsMerge}";
   };
 
-  # `opera-devtools-mcp`: the page-tools rail onto this Opera (../../packages/opera-devtools-mcp.nix says why
+  # `opera-devtools-mcp`: the page-tools rail onto this Opera (./packages/opera-devtools-mcp.nix says why
   # it never relaunches Opera).
-  operaDevtoolsMcp = pkgs.callPackage ../../packages/opera-devtools-mcp.nix {
+  operaDevtoolsMcp = pkgs.callPackage ./packages/opera-devtools-mcp.nix {
     inherit opera-cdp;
     inherit (rd) port;
-    chrome-devtools-mcp = import ../_lib/chrome-devtools-mcp.nix pkgs;
+    chrome-devtools-mcp = pkgs.callPackage ./packages/chrome-devtools-mcp.nix { };
   };
 in
 {
@@ -247,6 +247,15 @@ in
         replaces arrays whole, so this list OWNS `user_styles.styles`: a style added in
         Opera's UI is dropped on the next activate. Declare it here instead.
       '';
+    };
+    # The capsule's own generic Pinboard CSS (a thumbnail wall for a board's Default layout), for a
+    # host's `userStyles` entry to name: outside the capsule only flake-module.nix is imported,
+    # so the file is reached through this option, not a path.
+    pinboardThumbwallCss = lib.mkOption {
+      type = lib.types.path;
+      readOnly = true;
+      default = ./opera-pinboard.css;
+      description = "The capsule's Pinboard thumbnail-wall CSS, for a `userStyles` entry's `file`.";
     };
     pinboardStyle = lib.mkOption {
       type = lib.types.nullOr lib.types.raw;
@@ -313,7 +322,7 @@ in
 
     # No login agent: Opera starts WITHOUT CDP. The only agent is the optional idle
     # closer. arg0 is nix-opera-cdp-idle (./launchd-launcher.nix). It never restarts
-    # Opera under a live lease (packages/opera-cdp.nix).
+    # Opera under a live lease (./packages/opera-cdp.nix).
     launchd.agents.opera-cdp-idle = lib.mkIf (rd.enable && rd.autoClose.enable) {
       enable = true;
       config = {

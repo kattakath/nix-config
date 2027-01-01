@@ -56,7 +56,7 @@ let
   #   maintainer, an Origin-less loopback port) and CDP autoConnect (whole browser).
   # chrome-devtools-cft-mcp: Google's chrome-devtools-mcp LAUNCHING the pinned CfT
   #   above, headless, throwaway profile, over a pipe. Measured the same day: trusted
-  #   clicks. Its one pin lives in ../_lib/chrome-devtools-mcp.nix. It refuses chrome:// URLs by itself.
+  #   clicks. Its one pin lives in ./packages/chrome-devtools-mcp.nix. It refuses chrome:// URLs by itself.
   playwrightChromeMcp = pkgs.writeShellApplication {
     name = "playwright-chrome-mcp";
     runtimeInputs = [ pkgs.playwright-mcp ];
@@ -65,7 +65,7 @@ let
   };
   chromeDevtoolsCftMcp = pkgs.writeShellApplication {
     name = "chrome-devtools-cft-mcp";
-    runtimeInputs = [ (import ../_lib/chrome-devtools-mcp.nix pkgs) ];
+    runtimeInputs = [ (pkgs.callPackage ./packages/chrome-devtools-mcp.nix { }) ];
     text = ''
       exec chrome-devtools-mcp \
         --executablePath ${lib.escapeShellArg chromeExecutable} \
@@ -79,6 +79,12 @@ in
     PDF renders never follow an auto-updating browser. The browser closure is
     ~370 MiB, so enable it only where puppeteer runs
   '';
+  # What the capsule cannot know: the marketplace qwen installs page-tools from. Glue sets it
+  # (modules/home/browser.nix).
+  options.local.pinnedChrome.pageToolsMarketplace = lib.mkOption {
+    type = lib.types.str;
+    description = "The git marketplace URL qwen installs the page-tools extension from (`<url>:page-tools`).";
+  };
 
   config = lib.mkIf (cfg.enable && pkgs.stdenv.hostPlatform.isDarwin) {
     # Interpolating the store path is what roots the closure in the profile.
@@ -115,7 +121,7 @@ in
       export PATH="${pkgs.git}/bin:$PATH"
       if [ ! -d "${config.home.homeDirectory}/.qwen/extensions/page-tools" ]; then
         ${lib.getExe pkgs.qwen-code} extensions install \
-          ${(import ../_lib/skills-marketplace.nix).url}:page-tools --auto-update --consent 2>&1 || true
+          ${cfg.pageToolsMarketplace}:page-tools --auto-update --consent 2>&1 || true
       fi
     '';
   };

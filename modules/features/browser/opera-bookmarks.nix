@@ -2,7 +2,7 @@
 #
 # The CLI, its settings and its tests are the kattakath/skills `opera-bookmarks` plugin,
 # enabled as a Claude Code plugin (./claude-plugins.nix operatorIds). Its CLI lives in the
-# plugin's scripts/ (bin/ before 2.0.0), which ../../packages/opera-bookmarks.nix puts on
+# plugin's scripts/ (bin/ before 2.0.0), which ./packages/opera-bookmarks.nix puts on
 # PATH in every shell. The plugin stays Nix-agnostic; this module is the Nix side: the
 # schema-generated config.json, and OPERA_BOOKMARKS_NODE, the Node 22 the plugin's
 # launcher runs on (the shell's `node` may be an older fnm version, which the CLI refuses).
@@ -42,7 +42,7 @@ let
   rd = config.local.opera.remoteDebugging;
   dirs = config.local.opera.pluginDirs;
   pluginDir = dirs.opera-bookmarks;
-  operaBookmarks = pkgs.callPackage ../../packages/opera-bookmarks.nix { src = pluginDir; };
+  operaBookmarks = pkgs.callPackage ./packages/opera-bookmarks.nix { src = pluginDir; };
   # The OPTIONS are generated from this schema, and an option declaration cannot read `config`,
   # so the schema stays on the pin rather than following pluginDirs.
   schemaFile = "${kattakath-skills}/plugins/opera-bookmarks/config.schema.json";
@@ -148,22 +148,15 @@ in
 
   config = lib.mkIf cfg.enable (
     lib.mkMerge [
-      # Glue: the plugin trees come from the skills pin until the nix-browser lift (lego-flakes
-      # Phase 2 T9) points them at that lego's marketplace.
-      {
-        local.opera.pluginDirs = lib.genAttrs [ "opera-bookmarks" "opera-pinboards" ] (
-          p: lib.mkDefault "${kattakath-skills}/plugins/${p}"
-        );
-      }
       {
         home.sessionVariables.OPERA_BOOKMARKS_NODE = "${pkgs.nodejs_22}/bin/node";
         # On the user PATH for callers outside Claude sessions (LaunchAgents, shells):
-        # a wrapper around the pinned plugin's launcher (../../packages/opera-bookmarks.nix).
+        # a wrapper around the pinned plugin's launcher (./packages/opera-bookmarks.nix).
         home.packages = [
           operaBookmarks
           # Its sibling plugin's CLI (Pinboards: boards, layout, thumbnails), which lists
-          # boards through opera-bookmarks; same wrapper shape (../../packages/opera-pinboards.nix).
-          (pkgs.callPackage ../../packages/opera-pinboards.nix {
+          # boards through opera-bookmarks; same wrapper shape (./packages/opera-pinboards.nix).
+          (pkgs.callPackage ./packages/opera-pinboards.nix {
             opera-bookmarks = operaBookmarks;
             src = dirs.opera-pinboards;
             bookmarksSrc = pluginDir;

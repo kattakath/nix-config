@@ -1,5 +1,5 @@
 # opera-devtools-mcp: the page-tools rail onto the operator's own Opera, i.e. Google's
-# chrome-devtools-mcp (one pin: modules/_lib/chrome-devtools-mcp.nix) attached with --browserUrl.
+# chrome-devtools-mcp (one pin: ./chrome-devtools-mcp.nix) attached with --browserUrl.
 #
 # ATTACH ONLY (operator decision 2026-12-22): a plugin MCP server starts with every Claude
 # session, so this never relaunches Opera.

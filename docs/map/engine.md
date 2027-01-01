@@ -379,7 +379,7 @@ The layer exists for its files' shape rather than their count:
 - **`modules/_lib/connector-ask-relaxed.nix`** — connector writes with no ask rule (2026-12-22):
   left out of `claude-guardrails.nix`, exempt in `mcp-portal-posture`.
 - **`modules/_lib/skills-marketplace.nix`** — the plugin marketplace URL, ONE value for Claude
-  Code, Grok and `pinned-chrome.nix`.
+  Code, Grok and qwen's page-tools install (through `modules/home/browser.nix`, the browser capsule's glue).
 - **`modules/_lib/terranix-stacks.nix`** — the terranix stack names and each one's state-dir name,
   ONE list: every wrapper's `state_dir` in `terranix.nix` (an unlisted stack throws at eval) and
   the tofu state-dir `permissions.ask` rules in `modules/home/claude-guardrails.nix`. Also the
@@ -390,8 +390,6 @@ The layer exists for its files' shape rather than their count:
   "service not active" rule alerts on `longRunning` only (a timer oneshot is idle between runs).
 - **`modules/_lib/raspberry-boot-chain.nix`** — the Pi's firmware boot chain as last reviewed
   (config.txt hash, GPU firmware, U-Boot); `checks.<system>.raspberry-boot-chain` fails on any change.
-- **`modules/_lib/chrome-devtools-mcp.nix`** — the ONE chrome-devtools-mcp pin
-  (`packages/chrome-devtools-mcp.nix`), read by `pinned-chrome.nix` and `opera.nix`.
 - **`modules/_lib/derived-names.nix`** — the names derived from the identity once
   (`googleAccount`, `raspberrySshHostname`), read by `identity.nix`, `deploy.nix`, the `raspberry` tunnel
   and home-manager instead of each re-deriving them.

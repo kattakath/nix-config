@@ -50,6 +50,9 @@ let
     cloud-cli
     torrent-server
     torrent-client
+    browser-pinned-chrome
+    browser-opera
+    browser-opera-bookmarks
     ;
   # tart-vms (wave 5) — through the RAW seam too, and for a SECOND reason on top
   # of the home.packages one: the runner module and base-images.nix both
@@ -177,6 +180,11 @@ let
           # the home.packages reason; imported where modules/home/torrent-{stack,ops}.nix sat.
           torrentServerModule = torrent-server;
           torrentClientModule = torrent-client;
+          # The browser capsule (lego-flakes Phase 2 T4). RAW seam for the home.packages reason;
+          # imported where modules/home/{pinned-chrome,opera,opera-bookmarks}.nix sat.
+          browserPinnedChromeModule = browser-pinned-chrome;
+          browserOperaModule = browser-opera;
+          browserOperaBookmarksModule = browser-opera-bookmarks;
         };
         users.${idArgs.loginName} = {
           # `../home` is a DIRECTORY literal — Nix resolves it to

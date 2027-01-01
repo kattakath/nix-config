@@ -54,7 +54,7 @@ let
   #   slack-etiquette  the operator's Slack posting policy; reads people and channels live,
   #             so no workspace data is hand-placed anywhere.
   #   project-sessions  one named background session per git repo (ADR-019).
-  #   page-tools  the two agent browser rails; launchers from ./pinned-chrome.nix
+  #   page-tools  the two agent browser rails; launchers from modules/features/browser/pinned-chrome.nix
   #             (operator-only too).
   #   markup-lsp, nixd, bash-language-server  each .lsp.json names a bare command whose
   #             binary comes from default.nix's darwin-gated "Language servers" block.
@@ -77,10 +77,10 @@ let
       "tool-habits@kattakath"
       "house-style@kattakath"
       # Operator decision 2026-12-09. disk-cleanup carries its own guard hook;
-      # opera-bookmarks' CLI runs on OPERA_BOOKMARKS_NODE (./opera-bookmarks.nix).
+      # opera-bookmarks' CLI runs on OPERA_BOOKMARKS_NODE (modules/features/browser/opera-bookmarks.nix).
       "opera-bookmarks@kattakath"
       # Operator decision 2026-12-22: its guard routes Pinboards API/CDP work through the CLI
-      # (packages/opera-pinboards.nix puts the same CLI on the user PATH).
+      # (modules/features/browser/packages/opera-pinboards.nix puts the same CLI on the user PATH).
       "opera-pinboards@kattakath"
       "disk-cleanup@kattakath"
       # NOT kattakath-workspace: operator decision 2026-12-23 (reversing the same day's

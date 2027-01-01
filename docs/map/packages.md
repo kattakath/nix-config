@@ -142,6 +142,8 @@ Smaller, single-purpose CLIs:
   staleness and duplicate-transport device listings. Its operator knowledge is also the
   `android-phone` plugin in
   [`kattakath/skills`](https://github.com/kattakath/skills).
+- **The browser packages below live in the browser capsule's `modules/features/browser/packages/`**
+  (lego-flakes P2 T4), not here.
 - **`opera-cdp.nix`** — Opera's CDP port, opened by a lease and closed when idle
   (`status|on|off|exec|idle-close`). Never relaunches Opera under a live lease;
   `checks.<system>.opera-cdp` counts relaunches against a stub Opera. Every relaunch
@@ -150,12 +152,12 @@ Smaller, single-purpose CLIs:
 - **`opera-devtools-mcp.nix`** — chrome-devtools-mcp attached to Opera; attach only, never relaunches;
   `opera-devtools-mcp-proxy.mjs` holds a lease only per tool call (`checks.<system>.opera-devtools-mcp`). `chrome-devtools-mcp.nix`: the server itself, from its
   npm release tarball (no npx at run time).
-- **`plugin-script-shims.nix`** — PATH shims for the CLIs skills plugins ship under `scripts/`,
-  resolved to the installed plugin at run time (`checks.<system>.plugin-script-shims`).
 - **`opera-bookmarks.nix`** — `opera-bookmarks` on the user PATH (LaunchAgents, shells): a
   wrapper that runs the plugin tree at `local.opera.pluginDirs.opera-bookmarks` (a store path, no
   installed-copy lookup). `opera-pinboards.nix`: the same for its sibling, with the same tree's
   opera-bookmarks first on PATH.
+- **`plugin-script-shims.nix`** (in `packages/`) — PATH shims for the CLIs skills plugins ship
+  under `scripts/`, resolved to the installed plugin at run time (`checks.<system>.plugin-script-shims`).
 - **The media packages are NOT here — they are in the `media-cli` capsule.** Every media
   package, plus the media-*adjacent* tool `obs-fb-setup.nix`,
   lives in `modules/features/media-cli/packages/` — read that directory, not a list here. The
