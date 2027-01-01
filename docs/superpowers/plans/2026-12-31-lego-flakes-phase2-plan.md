@@ -435,7 +435,7 @@ As executed (2027-01-01), the first entry: `ismailkattakath/scrape-harness` (kin
 
 **Runner:** NH (TH once its wrapper exists).
 
-- [ ] **Step 1:** baseline `.baseline/p2-t6-pre`.
+- [x] **Step 1:** baseline `.baseline/p2-t6-pre`.
 - [ ] **Step 2:** prove the swap against the scratch clone (`--override-input`), then land as "the commit
   that adds an input" (Global Constraints).
 - [ ] **Step 3:** compare. **Stated diff:** `checks:*:torrent-*` rows leave `outputs.tsv`, plus any row
@@ -449,6 +449,33 @@ As executed (2027-01-01), the first entry: `ismailkattakath/scrape-harness` (kin
   `packages/torrent-ops.nix` is replaced by that path in T3b (D7, done early), so no `@kattakath` literal
   enters the lego. The two schema checks that read the skills pin (`checks.nix`) stay in nix-config glue
   until T8. T7 has the same interim for the browser plugins (`programs.browser.pluginDirs`).
+
+**As executed (2027-01-01):**
+- **Pre-lift fix, its own land (087646a5):** repo-kit's `repo-shape` lint, which nix-torrent runs, flagged
+  `sed | head -n 1` under pipefail in `torrent-library-sync`. Fixed in nix-config first (`sed …;T;p;q`,
+  same output over five inputs); stated diff `darwin:macos` only. The T6 baseline is `p2-t6-pre2`, after it.
+- **The lego (nix-torrent's lift commit):** `homeModules.{server,client}` as plain paths. The capsule's two
+  outward reaches became options with no default: `server.pingKeyWrapper` (G1b's wrapper) and
+  `server.library.trashGuides` (was the `trash-guides` module argument). Checks: the two script tests,
+  plus `torrent-module` and a fixture `torrent-off-switch` (darwin-only; CI's `all-systems-eval` runs
+  their assertions on linux). Mutation test: 4 of 4 killed, after 2 survivors made both checks stricter.
+  The fixture pins jackett's measured version as an eval-only stand-in, since the lego's nixpkgs ran
+  ahead of ours (0.25.257 against 0.25.72). The real assertion still fires in nix-config.
+- **The swap (9ee18864):** G1b renders byte-identical, so no agent moves. Compare vs `p2-t6-pre2`:
+  hosts IDENTICAL; outputs change exactly 14 rows. `torrent-library-setup` and `torrent-policy-render`
+  leave on both systems. `capsule-registry`, `fleet-input-in-manifest`, `lego-inputs-declared`, `zizmor`
+  and `torrent-stack-check` move. nix-config's `torrent-off-switch` stays: it also proves the host's
+  plugin registration, which is glue. Checks that stay read lego files through
+  `builtins.path { path; name; }`, the same content-addressed path as `${./file}`. Proven on a
+  `git+file` lock, then re-locked to `github:…/stable` with the same narHash.
+- **Floors** now count the three torrent floors in the pushed lego at the locked rev (3, 8, 7: unchanged).
+- **Review Focus 3, pre-swap live host:** files=0, ps_argv=0. ps_env is the scanner's own tree only
+  (`bash`, `ps`, `grep`), which is T1's baseline of 3. No wrapped heartbeat child was running, so this
+  proves the host clean but not the wrapped path; T8 Step 4a scans during one. The agent was not
+  kickstarted to make one: it acts on qBittorrent, an outward, state-changing step that needs a live yes.
+- **Split:** `url-router.nix`'s capsule-path comment sits inside `url-router-magnet`'s script text, so its
+  reword moved `darwin:macos`. It landed second, with the `modules/features/torrent` retire entry
+  (stated diff `darwin:macos`).
 
 ## Task 7: nix-browser lift (move step 3)
 
@@ -473,6 +500,11 @@ As Phase 1 T8, with:
   Expected: its `nix flake check` FAILS. Revert. (T9 runs the same check for opera-bookmarks' schema.)
 - [ ] **Step 4 (G3a):** `activate`, then `torrent-leak-proof --seconds 60 -- <a torrent-ops search>`.
   Expected: exit 0 CLEAN.
+- [ ] **Step 4a (G3a, Review Focus 3 on the wrapped path):** run `key-leak-scan` and `key-leak-procs`
+  (`~/.local/state/lego-flakes/`, under `secret exec PING_KEY=<handle> --`) WHILE a wrapped heartbeat job
+  runs: at its hourly run, or after the operator's yes to `launchctl kickstart` of `torrent-policy` (it acts
+  on qBittorrent, so it needs a live yes). Expected: files=0, ps_argv=0. ps_env is the scanner's own tree
+  plus exactly the wrapped heartbeat child or children, named by comm.
 - [ ] **Step 5 (G3a):** the fresh-session probe (Review Focus 2), with a raw-curl case the guard must deny.
   `claude plugin list` shows the new id installed and enabled, and the `activate` log has no "claude
   plugin install failed" line (#57). T9 and T10's probes carry the same two checks.

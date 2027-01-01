@@ -10,6 +10,13 @@ kind = "path"
 replacement = "kattakath/scrape-harness"
 phase = "phase-2"
 
+# T6: the torrent capsule's directory, lifted to the nix-torrent lego.
+[[retired]]
+identifier = "modules/features/torrent"
+kind = "path"
+replacement = "kattakath/nix-torrent"
+phase = "phase-2"
+
 # T3a: the torrent server role's old option path. The shim keeps it working until 2027-01-31.
 [[retired]]
 identifier = "local.torrentStack"
