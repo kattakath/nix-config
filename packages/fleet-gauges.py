@@ -106,7 +106,7 @@ source that errors is skipped and counted in fleet_gauges_source_errors, never f
       whose config is missing or names no listener is an `egress` source error, never
       a 0. The egress IP is never requested, so it can be neither logged nor exported.
   torrent_stack_up{service}, torrent_stack_down_streak{service}
-      local.torrentStack's loopback daemons (TORRENT_STACK, service -> health URL, from the
+      services.torrent.server's loopback daemons (TORRENT_STACK, service -> health URL, from the
       module; unset/empty = not probed): Prowlarr's /ping and qbittorrent-nox's app/version,
       both keyless. 1 only on HTTP 200, fetched with no proxy handler.
   torrent_stack_check_status
@@ -808,7 +808,7 @@ def egress():
 
 
 def torrent_stack():
-    """local.torrentStack's loopback daemons (TORRENT_STACK, service -> health URL). Up only on
+    """services.torrent.server's loopback daemons (TORRENT_STACK, service -> health URL). Up only on
     HTTP 200. No proxy handler: loopback must never be sent into a tunnel."""
     try:
         targets = json.loads(os.environ.get("TORRENT_STACK") or "{}")

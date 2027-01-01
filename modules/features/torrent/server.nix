@@ -584,7 +584,7 @@ in
           # `sudo torrent-leak-proof` over one `torrent-policy-run` BEFORE changing this, then
           # update the version, the date and the result here.
           assertion = pkgs.qbit-manage.version == "5.0.0";
-          message = "services.torrent.server: qbit-manage is ${pkgs.qbit-manage.version}, not the 5.0.0 that torrent-leak-proof measured. Re-run torrent-leak-proof over a torrent-policy-run before changing this assertion (modules/home/torrent-stack.nix).";
+          message = "services.torrent.server: qbit-manage is ${pkgs.qbit-manage.version}, not the 5.0.0 that torrent-leak-proof measured. Re-run torrent-leak-proof over a torrent-policy-run before changing this assertion (modules/features/torrent/server.nix).";
         }
         {
           assertion = lanePort == null || roster.consumers.torrent.listener.kind == "socks5-udp";
@@ -658,7 +658,7 @@ in
             && pkgs.sonarr.version == "5.0.0.2997"
             && pkgs.jackett.version == "0.25.72"
             && pkgs.recyclarr.version == "8.8.1";
-          message = "services.torrent.server.library: radarr/sonarr/jackett/recyclarr are not the 7.0.3.10918 / 5.0.0.2997 / 0.25.72 / 8.8.1 that torrent-leak-proof measured. Re-run it over a cold start before changing these pins (modules/home/torrent-stack.nix).";
+          message = "services.torrent.server.library: radarr/sonarr/jackett/recyclarr are not the 7.0.3.10918 / 5.0.0.2997 / 0.25.72 / 8.8.1 that torrent-leak-proof measured. Re-run it over a cold start before changing these pins (modules/features/torrent/server.nix).";
         }
         {
           assertion = trash-guides != null;

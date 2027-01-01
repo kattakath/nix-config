@@ -43,7 +43,7 @@ import xml.etree.ElementTree as ET
 LOOPBACK = "127.0.0.1"
 EXIT_USAGE = 64
 EXIT_UNREACHABLE = 78
-PROFILE = "Regional"  # the quality profile Recyclarr's config creates (torrent-stack.nix)
+PROFILE = "Regional"  # the quality profile Recyclarr's config creates (server.nix)
 # The profile's name until Tamil films joined (2026-12-31). Retire the rename step once both
 # apps report "Regional".
 LEGACY_PROFILE = "Malayalam"

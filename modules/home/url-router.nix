@@ -64,7 +64,7 @@ let
     text = ''
       ${qbtAdded}
       # --data-urlencode carries the URL as one form field; qbittorrent-nox is loopback
-      # with localhost auth bypass (modules/home/torrent-stack.nix).
+      # with localhost auth bypass (modules/features/torrent/server.nix).
       resp=$(curl --noproxy '*' -fsS --max-time 20 --data-urlencode "urls=$1" ${qbtAdd}) || resp=""
       if added "$resp"; then ${lib.getExe notify} "Magnet added to qBittorrent"; else ${lib.getExe notify} "qBittorrent refused the magnet link"; exit 1; fi
     '';
