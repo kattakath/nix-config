@@ -370,6 +370,14 @@ Same shape as T3. **Runner:** NH, after T3 lands.
   - **T5 trap:** a fixed-string `local.opera` identifier also matches `local.operatorHost`, so the retire
     entry must spell `local.opera.` and `local.opera ` (or similar). It lands when the shim is removed, as
     `local.torrentStack`'s does.
+  Step 4 as executed: `browser-off-switch`. With `programs.browser.{opera,opera.bookmarks,pinnedChrome}.enable`
+  off, the capsule contributes 0 packages, agents, session variables, activation steps, seeded configs
+  and agy servers, and no extra dependency (pinned Chrome's layout check). Pinned Chrome alone gives only its own parts.
+  - **The bookmarks module gates on its own flag,** not opera's, so "off" names all three flags.
+  - **The bookmarks config.json counts toward OFF but is not required ON:** it is written only when a
+    setting differs from the plugin defaults, and none do on macos.
+  - **Mutation:** ungating each of the three modules in turn made the check fail (3 of 3 killed).
+  - Stated diff: the new check on both systems.
 - [ ] **Steps 1-5:** as T3 (no D4 step: the browser has no server role), with `browser-off-switch`.
   Nothing in T4 launches or focuses Opera (D9).
 

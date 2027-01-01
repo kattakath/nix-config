@@ -1194,6 +1194,104 @@ in
             pkgs.runCommand "torrent-off-switch" { }
               "echo 'torrent off: 0 agents, 0 packages, 0 plugin registrations, 0 seeded configs' > $out";
 
+          # The browser capsule's off switches (lego-flakes P2 T4 Step 4): with
+          # programs.browser.{opera,opera.bookmarks,pinnedChrome}.enable off, the capsule contributes no
+          # package, agent, session variable, activation step, seeded config or agy MCP server. The
+          # bookmarks module gates on its own flag, not opera's, so "off" names all three. The ON
+          # config must have every kind, so the check cannot pass vacuously.
+          browser-off-switch =
+            let
+              user = config.flake.darwinConfigurations.macos;
+              pick =
+                c:
+                let
+                  h = c.home-manager.users.${loginName};
+                in
+                {
+                  packages = lib.filter (
+                    n:
+                    lib.hasPrefix "opera-" n
+                    || lib.elem n [
+                      "playwright-chrome-mcp"
+                      "chrome-devtools-cft-mcp"
+                    ]
+                  ) (map (p: p.pname or p.name or "") h.home.packages);
+                  agents = lib.filter (lib.hasPrefix "opera-") (lib.attrNames h.launchd.agents);
+                  sessionVariables = lib.filter (n: lib.hasPrefix "OPERA_" n || n == "PUPPETEER_EXECUTABLE_PATH") (
+                    lib.attrNames h.home.sessionVariables
+                  );
+                  activation = lib.filter (
+                    n:
+                    lib.elem n [
+                      "operaPreferences"
+                      "qwenPageTools"
+                    ]
+                  ) (lib.attrNames h.home.activation);
+                  configs = lib.filter (lib.hasPrefix "opera-bookmarks/") (lib.attrNames h.xdg.configFile);
+                  extraDependencies = lib.filter (n: n == "pinned-chrome-layout-check") (
+                    map (d: d.pname or d.name or "") h.home.extraDependencies
+                  );
+                  agyServers = lib.filter (
+                    n:
+                    lib.elem n [
+                      "playwright"
+                      "chrome-devtools"
+                    ]
+                  ) (lib.attrNames (h.programs.antigravity-cli.mcpServers or { }));
+                };
+              on = pick user.config;
+              with' =
+                flags:
+                pick
+                  (user.extendModules {
+                    modules = [
+                      {
+                        home-manager.users.${loginName}.programs.browser = {
+                          opera.enable = lib.mkForce flags.opera;
+                          opera.bookmarks.enable = lib.mkForce flags.opera;
+                          pinnedChrome.enable = lib.mkForce flags.pinnedChrome;
+                        };
+                      }
+                    ];
+                  }).config;
+              off = with' {
+                opera = false;
+                pinnedChrome = false;
+              };
+              # The two halves are independent: pinned Chrome alone keeps its launchers, its
+              # PUPPETEER path, qwen's page-tools step and agy's servers, and nothing of Opera.
+              chromeOnly = with' {
+                opera = false;
+                pinnedChrome = true;
+              };
+              kinds = s: lib.attrValues s;
+              total = s: lib.length (lib.concatLists (kinds s));
+              # The bookmarks config.json is written only when a setting differs from the plugin's
+              # defaults (none on macos), so it counts toward OFF but cannot be required ON.
+            in
+            assert lib.assertMsg (lib.all (l: l != [ ]) (kinds (removeAttrs on [ "configs" ])))
+              "browser-off-switch: the ON config lacks a browser contribution of some kind, so the check would pass vacuously: ${builtins.toJSON on}";
+            assert lib.assertMsg (
+              total off == 0
+            ) "browser-off-switch: every browser flag off still contributes ${builtins.toJSON off}";
+            assert lib.assertMsg
+              (
+                chromeOnly.agents == [ ]
+                && chromeOnly.configs == [ ]
+                && chromeOnly.extraDependencies == [ "pinned-chrome-layout-check" ]
+                &&
+                  lib.sort lib.lessThan chromeOnly.packages == [
+                    "chrome-devtools-cft-mcp"
+                    "playwright-chrome-mcp"
+                  ]
+                && chromeOnly.sessionVariables == [ "PUPPETEER_EXECUTABLE_PATH" ]
+                && chromeOnly.activation == [ "qwenPageTools" ]
+                && chromeOnly.agyServers != [ ]
+              )
+              "browser-off-switch: pinned Chrome alone should give only its launchers, PUPPETEER path, qwen step and agy servers: ${builtins.toJSON chromeOnly}";
+            pkgs.runCommand "browser-off-switch" { }
+              "echo 'browser off: 0 packages, 0 agents, 0 session variables, 0 activation steps, 0 seeded configs, 0 agy servers, 0 extra dependencies' > $out";
+
           torrent-library-agents =
             let
               user = config.flake.darwinConfigurations.macos;
