@@ -64,6 +64,7 @@ let
   #   house-style  needs this Mac's $HOUSE_STYLE_PYTHON (modules/home/house-style.nix).
   #   totp  guards + skill over the darwin-only `totp` CLI (nix-secrets lego).
   #   apify-harness  gates + runbooks for nix-apify consumer projects (nix-apify lego).
+  #   scrape-harness  gates + runbooks for scrape-harness consumer projects (scrape-harness lego).
   operatorIds =
     lib.optionals isMacosHost [
       "ci-watch@kattakath"
@@ -104,7 +105,9 @@ let
     # apify-harness: from the nix-apify lego's marketplace since lego-flakes P2 T10 (a join; it was
     # enabled per consumer repo as apify-harness@kattakath). The lego ships no module, so the
     # operator-host gate is its switch; ./default.nix registers the marketplace under the same gate.
-    ++ lib.optional isMacosHost "apify-harness@nix-apify";
+    ++ lib.optional isMacosHost "apify-harness@nix-apify"
+    # scrape-harness: from its own lego's marketplace since lego-flakes P2 T10, the same way.
+    ++ lib.optional isMacosHost "scrape-harness@scrape-harness";
 
   # ONE predicate for "this marketplace is a store path", shared by the three
   # places that must agree: the assertion, the settings-shape branch, and the

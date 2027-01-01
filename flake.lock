@@ -587,6 +587,39 @@
         "type": "github"
       }
     },
+    "plugin-lib_2": {
+      "inputs": {
+        "flake-parts": [
+          "scrape-harness",
+          "plugin-lib",
+          "repo-kit",
+          "flake-parts"
+        ],
+        "nixpkgs": [
+          "scrape-harness",
+          "plugin-lib",
+          "repo-kit",
+          "nixpkgs"
+        ],
+        "repo-kit": [
+          "scrape-harness",
+          "repo-kit"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798761173,
+        "narHash": "sha256-cdJpieR886ugUDA9aKzQpTQ80XHB3Ms5ModiJQEmwRU=",
+        "owner": "kattakath",
+        "repo": "plugin-lib",
+        "rev": "aaaf75a2248a1866e44e5a41c8c3ce30950d0773",
+        "type": "github"
+      },
+      "original": {
+        "owner": "kattakath",
+        "repo": "plugin-lib",
+        "type": "github"
+      }
+    },
     "repo-kit": {
       "inputs": {
         "files": "files",
@@ -643,10 +676,44 @@
         "nixos-hardware": "nixos-hardware",
         "nixpkgs": "nixpkgs",
         "repo-kit": "repo-kit",
+        "scrape-harness": "scrape-harness",
         "superpowers": "superpowers",
         "terranix": "terranix",
         "trash-guides": "trash-guides",
         "treefmt-nix": "treefmt-nix"
+      }
+    },
+    "scrape-harness": {
+      "inputs": {
+        "flake-parts": [
+          "flake-parts"
+        ],
+        "nixpkgs": [
+          "nixpkgs"
+        ],
+        "plugin-lib": "plugin-lib_2",
+        "repo-kit": [
+          "repo-kit"
+        ],
+        "treefmt-nix": [
+          "scrape-harness",
+          "repo-kit",
+          "treefmt-nix"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798833009,
+        "narHash": "sha256-EOw7VFWc9bo8Z27gQC9PetJ5j6SH9ZTb/P+0sh6xUwQ=",
+        "owner": "kattakath",
+        "repo": "scrape-harness",
+        "rev": "9644942a9c15311f6ef5d41717dc083ca13c265a",
+        "type": "github"
+      },
+      "original": {
+        "owner": "kattakath",
+        "ref": "stable",
+        "repo": "scrape-harness",
+        "type": "github"
       }
     },
     "superpowers": {

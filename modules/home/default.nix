@@ -51,6 +51,7 @@
   egressPackages,
   secretsPackages,
   apifyPackages,
+  scrapeHarnessPackages,
   # The ABSORBED media-cli capsule (local.mediaCli — the CLIs, the launchd
   # work queue and the Finder Services) — a MODULE, not a flake, since ADR-002
   # wave 5 brought it in-tree as modules/features/media-cli/. Threaded in by
@@ -646,6 +647,11 @@ in
     # so its switch is the operator-host gate every operatorIds entry uses.
     nix-apify = lib.mkIf isMacosHost {
       source = lib.mkDefault "${apifyPackages.${pkgs.stdenv.hostPlatform.system}.marketplace}";
+    };
+
+    # The scrape-harness lego's marketplace (the scrape-harness plugin), the same way and gate.
+    scrape-harness = lib.mkIf isMacosHost {
+      source = lib.mkDefault "${scrapeHarnessPackages.${pkgs.stdenv.hostPlatform.system}.marketplace}";
     };
 
     # This operator's OWN published marketplace, github:kattakath/skills, as a

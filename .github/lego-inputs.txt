@@ -1,3 +1,4 @@
 nix-egress
 nix-secrets
 nix-apify
+scrape-harness

@@ -339,6 +339,15 @@ README: [kattakath/nix-apify](https://github.com/kattakath/nix-apify).
   the operator-host gate.
 - **Checks:** the lego's own CI (the plugin tests, `plugin-lib-parity`).
 
+### The `scrape-harness` lego (joined 2027-01-01) — the approval-gated scraping harness
+
+README: [kattakath/scrape-harness](https://github.com/kattakath/scrape-harness).
+
+- **Seam:** the input `scrape-harness` (`stable`), read only for `packages.<system>.marketplace`, exactly
+  as nix-apify: `scrapeHarnessPackages`, the `scrape-harness` marketplace and `scrape-harness@scrape-harness`,
+  under the operator-host gate.
+- **Checks:** the lego's own CI (the plugin tests, `plugin-lib-parity`, the guard/harness version check).
+
 ## `modules/_lib/` — shared DATA, not modules
 
 The layer exists for its files' shape rather than their count:

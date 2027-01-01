@@ -155,6 +155,8 @@ let
           secretsPackages = inputs.nix-secrets.packages;
           # The nix-apify lego's packages, for its marketplace (home/default.nix).
           apifyPackages = inputs.nix-apify.packages;
+          # The scrape-harness lego's packages, for its marketplace (home/default.nix).
+          scrapeHarnessPackages = inputs.scrape-harness.packages;
           # Same shape, same reason, one wave later: the `media-cli` flake INPUT
           # (consumed as `.homeManagerModules.default`) became the ABSORBED
           # capsule modules/features/media-cli/ in ADR-002 wave 5. A MODULE, so

@@ -205,6 +205,15 @@
     nix-apify.inputs.flake-parts.follows = "flake-parts";
     nix-apify.inputs.repo-kit.follows = "repo-kit";
 
+    # scrape-harness, the approval-gated scraping harness as a lego (lego-flakes Phase 2 T10, a
+    # join): read only for its `packages.marketplace` (the scrape-harness plugin), registered as the
+    # `scrape-harness` marketplace by modules/home/default.nix. Same `stable` and lego-bump wiring as
+    # nix-apify; D4's follows dedupe its repo-kit, nixpkgs and flake-parts onto ours.
+    scrape-harness.url = "github:kattakath/scrape-harness/stable";
+    scrape-harness.inputs.nixpkgs.follows = "nixpkgs";
+    scrape-harness.inputs.flake-parts.follows = "flake-parts";
+    scrape-harness.inputs.repo-kit.follows = "repo-kit";
+
     # repo-kit, the fleet repo shape (ADR-016): read for its pure `lib.dependabot`
     # generator (modules/parts/dependabot.nix). The flakeModule is NOT imported: this
     # repo's other generated files have their own owners. Its own inputs dedupe onto ours.

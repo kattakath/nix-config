@@ -541,6 +541,17 @@ As T8, for three plugins in one swap. opera-pinboards needs opera-bookmarks, so 
     `claude-settings-merger`. NixOS and raspberry stay IDENTICAL.
   - Step 3a for apify-harness: 0 consumer repos. No project settings on the Mac, and no code under either
     GitHub owner, name `apify-harness@kattakath`; the plan itself is the only hit.
+  The scrape-harness half, as executed (2027-01-01), after the transfer:
+  - The input `scrape-harness` is locked at its `stable` (plugin 1.4.13), with follows for nixpkgs,
+    flake-parts and repo-kit. The lock keeps one nixpkgs, one repo-kit and one flake-parts node.
+    Its `plugin-lib` stays a second node: it is a dev input for the lego's own checks, and following
+    nix-apify's copy would couple two legos.
+  - The `lego-inputs.txt` line, the `scrape-harness` marketplace from `packages.marketplace`, and
+    `scrape-harness@scrape-harness`, all under the operator-host gate, exactly as nix-apify.
+  - **G3a must probe a same-name clash** (the coordinator's finding, unproven): the user-scope marketplace
+    `scrape-harness` is this store path, and a consumer project's rendered settings declare the SAME name
+    with a github source at ref `stable`. In a fresh session with a consumer project open, record which
+    source the plugin loads from. nix-apify has the same shape, so probe it first.
 - [ ] **Step 3a, the consumer-side swap:** the ids are enabled in consumer repos' `.claude/settings.json`,
   not in nix-config. NH lists every repo on the Mac whose project settings name `scrape-harness@kattakath`
   or `apify-harness@kattakath` (a local `grep`, printed in the session only, never written to a file). In
