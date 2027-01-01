@@ -397,6 +397,19 @@ Same shape as T3. **Runner:** NH, after T3 lands.
 Allow list: as Phase 1, plus the new shims and their admission cases, and each new lego's
 `docs/provenance.md`. Before each entry: the fleet-wide census (Phase 1 T4 Step 2).
 
+As executed (2027-01-01), the first entry: `ismailkattakath/scrape-harness` (kind `path`).
+- **First census:** 14 hits across 3 other repos, routed by the coordinator and fixed there:
+  - scrape-harness: 11 live lines;
+  - nix-apify: NA-0001 gets its one pointer line;
+  - repo-kit: one provenance comment.
+- **Allowed:** `CHANGELOG.md` (history) and `docs/decisions/NA-0001-producing-actors.md`.
+- **Re-run:** `residue-gate --phase phase-2` reads 0 across 19 repos.
+- **Still owed:** the T3a and T4 rows (`local.torrentStack`, `local.opera`,
+  `local.pinnedChrome`) did not land with their changes, because this file did not exist yet. They follow as
+  their own commit, after a census. The `local.opera` entry must not match `local.operatorHost`.
+  They land while the shims are live, as Phase 1's `local.wgEgress` did. The shim files and their admission
+  cases stay on the allow list until the shim removal (2027-01-31).
+
 ## Task 6: nix-torrent lift (move step 3)
 
 **Files:**

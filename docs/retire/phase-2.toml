@@ -1,0 +1,20 @@
+# Phase 2 (lego-flakes, Wave 2: torrent, browser, and the scrape-harness and nix-apify joins).
+# Schema: README.md here. Plan: docs/superpowers/plans/2026-12-31-lego-flakes-phase2-plan.md,
+# Task 5. Each entry lands with the change that makes it true, after a fleet-wide census.
+
+# T10 Step 0 (G1c, D11): scrape-harness moved to the org on 2027-01-01. GitHub redirects the old
+# URL, but nothing live may name it. `path` is the only fitting kind (README.md's list).
+[[retired]]
+identifier = "ismailkattakath/scrape-harness"
+kind = "path"
+replacement = "kattakath/scrape-harness"
+phase = "phase-2"
+
+[allow]
+paths = [
+  "docs/superpowers/**",
+  # History: a changelog's past entries name the repo as it was.
+  "CHANGELOG.md",
+  # nix-apify's dated decision record keeps one "moved to kattakath/scrape-harness" pointer line.
+  "docs/decisions/NA-0001-producing-actors.md",
+]
