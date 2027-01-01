@@ -1,5 +1,5 @@
 # `opera-cdp`: Opera's CDP port, OPEN ONLY WHILE SOMETHING NEEDS IT (operator decision
-# 2026-12-09, replacing always-on). Wired by modules/features/browser/opera.nix
+# 2026-12-09, replacing always-on). Wired by the opera.nix module
 # (programs.browser.opera.remoteDebugging), which states the threat model.
 #
 # Why on demand: Chromium M149 dropped the --enable-unsafe-extension-debugging gate on

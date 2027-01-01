@@ -1,4 +1,4 @@
-// opera-pinboard-check: the canary for the Pinboard User CSS (modules/features/browser/opera.nix); it changes no pin or board.
+// opera-pinboard-check: the canary for the Pinboard User CSS (the opera.nix module); it changes no pin or board.
 // usage: opera-pinboard-check [--help] [--list [--states]] [--preview CANDIDATE.css [--shot DIR]] [--dump]
 //        (the wrapper runs this under `opera-cdp exec`, with the rendered sheet as argv[2]; --help opens nothing)
 // `--list` checks the boards overview instead: grid, then list view and a no-match search (--states dumps them), and
@@ -151,7 +151,7 @@ const DELETE_TRACE = process.env.PB_TRACE === "1"; // PB_TRACE=1 also prints the
 const BOARD_SCOPE = ["main.default-layout", ":has(.MuiCardMedia-root)"]; // where Share, Add tabs and the card menu may hide
 // One source for every hook (hygiene NH-C-fact-twice, 2026-12-22): the icon paths the sheet hides (Share, Add tabs)
 // are read from the sheet itself, and the floating buttons (Back, then Layout) from OPERA_PINBOARDS_THUMB_HIDE, which
-// the wrapper exports from modules/features/browser/opera.nix.
+// the wrapper exports from the opera.nix module.
 const HIDDEN_HOOKS = Object.fromEntries([...new Set([...css.matchAll(/path\[d\^="([^"]+)"\]/g)].map((m) => m[0]))]
   .map((hook) => [`icon ${hook.slice(9, 17)}`, hook]).concat([["card menu", ".pinboard-menu-btn"]]));
 const FAB_SELECTORS = (process.env.OPERA_PINBOARDS_THUMB_HIDE ?? "").split(/,\s*/).filter(Boolean);
