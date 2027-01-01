@@ -466,13 +466,18 @@ Each lego phase also: switches nix-config's reads of that plugin at the skills p
   `docs/superpowers/plans/2026-12-31-lego-flakes-phase1-plan.md`).
   Gate: Mac byte-identical (`proxy`); `torrent-leak-proof` clean; `credential-guard-parity` replaced by an
   in-repo check; residue gate and census clean; stub adapter evaluates.
-- **Phase 2 — Wave 2: `nix-torrent`, `nix-browser`, and the two joins.**
+- **Phase 2 — Wave 2: `nix-torrent`, `nix-browser`, and the two joins.** **Amended 2026-12-31 (Phase 2
+  plan, D1):** the whole wave is one plan with 4 lanes, the shape Phase 1 executed, not one plan per lego
+  (`docs/superpowers/plans/2026-12-31-lego-flakes-phase2-plan.md`).
   - nix-torrent absorbs `modules/home/torrent-stack.nix`, `torrent-ops.nix`, `packages/torrent-*`, the
     policy renderer and its tests, and the torrent-ops plugin. Rename the id (O6). Call the reusable
     `lego-dispatch` workflow and add `nix-torrent` to `.github/lego-inputs.txt` (the receiver shipped in Phase 1, §5.5). Its `secret exec PING_KEY=…` call (a nix-secrets CLI) becomes a
     `services.torrent.server.pingKeyFile` option (R3), so nix-torrent never depends on nix-secrets.
     **Weakest assumption** (for the Phase 2 plan): that keychain-secrets or nix-config can produce that
     key as a runtime file on the Mac; today it comes from Keychain through `secret exec`.
+    **Amended 2026-12-31 by the Phase 2 plan (D2):** the mechanism is not fixed here. The plan's T1
+    probe picks it before the torrent lift: a wrapper option that keeps the key in Keychain, or this
+    runtime file.
   - nix-browser absorbs opera-bookmarks, opera-pinboards and page-tools with their Nix side
     (`packages/opera-*`, `modules/home/opera*.nix`, `modules/home/pinned-chrome.nix`,
     `modules/_lib/chrome-devtools-mcp.nix`).
@@ -523,7 +528,9 @@ something a Nix module provides; a stock nixpkgs binary that nix-config merely i
 | the other 26 | none | **skills** (stay) | — |
 
 **Fleet repos:**
-- **Gain plugins:** scrape-harness, nix-apify.
+- **Gain plugins:** scrape-harness, nix-apify. **Amended 2026-12-31 (Phase 2 plan, D11):** scrape-harness
+  transfers to the `kattakath` org before its join (gate G1c). The reason: the lego-bump scope check and
+  the org CI-bot secret only cover `kattakath`-owned repos.
 - **Unchanged consumers:** agentic-jobseek, agentic-ledger, agentic-nomad, apify-structured-data,
   free-rag.
 - **No plugin:** .github (gains the reusables), repo-kit, design-system, jsonresume-connect, userscripts.
@@ -536,7 +543,9 @@ something a Nix module provides; a stock nixpkgs binary that nix-config merely i
   skills pin.
 - Lookups of `<plugin>@kattakath` in `installed_plugins.json`: `packages/opera-bookmarks.nix` and
   `packages/torrent-ops.nix` are rewired at their rename. `plugin-script-shims.nix` (project-sessions)
-  stays.
+  stays. **Amended 2026-12-31 (Phase 2 plan, D7):** `packages/opera-pinboards.nix` has the same lookup.
+  All three stop reading `installed_plugins.json`. Each reads the plugin from its lego's `marketplace`
+  store path instead, so the CLI and the plugin come from one rev.
 - Cross-plugin needs across marketplaces: opera-pinboards needs opera-bookmarks (same lego);
   brag-dossier (skills) needs house-style (nix-house-style), a cross-marketplace dependency that the
   Phase 5 plan declares; beancount reads plaid-pfc's data by plugin name
