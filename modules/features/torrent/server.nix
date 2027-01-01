@@ -2,8 +2,8 @@
 # Prowlarr, both on 127.0.0.1, both egressing through the wg-egress `torrent` lane.
 #
 # EGRESS (ADR-023, docs/wireproxy-bind-adr.md § UDP reopen). Both share the roster's
-# `torrent` consumer, a sing-box `socks5-udp` listener; the port is read from the roster
-# (osConfig.services.egress.server), never repeated here.
+# `torrent` consumer, a sing-box `socks5-udp` listener. Its port and kind arrive in `lane`, which
+# glue fills from the host's egress roster, so this module never names the egress lego (W1).
 #   * qbittorrent-nox: the proxy lives in the app's own ini (~/.config/qBittorrent, the
 #     profile the GUI used), which the app rewrites, so Nix cannot own it. fleet-doctor
 #     § E15 (torrent-stack-check) watches it, with the Web UI's loopback bind.
@@ -57,7 +57,6 @@
   config,
   lib,
   pkgs,
-  osConfig ? { },
   # The pinned TRaSH guides (flake input `trash-guides`, flake = false): Recyclarr reads this
   # store path and never clones. Threaded in by modules/parts/compose.nix.
   trash-guides ? null,
@@ -66,13 +65,8 @@
 let
   cfg = config.services.torrent.server;
   home = config.home.homeDirectory;
-  roster = osConfig.services.egress.server or null;
-  lanePort =
-    if roster != null && roster.enable && roster.consumers ? torrent then
-      roster.consumers.torrent.listener.port
-    else
-      null;
-  laneKind = if lanePort != null then roster.consumers.torrent.listener.kind else null;
+  lanePort = if cfg.lane != null then cfg.lane.port else null;
+  laneKind = if cfg.lane != null then cfg.lane.kind else null;
   proxyUrl = "socks5://127.0.0.1:${toString lanePort}";
   dataDir = "${home}/${cfg.prowlarrDataDir}";
   logDir = "${home}/Library/Logs";
@@ -462,9 +456,23 @@ in
       type = lib.types.str;
       description = "The Keychain item NAME (a handle, never the value) `secret exec` binds as PING_KEY for the policy agent's heartbeat. Glue sets it; a capsule cannot read modules/_lib.";
     };
-    pluginDir = lib.mkOption {
-      type = lib.types.str;
-      description = "The torrent-ops plugin tree the CLI wrapper runs and the seeded config is validated against (a store path). Glue sets it; after the nix-torrent lift it is that lego's marketplace.";
+    lane = lib.mkOption {
+      type = lib.types.nullOr (
+        lib.types.submodule {
+          options = {
+            port = lib.mkOption {
+              type = lib.types.port;
+              description = "The lane listener's loopback port.";
+            };
+            kind = lib.mkOption {
+              type = lib.types.str;
+              description = "The listener kind, which the lane-kind assertion below pins.";
+            };
+          };
+        }
+      );
+      default = null;
+      description = "The egress `torrent` consumer's loopback listener. Glue passes it from the host's roster; null means no lane, which the enable assertion refuses.";
     };
     webuiPort = lib.mkOption {
       readOnly = true;
@@ -482,7 +490,7 @@ in
       readOnly = true;
       type = lib.types.nullOr lib.types.port;
       default = lanePort;
-      description = "The wg-egress torrent consumer's loopback port, from the roster (one source).";
+      description = "The wg-egress torrent consumer's loopback port, from `lane` (one source: the roster, via glue).";
     };
     prowlarrDataDir = lib.mkOption {
       readOnly = true;
@@ -587,17 +595,11 @@ in
           message = "services.torrent.server: qbit-manage is ${pkgs.qbit-manage.version}, not the 5.0.0 that torrent-leak-proof measured. Re-run torrent-leak-proof over a torrent-policy-run before changing this assertion (modules/features/torrent/server.nix).";
         }
         {
-          assertion = lanePort == null || roster.consumers.torrent.listener.kind == "socks5-udp";
+          assertion = lanePort == null || laneKind == "socks5-udp";
           message = "services.torrent.server: the torrent lane must be socks5-udp, or DHT and UDP trackers leave outside it (ADR-023 § UDP reopen).";
         }
-        {
-          # The proxy confinement is what keeps a down lane "refused at 127.0.0.1, never
-          # direct" (§ EGRESS); the roster advertises the modes its platform offers.
-          assertion = roster == null || lib.elem "proxy" roster.offers.confinement;
-          message = "services.torrent.server: the egress roster offers no `proxy` confinement on this host (it offers ${
-            lib.concatStringsSep ", " (if roster == null then [ ] else roster.offers.confinement)
-          }), so nothing keeps qBittorrent and Prowlarr off the direct route. Keep the lane on a host whose egress offers proxy.";
-        }
+        # The roster's `proxy` confinement assertion lives in glue (modules/home/torrent.nix):
+        # it reads the roster, which this module never names.
       ];
 
       # torrent-leak-proof and torrent-stack-check are on PATH so fleet-doctor and the torrent-ops

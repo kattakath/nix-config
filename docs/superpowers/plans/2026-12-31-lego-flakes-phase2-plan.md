@@ -248,6 +248,18 @@ All in nix-config. **Runner:** NH, two commits, each compared against `.baseline
   `osConfig.services.egress` (W1). The `confinement` assertion stays in glue (Phase 1 T5b).
 - The ping-key binding stays as it is until T6 applies G1b's choice.
 
+As executed (2027-01-01), one commit:
+- **New options:** `services.torrent.client.{enable,pluginDir}` in `client.nix` (`hosts/macos.nix` sets
+  `client.enable`). `torrent-ops@kattakath` moved under the client switch.
+- **Lane:** `server.nix` lost its `osConfig` read and takes `services.torrent.server.lane` (`{ port; kind; }` or
+  null). Glue (`modules/home/torrent.nix`) fills `lane` from the roster and holds the `proxy`
+  confinement assertion. The socks5-udp assertion stays in the capsule, so the floor count is unchanged.
+- **Check:** `torrent-off-switch` now also asserts the client alone gives only the CLI, its config and the
+  plugin. It failed first with `plugins: []` while the plugin still sat under the server switch.
+- **Compare:** against `p2-t3b-start`, ACCEPTED: every output derivation-identical.
+- **Not aliased:** `pluginDir` has no alias from its old spot. It existed two days, only glue set it, and
+  the whole-tree shim would map `local.torrentStack.pluginDir` to a `server.pluginDir` that no longer exists.
+
 - [ ] **Step 1:** `nix eval` that `services ? torrent` is false on nix-darwin, NixOS and the HM submodule.
 - [ ] **Step 2a, the `pluginDir` commit first (stated diff):** add `local.torrentStack.pluginDir` under the
   current option tree (the Step 2 shim carries it to `services.torrent.client.pluginDir` with T3b's split) and

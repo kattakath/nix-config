@@ -1,6 +1,6 @@
 # The torrent-ops plugin's Nix side: its CLI on PATH and a seeded ~/.config/torrent-ops/config.json.
 #
-# The CLI, guard hook and skills are the `torrent-ops` plugin at `services.torrent.server.pluginDir`
+# The CLI, guard hook and skills are the `torrent-ops` plugin at `services.torrent.client.pluginDir`
 # (set by glue, modules/home/torrent.nix). This module only holds what nix-config knows and the plugin
 # cannot: the loopback URLs from `services.torrent.server`'s port options, the ini and Prowlarr
 # config.xml paths, and the policy file's operator-side symlink. Everything else stays at the
@@ -24,9 +24,12 @@
   ...
 }:
 let
+  # The client reads the server role's read-only ports and paths (the stack it talks to); its
+  # own switch and plugin tree are `services.torrent.client`.
   ts = config.services.torrent.server;
+  cc = config.services.torrent.client;
   lib' = ts.library;
-  inherit (ts) pluginDir;
+  inherit (cc) pluginDir;
   schemaFile = "${pluginDir}/config.schema.json";
 
   # A leading ~/ is expanded by the plugin, so no home path is baked into the store.
@@ -67,7 +70,15 @@ let
       '';
 in
 {
-  config = lib.mkIf (ts.enable && pkgs.stdenv.hostPlatform.isDarwin) {
+  options.services.torrent.client = {
+    enable = lib.mkEnableOption "the torrent-ops CLI on PATH and its schema-seeded config.json";
+    pluginDir = lib.mkOption {
+      type = lib.types.str;
+      description = "The torrent-ops plugin tree the CLI wrapper runs and the seeded config is validated against (a store path). Glue sets it; after the nix-torrent lift it is that lego's marketplace.";
+    };
+  };
+
+  config = lib.mkIf (cc.enable && pkgs.stdenv.hostPlatform.isDarwin) {
     home.packages = [ (pkgs.callPackage ./packages/torrent-ops.nix { src = pluginDir; }) ];
     xdg.configFile."torrent-ops/config.json".source = configJson;
   };

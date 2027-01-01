@@ -1114,8 +1114,8 @@ in
           # scratch dirs: absent config seeds the required keys (0600), a config with another
           # ProxyType is refused (78) naming the key and printing no key material. The
           # library roots must lie outside savePath, and library.enable=false removes the agents.
-          # The torrent capsule's off switch (lego-flakes P2 T3 Step 4): with
-          # services.torrent.server.enable off, the capsule contributes no agent, no package, no
+          # The torrent capsule's off switches (lego-flakes P2 T3 Step 4, split in T3b): with both
+          # services.torrent.{server,client}.enable off, the capsule contributes no agent, no package, no
           # plugin registration and no seeded config. The ON config must have all four, so the
           # check cannot pass vacuously.
           torrent-off-switch =
@@ -1153,20 +1153,44 @@ in
                   );
                 };
               on = pick user.config;
-              off =
+              with' =
+                roles:
                 pick
                   (user.extendModules {
                     modules = [
-                      { home-manager.users.${loginName}.services.torrent.server.enable = lib.mkForce false; }
+                      {
+                        home-manager.users.${loginName}.services.torrent = lib.mapAttrs (_: v: {
+                          enable = lib.mkForce v;
+                        }) roles;
+                      }
                     ];
                   }).config;
+              off = with' {
+                server = false;
+                client = false;
+              };
+              # The roles are independent (T3b): the client alone keeps the CLI, its seeded config
+              # and the plugin, and runs no agent.
+              clientOnly = with' {
+                server = false;
+                client = true;
+              };
               nonEmpty = s: s.agents != [ ] && s.packages != [ ] && s.plugins != [ ] && s.configs != [ ];
               total = s: lib.length (s.agents ++ s.packages ++ s.plugins ++ s.configs);
             in
             assert lib.assertMsg (nonEmpty on)
               "torrent-off-switch: the ON config lacks a torrent contribution, so the check would pass vacuously: ${builtins.toJSON on}";
-            assert lib.assertMsg (total off == 0)
-              "torrent-off-switch: services.torrent.server.enable = false still contributes ${builtins.toJSON off}";
+            assert lib.assertMsg (
+              total off == 0
+            ) "torrent-off-switch: both torrent roles off still contribute ${builtins.toJSON off}";
+            assert lib.assertMsg
+              (
+                clientOnly.agents == [ ]
+                && clientOnly.packages == [ "torrent-ops" ]
+                && clientOnly.plugins == [ "torrent-ops@kattakath" ]
+                && clientOnly.configs == [ "torrent-ops/config.json" ]
+              )
+              "torrent-off-switch: the client role alone should give only the CLI, its config and the plugin: ${builtins.toJSON clientOnly}";
             pkgs.runCommand "torrent-off-switch" { }
               "echo 'torrent off: 0 agents, 0 packages, 0 plugin registrations, 0 seeded configs' > $out";
 

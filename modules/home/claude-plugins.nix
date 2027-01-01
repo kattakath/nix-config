@@ -89,9 +89,9 @@ let
     ]
     # torrent-ops (operator decision 2026-12-30): its CLI runs on TORRENT_OPS_NODE via the PATH
     # wrapper (modules/features/torrent/packages/torrent-ops.nix); settings seeded by
-    # modules/features/torrent/client.nix. Under the torrent capsule's switch, in the same list
-    # position (checks.<system>.torrent-off-switch).
-    ++ lib.optional (isMacosHost && config.services.torrent.server.enable) "torrent-ops@kattakath"
+    # modules/features/torrent/client.nix. Under the torrent capsule's client switch, in the same
+    # list position (checks.<system>.torrent-off-switch).
+    ++ lib.optional (isMacosHost && config.services.torrent.client.enable) "torrent-ops@kattakath"
     # mail-cloak (operator decision 2026-12-09): the human-approval PreToolUse gate for the mail
     # CLIs on PATH. From the nix-egress lego's marketplace since lego-flakes P1 T8, under the
     # lego's client switch; ./default.nix registers that marketplace under the same switch.

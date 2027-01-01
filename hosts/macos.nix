@@ -415,6 +415,8 @@ in
     services.torrent.server.enable = true;
     # Library automation (2026-12-31): Radarr 7878, Sonarr 8989, Jackett 9117 on the same lane.
     services.torrent.server.library.enable = true;
+    # The torrent-ops CLI on PATH, its seeded config and its plugin (the capsule's client role).
+    services.torrent.client.enable = true;
 
     # Click a link -> run a script (2026-12-30, operator's targets): magnet + .torrent ->
     # qbittorrent-nox, mailto -> Gmail web compose, tel/sms -> the Android phone. FaceTime
