@@ -62,7 +62,7 @@ jobs:
     concurrency:
       group: lego-bump-${{ needs.validate.outputs.input }}
       cancel-in-progress: false
-    uses: kattakath/.github/.github/workflows/update-flake-lock.yml@5c5b7368944b39c33eca0ef16773f1cb453f3927 # v1.5.0
+    uses: kattakath/.github/.github/workflows/update-flake-lock.yml@babb91de1264dbeb47906db67f8fc7879632645c # v1.6.0
     with:
       client-id: ${{ vars.CI_BOT_CLIENT_ID }}
       inputs-include: ${{ needs.validate.outputs.input }}

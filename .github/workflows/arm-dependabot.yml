@@ -61,7 +61,7 @@ jobs:
   # bumps a non-fleet `uses:` ref or flake input is refused and waits for a human merge
   # (operator decision 2026-12-29), and it fails closed on an empty App key.
   arm:
-    uses: kattakath/.github/.github/workflows/arm-dependabot.yml@fbaf1a31c8d211f089fbc100c9447403f82e8098 # v1.4.3
+    uses: kattakath/.github/.github/workflows/arm-dependabot.yml@babb91de1264dbeb47906db67f8fc7879632645c # v1.6.0
     with:
       client-id: ${{ vars.CI_BOT_CLIENT_ID }}
     secrets:

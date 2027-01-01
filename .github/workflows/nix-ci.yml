@@ -301,7 +301,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: ismailkattakath/repo-kit/actions/no-ai-trailer@fd47d3925f5d3d8bfd0d8291c369d5cb7c9addc7 # v1.3.0
+      - uses: ismailkattakath/repo-kit/actions/no-ai-trailer@c8cb4017cec35dcb4fd65fa7afb34d36e27e709a # v1.5.0
 
   # LIGHT, on a `lego-bump-*` PR only (lego-bump.yml, lego-flakes D2): the bump may change
   # flake.lock only, and in it only the node of the input the branch names, which must be a
@@ -346,7 +346,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
-      - uses: kattakath/.github/actions/gate@7a1872e4b244b0b47fbe032c89cdef7536e5d203 # v1.4.2
+      - uses: kattakath/.github/actions/gate@babb91de1264dbeb47906db67f8fc7879632645c # v1.6.0
         with:
           needs: ${{ toJSON(needs) }}
           # A deliberate SECOND copy of the heavy `if:`. If the copies drift, gate
