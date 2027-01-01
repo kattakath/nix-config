@@ -1,5 +1,5 @@
 # `torrent-policy-render` and `torrent-policy-run` — the torrent stack's qbit_manage policy job
-# (torrent-ops design, rev 4). One Python file holds both (packages/torrent-policy-render.py:
+# (torrent-ops design, rev 4). One Python file holds both (./torrent-policy-render.py:
 # the policy schema, the exit codes and the config it renders); this wrapper bakes in the Web UI
 # port, the expected save path, the log file, the qbit_manage binary and the policy path, so a caller runs plain
 # `torrent-policy-run [--dry-run]` (the agent and the plugin's `policy dry-run` both do).

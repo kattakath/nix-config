@@ -7,7 +7,7 @@
 #     torrent-library-setup.py's docstring. Every port and path is baked in from
 #     local.torrentStack's read-only options and the roster; $HOME is expanded at run time,
 #     never a literal home path in the store.
-#   * torrent-library-sync: `recyclarr sync` over the config modules/home/torrent-stack.nix
+#   * torrent-library-sync: `recyclarr sync` over the config ../server.nix
 #     renders (quality profile, sizes, the TRaSH custom formats), reading a PINNED copy of the
 #     TRaSH guides (settings.yml's resource provider) so it never clones. The API keys are not
 #     in that YAML: it says `!env_var`, and this wrapper reads each key from its app's

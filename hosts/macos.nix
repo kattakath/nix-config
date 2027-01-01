@@ -411,7 +411,7 @@ in
 
     # Headless torrenting (2026-12-30): qbittorrent-nox (Web UI/API on 127.0.0.1:8080) and
     # Prowlarr (127.0.0.1:9696), both through the wg-egress torrent lane. Prowlarr's indexers
-    # and download client are app state in its database (modules/home/torrent-stack.nix).
+    # and download client are app state in its database (modules/features/torrent/server.nix).
     local.torrentStack.enable = true;
     # Library automation (2026-12-31): Radarr 7878, Sonarr 8989, Jackett 9117 on the same lane.
     local.torrentStack.library.enable = true;

@@ -254,6 +254,14 @@ All in nix-config. **Runner:** NH, two commits, each compared against `.baseline
   embed it, named before the compare. Land it, then take the baseline `.baseline/p2-t3-start`.
   As executed: against `.baseline/p2-t3-pre2a-v2`, exactly `darwin:macos` and
   `checks:aarch64-darwin:torrent-ops-on-path` moved; NixOS and raspberry stayed IDENTICAL.
+  As executed, the move (its own commit, before the rename): `modules/features/torrent/{server,client}.nix`
+  and `packages/` (13 files), registered through the RAW seam and imported at the two files' old place
+  in `modules/home/default.nix`. New glue file `modules/home/torrent.nix` sets `pluginDir` and a new
+  `pingKeyItem` option (the capsule may not read `modules/_lib`). Against `p2-t3-start`, only
+  `capsule-registry` moved, on both systems; hosts and flake-show stayed IDENTICAL. Two path
+  comments wait for the rename commit, because their bytes are inputs: `url-router.nix`'s comment
+  sits inside the `url-router-magnet` script, and fleet-doctor `SKILL.md` is read by the
+  torrent-stack-check test.
 - [ ] **Step 2:** the shim check (FAIL → PASS). **Stated diff:** that check's rows.
 - [ ] **Step 3:** the grep exit, `git add -A`, compare against `p2-t3-start`. Expected: IDENTICAL `hosts.tsv`.
 - [ ] **Step 3a (T3b), the D4 measurement:** on a scratch branch, write the server role as a nix-darwin

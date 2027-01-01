@@ -83,7 +83,7 @@ let
       "opera-pinboards@kattakath"
       "disk-cleanup@kattakath"
       # Operator decision 2026-12-30: its CLI runs on TORRENT_OPS_NODE via the PATH wrapper
-      # (packages/torrent-ops.nix); settings seeded by ./torrent-ops.nix.
+      # (modules/features/torrent/packages/torrent-ops.nix); settings seeded by modules/features/torrent/client.nix.
       "torrent-ops@kattakath"
       # NOT kattakath-workspace: operator decision 2026-12-23 (reversing the same day's
       # local-copy choice) runs it from claude.ai's @synced copy, accepting that a guard fix

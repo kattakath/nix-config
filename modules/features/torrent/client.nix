@@ -1,12 +1,12 @@
 # The torrent-ops plugin's Nix side: its CLI on PATH and a seeded ~/.config/torrent-ops/config.json.
 #
-# The CLI, guard hook and skills are the kattakath/skills `torrent-ops` plugin, enabled in
-# ./claude-plugins.nix (operatorIds). This module only holds what nix-config knows and the plugin
+# The CLI, guard hook and skills are the `torrent-ops` plugin at `local.torrentStack.pluginDir`
+# (set by glue, modules/home/torrent.nix). This module only holds what nix-config knows and the plugin
 # cannot: the loopback URLs from `local.torrentStack`'s port options, the ini and Prowlarr
 # config.xml paths, and the policy file's operator-side symlink. Everything else stays at the
 # schema default (output.maxRows included), so the plugin can still change a default for this Mac.
 #
-# Seeding follows ./opera-bookmarks.nix: `xdg.configFile` links a store file, rewritten at every
+# Seeding follows modules/home/opera-bookmarks.nix: `xdg.configFile` links a store file, rewritten at every
 # activation, so the file always equals what the options say and an operator edit does not
 # survive; operator overrides go in the plugin's x-env variables. The file is validated against
 # the pinned plugin's config.schema.json at build time (check-jsonschema, the validator
@@ -21,7 +21,6 @@
   config,
   lib,
   pkgs,
-  kattakath-skills,
   ...
 }:
 let
@@ -34,7 +33,7 @@ let
   seed = {
     qbittorrent = {
       url = "http://127.0.0.1:${toString ts.webuiPort}";
-      # Same file torrent-stack-check reads (packages/torrent-stack-check.nix).
+      # Same file torrent-stack-check reads (./packages/torrent-stack-check.nix).
       ini = "~/.config/qBittorrent/qBittorrent.ini";
     };
     prowlarr = {
@@ -68,13 +67,8 @@ let
       '';
 in
 {
-  # Glue: the plugin tree comes from the skills pin until the nix-torrent lift (lego-flakes
-  # Phase 2 T6) points it at that lego's marketplace.
-  config = lib.mkMerge [
-    { local.torrentStack.pluginDir = lib.mkDefault "${kattakath-skills}/plugins/torrent-ops"; }
-    (lib.mkIf (ts.enable && pkgs.stdenv.hostPlatform.isDarwin) {
-      home.packages = [ (pkgs.callPackage ../../packages/torrent-ops.nix { src = pluginDir; }) ];
-      xdg.configFile."torrent-ops/config.json".source = configJson;
-    })
-  ];
+  config = lib.mkIf (ts.enable && pkgs.stdenv.hostPlatform.isDarwin) {
+    home.packages = [ (pkgs.callPackage ./packages/torrent-ops.nix { src = pluginDir; }) ];
+    xdg.configFile."torrent-ops/config.json".source = configJson;
+  };
 }

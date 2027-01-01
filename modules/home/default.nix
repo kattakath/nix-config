@@ -55,6 +55,10 @@
   # wave 5 brought it in-tree as modules/features/media-cli/. Threaded in by
   # modules/parts/compose.nix.
   mediaCliModule,
+  # The torrent capsule's two roles (modules/features/torrent/, lego-flakes Phase 2) — MODULES.
+  # Threaded in by modules/parts/compose.nix.
+  torrentServerModule,
+  torrentClientModule,
   # Raw resume.json URL (single-sourced in modules/parts/identity.nix as jsonResumeUrl; null to
   # disable) — baked into the jsonresume package below as its default --url.
   jsonResumeUrl,
@@ -314,8 +318,9 @@ in
     # agent that left its launchd domain and the system tier does not (see either header).
     ./metube.nix # local.meTube — MeTube on 127.0.0.1 (local.meTube.port) for the Chrome extension
     ./yt-dlp-web-ui.nix # local.ytDlpWebUi — yt-dlp-web-ui on 127.0.0.1 (local.ytDlpWebUi.port)
-    ./torrent-stack.nix # local.torrentStack — qbittorrent-nox + Prowlarr on 127.0.0.1, behind the wg-egress torrent lane
-    ./torrent-ops.nix # the torrent-ops plugin's PATH wrapper and schema-seeded config.json (from local.torrentStack)
+    torrentServerModule # the torrent capsule's server.nix: local.torrentStack — qbittorrent-nox + Prowlarr on 127.0.0.1, behind the egress torrent lane
+    torrentClientModule # the torrent capsule's client.nix: the torrent-ops PATH wrapper and schema-seeded config.json
+    ./torrent.nix # glue for the torrent capsule: the plugin tree and the ping key's Keychain handle
     ./url-router.nix # local.urlRouter — scheme/file -> handler map (magnet, .torrent, mailto, tel, sms) via a Nix-built .app + duti
     # The two inbox Trash sweeps; their Labels are pinned to the live ones (BTM toggle
     # state is keyed to the Label). macos-gated internally, on osConfig.
@@ -731,7 +736,7 @@ in
   };
 
   # qBittorrent runs headless since 2026-12-30 (operator decision): qbittorrent-nox in
-  # ./torrent-stack.nix, on the same profile the GUI app used. The GUI bundle is no longer
+  # modules/features/torrent/server.nix, on the same profile the GUI app used. The GUI bundle is no longer
   # planted: both builds share one single-instance lock, so a GUI launch would only hand
   # its arguments to the daemon.
 

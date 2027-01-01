@@ -1188,7 +1188,7 @@ in
 
           # ---- torrent-ops-on-path: the plugin's CLI is on the USER PATH, not only in sessions ----
           #
-          # Same contract as opera-bookmarks-on-path (packages/torrent-ops.nix says why): the
+          # Same contract as opera-bookmarks-on-path (modules/features/torrent/packages/torrent-ops.nix says why): the
           # wrapper is in macos's home.packages (eval), it runs the pinned plugin on the Nix Node
           # (`--help` prints the usage and exits 0; the build sandbox has no `node` on PATH, so
           # that only works because the wrapper sets TORRENT_OPS_NODE), and with no launcher
@@ -1198,13 +1198,15 @@ in
               hm = config.flake.darwinConfigurations.macos.config.home-manager.users.${loginName};
               wrappers = builtins.filter (p: (p.name or "") == "torrent-ops") hm.home.packages;
               wrapper = builtins.head wrappers;
-              pinned = pkgs.callPackage ../../packages/torrent-ops.nix {
+              pinned = pkgs.callPackage ../features/torrent/packages/torrent-ops.nix {
                 src = "${inputs.kattakath-skills}/plugins/torrent-ops";
               };
-              absent = pkgs.callPackage ../../packages/torrent-ops.nix { src = "/nonexistent-torrent-ops"; };
+              absent = pkgs.callPackage ../features/torrent/packages/torrent-ops.nix {
+                src = "/nonexistent-torrent-ops";
+              };
             in
             assert lib.assertMsg (wrappers != [ ])
-              "torrent-ops is not in macos's home.packages: shells lose the CLI (see packages/torrent-ops.nix).";
+              "torrent-ops is not in macos's home.packages: shells lose the CLI (see modules/features/torrent/packages/torrent-ops.nix).";
             pkgs.runCommand "torrent-ops-on-path" { } ''
               export HOME="$TMPDIR"
               ${pinned}/bin/torrent-ops --help | grep -q '^usage: torrent-ops <verb>' \
@@ -1217,7 +1219,7 @@ in
 
           # ---- torrent-ops-schema-parity: the seeded config.json only holds real schema leaves ----
           #
-          # modules/home/torrent-ops.nix seeds ~/.config/torrent-ops/config.json with what
+          # modules/features/torrent/client.nix seeds ~/.config/torrent-ops/config.json with what
           # nix-config knows. Every seeded key must be a leaf of the pinned plugin's
           # config.schema.json (a renamed or removed leaf turns this RED at the pin bump, not in
           # the operator's shell), nothing else may be in the file, the URLs and paths must
@@ -2146,7 +2148,7 @@ in
           torrent-stack-check =
             pkgs.runCommand "torrent-stack-check" { nativeBuildInputs = [ pkgs.python3 ]; }
               ''
-                python3 -I ${../../packages/torrent-stack-check-test.py} ${../../packages/torrent-stack-check.py} ${../../.claude/skills/fleet-doctor/SKILL.md} > "$out" || { cat "$out"; exit 1; }
+                python3 -I ${../features/torrent/packages/torrent-stack-check-test.py} ${../features/torrent/packages/torrent-stack-check.py} ${../../.claude/skills/fleet-doctor/SKILL.md} > "$out" || { cat "$out"; exit 1; }
                 cat "$out"
               '';
 
@@ -2157,7 +2159,7 @@ in
           torrent-library-setup =
             pkgs.runCommand "torrent-library-setup" { nativeBuildInputs = [ pkgs.python3 ]; }
               ''
-                python3 -I ${../../packages/torrent-library-setup-test.py} ${../../packages/torrent-library-setup.py} ${../../packages/torrent-stack-check.py} > "$out" || { cat "$out"; exit 1; }
+                python3 -I ${../features/torrent/packages/torrent-library-setup-test.py} ${../features/torrent/packages/torrent-library-setup.py} ${../features/torrent/packages/torrent-stack-check.py} > "$out" || { cat "$out"; exit 1; }
                 cat "$out"
               '';
 
@@ -2203,7 +2205,7 @@ in
           torrent-policy-render =
             pkgs.runCommand "torrent-policy-render" { nativeBuildInputs = [ pkgs.python3 ]; }
               ''
-                python3 -I ${../../packages/torrent-policy-render-test.py} ${../../packages/torrent-policy-render.py} > "$out" || { cat "$out"; exit 1; }
+                python3 -I ${../features/torrent/packages/torrent-policy-render-test.py} ${../features/torrent/packages/torrent-policy-render.py} > "$out" || { cat "$out"; exit 1; }
                 cat "$out"
               '';
 
@@ -3241,7 +3243,7 @@ in
                 # the launchd agent nix-drive-organize-audit; its package holds the slug default
                 nix-config-drive-organize-audit = ../../packages/drive-organize-audit.nix;
                 # the launchd agent nix-torrent-policy; its module binds the slug
-                torrent-policy = ../../modules/home/torrent-stack.nix;
+                torrent-policy = ../features/torrent/server.nix;
               };
               hb = config.fleet.heartbeats;
               # The registry's `launchdAgent` field names the SAME pingers by agent; it is

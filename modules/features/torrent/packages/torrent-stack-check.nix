@@ -5,7 +5,7 @@
 #
 # The wrapper bakes in every flag from local.torrentStack's read-only options (Prowlarr's
 # data directory included, so its config.xml path has one source) and the roster
-# (modules/home/torrent-stack.nix), so a caller runs plain `torrent-stack-check [--json]
+# (../server.nix), so a caller runs plain `torrent-stack-check [--json]
 # [--ini-only]`. "$@" comes last: argparse takes the last value, so a test may override a path.
 # $HOME is expanded at run time, never a literal home path in the store.
 #

@@ -44,7 +44,7 @@
 # `savePath` below (--rem-orphaned sweeps that folder, so it must hold torrents only), and while
 # ANY torrent is saved outside it (qbit_manage's recycle move is a no-op there, so a share-limit
 # delete would skip the bin). `--dry-run` runs even at enabled:false: the rehearsal needs no flip.
-# Schema, exit codes and the no-leak rules: packages/torrent-policy-render.py.
+# Schema, exit codes and the no-leak rules: ./packages/torrent-policy-render.py.
 # qbit_manage 5.0.0 sent 0 off-loopback packets with notifiers absent, the proxy env set and
 # --web-server=False (torrent-leak-proof, Phase 0 spike), so ADR-023 is not amended: it is
 # loopback only. A new qbit_manage version can add a startup call, hence the pin below.
@@ -96,7 +96,7 @@ let
   };
 
   # fleet-doctor E15 as one package: every port, the lane kind and the paths are baked in.
-  stackCheck = pkgs.callPackage ../../packages/torrent-stack-check.nix {
+  stackCheck = pkgs.callPackage ./packages/torrent-stack-check.nix {
     inherit (cfg)
       webuiPort
       prowlarrPort
@@ -125,7 +125,7 @@ let
   };
 
   # torrent-policy-render and torrent-policy-run, the Web UI port, expected save path and log file baked in.
-  policy = pkgs.callPackage ../../packages/torrent-policy-render.nix {
+  policy = pkgs.callPackage ./packages/torrent-policy-render.nix {
     inherit (cfg) webuiPort savePath;
     logFile = "${logDir}/qbit-manage.log";
     # The hourly run also probes the apps' health, only while the library agents are on (v1 is
@@ -158,7 +158,6 @@ let
   # this binding against fleet.heartbeats). Only the AGENT is wrapped: the plugin's
   # `policy dry-run` calls torrent-policy-run directly and must not ping.
   slug = "torrent-policy";
-  items = import ../_lib/keychain-items.nix;
   heartbeatRun = pkgs.writeShellApplication {
     name = "torrent-policy-heartbeat";
     runtimeInputs = [ pkgs.runitor ];
@@ -166,7 +165,7 @@ let
       # The ping key arrives only through `secret exec`'s environment, never argv.
       # -no-output-in-ping: qbit_manage's output names torrents, which must not leave the
       # Mac; launchd's log (torrent-policy.log) keeps it.
-      exec ${config.home.profileDirectory}/bin/secret exec PING_KEY=${items.healthchecksPingKey} -- \
+      exec ${config.home.profileDirectory}/bin/secret exec PING_KEY=${cfg.pingKeyItem} -- \
         runitor -slug "${slug}" -on-nonzero-exit fail -no-output-in-ping -- ${lib.getExe' policy "torrent-policy-run"} "$@"
     '';
   };
@@ -416,7 +415,7 @@ let
   );
 
   # torrent-library-setup (the one-time API setup) and torrent-library-sync (recyclarr sync).
-  libraryTools = pkgs.callPackage ../../packages/torrent-library-setup.nix {
+  libraryTools = pkgs.callPackage ./packages/torrent-library-setup.nix {
     inherit (cfg)
       lanePort
       webuiPort
@@ -459,6 +458,10 @@ in
 {
   options.local.torrentStack = {
     enable = lib.mkEnableOption "headless qBittorrent (qbittorrent-nox) and Prowlarr on 127.0.0.1, behind the wg-egress torrent lane";
+    pingKeyItem = lib.mkOption {
+      type = lib.types.str;
+      description = "The Keychain item NAME (a handle, never the value) `secret exec` binds as PING_KEY for the policy agent's heartbeat. Glue sets it; a capsule cannot read modules/_lib.";
+    };
     pluginDir = lib.mkOption {
       type = lib.types.str;
       description = "The torrent-ops plugin tree the CLI wrapper runs and the seeded config is validated against (a store path). Glue sets it; after the nix-torrent lift it is that lego's marketplace.";
@@ -603,7 +606,7 @@ in
         pkgs.qbittorrent-nox
         policy
         stackCheck
-        (pkgs.callPackage ../../packages/torrent-leak-proof.nix { })
+        (pkgs.callPackage ./packages/torrent-leak-proof.nix { })
       ];
 
       launchd.agents.qbittorrent-nox = {

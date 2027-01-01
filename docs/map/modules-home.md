@@ -33,7 +33,7 @@ in the repo can catch that; see that fixture file's header for the measurement.
   (operator, 2026-12-11), so those skills' office-format conversions are unavailable. Also declares a Spotlight-visible, focus-or-launch `.app` bundle for the Android
   emulator (`home.file."Applications/Android Emulator.app"`, backed by
   `packages/spotlight-launchers.nix`, macos-only). **qBittorrent** runs headless since
-  2026-12-30 (`torrent-stack.nix`); the GUI bundle is no longer planted.
+  2026-12-30 (the `torrent` capsule's `server.nix`); the GUI bundle is no longer planted.
   **Claude Code AGENT TEAMS is enabled here, in two halves that must both be set** —
   `teammateMode = "tmux"` in the settings block (a real top-level settings key, so it goes
   through `claude-code-settings.nix`'s layering like any other) and
@@ -47,7 +47,7 @@ in the repo can catch that; see that fixture file's header for the measurement.
   Check` / `Nix Open Repo` / `NixOS VM` command bundles and a `Terminal` alias for Ghostty;
   the operator found them useless. The commands stay on PATH. `home.file` + `recursive = true`
   (not `targets.darwin.copyApps`) is still how the Android Emulator bundle
-  lands. qBittorrent has no bundle since 2026-12-30 (headless, `torrent-stack.nix`).
+  lands. qBittorrent has no bundle since 2026-12-30 (headless, the `torrent` capsule).
 - **`mcp.nix` — DELETED 2026-10-02 (#734); this entry is a RECORD, not a live file.** What it
   was: the fleet MCP gateway, one `mcp-proxy` hosting every server with **no plugin
   owner**, reached by every client as ONE portal connector. See
@@ -575,7 +575,7 @@ in the repo can catch that; see that fixture file's header for the measurement.
   under it. It runs under runitor (`fleet.heartbeats.torrent-policy`, `-no-output-in-ping`: torrent names stay off healthchecks.io); with `library.enable` it also probes the apps' health and fails the heartbeat on an unreachable app or a health error (live rulings: the spec's § Rulings from live testing). `prowlarrDataDir` is the one source of Prowlarr's data path. `library.enable` adds loopback Radarr, Sonarr and Jackett agents on the same lane (Jackett behind a start gate; `torrent-library-agents`). It renders Recyclarr's `settings.yml` (both providers local: the pinned `trash-guides` input and an empty config-templates dir) and `configs/library.yml` (API keys as `!env_var` only; `torrent-library-recyclarr-offline`).
 
 - **`torrent-ops.nix`** (macos only, with `torrentStack`) — the `torrent-ops` PLUGIN's Nix side
-  (enabled in `claude-plugins.nix`): the PATH wrapper (`packages/torrent-ops.nix`, Node 22 via
+  (enabled in `claude-plugins.nix`): the PATH wrapper (`modules/features/torrent/packages/torrent-ops.nix`, Node 22 via
   `TORRENT_OPS_NODE`) and `~/.config/torrent-ops/config.json`, seeded from `local.torrentStack`'s
   ports and paths plus the policy symlink, schema-validated, relinked each activation (opera-bookmarks
   pattern). `torrent-ops-on-path` and `torrent-ops-schema-parity` gate it.

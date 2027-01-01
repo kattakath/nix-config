@@ -271,7 +271,7 @@
       url = "github:obra/superpowers/v7.1.0";
       flake = false;
     };
-    # TRaSH guides, read OFFLINE by Recyclarr (modules/home/torrent-stack.nix renders a
+    # TRaSH guides, read OFFLINE by Recyclarr (modules/features/torrent/server.nix renders a
     # settings.yml whose trash-guides resource provider points at this store path, so
     # `torrent-library-sync` never clones). Third-party, no release tags: pinned by
     # flake.lock, bumped by PR, never auto-armed.

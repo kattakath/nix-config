@@ -48,6 +48,8 @@ let
     media-cli
     local-rag
     cloud-cli
+    torrent-server
+    torrent-client
     ;
   # tart-vms (wave 5) — through the RAW seam too, and for a SECOND reason on top
   # of the home.packages one: the runner module and base-images.nix both
@@ -119,7 +121,7 @@ let
             # kattakath-skills: modules/home/default.nix imports
             # plugins/markup-lsp/servers.nix from it (checks.nix also reads the input).
             kattakath-skills
-            # trash-guides: modules/home/torrent-stack.nix points Recyclarr's offline resource
+            # trash-guides: modules/features/torrent/server.nix points Recyclarr's offline resource
             # provider at this pin (torrent-library-sync never clones).
             trash-guides
             # jsonResumeUrl: the raw resume.json URL (or null), consumed by modules/home/default.nix
@@ -169,6 +171,10 @@ let
           # input ever existed): the AWS CLI + `~/.aws/config.example` capsule,
           # modules/features/cloud-cli/. RAW seam for the home.packages reason.
           cloudCliModule = cloud-cli;
+          # The torrent capsule (lego-flakes Phase 2 T3), server and client roles. RAW seam for
+          # the home.packages reason; imported where modules/home/torrent-{stack,ops}.nix sat.
+          torrentServerModule = torrent-server;
+          torrentClientModule = torrent-client;
         };
         users.${idArgs.loginName} = {
           # `../home` is a DIRECTORY literal — Nix resolves it to
