@@ -5,7 +5,7 @@
 # keeps it from regressing silently.
 #
 # ONE VERSION CHANNEL: it runs the plugin tree at `src`, a build-time store path
-# (`local.torrentStack.pluginDir`). No runtime lookup of installed_plugins.json: after the
+# (`services.torrent.server.pluginDir`). No runtime lookup of installed_plugins.json: after the
 # nix-torrent lift `src` is that lego's marketplace, the same store path Claude Code serves as
 # the plugin root, so CLI, guard hook and skills are one rev (lego-flakes spec §9b, D7). With no
 # launcher at `src` it exits 127. The launcher runs on TORRENT_OPS_NODE (Node 22; the shell's fnm

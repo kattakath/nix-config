@@ -45,7 +45,7 @@ let
     '';
   };
 
-  qbtAdd = "http://127.0.0.1:${toString config.local.torrentStack.webuiPort}/api/v2/torrents/add";
+  qbtAdd = "http://127.0.0.1:${toString config.services.torrent.server.webuiPort}/api/v2/torrents/add";
 
   # qbittorrent-nox 5.3.1 answers torrents/add with JSON ({"success_count":1,...}, measured);
   # older releases answer "Ok.". Either counts; anything else is a refusal.
@@ -226,7 +226,7 @@ in
 
   config = lib.mkIf (cfg.enable && pkgs.stdenv.hostPlatform.isDarwin) {
     local.urlRouter.handlers = {
-      magnet = lib.mkIf config.local.torrentStack.enable {
+      magnet = lib.mkIf config.services.torrent.server.enable {
         allow = "magnet:\\?(${uric}*&)?xt=urn:bt(ih|mh):[A-Za-z0-9]+(&${uric}*)?";
         command = lib.getExe magnetHandler;
       };
@@ -243,7 +243,7 @@ in
         command = lib.getExe (phoneHandler "sms");
       };
     };
-    local.urlRouter.files.torrent = lib.mkIf config.local.torrentStack.enable {
+    local.urlRouter.files.torrent = lib.mkIf config.services.torrent.server.enable {
       uti = "org.bittorrent.torrent";
       description = "BitTorrent Document";
       command = lib.getExe torrentFileHandler;

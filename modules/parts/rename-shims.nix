@@ -96,8 +96,36 @@ in
         && secrets.local.keychainSecrets.enable
         && secrets.programs.secrets.loaderRelPath == ".config/secrets/loader.sh"
         && lib.length secretsWarnings == 1;
+
+      # torrent (lego-flakes Phase 2 T3): the capsule's real server module. pingKeyItem is the
+      # one settable option with no default, so a value can only arrive through the alias.
+      torrent =
+        (inputs.home-manager.lib.homeManagerConfiguration {
+          inherit pkgs;
+          modules = [
+            ../features/torrent/server.nix
+            ../home/torrent-shim.nix
+            {
+              home.username = "tester";
+              home.homeDirectory = "/Users/tester";
+              home.stateVersion = "24.05";
+              local.torrentStack.pingKeyItem = "shim-probe";
+            }
+          ];
+        }).config;
+      torrentWarnings = lib.filter (w: lib.hasInfix "local.torrentStack" w) torrent.warnings;
+      torrentOk =
+        torrent.services.torrent.server.pingKeyItem == "shim-probe"
+        && torrent.local.torrentStack.pingKeyItem == "shim-probe"
+        && lib.length torrentWarnings == 1;
     in
     {
+      checks.torrent-shim-admission =
+        assert lib.assertMsg torrentOk
+          "torrent-shim-admission: local.torrentStack did not alias services.torrent.server with one warning (warnings: ${toString torrent.warnings})";
+        pkgs.runCommand "torrent-shim-admission" { }
+          "echo 'local.torrentStack -> services.torrent.server: aliased, 1 warning' > $out";
+
       checks.secrets-shim-admission =
         assert lib.assertMsg secretsOk
           "secrets-shim-admission: local.keychainSecrets did not alias programs.secrets with one warning (warnings: ${toString secrets.warnings})";

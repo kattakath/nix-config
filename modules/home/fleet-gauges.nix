@@ -79,7 +79,7 @@ let
     # the module (one source). Absent where the stack is off, so no host reports a 0 for it.
     torrentStack =
       let
-        ts = config.local.torrentStack;
+        ts = config.services.torrent.server;
       in
       lib.optionalAttrs (ts.enable && pkgs.stdenv.hostPlatform.isDarwin) {
         prowlarr = "http://127.0.0.1:${toString ts.prowlarrPort}/ping";
@@ -88,7 +88,7 @@ let
     # The same wrapper `torrent-stack-check` on PATH: E15's verdict, ports and kind baked in.
     torrentStackCheck =
       let
-        ts = config.local.torrentStack;
+        ts = config.services.torrent.server;
       in
       if ts.enable && pkgs.stdenv.hostPlatform.isDarwin then ts.check else null;
     # mail-cloak's listener IS the wg-egress `mail` consumer's (hosts/macos.nix), so its

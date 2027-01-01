@@ -799,7 +799,7 @@ in
             severity = "warning";
           };
         })
-        # The torrent stack's two loopback daemons (local.torrentStack): Prowlarr's /ping and
+        # The torrent stack's two loopback daemons (services.torrent.server): Prowlarr's /ping and
         # qbittorrent-nox's app/version must answer 200 (fleet-gauges torrent_stack()). The
         # same two-run streak and macHold lookback as the egress probe above, for the same
         # reasons. A service absent from the module sends no sample, so no host fires on it.

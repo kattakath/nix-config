@@ -3,7 +3,7 @@
 # the plugin's `doctor`, so there is one implementation. The logic and its verdicts are
 # torrent-stack-check.py's docstring.
 #
-# The wrapper bakes in every flag from local.torrentStack's read-only options (Prowlarr's
+# The wrapper bakes in every flag from services.torrent.server's read-only options (Prowlarr's
 # data directory included, so its config.xml path has one source) and the roster
 # (../server.nix), so a caller runs plain `torrent-stack-check [--json]
 # [--ini-only]`. "$@" comes last: argparse takes the last value, so a test may override a path.

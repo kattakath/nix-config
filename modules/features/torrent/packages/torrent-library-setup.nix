@@ -5,7 +5,7 @@
 #     of Radarr, Sonarr, Prowlarr, Jackett and qBittorrent's categories. The logic, the exit
 #     codes (0 / 1 API error / 78 unreachable) and the output contract are
 #     torrent-library-setup.py's docstring. Every port and path is baked in from
-#     local.torrentStack's read-only options and the roster; $HOME is expanded at run time,
+#     services.torrent.server's read-only options and the roster; $HOME is expanded at run time,
 #     never a literal home path in the store.
 #   * torrent-library-sync: `recyclarr sync` over the config ../server.nix
 #     renders (quality profile, sizes, the TRaSH custom formats), reading a PINNED copy of the

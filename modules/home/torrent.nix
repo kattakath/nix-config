@@ -12,7 +12,7 @@
   ...
 }:
 {
-  local.torrentStack = {
+  services.torrent.server = {
     pluginDir = lib.mkDefault "${kattakath-skills}/plugins/torrent-ops";
     pingKeyItem = (import ../_lib/keychain-items.nix).healthchecksPingKey;
   };

@@ -1059,7 +1059,7 @@ in
           torrent-stack-start-gate =
             let
               hm = config.flake.darwinConfigurations.macos.config.home-manager.users.${loginName};
-              ts = hm.local.torrentStack;
+              ts = hm.services.torrent.server;
               gate = builtins.head hm.launchd.agents.qbittorrent-nox.config.ProgramArguments;
               iniWith = address: ''
                 [BitTorrent]
@@ -1118,11 +1118,11 @@ in
             let
               user = config.flake.darwinConfigurations.macos;
               hm = user.config.home-manager.users.${loginName};
-              ts = hm.local.torrentStack;
+              ts = hm.services.torrent.server;
               off =
                 (user.extendModules {
                   modules = [
-                    { home-manager.users.${loginName}.local.torrentStack.library.enable = lib.mkForce false; }
+                    { home-manager.users.${loginName}.services.torrent.server.library.enable = lib.mkForce false; }
                   ];
                 }).config.home-manager.users.${loginName}.launchd.agents;
               script = name: builtins.head hm.launchd.agents.${name}.config.ProgramArguments;
@@ -1223,11 +1223,11 @@ in
           # nix-config knows. Every seeded key must be a leaf of the pinned plugin's
           # config.schema.json (a renamed or removed leaf turns this RED at the pin bump, not in
           # the operator's shell), nothing else may be in the file, the URLs and paths must
-          # follow local.torrentStack's options (one source), and output.maxRows stays unseeded.
+          # follow services.torrent.server's options (one source), and output.maxRows stays unseeded.
           torrent-ops-schema-parity =
             let
               hm = config.flake.darwinConfigurations.macos.config.home-manager.users.${loginName};
-              ts = hm.local.torrentStack;
+              ts = hm.services.torrent.server;
               schema = builtins.fromJSON (
                 builtins.readFile "${inputs.kattakath-skills}/plugins/torrent-ops/config.schema.json"
               );

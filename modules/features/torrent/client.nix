@@ -1,8 +1,8 @@
 # The torrent-ops plugin's Nix side: its CLI on PATH and a seeded ~/.config/torrent-ops/config.json.
 #
-# The CLI, guard hook and skills are the `torrent-ops` plugin at `local.torrentStack.pluginDir`
+# The CLI, guard hook and skills are the `torrent-ops` plugin at `services.torrent.server.pluginDir`
 # (set by glue, modules/home/torrent.nix). This module only holds what nix-config knows and the plugin
-# cannot: the loopback URLs from `local.torrentStack`'s port options, the ini and Prowlarr
+# cannot: the loopback URLs from `services.torrent.server`'s port options, the ini and Prowlarr
 # config.xml paths, and the policy file's operator-side symlink. Everything else stays at the
 # schema default (output.maxRows included), so the plugin can still change a default for this Mac.
 #
@@ -24,7 +24,7 @@
   ...
 }:
 let
-  ts = config.local.torrentStack;
+  ts = config.services.torrent.server;
   lib' = ts.library;
   inherit (ts) pluginDir;
   schemaFile = "${pluginDir}/config.schema.json";
@@ -40,7 +40,7 @@ let
       url = "http://127.0.0.1:${toString ts.prowlarrPort}";
       configPath = "~/${ts.prowlarrDataDir}/config.xml";
     };
-    # The library apps: ports and data dirs from local.torrentStack.library, seeded even while
+    # The library apps: ports and data dirs from services.torrent.server.library, seeded even while
     # the agents are off (the options hold their defaults). Jackett's key lives in ServerConfig.json.
     radarr = {
       url = "http://127.0.0.1:${toString lib'.radarrPort}";

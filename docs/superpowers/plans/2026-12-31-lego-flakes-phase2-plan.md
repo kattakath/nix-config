@@ -262,7 +262,17 @@ All in nix-config. **Runner:** NH, two commits, each compared against `.baseline
   comments wait for the rename commit, because their bytes are inputs: `url-router.nix`'s comment
   sits inside the `url-router-magnet` script, and fleet-doctor `SKILL.md` is read by the
   torrent-stack-check test.
-- [ ] **Step 2:** the shim check (FAIL → PASS). **Stated diff:** that check's rows.
+- [x] **Step 2:** the shim check (FAIL → PASS). **Stated diff:** that check's rows.
+  As executed: `modules/home/torrent-shim.nix` (`mkRenamedOptionModule`) and
+  `checks.<system>.torrent-shim-admission`. It failed with "The option `local' does not exist" before the shim, and
+  passed with it (the value lands at the new name, the old read sees it, 1 warning). Every reader
+  was renamed. Against `p2-t3-moved`, hosts stayed IDENTICAL. Stated diff:
+  - the new check and flake-show;
+  - `torrent-stack-check` (reads fleet-doctor `SKILL.md`);
+  - `doctor-report` and `doctor-report-contract` (the `rules.json` rule text).
+
+  Left for T6's stated diff: `fleet-gauges.py`'s two docstrings and the `url-router-magnet` comment,
+  because their bytes are build inputs.
 - [ ] **Step 3:** the grep exit, `git add -A`, compare against `p2-t3-start`. Expected: IDENTICAL `hosts.tsv`.
 - [ ] **Step 3a (T3b), the D4 measurement:** on a scratch branch, write the server role as a nix-darwin
   module through `mkService.darwin` and compare against `p2-t3-start`. IDENTICAL `hosts.tsv` → keep `darwinModules.server` and

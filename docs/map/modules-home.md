@@ -565,7 +565,7 @@ in the repo can catch that; see that fixture file's header for the measurement.
   `launchd-launcher.nix` already renames arg0 to `nix-<agent>`, so the old spelling produced
   two store paths with one name.
 
-- **`torrent-stack.nix`** (macos only, since 2026-12-30) — `local.torrentStack`: qbittorrent-nox
+- **`torrent-stack.nix`** (macos only, since 2026-12-30) — `services.torrent.server`: qbittorrent-nox
   (127.0.0.1:8080) and Prowlarr (127.0.0.1:9696) as `KeepAlive` agents, both egressing through
   the wg-egress `torrent` lane, whose port it reads from the roster. Asserts the lane is
   `socks5-udp`. The egress layers and auth: the module header. Watched by `torrent-stack-check` (fleet-doctor § E15).
@@ -576,7 +576,7 @@ in the repo can catch that; see that fixture file's header for the measurement.
 
 - **`torrent-ops.nix`** (macos only, with `torrentStack`) — the `torrent-ops` PLUGIN's Nix side
   (enabled in `claude-plugins.nix`): the PATH wrapper (`modules/features/torrent/packages/torrent-ops.nix`, Node 22 via
-  `TORRENT_OPS_NODE`) and `~/.config/torrent-ops/config.json`, seeded from `local.torrentStack`'s
+  `TORRENT_OPS_NODE`) and `~/.config/torrent-ops/config.json`, seeded from `services.torrent.server`'s
   ports and paths plus the policy symlink, schema-validated, relinked each activation (opera-bookmarks
   pattern). `torrent-ops-on-path` and `torrent-ops-schema-parity` gate it.
 

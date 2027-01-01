@@ -318,9 +318,10 @@ in
     # agent that left its launchd domain and the system tier does not (see either header).
     ./metube.nix # local.meTube — MeTube on 127.0.0.1 (local.meTube.port) for the Chrome extension
     ./yt-dlp-web-ui.nix # local.ytDlpWebUi — yt-dlp-web-ui on 127.0.0.1 (local.ytDlpWebUi.port)
-    torrentServerModule # the torrent capsule's server.nix: local.torrentStack — qbittorrent-nox + Prowlarr on 127.0.0.1, behind the egress torrent lane
+    torrentServerModule # the torrent capsule's server.nix: services.torrent.server — qbittorrent-nox + Prowlarr on 127.0.0.1, behind the egress torrent lane
     torrentClientModule # the torrent capsule's client.nix: the torrent-ops PATH wrapper and schema-seeded config.json
     ./torrent.nix # glue for the torrent capsule: the plugin tree and the ping key's Keychain handle
+    ./torrent-shim.nix # local.torrentStack -> services.torrent.server, one warning (removed 2027-01-31)
     ./url-router.nix # local.urlRouter — scheme/file -> handler map (magnet, .torrent, mailto, tel, sms) via a Nix-built .app + duti
     # The two inbox Trash sweeps; their Labels are pinned to the live ones (BTM toggle
     # state is keyed to the Label). macos-gated internally, on osConfig.

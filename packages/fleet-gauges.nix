@@ -50,7 +50,7 @@
   # a wg-egress consumer (the URL comes from the roster), and mail-cloak's own config
   # path. Empty / null = not probed (the flake-check build).
   egressWireproxy ? { },
-  # local.torrentStack's loopback health URLs, service -> URL; empty = not probed.
+  # services.torrent.server's loopback health URLs, service -> URL; empty = not probed.
   torrentStack ? { },
   mailCloakConfig ? null,
   # The SOCKS port mail-cloak's probe uses when its config sets none: the wg-egress `mail`

@@ -816,7 +816,7 @@ torrent port (`PORT-DRIFT` unchecked), or Prowlarr's `config.xml` is absent (Pro
 | `PROWLARR-NO-PROXY`, `PROWLARR-NOT-SOCKS5`, `PROWLARR-NOT-LOOPBACK-PROXY`, `PROWLARR-PORT-DRIFT` | Prowlarr's database proxy is not the torrent listener; only the environment layer is left (`modules/home/torrent-stack.nix`) |
 | `PROWLARR-LOCAL-VIA-PROXY` | the call to qbittorrent-nox on 127.0.0.1 goes into the tunnel and fails |
 | `PROWLARR-NOT-LOOPBACK`, `PROWLARR-ANALYTICS-ON` | the UI/API listens beyond loopback, or Prowlarr reports usage home |
-| `ARR-API-DOWN` | Radarr's or Sonarr's loopback API did not answer with its own key (the library apps, only while `local.torrentStack.library` is on) |
+| `ARR-API-DOWN` | Radarr's or Sonarr's loopback API did not answer with its own key (the library apps, only while `services.torrent.server.library` is on) |
 | `ARR-NO-PROXY`, `ARR-PORT-DRIFT`, `ARR-LOCAL-VIA-PROXY` | the app's proxy is off, not the torrent listener's port, or sends the call to qbittorrent-nox into the tunnel |
 | `ARR-NOT-LOOPBACK`, `ARR-ANALYTICS-ON` | the app's UI/API listens beyond loopback, or it reports usage home |
 | `ARR-CLIENT-NOT-LOOPBACK` | the app's download client is not qbittorrent-nox on 127.0.0.1 |

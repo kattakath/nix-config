@@ -1,4 +1,4 @@
-# home-manager module: local.torrentStack — headless qBittorrent (qbittorrent-nox) and
+# home-manager module: services.torrent.server — headless qBittorrent (qbittorrent-nox) and
 # Prowlarr, both on 127.0.0.1, both egressing through the wg-egress `torrent` lane.
 #
 # EGRESS (ADR-023, docs/wireproxy-bind-adr.md § UDP reopen). Both share the roster's
@@ -64,7 +64,7 @@
   ...
 }:
 let
-  cfg = config.local.torrentStack;
+  cfg = config.services.torrent.server;
   home = config.home.homeDirectory;
   roster = osConfig.services.egress.server or null;
   lanePort =
@@ -456,7 +456,7 @@ let
   };
 in
 {
-  options.local.torrentStack = {
+  options.services.torrent.server = {
     enable = lib.mkEnableOption "headless qBittorrent (qbittorrent-nox) and Prowlarr on 127.0.0.1, behind the wg-egress torrent lane";
     pingKeyItem = lib.mkOption {
       type = lib.types.str;
@@ -576,7 +576,7 @@ in
       assertions = [
         {
           assertion = lanePort != null;
-          message = "local.torrentStack needs the wg-egress roster's `torrent` consumer: without it nothing proxies the traffic.";
+          message = "services.torrent.server needs the wg-egress roster's `torrent` consumer: without it nothing proxies the traffic.";
         }
         {
           # torrent-leak-proof measured 0 off-loopback packets for THIS qbit_manage (2026-12-30,
@@ -584,17 +584,17 @@ in
           # `sudo torrent-leak-proof` over one `torrent-policy-run` BEFORE changing this, then
           # update the version, the date and the result here.
           assertion = pkgs.qbit-manage.version == "5.0.0";
-          message = "local.torrentStack: qbit-manage is ${pkgs.qbit-manage.version}, not the 5.0.0 that torrent-leak-proof measured. Re-run torrent-leak-proof over a torrent-policy-run before changing this assertion (modules/home/torrent-stack.nix).";
+          message = "services.torrent.server: qbit-manage is ${pkgs.qbit-manage.version}, not the 5.0.0 that torrent-leak-proof measured. Re-run torrent-leak-proof over a torrent-policy-run before changing this assertion (modules/home/torrent-stack.nix).";
         }
         {
           assertion = lanePort == null || roster.consumers.torrent.listener.kind == "socks5-udp";
-          message = "local.torrentStack: the torrent lane must be socks5-udp, or DHT and UDP trackers leave outside it (ADR-023 § UDP reopen).";
+          message = "services.torrent.server: the torrent lane must be socks5-udp, or DHT and UDP trackers leave outside it (ADR-023 § UDP reopen).";
         }
         {
           # The proxy confinement is what keeps a down lane "refused at 127.0.0.1, never
           # direct" (§ EGRESS); the roster advertises the modes its platform offers.
           assertion = roster == null || lib.elem "proxy" roster.offers.confinement;
-          message = "local.torrentStack: the egress roster offers no `proxy` confinement on this host (it offers ${
+          message = "services.torrent.server: the egress roster offers no `proxy` confinement on this host (it offers ${
             lib.concatStringsSep ", " (if roster == null then [ ] else roster.offers.confinement)
           }), so nothing keeps qBittorrent and Prowlarr off the direct route. Keep the lane on a host whose egress offers proxy.";
         }
@@ -658,11 +658,11 @@ in
             && pkgs.sonarr.version == "5.0.0.2997"
             && pkgs.jackett.version == "0.25.72"
             && pkgs.recyclarr.version == "8.8.1";
-          message = "local.torrentStack.library: radarr/sonarr/jackett/recyclarr are not the 7.0.3.10918 / 5.0.0.2997 / 0.25.72 / 8.8.1 that torrent-leak-proof measured. Re-run it over a cold start before changing these pins (modules/home/torrent-stack.nix).";
+          message = "services.torrent.server.library: radarr/sonarr/jackett/recyclarr are not the 7.0.3.10918 / 5.0.0.2997 / 0.25.72 / 8.8.1 that torrent-leak-proof measured. Re-run it over a cold start before changing these pins (modules/home/torrent-stack.nix).";
         }
         {
           assertion = trash-guides != null;
-          message = "local.torrentStack.library: the `trash-guides` flake input is not threaded into home-manager (modules/parts/compose.nix extraSpecialArgs); Recyclarr would have to clone.";
+          message = "services.torrent.server.library: the `trash-guides` flake input is not threaded into home-manager (modules/parts/compose.nix extraSpecialArgs); Recyclarr would have to clone.";
         }
         {
           # The policy's --rem-orphaned sweeps savePath recursively: a library root under it
@@ -672,7 +672,7 @@ in
             cfg.library.libraryTamilMoviesDir
             cfg.library.librarySeriesDir
           ];
-          message = "local.torrentStack.library: a library root lies inside savePath; --rem-orphaned would sweep it.";
+          message = "services.torrent.server.library: a library root lies inside savePath; --rem-orphaned would sweep it.";
         }
       ];
 
