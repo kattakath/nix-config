@@ -11,8 +11,8 @@ The torrent stack's Nix side, staged in-tree for the nix-torrent lego (lego-flak
 
 Glue lives outside:
 - `modules/home/torrent.nix` sets the plugin tree and the ping key's Keychain handle.
-- `modules/home/torrent-shim.nix` keeps the old `local.torrentStack` name working, with one warning,
-  until 2027-01-31.
+- `modules/home/torrent-shim.nix` keeps the retired option name (`docs/retire/phase-2.toml`) working,
+  with one warning, until 2027-01-31.
 
 Two switches, one per role:
 - `services.torrent.server.enable`: the daemons, the policy agent and the leak proof.

@@ -10,6 +10,40 @@ kind = "path"
 replacement = "kattakath/scrape-harness"
 phase = "phase-2"
 
+# T3a: the torrent server role's old option path. The shim keeps it working until 2027-01-31.
+[[retired]]
+identifier = "local.torrentStack"
+kind = "option"
+replacement = "services.torrent.server"
+phase = "phase-2"
+
+# T4: the browser options' old paths. residue-gate matches a fixed string, so a bare `local.opera`
+# would also match every `local.operatorHost`; every setting of the old tree spells the dot, a
+# prose mention the trailing space, and a Markdown mention the closing backtick.
+[[retired]]
+identifier = "local.opera."
+kind = "option"
+replacement = "programs.browser.opera."
+phase = "phase-2"
+
+[[retired]]
+identifier = "local.opera "
+kind = "option"
+replacement = "programs.browser.opera "
+phase = "phase-2"
+
+[[retired]]
+identifier = "local.opera`"
+kind = "option"
+replacement = "programs.browser.opera`"
+phase = "phase-2"
+
+[[retired]]
+identifier = "local.pinnedChrome"
+kind = "option"
+replacement = "programs.browser.pinnedChrome"
+phase = "phase-2"
+
 [allow]
 paths = [
   "docs/superpowers/**",
@@ -17,4 +51,8 @@ paths = [
   "CHANGELOG.md",
   # nix-apify's dated decision record keeps one "moved to kattakath/scrape-harness" pointer line.
   "docs/decisions/NA-0001-producing-actors.md",
+  # The live rename shims and their admission cases (rename-shims.nix is already on phase-1's
+  # list), until the shim removal on 2027-01-31.
+  "modules/home/torrent-shim.nix",
+  "modules/home/browser-shim.nix",
 ]
