@@ -2,7 +2,7 @@ Part of the [repo map](../repo-map.md) — the full fleet architecture.
 
 ## `modules/home/`
 
-`modules/home/{default.nix,agent-sandbox.nix,plugin-mcp.nix,pinned-chrome.nix,default-browser.nix,kdeconnect.nix,opera.nix,opera-bookmarks.nix,terminal-theme.nix,house-style.nix,terminal-app.nix,launchd-launcher.nix,containers.nix,beancount.nix,metube.nix,yt-dlp-web-ui.nix,torrent-stack.nix,torrent-ops.nix,url-router.nix,macos-user-agents.nix,claude-otel.nix,fleet-gauges.nix,terranix-drift.nix,jobseek-weekly.nix,jobseek-career-sites.nix,drive-organize-audit.nix,claude-bedrock-gate.nix,claude-brain.nix,claude-code-settings.nix,grok-sandbox.nix,claude-plugins.nix,claude-guardrails.nix,claude-profiles.nix,tor-browser-backup-exclusion.nix}`
+`modules/home/{default.nix,agent-sandbox.nix,plugin-mcp.nix,pinned-chrome.nix,default-browser.nix,kdeconnect.nix,opera.nix,opera-bookmarks.nix,terminal-theme.nix,house-style.nix,terminal-app.nix,launchd-launcher.nix,containers.nix,beancount.nix,metube.nix,yt-dlp-web-ui.nix,torrent.nix,torrent-shim.nix,url-router.nix,macos-user-agents.nix,claude-otel.nix,fleet-gauges.nix,terranix-drift.nix,jobseek-weekly.nix,jobseek-career-sites.nix,drive-organize-audit.nix,claude-bedrock-gate.nix,claude-brain.nix,claude-code-settings.nix,grok-sandbox.nix,claude-plugins.nix,claude-guardrails.nix,claude-profiles.nix,tor-browser-backup-exclusion.nix}`
 — the Home Manager profile loaded on every host, and **nothing else**: it is the `.nix` files,
 all home-manager, since `nix-cache.nix` and `nix-ld-libraries.nix` left on 2026-10-02
 (ADR-009 §9b) and `macos-user-agents.nix` arrived from `modules/darwin/core.nix` the
@@ -565,7 +565,7 @@ in the repo can catch that; see that fixture file's header for the measurement.
   `launchd-launcher.nix` already renames arg0 to `nix-<agent>`, so the old spelling produced
   two store paths with one name.
 
-- **`torrent-stack.nix`** (macos only, since 2026-12-30) — `services.torrent.server`: qbittorrent-nox
+- **`modules/features/torrent/server.nix`** (the torrent capsule's server role; macos only, since 2026-12-30) — `services.torrent.server`: qbittorrent-nox
   (127.0.0.1:8080) and Prowlarr (127.0.0.1:9696) as `KeepAlive` agents, both egressing through
   the wg-egress `torrent` lane, whose port it reads from the roster. Asserts the lane is
   `socks5-udp`. The egress layers and auth: the module header. Watched by `torrent-stack-check` (fleet-doctor § E15).
@@ -574,7 +574,7 @@ in the repo can catch that; see that fixture file's header for the measurement.
   unless qBittorrent's default save path is `savePath` (`~/Downloads/torrents`) and every torrent lies
   under it. It runs under runitor (`fleet.heartbeats.torrent-policy`, `-no-output-in-ping`: torrent names stay off healthchecks.io); with `library.enable` it also probes the apps' health and fails the heartbeat on an unreachable app or a health error (live rulings: the spec's § Rulings from live testing). `prowlarrDataDir` is the one source of Prowlarr's data path. `library.enable` adds loopback Radarr, Sonarr and Jackett agents on the same lane (Jackett behind a start gate; `torrent-library-agents`). It renders Recyclarr's `settings.yml` (both providers local: the pinned `trash-guides` input and an empty config-templates dir) and `configs/library.yml` (API keys as `!env_var` only; `torrent-library-recyclarr-offline`).
 
-- **`torrent-ops.nix`** (macos only, with `torrentStack`) — the `torrent-ops` PLUGIN's Nix side
+- **`modules/features/torrent/client.nix`** (the capsule's client role; macos only, with `services.torrent.server`) — the `torrent-ops` PLUGIN's Nix side
   (enabled in `claude-plugins.nix`): the PATH wrapper (`modules/features/torrent/packages/torrent-ops.nix`, Node 22 via
   `TORRENT_OPS_NODE`) and `~/.config/torrent-ops/config.json`, seeded from `services.torrent.server`'s
   ports and paths plus the policy symlink, schema-validated, relinked each activation (opera-bookmarks

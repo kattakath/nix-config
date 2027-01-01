@@ -9,5 +9,10 @@ The torrent stack's Nix side, staged in-tree for the nix-torrent lego (lego-flak
 | `packages/` | the policy renderer, the stack check, the library setup, the leak proof and the wrapper, each with its tests |
 | `flake-module.nix` | registration: the capsule list and the two RAW-seam modules |
 
-Glue lives outside: `modules/home/torrent.nix` sets the plugin tree and the ping key's Keychain
-handle. The rename to `services.torrent.{server,client}` and the client/server split follow in T3.
+Glue lives outside:
+- `modules/home/torrent.nix` sets the plugin tree and the ping key's Keychain handle.
+- `modules/home/torrent-shim.nix` keeps the old `local.torrentStack` name working, with one warning,
+  until 2027-01-31.
+
+Both roles read `services.torrent.server` today. The client role gets its own switch in T3b.
+`checks.<system>.torrent-off-switch` proves that the switch off contributes nothing.
