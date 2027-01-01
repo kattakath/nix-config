@@ -500,6 +500,39 @@
         "type": "github"
       }
     },
+    "nix-torrent": {
+      "inputs": {
+        "flake-parts": [
+          "flake-parts"
+        ],
+        "home-manager": [
+          "home-manager"
+        ],
+        "nixpkgs": [
+          "nixpkgs"
+        ],
+        "repo-kit": [
+          "repo-kit"
+        ],
+        "trash-guides": [
+          "trash-guides"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798839030,
+        "narHash": "sha256-hM2INDrYICE2C4DSSIL3I7745bx5bz9W4pPHgpBlIrY=",
+        "owner": "kattakath",
+        "repo": "nix-torrent",
+        "rev": "3b8d397ddc090ba0ac8efdef4ec3bb87b067dd87",
+        "type": "github"
+      },
+      "original": {
+        "owner": "kattakath",
+        "ref": "stable",
+        "repo": "nix-torrent",
+        "type": "github"
+      }
+    },
     "nix-vscode-extensions": {
       "inputs": {
         "nixpkgs": [
@@ -672,6 +705,7 @@
         "nix-homebrew": "nix-homebrew",
         "nix-plist-manager": "nix-plist-manager",
         "nix-secrets": "nix-secrets",
+        "nix-torrent": "nix-torrent",
         "nix-vscode-extensions": "nix-vscode-extensions",
         "nixos-hardware": "nixos-hardware",
         "nixpkgs": "nixpkgs",

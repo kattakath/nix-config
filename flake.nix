@@ -214,6 +214,17 @@
     scrape-harness.inputs.flake-parts.follows = "flake-parts";
     scrape-harness.inputs.repo-kit.follows = "repo-kit";
 
+    # nix-torrent, the torrent lego (lego-flakes Phase 2 T6; was the in-tree torrent capsule): its
+    # homeModules.server and homeModules.client are imported by modules/home/default.nix, set by
+    # the glue in modules/home/torrent.nix. D4's follows dedupe its repo-kit, nixpkgs, flake-parts,
+    # home-manager (checks only) and TRaSH guides onto ours.
+    nix-torrent.url = "github:kattakath/nix-torrent/stable";
+    nix-torrent.inputs.nixpkgs.follows = "nixpkgs";
+    nix-torrent.inputs.flake-parts.follows = "flake-parts";
+    nix-torrent.inputs.repo-kit.follows = "repo-kit";
+    nix-torrent.inputs.home-manager.follows = "home-manager";
+    nix-torrent.inputs.trash-guides.follows = "trash-guides";
+
     # repo-kit, the fleet repo shape (ADR-016): read for its pure `lib.dependabot`
     # generator (modules/parts/dependabot.nix). The flakeModule is NOT imported: this
     # repo's other generated files have their own owners. Its own inputs dedupe onto ours.
@@ -289,7 +300,7 @@
       url = "github:obra/superpowers/v7.1.0";
       flake = false;
     };
-    # TRaSH guides, read OFFLINE by Recyclarr (modules/features/torrent/server.nix renders a
+    # TRaSH guides, read OFFLINE by Recyclarr (nix-torrent's server role renders a
     # settings.yml whose trash-guides resource provider points at this store path, so
     # `torrent-library-sync` never clones). Third-party, no release tags: pinned by
     # flake.lock, bumped by PR, never auto-armed.

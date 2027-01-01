@@ -48,8 +48,6 @@ let
     media-cli
     local-rag
     cloud-cli
-    torrent-server
-    torrent-client
     browser-pinned-chrome
     browser-opera
     browser-opera-bookmarks
@@ -124,7 +122,7 @@ let
             # kattakath-skills: modules/home/default.nix imports
             # plugins/markup-lsp/servers.nix from it (checks.nix also reads the input).
             kattakath-skills
-            # trash-guides: modules/features/torrent/server.nix points Recyclarr's offline resource
+            # trash-guides: modules/home/torrent.nix points nix-torrent's Recyclarr offline resource
             # provider at this pin (torrent-library-sync never clones).
             trash-guides
             # jsonResumeUrl: the raw resume.json URL (or null), consumed by modules/home/default.nix
@@ -178,10 +176,10 @@ let
           # input ever existed): the AWS CLI + `~/.aws/config.example` capsule,
           # modules/features/cloud-cli/. RAW seam for the home.packages reason.
           cloudCliModule = cloud-cli;
-          # The torrent capsule (lego-flakes Phase 2 T3), server and client roles. RAW seam for
-          # the home.packages reason; imported where modules/home/torrent-{stack,ops}.nix sat.
-          torrentServerModule = torrent-server;
-          torrentClientModule = torrent-client;
+          # The nix-torrent lego's server and client roles (lego-flakes Phase 2 T6), plain paths,
+          # imported where modules/home/torrent-{stack,ops}.nix sat, so the module order is unchanged.
+          torrentServerModule = inputs.nix-torrent.homeModules.server;
+          torrentClientModule = inputs.nix-torrent.homeModules.client;
           # The browser capsule (lego-flakes Phase 2 T4). RAW seam for the home.packages reason;
           # imported where modules/home/{pinned-chrome,opera,opera-bookmarks}.nix sat.
           browserPinnedChromeModule = browser-pinned-chrome;

@@ -57,7 +57,7 @@
   # wave 5 brought it in-tree as modules/features/media-cli/. Threaded in by
   # modules/parts/compose.nix.
   mediaCliModule,
-  # The torrent capsule's two roles (modules/features/torrent/, lego-flakes Phase 2) — MODULES.
+  # The torrent capsule's two roles (the nix-torrent lego, lego-flakes Phase 2 T6) — MODULES.
   # Threaded in by modules/parts/compose.nix.
   torrentServerModule,
   torrentClientModule,
@@ -327,9 +327,9 @@ in
     # agent that left its launchd domain and the system tier does not (see either header).
     ./metube.nix # local.meTube — MeTube on 127.0.0.1 (local.meTube.port) for the Chrome extension
     ./yt-dlp-web-ui.nix # local.ytDlpWebUi — yt-dlp-web-ui on 127.0.0.1 (local.ytDlpWebUi.port)
-    torrentServerModule # the torrent capsule's server.nix: services.torrent.server — qbittorrent-nox + Prowlarr on 127.0.0.1, behind the egress torrent lane
-    torrentClientModule # the torrent capsule's client.nix: the torrent-ops PATH wrapper and schema-seeded config.json
-    ./torrent.nix # glue for the torrent capsule: the plugin tree and the ping key's Keychain handle
+    torrentServerModule # nix-torrent's server role: services.torrent.server — qbittorrent-nox + Prowlarr on 127.0.0.1, behind the egress torrent lane
+    torrentClientModule # nix-torrent's client role: the torrent-ops PATH wrapper and schema-seeded config.json
+    ./torrent.nix # glue for nix-torrent: the plugin tree, the ping-key wrapper and the TRaSH guides pin
     ./torrent-shim.nix # the retired torrent option name -> services.torrent.server, one warning (removed 2027-01-31)
     ./url-router.nix # local.urlRouter — scheme/file -> handler map (magnet, .torrent, mailto, tel, sms) via a Nix-built .app + duti
     # The two inbox Trash sweeps; their Labels are pinned to the live ones (BTM toggle
@@ -757,7 +757,7 @@ in
   };
 
   # qBittorrent runs headless since 2026-12-30 (operator decision): qbittorrent-nox in
-  # modules/features/torrent/server.nix, on the same profile the GUI app used. The GUI bundle is no longer
+  # nix-torrent's server role, on the same profile the GUI app used. The GUI bundle is no longer
   # planted: both builds share one single-instance lock, so a GUI launch would only hand
   # its arguments to the daemon.
 

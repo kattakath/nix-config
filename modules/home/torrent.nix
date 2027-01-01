@@ -1,11 +1,12 @@
-# Glue for the torrent capsule (modules/features/torrent/, lego-flakes Phase 2 T3): what the
-# capsule needs from nix-config and may not reach for itself (a capsule may not read outside its
-# directory; ast-grep capsule-must-not-reach-out).
+# Glue for the nix-torrent lego (lego-flakes Phase 2 T6; the torrent capsule until then): the
+# options its roles leave without a default, which only nix-config knows.
 #
-# - client.pluginDir: the torrent-ops plugin tree. The skills pin until the nix-torrent lift (T6)
-#   points it at that lego's marketplace store path.
-# - server.pingKeyItem: the Keychain item NAME for the policy agent's heartbeat (a handle, never a
-#   value; modules/_lib/keychain-items.nix is the one spelling).
+# - client.pluginDir: the torrent-ops plugin tree. The skills pin until T8 moves the plugin into
+#   nix-torrent's marketplace.
+# - server.pingKeyWrapper: this Mac's `secret exec`, binding the Keychain item NAME for the policy
+#   agent's heartbeat as PING_KEY (a handle, never a value; modules/_lib/keychain-items.nix is the
+#   one spelling). G1b chose this wrapper over a key file.
+# - server.library.trashGuides: the pinned TRaSH guides input, threaded in by compose.nix.
 # - server.lane: the egress roster's `torrent` consumer (port and kind), so the capsule never names
 #   the egress lego (spec W1). The roster's `proxy` confinement assertion lives here for the same
 #   reason (Phase 1 T5b's pattern).
@@ -15,6 +16,7 @@
   pkgs,
   osConfig ? { },
   kattakath-skills,
+  trash-guides,
   ...
 }:
 let
@@ -25,7 +27,8 @@ in
   services.torrent.client.pluginDir = lib.mkDefault "${kattakath-skills}/plugins/torrent-ops";
 
   services.torrent.server = {
-    pingKeyItem = (import ../_lib/keychain-items.nix).healthchecksPingKey;
+    pingKeyWrapper = "${config.home.profileDirectory}/bin/secret exec PING_KEY=${(import ../_lib/keychain-items.nix).healthchecksPingKey} --";
+    library.trashGuides = "${trash-guides}";
     lane =
       if roster != null && roster.enable && roster.consumers ? torrent then
         { inherit (roster.consumers.torrent.listener) port kind; }

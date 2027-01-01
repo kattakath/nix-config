@@ -90,8 +90,8 @@ let
       # `stable` moves. Re-add "kattakath-workspace@kattakath" here if that lag ever bites.
     ]
     # torrent-ops (operator decision 2026-12-30): its CLI runs on TORRENT_OPS_NODE via the PATH
-    # wrapper (modules/features/torrent/packages/torrent-ops.nix); settings seeded by
-    # modules/features/torrent/client.nix. Under the torrent capsule's client switch, in the same
+    # wrapper (nix-torrent's packages/torrent-ops.nix); settings seeded by
+    # nix-torrent's client role. Under nix-torrent's client switch, in the same
     # list position (checks.<system>.torrent-off-switch).
     ++ lib.optional (isMacosHost && config.services.torrent.client.enable) "torrent-ops@kattakath"
     # mail-cloak (operator decision 2026-12-09): the human-approval PreToolUse gate for the mail

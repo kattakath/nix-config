@@ -182,7 +182,7 @@ in
           # readback, HM links overwritten, dead firewall entries, exposed listeners).
           macos-drift = pkgs.callPackage ../../packages/macos-drift.nix { };
           # pktap leak proof scoped to a process tree, with a positive control (sudo, on demand).
-          torrent-leak-proof = pkgs.callPackage ../features/torrent/packages/torrent-leak-proof.nix { };
+          torrent-leak-proof = pkgs.callPackage "${inputs.nix-torrent}/packages/torrent-leak-proof.nix" { };
           claude-state-gc = pkgs.callPackage ../../packages/claude-state-gc.nix { };
           # Read-only "where did the disk go" report: dua's walk + generic category/risk
           # rules. No flag frees a byte; checks.<system>.disk-report-read-only holds that.

@@ -97,26 +97,26 @@ in
         && secrets.programs.secrets.loaderRelPath == ".config/secrets/loader.sh"
         && lib.length secretsWarnings == 1;
 
-      # torrent (lego-flakes Phase 2 T3): the capsule's real server module. pingKeyItem is the
-      # one settable option with no default, so a value can only arrive through the alias.
+      # torrent (lego-flakes Phase 2 T3): nix-torrent's real server module. pingKeyWrapper has no
+      # default, so a value can only arrive through the alias.
       torrent =
         (inputs.home-manager.lib.homeManagerConfiguration {
           inherit pkgs;
           modules = [
-            ../features/torrent/server.nix
+            inputs.nix-torrent.homeModules.server
             ../home/torrent-shim.nix
             {
               home.username = "tester";
               home.homeDirectory = "/Users/tester";
               home.stateVersion = "24.05";
-              local.torrentStack.pingKeyItem = "shim-probe";
+              local.torrentStack.pingKeyWrapper = "shim-probe";
             }
           ];
         }).config;
       torrentWarnings = lib.filter (w: lib.hasInfix "local.torrentStack" w) torrent.warnings;
       torrentOk =
-        torrent.services.torrent.server.pingKeyItem == "shim-probe"
-        && torrent.local.torrentStack.pingKeyItem == "shim-probe"
+        torrent.services.torrent.server.pingKeyWrapper == "shim-probe"
+        && torrent.local.torrentStack.pingKeyWrapper == "shim-probe"
         && lib.length torrentWarnings == 1;
 
       # browser (lego-flakes Phase 2 T4): the capsule's real modules, one alias each. Opera's

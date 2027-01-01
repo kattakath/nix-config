@@ -210,7 +210,7 @@ in
         desc = "Weekly report-only Drive filing audit from the operator Mac. Silence = the agent did not run; /fail = a finding, or the Drive could not be read.";
       };
 
-      # WIRED: the operator Mac's hourly `nix-torrent-policy` agent (modules/features/torrent/server.nix,
+      # WIRED: the operator Mac's hourly `nix-torrent-policy` agent (nix-torrent's server role,
       # under runitor). Success = qbit_manage ran to exit 0; /fail = any other exit, a policy
       # refusal (78) included. A `period` = the agent's StartInterval (3600); a run missed while
       # the Mac sleeps is simply the next one (StartInterval does not queue). grace 1 day, the

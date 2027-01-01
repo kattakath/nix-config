@@ -778,13 +778,13 @@ provider proxy credential exists anywhere (`.claude/rules/wg-egress.md`). DHT an
 allowed only while that listener's kind is `socks5-udp` (sing-box: UDP ASSOCIATE in the tunnel);
 on a CONNECT-only `socks5` lane they would go out direct or not at all. LSD is always off: it is
 LAN multicast, which no proxy carries. The settings live in the app's own ini, which the app
-rewrites, so Nix cannot own them (`modules/features/torrent/server.nix`); this step watches them. Key
+rewrites, so Nix cannot own them (nix-torrent's `modules/home/server.nix`); this step watches them. Key
 names are qBittorrent 5.3.1's own (`proxyconfigurationmanager.cpp`, `preferences.cpp`,
 `sessionimpl.cpp`, `portforwarderimpl.cpp`).
 
-The logic lives in ONE package, `modules/features/torrent/packages/torrent-stack-check.py`, also read by the fleet-gauges
-push, the torrent-ops start gate and the plugin's `doctor`. Its Nix wrapper (`modules/features/torrent/packages/torrent-stack-check.nix`,
-on PATH through `modules/features/torrent/server.nix`) supplies the ports, the roster's lane kind and
+The logic lives in ONE package, nix-torrent's `packages/torrent-stack-check.py`, also read by the fleet-gauges
+push, the torrent-ops start gate and the plugin's `doctor`. Its Nix wrapper (nix-torrent's `packages/torrent-stack-check.nix`,
+on PATH through nix-torrent's `modules/home/server.nix`) supplies the ports, the roster's lane kind and
 both config paths at build time, so the step is one command. The credential keys are tested for
 presence only, never read. Prowlarr's API key goes from its `config.xml` into one request header
 inside the process and is never printed. Output is finding classes, key names and port numbers only.
@@ -813,7 +813,7 @@ torrent port (`PORT-DRIFT` unchecked), or Prowlarr's `config.xml` is absent (Pro
 | `WEBUI-NOT-LOOPBACK` | qbittorrent-nox's Web UI/API listens beyond loopback (absent defaults to `*`) |
 | `WEBUI-TEMP-PASSWORD` | no Web UI password hash, so qbittorrent-nox logs a temporary password on every start |
 | `PROWLARR-API-DOWN` | Prowlarr's loopback API did not answer with its own key |
-| `PROWLARR-NO-PROXY`, `PROWLARR-NOT-SOCKS5`, `PROWLARR-NOT-LOOPBACK-PROXY`, `PROWLARR-PORT-DRIFT` | Prowlarr's database proxy is not the torrent listener; only the environment layer is left (`modules/features/torrent/server.nix`) |
+| `PROWLARR-NO-PROXY`, `PROWLARR-NOT-SOCKS5`, `PROWLARR-NOT-LOOPBACK-PROXY`, `PROWLARR-PORT-DRIFT` | Prowlarr's database proxy is not the torrent listener; only the environment layer is left (nix-torrent's `modules/home/server.nix`) |
 | `PROWLARR-LOCAL-VIA-PROXY` | the call to qbittorrent-nox on 127.0.0.1 goes into the tunnel and fails |
 | `PROWLARR-NOT-LOOPBACK`, `PROWLARR-ANALYTICS-ON` | the UI/API listens beyond loopback, or Prowlarr reports usage home |
 | `ARR-API-DOWN` | Radarr's or Sonarr's loopback API did not answer with its own key (the library apps, only while `services.torrent.server.library` is on) |

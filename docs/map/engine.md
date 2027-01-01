@@ -348,6 +348,17 @@ README: [kattakath/scrape-harness](https://github.com/kattakath/scrape-harness).
   under the operator-host gate.
 - **Checks:** the lego's own CI (the plugin tests, `plugin-lib-parity`, the guard/harness version check).
 
+### The `nix-torrent` lego (lifted 2027-01-01) — the torrent stack's two home-manager roles
+
+README: [kattakath/nix-torrent](https://github.com/kattakath/nix-torrent).
+
+- **Seam:** `homeModules.server` / `homeModules.client`, plain paths, passed by `compose.nix` as
+  `torrentServerModule` / `torrentClientModule` at the capsule's old slot (module order unchanged).
+- **Glue:** `modules/home/torrent.nix` sets the no-default options: `pingKeyWrapper` (this Mac's
+  `secret exec`, G1b), `library.trashGuides` (our `trash-guides` pin), `client.pluginDir` (skills, until T8).
+- **Checks:** the lego's own (`torrent-module`, `torrent-off-switch`, the two script tests); the host
+  ones (`torrent-off-switch`, `torrent-stack-check`, the agent and schema checks) stay here.
+
 ## `modules/_lib/` — shared DATA, not modules
 
 The layer exists for its files' shape rather than their count:
