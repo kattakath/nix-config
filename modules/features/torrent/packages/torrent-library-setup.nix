@@ -80,7 +80,8 @@ let
       apikey() {
         # A missing file must reach the exit-78 message below, not abort under errexit.
         [ -r "$1" ] || return 0
-        sed -n 's:.*<ApiKey>\(.*\)</ApiKey>.*:\1:p' "$1" 2> /dev/null | head -n 1
+        # The first match only, and no pipe: `| head` under pipefail can SIGPIPE sed and abort.
+        sed -n 's:.*<ApiKey>\(.*\)</ApiKey>.*:\1:;T;p;q' "$1" 2> /dev/null
       }
       RADARR_API_KEY=$(apikey ${home "${radarrDataDir}/config.xml"})
       SONARR_API_KEY=$(apikey ${home "${sonarrDataDir}/config.xml"})
