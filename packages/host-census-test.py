@@ -53,7 +53,7 @@ def run(mod, base, toml, files=None, dirs=(), extra=()):
     return code, out.getvalue().splitlines()
 
 
-PLUGIN = entry("totp@kattakath", "plugin-id")
+PLUGIN = entry("example-plugin@example", "plugin-id")
 INSTALLED = ".claude/plugins/installed_plugins.json"
 SETTINGS = ".claude/settings.json"
 
@@ -65,20 +65,20 @@ def no_launchctl(mod):
 def test_plugin_installed(mod):
     no_launchctl(mod)
     with tempfile.TemporaryDirectory() as base:
-        files = {INSTALLED: json.dumps({"version": 2, "plugins": {"totp@kattakath": [{}]}})}
+        files = {INSTALLED: json.dumps({"version": 2, "plugins": {"example-plugin@example": [{}]}})}
         code, lines = run(mod, base, PLUGIN, files)
         expect(code == 1, f"installed: exit {code}, want 1 ({lines})")
-        want = "CENSUS plugin-id totp@kattakath installed_plugins.json"
+        want = "CENSUS plugin-id example-plugin@example installed_plugins.json"
         expect(want in lines, f"installed: lines {lines}")
 
 
 def test_plugin_data_dir(mod):
     no_launchctl(mod)
     with tempfile.TemporaryDirectory() as base:
-        code, lines = run(mod, base, PLUGIN, dirs=[".claude/plugins/data/totp-kattakath"])
+        code, lines = run(mod, base, PLUGIN, dirs=[".claude/plugins/data/example-plugin-example"])
         expect(code == 1, f"data dir: exit {code}, want 1 ({lines})")
         expect(
-            any(l.startswith("CENSUS plugin-id totp@kattakath ") and "plugins/data/totp-kattakath" in l for l in lines),
+            any(l.startswith("CENSUS plugin-id example-plugin@example ") and "plugins/data/example-plugin-example" in l for l in lines),
             f"data dir: lines {lines}",
         )
 
@@ -86,11 +86,11 @@ def test_plugin_data_dir(mod):
 def test_enabled_true_only(mod):
     no_launchctl(mod)
     with tempfile.TemporaryDirectory() as base:
-        off = {SETTINGS: json.dumps({"enabledPlugins": {"totp@kattakath": False}})}
+        off = {SETTINGS: json.dumps({"enabledPlugins": {"example-plugin@example": False}})}
         code, lines = run(mod, base, PLUGIN, off)
         expect(code == 0, f"enabled false: exit {code}, want 0 ({lines})")
     with tempfile.TemporaryDirectory() as base:
-        on = {SETTINGS: json.dumps({"enabledPlugins": {"totp@kattakath": True}})}
+        on = {SETTINGS: json.dumps({"enabledPlugins": {"example-plugin@example": True}})}
         code, lines = run(mod, base, PLUGIN, on)
         expect(code == 1, f"enabled true: exit {code}, want 1 ({lines})")
         expect(any("settings.json" in l for l in lines), f"enabled true: lines {lines}")
@@ -175,7 +175,7 @@ def test_phase_zero_items(mod):
     # the zero-items line names the phase (so an empty phase never reads as a full clean).
     no_launchctl(mod)
     with tempfile.TemporaryDirectory() as base:
-        files = {INSTALLED: json.dumps({"plugins": {"totp@kattakath": []}})}
+        files = {INSTALLED: json.dumps({"plugins": {"example-plugin@example": []}})}
         code, lines = run(mod, base, PLUGIN, files, extra=("--phase", "phase-y"))
         expect(code == 0, f"phase zero items: exit {code}, want 0 ({lines})")
         expect(

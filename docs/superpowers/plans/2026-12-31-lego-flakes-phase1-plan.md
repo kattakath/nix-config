@@ -730,6 +730,13 @@ in the capsule, then `p1-t10-pre2` re-baselined it, so the lift itself compares 
     the enabledPlugins change, as at T8. Floors 6/6.
   - The retire entry needs one temporary allow: skills' frozen `plugins/totp/README.md` names
     the retired check until SH removes it after G3b; Step 8 drops that line.
+
+  As executed, Steps 5–8 (2027-01-01): `activate` installed `totp@nix-secrets` itself (the
+  install-order fix held); the cache copy equals the store path; the store guard and a fresh
+  `claude -p` both denied a red-team case. `plugins/data/totp-kattakath` held 0 files. After the
+  operator's G3b yes, skills dropped its copy at c03b9ad7cd20; `claude plugin uninstall` also
+  removed the empty data dir. Step 8 dropped the `mkForce false` line and the README allow,
+  retired `totp@kattakath`, and renamed host-census-test's fixture id to `example-plugin@example`.
 - [ ] **Step 5 (G3a):** `git merge --ff-only`, then `activate`.
 - [ ] **Step 6 (G3a), the inert probe:**
   - `totp@nix-secrets` is installed and enabled, and `totp@kattakath` is `false`.

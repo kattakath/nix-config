@@ -300,13 +300,7 @@ in
     # declined, as it would make their toggles non-durable again. The remaining as-code
     # gap — a plugin whose MARKETPLACE Nix does not register — is reported by
     # `claude-state-gc`, a report not a check: the enabled set is runtime state.
-    programs.claude-code.settings.enabledPlugins =
-      lib.genAttrs (alwaysOnIds ++ operatorIds) (_: true)
-      # The kattakath copy of totp stays installed until skills drops it (T11 G3b), so it is
-      # switched OFF explicitly: two copies of the same guard would both fire.
-      // lib.optionalAttrs (isMacosHost && config.programs.secrets.enable) {
-        "totp@kattakath" = lib.mkForce false;
-      };
+    programs.claude-code.settings.enabledPlugins = lib.genAttrs (alwaysOnIds ++ operatorIds) (_: true);
 
     # ONE `marketplace add` per store-path marketplace, and nothing else. It
     # buys exactly one thing: the FIRST session after a fresh install or a
