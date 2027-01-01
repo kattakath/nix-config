@@ -1,6 +1,6 @@
 // opera-devtools-mcp-proxy: an MCP stdio pass-through that holds an opera-cdp lease only while a tool call is in
 // flight (plus LINGER_MS after the last one), so an idle session never blocks `opera-prefs-apply` or idle-close.
-// usage: opera-devtools-mcp-proxy SERVER [ARGS...]   (../../packages/opera-devtools-mcp.nix runs it)
+// usage: opera-devtools-mcp-proxy SERVER [ARGS...]   (./opera-devtools-mcp.nix runs it)
 //
 // Bytes pass through unchanged; each newline-delimited JSON-RPC message is only READ to count `tools/call`
 // requests against their responses. The lease is an `opera-cdp exec` child that prints one line once it holds the

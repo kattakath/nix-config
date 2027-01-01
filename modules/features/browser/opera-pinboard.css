@@ -1,5 +1,5 @@
 /*
- * Pinboard thumbwall: Opera User CSS for pinboard.opera.com (local.opera.userStyles).
+ * Pinboard thumbwall: Opera User CSS for pinboard.opera.com (programs.browser.opera.userStyles).
  * Turns a board's Default layout into a view-only thumbnail wall with the pin's link text as a hover label, and the
  * boards overview (the app's root) into a wall of board thumbnails, each with its name always shown.
  * Each page is detected from the root by its own marker: `main.default-layout` (a board in Default) or

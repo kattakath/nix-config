@@ -1,6 +1,6 @@
 # `opera-cdp`: Opera's CDP port, OPEN ONLY WHILE SOMETHING NEEDS IT (operator decision
-# 2026-12-09, replacing always-on). Wired by modules/home/opera.nix
-# (local.opera.remoteDebugging), which states the threat model.
+# 2026-12-09, replacing always-on). Wired by modules/features/browser/opera.nix
+# (programs.browser.opera.remoteDebugging), which states the threat model.
 #
 # Why on demand: Chromium M149 dropped the --enable-unsafe-extension-debugging gate on
 # Extensions.loadUnpacked, so any local process that reaches the port can load an
@@ -122,7 +122,7 @@ writeShellApplication {
     # Opera after we give up: a later click on Quit (or a stray Return on the default
     # button) then exits Opera with no relaunch. A sent event cannot be revoked, so the
     # quit is never sent unless the profile has that warning OFF
-    # (ui.warn_on_quitting_opera_with_multiple_tabs = false, declared in local.opera;
+    # (ui.warn_on_quitting_opera_with_multiple_tabs = false, declared in programs.browser.opera;
     # unset or true shows the dialog with 3+ tabs, measured on throwaways 2026-12-09).
     # The bounded timeout keeps osascript from blocking for the default 120 s.
     quit_warning_off() {
@@ -222,7 +222,7 @@ writeShellApplication {
       if running; then
         had=1
         if ! quit_warning_off; then
-          echo "opera-cdp: Opera's \"Quit Opera?\" warning is on, so a quit could stall and exit later with no relaunch; not quitting (local.opera.preferences.ui.warn_on_quitting_opera_with_multiple_tabs = false, then activate while Opera is quit)" >&2
+          echo "opera-cdp: Opera's \"Quit Opera?\" warning is on, so a quit could stall and exit later with no relaunch; not quitting (programs.browser.opera.preferences.ui.warn_on_quitting_opera_with_multiple_tabs = false, then activate while Opera is quit)" >&2
           return 1
         fi
         # The snapshot comes FIRST and gates the quit: no snapshot, no quit.
