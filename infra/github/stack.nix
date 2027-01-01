@@ -148,6 +148,7 @@ let
       from = "scrape-harness";
       to = "scrape-harness";
       variables = [ ];
+      userVariablesDropped = true; # stage 2, after apply 1 on 2027-01-01
     }
   ];
   transfersToOrg = lib.filter (
