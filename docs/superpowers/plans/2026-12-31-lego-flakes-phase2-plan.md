@@ -214,6 +214,8 @@ Critical path: G1 → T3 → G2 → G1b (→ T2 if D5 applies) → T6 → T8 G3a
 **Runner:** NH. plugin-lib, then nix-egress, each by `ci-land`. Runs only if T3b's compare keeps D4's
 `darwinModules.server`; otherwise NH records "T2 skipped (D4 fallback)" in the plan's as-executed note.
 
+**As executed (2027-01-01): T2 skipped (D4 fallback).** T3 Step 3a's compare moved `darwin:macos` (T3 § Step 3a).
+
 - [ ] **Step 1:** plugin-lib gains `lib.mkService.darwin`, byte-copied from nix-egress `lib/mk-service.nix`,
   and a check that evaluates one agent to the same plist attrset as nix-egress's.
 - [ ] **Step 2:** nix-egress takes plugin-lib as an input (D4 follows, one `nixpkgs` node) and deletes its
@@ -273,7 +275,23 @@ All in nix-config. **Runner:** NH, two commits, each compared against `.baseline
 
   Left for T6's stated diff: `fleet-gauges.py`'s two docstrings and the `url-router-magnet` comment,
   because their bytes are build inputs.
-- [ ] **Step 3:** the grep exit, `git add -A`, compare against `p2-t3-start`. Expected: IDENTICAL `hosts.tsv`.
+- [x] **Step 3:** the grep exit, `git add -A`, compare against `p2-t3-start`. Expected: IDENTICAL `hosts.tsv`.
+  As executed: the hosts are IDENTICAL through the move (`97860f88`) and the rename (`e69c5391`), by chained
+  compares (`p2-t3-start` → `p2-t3-moved` → `p2-t3-renamed`). The grep exit left two living-text
+  spots whose bytes are build inputs. They landed alone as `f70a11fc`, with darwin:macos and the fleet-gauges
+  and torrent-library-setup rows as the stated diff.
+- **Step 3a as executed (2027-01-01): D4 fallback.** The scratch variant was:
+  - the server role as a nix-darwin module (`home-manager.users.<primaryUser>.imports`, in the base list after
+    `egress-shim.nix`);
+  - its five long-running agents through a byte copy of nix-egress `lib/mk-service.nix`.
+
+  It moved `darwin:macos` against `p2-t3-d4pre` (at `f70a11fc`), for two causes:
+  - every agent plist gains `ProcessType`, which `mkService.darwin` always sets;
+  - the home-manager files and fonts drvs move, because relocating the import reorders module merging.
+
+  `torrent-policy` has no fit either, because `mkService.darwin` has no `StartInterval`. **Verdict:**
+  `homeModules.server` at the current slot; **T2 skipped (D4 fallback)**, so D5 does not apply. The
+  scratch files were reverted and never committed.
 - [ ] **Step 3a (T3b), the D4 measurement:** on a scratch branch, write the server role as a nix-darwin
   module through `mkService.darwin` and compare against `p2-t3-start`. IDENTICAL `hosts.tsv` → keep `darwinModules.server` and
   run T2. Any diff → keep the home-manager module (`homeModules.server` at the current slot), record the
