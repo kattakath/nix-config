@@ -34,6 +34,10 @@ github.com/kattakath/plugin-lib
 github.com/kattakath/nix-egress
 # orbit: the nix-secrets lego (lego-flakes Phase 1): nix-config imports its home-manager client as a flake input from T10, so a red there blocks the secrets lift and every lego-bump
 github.com/kattakath/nix-secrets
+# orbit: the nix-torrent lego (lego-flakes Phase 2): nix-config imports its torrent server and client roles as a flake input from T6, so a red there blocks the torrent lift and every lego-bump
+github.com/kattakath/nix-torrent
+# orbit: the nix-browser lego (lego-flakes Phase 2): nix-config imports its browser module as a flake input from T7, so a red there blocks the browser lift and every lego-bump
+github.com/kattakath/nix-browser
 # orbit: the `kattakath-dotgithub` flake input (the github stack reads its rulesets, #1059), and its shared `gate` action gates this repo's merges
 github.com/kattakath/.github
 # orbit: reaches this flake as ircc-whatsapp-bot's `repo-kit` input (flake.nix follows), and it is the fleet repo shape (ADR-016) the fleet repos build on; lands by direct push

@@ -15,6 +15,8 @@
     "plugin-lib".main = 30987484;
     "nix-egress".main = 30998142;
     "nix-secrets".main = 30998155;
+    "nix-torrent".main = 31055447;
+    "nix-browser".main = 31055461;
     "apify-structured-data".main = 30107391;
     "scrape-harness".main = 27248510;
     "skills".main = 23878103;
