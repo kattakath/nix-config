@@ -12,8 +12,8 @@
   ...
 }:
 {
-  local.opera.pluginDirs = lib.genAttrs [ "opera-bookmarks" "opera-pinboards" ] (
+  programs.browser.opera.pluginDirs = lib.genAttrs [ "opera-bookmarks" "opera-pinboards" ] (
     p: lib.mkDefault "${kattakath-skills}/plugins/${p}"
   );
-  local.pinnedChrome.pageToolsMarketplace = (import ../_lib/skills-marketplace.nix).url;
+  programs.browser.pinnedChrome.pageToolsMarketplace = (import ../_lib/skills-marketplace.nix).url;
 }

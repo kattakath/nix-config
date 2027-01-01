@@ -358,6 +358,18 @@ Same shape as T3. **Runner:** NH, after T3 lands.
     because `home-must-not-cross-layers` forbids `default.nix` naming a path inside the capsule.
   - **The `pluginDirs` skills-pin default** moves to the same glue file. `opera-bookmarks-schema-parity`
     stubs the glue's value, since it evaluates the bare module.
+  Step 2 as executed (the rename), against `.baseline/p2-t4-moved`:
+  - **Shim** `modules/home/browser-shim.nix`: two `lib.mkRenamedOptionModule` lines, proved by
+    `{opera,pinned-chrome}-shim-admission` (each probe loads both modules, because the shim file aliases
+    both names). Both checks failed before the shim existed ("attribute 'browser' missing").
+  - **Stated diff:** the two new checks, and `opera-bookmarks-schema-parity`, whose subject text names the
+    new option. `darwin:macos` and every host stay IDENTICAL.
+  - **Deferred, because the bytes are build text:** the `local.opera` comments inside
+    `opera-pinboard-check`'s script (`opera.nix`), `opera-pinboard.css` and `packages/opera-cdp.nix`. They
+    join the living-text commit with the two `.mjs` pointers and `plugin-script-shims-test.sh`.
+  - **T5 trap:** a fixed-string `local.opera` identifier also matches `local.operatorHost`, so the retire
+    entry must spell `local.opera.` and `local.opera ` (or similar). It lands when the shim is removed, as
+    `local.torrentStack`'s does.
 - [ ] **Steps 1-5:** as T3 (no D4 step: the browser has no server role), with `browser-off-switch`.
   Nothing in T4 launches or focuses Opera (D9).
 

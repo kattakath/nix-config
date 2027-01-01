@@ -7,7 +7,7 @@
 # checks.<system>.opera-bookmarks-on-path keeps it from regressing silently.
 #
 # ONE VERSION CHANNEL: it runs the plugin tree at `src`, a build-time store path
-# (`local.opera.pluginDirs.opera-bookmarks`). No runtime lookup of installed_plugins.json: after
+# (`programs.browser.opera.pluginDirs.opera-bookmarks`). No runtime lookup of installed_plugins.json: after
 # the nix-browser lift `src` is that lego's marketplace, the same store path Claude Code serves as
 # the plugin root, so CLI, hooks and skill are one rev (lego-flakes spec §9b, D7). With no
 # launcher at `src` it exits 127. The launcher runs on OPERA_BOOKMARKS_NODE (Node 22; the shell's

@@ -1,4 +1,4 @@
-# `local.opera.bookmarks`: settings and runtime for the opera-bookmarks plugin's CLI.
+# `programs.browser.opera.bookmarks`: settings and runtime for the opera-bookmarks plugin's CLI.
 #
 # The CLI, its settings and its tests are the kattakath/skills `opera-bookmarks` plugin,
 # enabled as a Claude Code plugin (./claude-plugins.nix operatorIds). Its CLI lives in the
@@ -27,7 +27,7 @@
 # restates the defaults would freeze them: the plugin could never change a default for
 # this Mac. No non-default value means no file.
 #
-# The CDP port has ONE source, `local.opera.remoteDebugging.port` (./opera.nix, the
+# The CDP port has ONE source, `programs.browser.opera.remoteDebugging.port` (./opera.nix, the
 # launcher that opens the port); `settings.cdp.port` follows it by mkDefault, and an
 # assertion catches a hand-set value that disagrees.
 {
@@ -38,9 +38,9 @@
   ...
 }:
 let
-  cfg = config.local.opera.bookmarks;
-  rd = config.local.opera.remoteDebugging;
-  dirs = config.local.opera.pluginDirs;
+  cfg = config.programs.browser.opera.bookmarks;
+  rd = config.programs.browser.opera.remoteDebugging;
+  dirs = config.programs.browser.opera.pluginDirs;
   pluginDir = dirs.opera-bookmarks;
   operaBookmarks = pkgs.callPackage ./packages/opera-bookmarks.nix { src = pluginDir; };
   # The OPTIONS are generated from this schema, and an option declaration cannot read `config`,
@@ -62,7 +62,7 @@ let
       else
         lib.types.int
     else
-      throw "local.opera.bookmarks: schema leaf ${lib.concatStringsSep "." path} has type '${leaf.type}', which has no option-type mapping";
+      throw "programs.browser.opera.bookmarks: schema leaf ${lib.concatStringsSep "." path} has type '${leaf.type}', which has no option-type mapping";
 
   # The option tree, generated: objects recurse, leaves become mkOption.
   toOptions =
@@ -131,14 +131,14 @@ let
       builtins.elemAt m 2;
 in
 {
-  options.local.opera.bookmarks = {
+  options.programs.browser.opera.bookmarks = {
     enable = lib.mkEnableOption "the opera-bookmarks plugin's settings (config.json) and its Node runtime";
     settings = toOptions [ ] schema;
   };
 
   # The plugin trees the two CLI wrappers run (store paths, no default: glue sets them). The
   # page-tools plugin has no Nix-side reader, so it has no entry here.
-  options.local.opera.pluginDirs = lib.genAttrs [ "opera-bookmarks" "opera-pinboards" ] (
+  options.programs.browser.opera.pluginDirs = lib.genAttrs [ "opera-bookmarks" "opera-pinboards" ] (
     p:
     lib.mkOption {
       type = lib.types.str;
@@ -162,7 +162,7 @@ in
             bookmarksSrc = pluginDir;
             thumbMarker =
               let
-                s = config.local.opera.pinboardStyle;
+                s = config.programs.browser.opera.pinboardStyle;
               in
               if s == null then "" else s.marker;
           })
@@ -171,7 +171,7 @@ in
       }
 
       # Follow the launcher's port (one source), unless set by hand.
-      (lib.mkIf rd.enable { local.opera.bookmarks.settings.cdp.port = lib.mkDefault rd.port; })
+      (lib.mkIf rd.enable { programs.browser.opera.bookmarks.settings.cdp.port = lib.mkDefault rd.port; })
 
       (lib.mkIf (overrides != { }) {
         xdg.configFile."opera-bookmarks/config.json".source = configJson;
@@ -181,15 +181,15 @@ in
         assertions = [
           {
             assertion = cfg.settings.cdp.allowRemote || lib.elem cfg.settings.cdp.bind loopback;
-            message = "local.opera.bookmarks.settings.cdp.bind = \"${cfg.settings.cdp.bind}\" is not loopback. CDP gives full control of the signed-in browser; set settings.cdp.allowRemote = true only if that exposure is intended.";
+            message = "programs.browser.opera.bookmarks.settings.cdp.bind = \"${cfg.settings.cdp.bind}\" is not loopback. CDP gives full control of the signed-in browser; set settings.cdp.allowRemote = true only if that exposure is intended.";
           }
           {
             assertion = url == "" || cfg.settings.cdp.allowRemote || lib.elem urlHost loopback;
-            message = "local.opera.bookmarks.settings.cdp.url = \"${url}\" points at host \"${urlHost}\", which is not loopback; it overrides cdp.bind. Set settings.cdp.allowRemote = true only if that exposure is intended.";
+            message = "programs.browser.opera.bookmarks.settings.cdp.url = \"${url}\" points at host \"${urlHost}\", which is not loopback; it overrides cdp.bind. Set settings.cdp.allowRemote = true only if that exposure is intended.";
           }
           {
             assertion = !rd.enable || cfg.settings.cdp.port == rd.port;
-            message = "local.opera.bookmarks.settings.cdp.port (${toString cfg.settings.cdp.port}) disagrees with local.opera.remoteDebugging.port (${toString rd.port}), the port Opera actually opens. Set only the latter.";
+            message = "programs.browser.opera.bookmarks.settings.cdp.port (${toString cfg.settings.cdp.port}) disagrees with programs.browser.opera.remoteDebugging.port (${toString rd.port}), the port Opera actually opens. Set only the latter.";
           }
         ];
       }

@@ -1937,7 +1937,7 @@ in
 
           # ---- opera-prefs-drift-user-styles: every declared User CSS, rendered and watched --
           #
-          # local.opera.userStyles renders each entry into Opera's user_styles (array, owned
+          # programs.browser.opera.userStyles renders each entry into Opera's user_styles (array, owned
           # whole by the merge). For EVERY entry this re-derives the marker from the file's
           # own sha256 (outside Nix's hashFile) and pins the body after it to the file byte
           # for byte, then runs the macos drift tool on PATH: the declared prefs read in
@@ -1946,19 +1946,21 @@ in
             let
               hm = config.flake.darwinConfigurations.macos.config.home-manager.users.${loginName};
               drifts = builtins.filter (p: (p.name or "") == "opera-prefs-drift") hm.home.packages;
-              declared = (pkgs.formats.json { }).generate "opera-preferences.json" hm.local.opera.preferences;
+              declared =
+                (pkgs.formats.json { }).generate "opera-preferences.json"
+                  hm.programs.browser.opera.preferences;
               entries = lib.imap0 (i: s: {
                 inherit i;
                 inherit (s) id;
                 inherit (s) file marker;
-              }) hm.local.opera.userStyles;
+              }) hm.programs.browser.opera.userStyles;
             in
             assert lib.assertMsg (
               drifts != [ ]
             ) "opera-prefs-drift is not in macos's home.packages (modules/features/browser/opera.nix).";
             assert lib.assertMsg (
               entries != [ ]
-            ) "macos declares no local.opera.userStyles; this check has nothing to watch.";
+            ) "macos declares no programs.browser.opera.userStyles; this check has nothing to watch.";
             pkgs.runCommand "opera-prefs-drift-user-styles" { nativeBuildInputs = [ pkgs.jq ]; } ''
               drift=${lib.getExe (builtins.head drifts)}
               "$drift" ${declared}
@@ -6677,12 +6679,12 @@ in
           # added over there turns this RED at the next kattakath-skills bump, not sooner.
           # ---- opera-bookmarks: options GENERATED from the plugin's schema, still 1:1 --------
           #
-          # modules/features/browser/opera-bookmarks.nix builds local.opera.bookmarks.settings from the
+          # modules/features/browser/opera-bookmarks.nix builds programs.browser.opera.bookmarks.settings from the
           # pinned kattakath-skills plugin's config.schema.json. Read at EVAL time, like
           # mcp-launcher-parity: the schema parses; every schema leaf has type/default/
           # description/x-env; the generated option leaves and the schema leaves are the SAME
           # set with the same defaults; the two assertions fire on a non-loopback bind and a
-          # port that disagrees with local.opera.remoteDebugging.port, and stay quiet with
+          # port that disagrees with programs.browser.opera.remoteDebugging.port, and stay quiet with
           # allowRemote; macos itself writes no config.json (every value at its default).
           # Then, at BUILD time, one non-default value renders a config.json that passes
           # check-jsonschema and holds ONLY that value. A schema change in kattakath/skills
@@ -6720,13 +6722,13 @@ in
                     ../features/browser/opera-bookmarks.nix
                     # What glue (modules/home/browser.nix) sets on a real host.
                     {
-                      local.opera.pluginDirs = lib.genAttrs [ "opera-bookmarks" "opera-pinboards" ] (
+                      programs.browser.opera.pluginDirs = lib.genAttrs [ "opera-bookmarks" "opera-pinboards" ] (
                         p: "${inputs.kattakath-skills}/plugins/${p}"
                       );
                     }
                     {
                       options = {
-                        local.opera.remoteDebugging = {
+                        programs.browser.opera.remoteDebugging = {
                           enable = lib.mkEnableOption "stub";
                           port = lib.mkOption {
                             type = lib.types.port;
@@ -6752,12 +6754,12 @@ in
                           default = [ ];
                         };
                       };
-                      config.local.opera.bookmarks.enable = true;
+                      config.programs.browser.opera.bookmarks.enable = true;
                     }
                     extra
                   ];
                 };
-              opts = (hmWith { }).options.local.opera.bookmarks.settings;
+              opts = (hmWith { }).options.programs.browser.opera.bookmarks.settings;
               optLeaves = map (lib.splitString ".") (
                 lib.collect builtins.isString (lib.mapAttrsRecursiveCond (a: !(lib.isOption a)) (p: _: key p) opts)
               );
@@ -6768,7 +6770,7 @@ in
               contract = mkHostContract {
                 inherit pkgs;
                 name = "opera-bookmarks-schema-parity-eval";
-                subject = "local.opera.bookmarks.settings is generated 1:1 from the pinned plugin schema";
+                subject = "programs.browser.opera.bookmarks.settings is generated 1:1 from the pinned plugin schema";
                 expect = [
                   {
                     name = "the schema parses at the pin and has leaves (${toString (builtins.length schemaLeaves)})";
@@ -6794,13 +6796,13 @@ in
                   }
                   {
                     name = "assertion fires: cdp.bind 0.0.0.0 without allowRemote";
-                    ok = mentions "is not loopback" { local.opera.bookmarks.settings.cdp.bind = "0.0.0.0"; };
+                    ok = mentions "is not loopback" { programs.browser.opera.bookmarks.settings.cdp.bind = "0.0.0.0"; };
                   }
                   {
                     name = "assertion quiet: cdp.bind 0.0.0.0 WITH allowRemote";
                     ok =
                       !mentions "is not loopback" {
-                        local.opera.bookmarks.settings.cdp = {
+                        programs.browser.opera.bookmarks.settings.cdp = {
                           bind = "0.0.0.0";
                           allowRemote = true;
                         };
@@ -6812,59 +6814,67 @@ in
                     name = "assertion fires: cdp.url host 0.0.0.0 (url overrides bind)";
                     ok =
                       !(opts.cdp ? url)
-                      || mentions "points at host" { local.opera.bookmarks.settings.cdp.url = "http://0.0.0.0:9222"; };
+                      || mentions "points at host" {
+                        programs.browser.opera.bookmarks.settings.cdp.url = "http://0.0.0.0:9222";
+                      };
                   }
                   {
                     name = "assertion quiet: cdp.url http://127.0.0.1:9222 and http://[::1]:9222";
                     ok =
                       !(opts.cdp ? url)
                       || (
-                        !mentions "points at host" { local.opera.bookmarks.settings.cdp.url = "http://127.0.0.1:9222"; }
-                        && !mentions "points at host" { local.opera.bookmarks.settings.cdp.url = "http://[::1]:9222"; }
+                        !mentions "points at host" {
+                          programs.browser.opera.bookmarks.settings.cdp.url = "http://127.0.0.1:9222";
+                        }
+                        && !mentions "points at host" {
+                          programs.browser.opera.bookmarks.settings.cdp.url = "http://[::1]:9222";
+                        }
                       );
                   }
                   {
                     name = "assertion fires: cdp.url that does not parse (treated as its own host)";
                     ok =
                       !(opts.cdp ? url)
-                      || mentions "points at host" { local.opera.bookmarks.settings.cdp.url = "not a url"; };
+                      || mentions "points at host" { programs.browser.opera.bookmarks.settings.cdp.url = "not a url"; };
                   }
                   {
                     name = "assertion fires: cdp.port disagrees with remoteDebugging.port";
-                    ok = mentions "disagrees with local.opera.remoteDebugging.port" {
-                      local.opera.remoteDebugging = {
+                    ok = mentions "disagrees with programs.browser.opera.remoteDebugging.port" {
+                      programs.browser.opera.remoteDebugging = {
                         enable = true;
                         port = 9333;
                       };
-                      local.opera.bookmarks.settings.cdp.port = 9444;
+                      programs.browser.opera.bookmarks.settings.cdp.port = 9444;
                     };
                   }
                   {
                     name = "cdp.port FOLLOWS remoteDebugging.port when not set by hand";
                     ok =
                       (hmWith {
-                        local.opera.remoteDebugging = {
+                        programs.browser.opera.remoteDebugging = {
                           enable = true;
                           port = 9333;
                         };
-                      }).config.local.opera.bookmarks.settings.cdp.port == 9333;
+                      }).config.programs.browser.opera.bookmarks.settings.cdp.port == 9333;
                   }
                   {
                     name = "macos: enabled, port 9222 from remoteDebugging, and NO config.json (all defaults)";
                     ok =
-                      hmMacos.local.opera.bookmarks.enable
-                      && hmMacos.local.opera.bookmarks.settings.cdp.port == hmMacos.local.opera.remoteDebugging.port
+                      hmMacos.programs.browser.opera.bookmarks.enable
+                      &&
+                        hmMacos.programs.browser.opera.bookmarks.settings.cdp.port
+                        == hmMacos.programs.browser.opera.remoteDebugging.port
                       && !(hmMacos.xdg.configFile ? "opera-bookmarks/config.json");
                   }
                 ];
                 advice = [
-                  "local.opera.bookmarks.settings is generated from the kattakath-skills plugin's"
+                  "programs.browser.opera.bookmarks.settings is generated from the kattakath-skills plugin's"
                   "config.schema.json (modules/features/browser/opera-bookmarks.nix). A RED leg after a pin bump"
                   "means the schema changed shape: map the new type in typeOf, or fix the plugin."
                 ];
               };
               rendered =
-                (hmWith { local.opera.bookmarks.settings.guard.previewThreshold = 9; })
+                (hmWith { programs.browser.opera.bookmarks.settings.guard.previewThreshold = 9; })
                 .config.xdg.configFile."opera-bookmarks/config.json".source;
             in
             pkgs.runCommand "opera-bookmarks-schema-parity" { nativeBuildInputs = [ pkgs.jq ]; } ''

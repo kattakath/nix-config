@@ -24,7 +24,7 @@
   ...
 }:
 let
-  cfg = config.local.pinnedChrome;
+  cfg = config.programs.browser.pinnedChrome;
   pw = pkgs.playwright-driver;
 
   # `browsers-chromium` is a linkFarm keyed `chromium-<revision>`. The revision
@@ -74,14 +74,14 @@ let
   };
 in
 {
-  options.local.pinnedChrome.enable = lib.mkEnableOption ''
+  options.programs.browser.pinnedChrome.enable = lib.mkEnableOption ''
     a Nix-pinned Chrome for Testing as PUPPETEER_EXECUTABLE_PATH, so puppeteer's
     PDF renders never follow an auto-updating browser. The browser closure is
     ~370 MiB, so enable it only where puppeteer runs
   '';
   # What the capsule cannot know: the marketplace qwen installs page-tools from. Glue sets it
   # (modules/home/browser.nix).
-  options.local.pinnedChrome.pageToolsMarketplace = lib.mkOption {
+  options.programs.browser.pinnedChrome.pageToolsMarketplace = lib.mkOption {
     type = lib.types.str;
     description = "The git marketplace URL qwen installs the page-tools extension from (`<url>:page-tools`).";
   };

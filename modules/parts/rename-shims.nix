@@ -118,8 +118,55 @@ in
         torrent.services.torrent.server.pingKeyItem == "shim-probe"
         && torrent.local.torrentStack.pingKeyItem == "shim-probe"
         && lib.length torrentWarnings == 1;
+
+      # browser (lego-flakes Phase 2 T4): the capsule's real modules, one alias each. Opera's
+      # `preferences` is a free-form attrset and pinnedChrome's pageToolsMarketplace has no default,
+      # so each probe value can only arrive through its alias. Both modules load in both probes:
+      # the shim file aliases both names, and an alias to an undeclared option fails the eval.
+      browserWith =
+        probe:
+        (inputs.home-manager.lib.homeManagerConfiguration {
+          inherit pkgs;
+          modules = [
+            ../features/browser/opera.nix
+            ../features/browser/pinned-chrome.nix
+            ../home/browser-shim.nix
+            {
+              home.username = "tester";
+              home.homeDirectory = "/Users/tester";
+              home.stateVersion = "24.05";
+            }
+            probe
+          ];
+        }).config;
+      opera = browserWith { local.opera.preferences.shimProbe = 1; };
+      operaWarnings = lib.filter (w: lib.hasInfix "local.opera" w) opera.warnings;
+      operaOk =
+        opera.programs.browser.opera.preferences.shimProbe == 1
+        && opera.local.opera.preferences.shimProbe == 1
+        && lib.length operaWarnings == 1;
+      pinnedChrome = browserWith {
+        local.pinnedChrome.pageToolsMarketplace = "shim-probe";
+      };
+      pinnedChromeWarnings = lib.filter (w: lib.hasInfix "local.pinnedChrome" w) pinnedChrome.warnings;
+      pinnedChromeOk =
+        pinnedChrome.programs.browser.pinnedChrome.pageToolsMarketplace == "shim-probe"
+        && pinnedChrome.local.pinnedChrome.pageToolsMarketplace == "shim-probe"
+        && lib.length pinnedChromeWarnings == 1;
     in
     {
+      checks.opera-shim-admission =
+        assert lib.assertMsg operaOk
+          "opera-shim-admission: local.opera did not alias programs.browser.opera with one warning (warnings: ${toString opera.warnings})";
+        pkgs.runCommand "opera-shim-admission" { }
+          "echo 'local.opera -> programs.browser.opera: aliased, 1 warning' > $out";
+
+      checks.pinned-chrome-shim-admission =
+        assert lib.assertMsg pinnedChromeOk
+          "pinned-chrome-shim-admission: local.pinnedChrome did not alias programs.browser.pinnedChrome with one warning (warnings: ${toString pinnedChrome.warnings})";
+        pkgs.runCommand "pinned-chrome-shim-admission" { }
+          "echo 'local.pinnedChrome -> programs.browser.pinnedChrome: aliased, 1 warning' > $out";
+
       checks.torrent-shim-admission =
         assert lib.assertMsg torrentOk
           "torrent-shim-admission: local.torrentStack did not alias services.torrent.server with one warning (warnings: ${toString torrent.warnings})";

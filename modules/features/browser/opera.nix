@@ -42,7 +42,7 @@
   ...
 }:
 let
-  cfg = config.local.opera;
+  cfg = config.programs.browser.opera;
   tun = {
     # Minutes of port non-use AND user idleness before auto-close.
     remoteDebugging.autoClose.idleMinutes = 15;
@@ -127,7 +127,7 @@ let
   #
   # While a lease holds the port open, the 2026-12-08 trade-off still applies to that
   # window: any local process can drive the signed-in Opera (docs/secrets-and-keychain.md).
-  # ---- User CSS (local.opera.userStyles) -------------------------------------------
+  # ---- User CSS (programs.browser.opera.userStyles) -------------------------------------------
   #
   # Opera's built-in User CSS lives in Preferences `user_styles`, loaded at startup; its
   # `addStyle` API stores nothing on Opera 142, so the merge below is how a style lands.
@@ -192,7 +192,7 @@ let
   };
 in
 {
-  options.local.opera = {
+  options.programs.browser.opera = {
     enable = lib.mkEnableOption "merging declared Opera appearance prefs into the Default profile";
     preferences = lib.mkOption {
       inherit ((pkgs.formats.json { })) type;
@@ -295,7 +295,7 @@ in
     ]
     ++ lib.optional (rd.enable && cfg.bookmarks.enable && pinboardStyle != null) pinboardCheck;
 
-    local.opera.preferences = lib.mkMerge [
+    programs.browser.opera.preferences = lib.mkMerge [
       # No "Quit Opera?" dialog (operator decision 2026-12-09), owned here because opera-cdp's
       # quit gate depends on it: with 3+ tabs it stalls every quit opera-cdp sends, and a later
       # click on Quit exits with no relaunch. Throwaway AppleEvent quit, 3 tabs: unset or true

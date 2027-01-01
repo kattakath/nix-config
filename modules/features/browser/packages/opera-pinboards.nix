@@ -1,6 +1,6 @@
 # `opera-pinboards` on the user PATH: a thin WRAPPER around the kattakath/skills plugin's own
 # launcher, shaped like ./opera-bookmarks.nix (read that header for the why). It runs the
-# plugin tree at `src`, a build-time store path (`local.opera.pluginDirs.opera-pinboards`); no
+# plugin tree at `src`, a build-time store path (`programs.browser.opera.pluginDirs.opera-pinboards`); no
 # runtime lookup of installed_plugins.json (lego-flakes spec §9b, D7).
 # The CLI runs on OPERA_PINBOARDS_NODE (Node 22: built-in fetch, FormData, WebSocket) and
 # makes thumbnails with macOS's own /usr/bin/sips (system PATH; not in nixpkgs).
@@ -18,7 +18,7 @@
   bookmarksSrc,
   # `thumbs refresh` waits for this CSS custom property on <html> before capturing, so a
   # board thumbnail shows the styled page. The Pinboard user style's own marker
-  # (local.opera.userStyles.*.marker); empty = no wait. A caller's env still wins.
+  # (programs.browser.opera.userStyles.*.marker); empty = no wait. A caller's env still wins.
   thumbMarker ? "",
 }:
 writeShellApplication {

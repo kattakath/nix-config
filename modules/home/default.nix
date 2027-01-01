@@ -314,9 +314,10 @@ in
     ./claude-code-settings.nix
     ./grok-sandbox.nix # Grok's `fleet-guard` sandbox deny profile from secret-read-paths.nix (macos + local.grokManagedConfig)
     ./default-browser.nix # local.defaultBrowser — the macOS LaunchServices http/https claim
-    browserOperaModule # the browser capsule's opera.nix: local.opera — merges declared appearance prefs into Opera's Default/Preferences
-    browserOperaBookmarksModule # the browser capsule's opera-bookmarks.nix: local.opera.bookmarks — the plugin's config.json (options from its schema) and Node runtime
+    browserOperaModule # the browser capsule's opera.nix: programs.browser.opera — merges declared appearance prefs into Opera's Default/Preferences
+    browserOperaBookmarksModule # the browser capsule's opera-bookmarks.nix: programs.browser.opera.bookmarks — the plugin's config.json (options from its schema) and Node runtime
     ./browser.nix # glue for the browser capsule: the plugin trees and qwen's page-tools marketplace
+    ./browser-shim.nix # local.{opera,pinnedChrome} -> programs.browser.*, one warning each (removed 2027-01-31)
     ./agent-sandbox.nix # local.agentSandbox — `asb-<name>`: Claude Code in bypass mode inside agent-sandbox.nix, per fleet repo
     ./kdeconnect.nix # local.kdeConnect — merges declared keys into the kde-connect cask's INI files
     ./containers.nix # local.containers — per-user Colima (services.colima) replacing the Docker Desktop cask
@@ -489,7 +490,7 @@ in
 
   # puppeteer's browser: Chrome for Testing pinned by nixpkgs, never the daily Chrome.
   # Operator Mac only: the closure is ~370 MiB. See pinned-chrome.nix.
-  local.pinnedChrome.enable = isMacosHost;
+  programs.browser.pinnedChrome.enable = isMacosHost;
 
   # Google Chrome owns http/https. The claim is browser-agnostic and lives in
   # ./default-browser.nix; the short handler name is what `defaultbrowser` takes, never
@@ -506,7 +507,7 @@ in
   # Captured from the live profile 2026-12-08. The wallpaper is an Opera Mod, which sync
   # reinstalls; this only re-selects it. Sidebar `visibility` lists deviations from
   # Opera's defaults (an extension id is a public store id, not data).
-  local.opera = lib.mkIf isMacosHost {
+  programs.browser.opera = lib.mkIf isMacosHost {
     enable = true;
     # CDP ON DEMAND (operator decision 2026-12-09), 127.0.0.1:9222: a tool opens it for
     # its run with `opera-cdp exec -- CMD`. Why not always on: modules/features/browser/opera.nix header.
@@ -557,7 +558,7 @@ in
         id = "pinboard-thumbwall";
         domain = "pinboard.opera.com";
         matches = [ "https://pinboard.opera.com/*" ];
-        file = config.local.opera.pinboardThumbwallCss;
+        file = config.programs.browser.opera.pinboardThumbwallCss;
       }
     ];
   };
@@ -663,7 +664,7 @@ in
     # The `kattakath-skills` flake input is pinned for Nix-side reads only: the
     # checks (grep `inputs.kattakath-skills` in modules/parts/checks.nix), markup-lsp's
     # servers.nix below, modules/features/browser/opera-bookmarks.nix (its settings schema), and, through
-    # `local.opera.pluginDirs`, the plugin trees the `opera-bookmarks` and `opera-pinboards`
+    # `programs.browser.opera.pluginDirs`, the plugin trees the `opera-bookmarks` and `opera-pinboards`
     # PATH wrappers run, until the nix-browser lift.
     # Plugins themselves still install from the marketplace, not from this pin.
     #

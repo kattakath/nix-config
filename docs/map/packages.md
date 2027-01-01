@@ -153,7 +153,7 @@ Smaller, single-purpose CLIs:
   `opera-devtools-mcp-proxy.mjs` holds a lease only per tool call (`checks.<system>.opera-devtools-mcp`). `chrome-devtools-mcp.nix`: the server itself, from its
   npm release tarball (no npx at run time).
 - **`opera-bookmarks.nix`** — `opera-bookmarks` on the user PATH (LaunchAgents, shells): a
-  wrapper that runs the plugin tree at `local.opera.pluginDirs.opera-bookmarks` (a store path, no
+  wrapper that runs the plugin tree at `programs.browser.opera.pluginDirs.opera-bookmarks` (a store path, no
   installed-copy lookup). `opera-pinboards.nix`: the same for its sibling, with the same tree's
   opera-bookmarks first on PATH.
 - **`plugin-script-shims.nix`** (in `packages/`) — PATH shims for the CLIs skills plugins ship
