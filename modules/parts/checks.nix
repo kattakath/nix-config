@@ -1241,33 +1241,50 @@ in
                 };
               on = pick user.config;
               with' =
-                flags:
+                flags: extra:
                 pick
                   (user.extendModules {
                     modules = [
                       {
                         home-manager.users.${loginName}.programs.browser = {
                           opera.enable = lib.mkForce flags.opera;
-                          opera.bookmarks.enable = lib.mkForce flags.opera;
+                          opera.bookmarks.enable = lib.mkForce flags.bookmarks;
                           pinnedChrome.enable = lib.mkForce flags.pinnedChrome;
                         };
                       }
+                      { home-manager.users.${loginName}.programs.browser = extra; }
                     ];
                   }).config;
               off = with' {
                 opera = false;
+                bookmarks = false;
                 pinnedChrome = false;
-              };
+              } { };
               # The two halves are independent: pinned Chrome alone keeps its launchers, its
               # PUPPETEER path, qwen's page-tools step and agy's servers, and nothing of Opera.
               chromeOnly = with' {
                 opera = false;
+                bookmarks = false;
                 pinnedChrome = true;
-              };
+              } { };
+              # The seeded config ON: one bookmarks setting off its default (a loopback bind, so the
+              # bind assertion holds) writes config.json, and nothing else moves.
+              overridden = with' {
+                opera = true;
+                bookmarks = true;
+                pinnedChrome = true;
+              } { opera.bookmarks.settings.cdp.bind = lib.mkForce "::1"; };
+              # The bookmarks module gates on its own flag: with Opera off it still gives its two
+              # CLIs and their Node paths, and nothing of Opera's launcher or pinned Chrome.
+              bookmarksOnly = with' {
+                opera = false;
+                bookmarks = true;
+                pinnedChrome = false;
+              } { };
               kinds = s: lib.attrValues s;
               total = s: lib.length (lib.concatLists (kinds s));
               # The bookmarks config.json is written only when a setting differs from the plugin's
-              # defaults (none on macos), so it counts toward OFF but cannot be required ON.
+              # defaults (none on macos), so the plain ON config cannot require it; `overridden` does.
             in
             assert lib.assertMsg (lib.all (l: l != [ ]) (kinds (removeAttrs on [ "configs" ])))
               "browser-off-switch: the ON config lacks a browser contribution of some kind, so the check would pass vacuously: ${builtins.toJSON on}";
@@ -1289,8 +1306,34 @@ in
                 && chromeOnly.agyServers != [ ]
               )
               "browser-off-switch: pinned Chrome alone should give only its launchers, PUPPETEER path, qwen step and agy servers: ${builtins.toJSON chromeOnly}";
+            assert lib.assertMsg
+              (
+                overridden.configs == [ "opera-bookmarks/config.json" ]
+                && removeAttrs overridden [ "configs" ] == removeAttrs on [ "configs" ]
+              )
+              "browser-off-switch: a bookmarks override should add only config.json to the ON config: ${builtins.toJSON overridden}";
+            assert lib.assertMsg
+              (
+                lib.sort lib.lessThan bookmarksOnly.packages == [
+                  "opera-bookmarks"
+                  "opera-pinboards"
+                ]
+                &&
+                  lib.sort lib.lessThan bookmarksOnly.sessionVariables == [
+                    "OPERA_BOOKMARKS_NODE"
+                    "OPERA_PINBOARDS_NODE"
+                  ]
+                &&
+                  total (
+                    removeAttrs bookmarksOnly [
+                      "packages"
+                      "sessionVariables"
+                    ]
+                  ) == 0
+              )
+              "browser-off-switch: bookmarks alone should give only its two CLIs and their Node paths: ${builtins.toJSON bookmarksOnly}";
             pkgs.runCommand "browser-off-switch" { }
-              "echo 'browser off: 0 packages, 0 agents, 0 session variables, 0 activation steps, 0 seeded configs, 0 agy servers, 0 extra dependencies' > $out";
+              "echo 'browser off: 0 packages, 0 agents, 0 session variables, 0 activation steps, 0 seeded configs, 0 agy servers, 0 extra dependencies; an override adds only config.json; bookmarks alone gives its 2 CLIs' > $out";
 
           torrent-library-agents =
             let
