@@ -110,7 +110,7 @@ jobs:
       issues: write
     steps:
       - name: Keep one issue in step with the fleet's residue
-        uses: kattakath/.github/actions/issue-keeper@7a1872e4b244b0b47fbe032c89cdef7536e5d203 # v1.4.2
+        uses: kattakath/.github/actions/issue-keeper@babb91de1264dbeb47906db67f8fc7879632645c # v1.6.0
         with:
           title: "residue-gate: a retired identifier survives in the fleet"
           state: ${{ needs.scan.outputs.rc == '0' && 'ok' || 'problem' }}

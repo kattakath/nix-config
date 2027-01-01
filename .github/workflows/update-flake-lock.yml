@@ -60,7 +60,7 @@ jobs:
   marketplaces:
     needs: scan
     if: needs.scan.outputs.marketplaces != ''
-    uses: kattakath/.github/.github/workflows/update-flake-lock.yml@5c5b7368944b39c33eca0ef16773f1cb453f3927 # v1.5.0
+    uses: kattakath/.github/.github/workflows/update-flake-lock.yml@babb91de1264dbeb47906db67f8fc7879632645c # v1.6.0
     with:
       client-id: ${{ vars.CI_BOT_CLIENT_ID }}
       inputs-include: "${{ needs.scan.outputs.marketplaces }}"
@@ -117,7 +117,7 @@ jobs:
           echo "grok-stable: $state: $body"
           { echo "state=$state"; echo "body=$body"; } >>"$GITHUB_OUTPUT"
       - name: Keep one issue in step with grok's stable channel
-        uses: kattakath/.github/actions/issue-keeper@7a1872e4b244b0b47fbe032c89cdef7536e5d203 # v1.4.2
+        uses: kattakath/.github/actions/issue-keeper@babb91de1264dbeb47906db67f8fc7879632645c # v1.6.0
         with:
           title: "grok: xAI stable is ahead of the fleet's grok-build"
           state: ${{ steps.decide.outputs.state }}
@@ -172,7 +172,7 @@ jobs:
           esac
           { echo "state=$state"; echo "body=$body"; } >>"$GITHUB_OUTPUT"
       - name: Keep one issue in step with the cloud preset
-        uses: kattakath/.github/actions/issue-keeper@7a1872e4b244b0b47fbe032c89cdef7536e5d203 # v1.4.2
+        uses: kattakath/.github/actions/issue-keeper@babb91de1264dbeb47906db67f8fc7879632645c # v1.6.0
         with:
           title: "asb: Claude Code's cloud allowed-domains list moved"
           state: ${{ steps.decide.outputs.state }}
@@ -185,7 +185,7 @@ jobs:
 
   lockfile:
     needs: scan
-    uses: kattakath/.github/.github/workflows/update-flake-lock.yml@5c5b7368944b39c33eca0ef16773f1cb453f3927 # v1.5.0
+    uses: kattakath/.github/.github/workflows/update-flake-lock.yml@babb91de1264dbeb47906db67f8fc7879632645c # v1.6.0
     with:
       client-id: ${{ vars.CI_BOT_CLIENT_ID }}
       # Held back: scan's list (the `marketplaces` job's human-review PR). nixos-hardware
