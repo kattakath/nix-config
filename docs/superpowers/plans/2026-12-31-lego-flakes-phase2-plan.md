@@ -483,7 +483,7 @@ As T8, for three plugins in one swap. opera-pinboards needs opera-bookmarks, so 
   an input". Neither id is in `operatorIds` today (the host has no `-kattakath` dir for either), so glue
   adds `<p>@<repo>` under the client switch and needs no `mkForce false`.
   As executed (2027-01-01), the nix-apify half only (scrape-harness waits for Step 0).
-  - The input `nix-apify` is locked at `06fb66b`, the fail-open fix, with follows for nixpkgs, flake-parts and
+  - The input `nix-apify` is locked at nix-apify's commit "hooks/run finds guard.py without dirname" (apify-harness 1.0.12), with follows for nixpkgs, flake-parts and
     repo-kit. The lock keeps one nixpkgs and one repo-kit node.
   - The `lego-inputs.txt` line is added.
   - The `nix-apify` marketplace comes from `packages.marketplace`, and `apify-harness@nix-apify` is enabled.
