@@ -128,6 +128,17 @@ coordinator relays between sessions and verifies claims; it never executes a lan
 | **G3b removal** (per move, only after G3a's evidence) | SH's removal checklist (Phase 1 T8), with the probe, census and data evidence quoted |
 | **G4 phase exit** | residue gate and census clean; §10-G1, §10-G2 and §10-G4 results; the shim removal date; remove the merge-block hook |
 
+**G2 as executed (2027-01-01):** new-repo.sh created `kattakath/nix-torrent` (ruleset 31055447) and
+`kattakath/nix-browser` (ruleset 31055461). Both are PUBLIC, with `QUEUE_ENABLED`.
+- **Manifest lines:** landed as `277c4bcd`. The `fleet-repos.txt` lines move `darwin:macos`, because
+  `fleet-manifest.nix` reads the manifest.
+- **Apply:** by the operator. `Plan: 12 to import, 0 to add, 0 to change, 0 to destroy`; the re-plan read
+  "No changes".
+- **Sandbox App:** its JWT check already answered 200 on both repos (and on scrape-harness), so no UI step
+  was needed.
+- **Canaries:** `ci` on main was green in both. One `arm-dependabot` dispatch each put Dependabot's PR #1
+  in the merge queue, which proves the CI-bot App token path; both PRs merged.
+
 Name clash: the spec's §10 checks are written **§10-G1**, **§10-G2**, **§10-G4** here, and the gates above
 are plain G1-G4.
 

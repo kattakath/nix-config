@@ -19,7 +19,10 @@ phase = "phase-2"
 
 # T4: the browser options' old paths. residue-gate matches a fixed string, so a bare `local.opera`
 # would also match every `local.operatorHost`; every setting of the old tree spells the dot, a
-# prose mention the trailing space, and a Markdown mention the closing backtick.
+# prose mention the trailing space, and a Markdown mention the closing backtick. Known blind spots
+# (accepted, as the gate has no regex or word-boundary form): `local.opera` followed by `=`, `;`, `)`,
+# `"` or the end of a line. nixfmt always writes `local.opera = ` or `local.opera.`, so only prose
+# and strings can slip through.
 [[retired]]
 identifier = "local.opera."
 kind = "option"
