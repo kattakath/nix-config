@@ -146,11 +146,11 @@ grep -qF 'Never check out dependabot/github_actions/actions/checkout-4.2.0' "$b"
 ! grep -q 'gh pr checkout' "$b" || fail "case 10: brief checks out the Dependabot branch"
 [ "$(sum .handed)" = 1 ] && [ "$(sum .held)" = 0 ] || fail "case 10: handed $(sum .handed), held $(sum .held)"
 
-# 11: held, never handed over: a Dependabot npm bump (pin-guard cannot see it), an action bump
+# 11: held, never handed over: a Dependabot pip bump (pin-guard cannot see it), an action bump
 #     already superseded by an open fix/dependabot-<N> PR, and that superseding PR itself.
 {
   pr 14 "$(sha 14)" app/dependabot false false FAILURE build dependabot/github_actions/actions/checkout-4.2.0
-  pr 15 "$(sha 15)" app/dependabot false false FAILURE build dependabot/npm_and_yarn/left-pad-1.3.0
+  pr 15 "$(sha 15)" app/dependabot false false FAILURE build dependabot/pip/requests-2.32.0
   pr 16 "$(sha 16)" app/dependabot false false FAILURE build dependabot/github_actions/actions/cache-4.1.0
   pr 17 "$(sha 17)" "$me" false false FAILURE build fix/dependabot-16
 } | fixture o_b
@@ -169,6 +169,31 @@ CLAUDE_PRELUDE='Update available: run claude update' "$run" >/dev/null || fail "
   fail "case 12: a start behind a stderr notice read as failed: $(st '."o/b#18"')"
 [ "$(sum .errors)" = 0 ] || fail "case 12: errors $(sum .errors)"
 
+# 13: red npm and docker bumps get the superseding session too, each with its own scope.
+{
+  pr 14 "$(sha 14)" app/dependabot false false FAILURE build dependabot/github_actions/actions/checkout-4.2.0
+  pr 18 "$(sha 18)" "$me" false false FAILURE
+  pr 19 "$(sha 19)" app/dependabot false false FAILURE build dependabot/npm_and_yarn/left-pad-1.3.0
+  pr 20 "$(sha 20)" app/dependabot false false FAILURE build dependabot/docker/node-22-alpine
+} | fixture o_b
+"$run" >/dev/null || fail "case 13: exit"
+[ "$(bgs)" = 9 ] || fail "case 13: expected starts 8 and 9, got $(bgs)"
+grep -q '^bg fix:o/b#19 ' "$LOG" && grep -q '^bg fix:o/b#20 ' "$LOG" || fail "case 13: session names"
+for k in 8 9; do
+  b=$LOG.brief.$k
+  grep -q 'superseding fix session for Dependabot pull request' "$b" || fail "case 13: brief $k is not the superseding brief"
+  grep -qF 'Change nothing in .github/workflows/' "$b" || fail "case 13: brief $k allows workflow edits"
+  grep -qF 'on this machine: push and read CI' "$b" || fail "case 13: brief $k lets the session run the bump locally"
+  ! grep -q 'uses: refs of that action' "$b" || fail "case 13: brief $k carries the action scope"
+done
+grep -q 'package.json' "$LOG.brief.8" && grep -qF 'git push origin HEAD:fix/dependabot-19' "$LOG.brief.8" &&
+  grep -qF -- '--package-lock-only --ignore-scripts' "$LOG.brief.8" && grep -qF 'Never install, build, run or test' "$LOG.brief.8" ||
+  fail "case 13: npm brief scope or push"
+grep -q 'FROM lines of that image' "$LOG.brief.9" && grep -qF 'git push origin HEAD:fix/dependabot-20' "$LOG.brief.9" &&
+  grep -qF 'Never pull, build, run or test the image' "$LOG.brief.9" ||
+  fail "case 13: docker brief scope or push"
+[ "$(sum .held)" = 0 ] || fail "case 13: held $(sum .held)"
+
 # No stdout line or state file ever carries the ping key.
 ! grep -rq sentinel-ping-key "$PR_FIX_WATCH_STATE" "$T/out" || fail "the ping key leaked"
-echo "pr-fix-watch: 12 cases pass"
+echo "pr-fix-watch: 13 cases pass"
