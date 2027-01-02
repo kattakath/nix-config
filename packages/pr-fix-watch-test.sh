@@ -126,6 +126,33 @@ pr 12 "$(sha 12)" "$me" false false FAILURE | fixture o_a
 if CLAUDE_ID='oops: not started' "$run" >/dev/null 2>&1; then fail "case 9: must exit 1"; fi
 [ "$(st '."o/a#12".session')" = "" ] && [ "$(st '."o/a#12".attempts')" = 0 ] || fail "case 9: a failed start was tracked"
 
+# 10: a red same-repo Dependabot action bump gets a superseding session that never checks out its
+#     branch; a Dependabot PR off that prefix (case 1's #11) stays held.
+echo '[]' >"$FIX/o_a.json"
+echo '[]' >"$FIX/o_nocheckout.json"
+pr 14 "$(sha 14)" app/dependabot false false FAILURE build dependabot/github_actions/actions/checkout-4.2.0 | fixture o_b
+"$run" >/dev/null || fail "case 10: exit"
+[ "$(bgs)" = 6 ] || fail "case 10: expected a 6th start (case 9 logged the 5th), got $(bgs)"
+grep -q '^bg fix:o/b#14 ' "$LOG" || fail "case 10: session name"
+b=$LOG.brief.6
+grep -q 'superseding fix session for Dependabot pull request #14' "$b" || fail "case 10: not the superseding brief"
+grep -qF 'git push origin HEAD:fix/dependabot-14' "$b" || fail "case 10: push not pinned to fix/dependabot-14"
+grep -qF 'Never check out dependabot/github_actions/actions/checkout-4.2.0' "$b" || fail "case 10: brief allows checking out the bump"
+! grep -q 'gh pr checkout' "$b" || fail "case 10: brief checks out the Dependabot branch"
+[ "$(sum .handed)" = 1 ] && [ "$(sum .held)" = 0 ] || fail "case 10: handed $(sum .handed), held $(sum .held)"
+
+# 11: held, never handed over: a Dependabot npm bump (pin-guard cannot see it), an action bump
+#     already superseded by an open fix/dependabot-<N> PR, and that superseding PR itself.
+{
+  pr 14 "$(sha 14)" app/dependabot false false FAILURE build dependabot/github_actions/actions/checkout-4.2.0
+  pr 15 "$(sha 15)" app/dependabot false false FAILURE build dependabot/npm_and_yarn/left-pad-1.3.0
+  pr 16 "$(sha 16)" app/dependabot false false FAILURE build dependabot/github_actions/actions/cache-4.1.0
+  pr 17 "$(sha 17)" "$me" false false FAILURE build fix/dependabot-16
+} | fixture o_b
+"$run" >/dev/null || fail "case 11: exit"
+[ "$(bgs)" = 6 ] || fail "case 11: a held Dependabot or superseding PR started a session ($(bgs))"
+[ "$(sum .held)" = 3 ] && [ "$(sum .red)" = 4 ] || fail "case 11: red $(sum .red), held $(sum .held)"
+
 # No stdout line or state file ever carries the ping key.
 ! grep -rq sentinel-ping-key "$PR_FIX_WATCH_STATE" "$T/out" || fail "the ping key leaked"
-echo "pr-fix-watch: 9 cases pass"
+echo "pr-fix-watch: 11 cases pass"

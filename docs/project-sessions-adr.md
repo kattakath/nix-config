@@ -208,6 +208,11 @@ fix:<owner>/<repo>#<PR>` in that repo, with a brief built only from validated fi
 - **Held, not handed:** a red fork, another author's PR or a held third-party pin never starts
   one, but it is tracked, so the 24 h red-PR alert sees it; held pins move to the steward's
   pin vet once it lands. Drafts are ignored.
+- **A Dependabot action bump is superseded, vet-gated** (operator, 2027-01-02): its session never
+  checks out the bump's branch. It changes only the named `uses:` refs on `fix/dependabot-<N>`
+  from the default branch, plus the fix, and opens its own PR. pin-guard holds that PR for the
+  pin vet, whoever authored it. npm and docker bumps stay held: pin-guard cannot see them. In a
+  repo with no `auto-merge.yml`, the steward arms it, so the steward must run pin-guard first.
 - **Prompt-level limits:** the brief pins the push to the PR's own branch, over the repo's
   direct-to-main lane, and bans test, workflow and agent-config edits. The session's own hooks
   and deny rules are the mechanical floor.

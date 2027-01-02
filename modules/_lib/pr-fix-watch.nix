@@ -6,8 +6,8 @@
   # The fleet list the PR steward reads too: one list, never a copy.
   fleetRepos = ../../.claude/skills/fleet-doctor/fleet-repos.txt;
   # Authors whose red PRs start a fix session: the operator, and the CI App that opens the
-  # flake-bump PRs (its login, measured on nix-config's PRs 2027-01-02). Left out: Dependabot
-  # (its bumps are third-party pins: a fix session would run their code unreviewed) and the
+  # flake-bump PRs (its login, measured on nix-config's PRs 2027-01-02). Left out: Dependabot,
+  # whose bumps are third-party code (it gets the package's superseding lane instead), and the
   # agent-sandbox App (an asb job's own hub fixes it, ADR-019 § 8).
   authors = [
     userName

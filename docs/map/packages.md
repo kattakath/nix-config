@@ -255,6 +255,7 @@ Smaller, single-purpose CLIs:
 - **`pr-fix-watch.nix`** (+ `-test.sh`; args in `modules/_lib/pr-fix-watch.nix`) — the red-PR fix
   lane: for each red, same-repo PR head by the operator or the flake-bump App, off a held-pin
   branch, it starts `claude --bg --name fix:<repo>#<PR>` with a brief of validated fields only.
+  A red Dependabot action bump gets a superseding session on `fix/dependabot-<N>`, held by pin-guard.
   State keyed per PR: one session per head, 3 at most. Gated by `checks.<system>.pr-fix-watch`.
 - **`claude-state-gc.nix`** — reports, and with `--prune` removes, the Claude Code runtime state
   no rebuild touches (orphaned plugin cache versions, interrupted-update clones), and reports
