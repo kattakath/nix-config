@@ -142,7 +142,7 @@ Smaller, single-purpose CLIs:
   staleness and duplicate-transport device listings. Its operator knowledge is also the
   `android-phone` plugin in
   [`kattakath/skills`](https://github.com/kattakath/skills).
-- **The browser packages below live in the browser capsule's `modules/features/browser/packages/`**
+- **The browser packages below live in the nix-browser lego's `packages/`**
   (lego-flakes P2 T4), not here.
 - **`opera-cdp.nix`** — Opera's CDP port, opened by a lease and closed when idle
   (`status|on|off|exec|idle-close`). Never relaunches Opera under a live lease;

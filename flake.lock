@@ -385,6 +385,36 @@
         "type": "github"
       }
     },
+    "nix-browser": {
+      "inputs": {
+        "flake-parts": [
+          "flake-parts"
+        ],
+        "home-manager": [
+          "home-manager"
+        ],
+        "nixpkgs": [
+          "nixpkgs"
+        ],
+        "repo-kit": [
+          "repo-kit"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798848163,
+        "narHash": "sha256-wLWZvaY9/HtN74cpSwwXFaLK+3K3UoUPJNWct1AjS/0=",
+        "owner": "kattakath",
+        "repo": "nix-browser",
+        "rev": "f9c398486bb5aa3ae4d4cebb22329e9a22d05855",
+        "type": "github"
+      },
+      "original": {
+        "owner": "kattakath",
+        "ref": "stable",
+        "repo": "nix-browser",
+        "type": "github"
+      }
+    },
     "nix-darwin": {
       "inputs": {
         "nixpkgs": [
@@ -700,6 +730,7 @@
         "marketplace-grafana-skills": "marketplace-grafana-skills",
         "marketplace-trailofbits": "marketplace-trailofbits",
         "nix-apify": "nix-apify",
+        "nix-browser": "nix-browser",
         "nix-darwin": "nix-darwin",
         "nix-egress": "nix-egress",
         "nix-homebrew": "nix-homebrew",

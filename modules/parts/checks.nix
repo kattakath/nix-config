@@ -1194,7 +1194,7 @@ in
             pkgs.runCommand "torrent-off-switch" { }
               "echo 'torrent off: 0 agents, 0 packages, 0 plugin registrations, 0 seeded configs' > $out";
 
-          # The browser capsule's off switches (lego-flakes P2 T4 Step 4): with
+          # The nix-browser lego's off switches on the real host (lego-flakes P2 T4 Step 4): with
           # programs.browser.{opera,opera.bookmarks,pinnedChrome}.enable off, the capsule contributes no
           # package, agent, session variable, activation step, seeded config or agy MCP server. The
           # bookmarks module gates on its own flag, not opera's, so "off" names all three. The ON
@@ -2098,7 +2098,7 @@ in
             in
             assert lib.assertMsg (
               drifts != [ ]
-            ) "opera-prefs-drift is not in macos's home.packages (modules/features/browser/opera.nix).";
+            ) "opera-prefs-drift is not in macos's home.packages (nix-browser's opera module).";
             assert lib.assertMsg (
               entries != [ ]
             ) "macos declares no programs.browser.opera.userStyles; this check has nothing to watch.";
@@ -2575,11 +2575,11 @@ in
               wrapper = builtins.head wrappers;
             in
             assert lib.assertMsg (wrappers != [ ])
-              "opera-bookmarks is not in macos's home.packages: LaunchAgents and shells lose the CLI (see modules/features/browser/packages/opera-bookmarks.nix).";
+              "opera-bookmarks is not in macos's home.packages: LaunchAgents and shells lose the CLI (see nix-browser's packages/opera-bookmarks.nix).";
             pkgs.runCommand "opera-bookmarks-on-path" { } ''
               export HOME="$TMPDIR"
               v="$(${
-                pkgs.callPackage ../features/browser/packages/opera-bookmarks.nix {
+                pkgs.callPackage "${inputs.nix-browser}/packages/opera-bookmarks.nix" {
                   src = "${inputs.kattakath-skills}/plugins/opera-bookmarks";
                 }
               }/bin/opera-bookmarks version)"
@@ -2590,7 +2590,7 @@ in
 
           # ---- opera-pinboards-on-path: the sibling CLI is on the USER PATH too -------------
           #
-          # Same contract as opera-bookmarks-on-path, for modules/features/browser/packages/opera-pinboards.nix: in
+          # Same contract as opera-bookmarks-on-path, for nix-browser's packages/opera-pinboards.nix: in
           # macos's home.packages (eval), and the wrapper runs the pinned plugin (`version`).
           opera-pinboards-on-path =
             let
@@ -2600,12 +2600,12 @@ in
               plugins = "${inputs.kattakath-skills}/plugins";
             in
             assert lib.assertMsg (wrappers != [ ])
-              "opera-pinboards is not in macos's home.packages (see modules/features/browser/packages/opera-pinboards.nix).";
+              "opera-pinboards is not in macos's home.packages (see nix-browser's packages/opera-pinboards.nix).";
             pkgs.runCommand "opera-pinboards-on-path" { } ''
               export HOME="$TMPDIR"
               v="$(${
-                pkgs.callPackage ../features/browser/packages/opera-pinboards.nix {
-                  opera-bookmarks = pkgs.callPackage ../features/browser/packages/opera-bookmarks.nix {
+                pkgs.callPackage "${inputs.nix-browser}/packages/opera-pinboards.nix" {
+                  opera-bookmarks = pkgs.callPackage "${inputs.nix-browser}/packages/opera-bookmarks.nix" {
                     src = "${plugins}/opera-bookmarks";
                   };
                   src = "${plugins}/opera-pinboards";
@@ -2642,7 +2642,7 @@ in
             let
               src = "${inputs.kattakath-skills}/plugins/opera-bookmarks";
               # The plugin's OWN launcher, as Claude Code runs it, on the Node that
-              # modules/features/browser/opera-bookmarks.nix exports as OPERA_BOOKMARKS_NODE. Since
+              # nix-browser's opera-bookmarks module exports as OPERA_BOOKMARKS_NODE. Since
               # 1.2.2 it uses shell builtins only, so it also runs in a linux sandbox.
               # scripts/ since plugin 2.0.0 (claude.ai's marketplace sync skips a plugin with bin/).
               bin = "${src}/scripts/opera-bookmarks";
@@ -2671,83 +2671,8 @@ in
                 cat "$out"
               '';
 
-          # ---- opera-cdp: never relaunch Opera under a lease ------------------------------
-          #
-          # Against a stub Opera (modules/features/browser/packages/opera-cdp-test.sh): overlapping leases cause ONE
-          # relaunch and the last lease out leaves the port open (the default); the opt-in
-          # closeOnLastLease build closes on the last lease; a concurrent cold start opens
-          # once; off and idle-close refuse under a lease; idle-close needs port AND user
-          # idle; a dead-PID lease is pruned; exec passes its exit code and OPERA_CDP_URL.
-          # The stub bypasses the real `ioreg | awk` idle read, so its SIGPIPE (an awk that
-          # exits early, killing ioreg under pipefail: exit 141 on every idle-close tick until
-          # 2026-12-21) is guarded by the text instead: no `exit` inside that awk program.
-          #
-          # Then the REAL probe (packages/opera-cdp-probe-test.sh), which the stub bypasses: a 4 MB
-          # /json/version carrying OPR/ must read as up (`| grep -q` under pipefail read it as
-          # down, and a false down makes `on`/`exec` relaunch Opera), and a body without OPR/ as
-          # down. It runs only the read-only `status` verb, against a loopback stand-in server.
-          opera-cdp =
-            pkgs.runCommand "opera-cdp-check"
-              {
-                nativeBuildInputs = [
-                  pkgs.shellcheck
-                  pkgs.python3
-                  pkgs.curl
-                ];
-                # the probe test's stand-in /json/version listens on 127.0.0.1 only
-                __darwinAllowLocalNetworking = true;
-              }
-              ''
-                if grep -nE "ioreg .*\| */usr/bin/awk '[^']*exit[^']*'" ${../features/browser/packages/opera-cdp.nix}; then
-                  echo "opera-cdp: the ioreg | awk idle read exits early (SIGPIPE -> 141 under pipefail)" >&2
-                  exit 1
-                fi
-                shellcheck ${../features/browser/packages/opera-cdp-test.sh}
-                bash ${../features/browser/packages/opera-cdp-test.sh} \
-                  ${pkgs.callPackage ../features/browser/packages/opera-cdp.nix { }}/bin/opera-cdp \
-                  ${
-                    pkgs.callPackage ../features/browser/packages/opera-cdp.nix { closeOnLastLease = true; }
-                  }/bin/opera-cdp > "$out" 2>&1 \
-                  || { cat "$out"; exit 1; }
-                shellcheck ${../features/browser/packages/opera-cdp-probe-test.sh}
-                bash ${../features/browser/packages/opera-cdp-probe-test.sh} \
-                  ${
-                    pkgs.callPackage ../features/browser/packages/opera-cdp.nix { port = 39223; }
-                  }/bin/opera-cdp 39223 >> "$out" 2>&1 \
-                  || { cat "$out"; exit 1; }
-                cat "$out"
-              '';
-
-          # ---- opera-devtools-mcp: attach only, never relaunch Opera ----------------------
-          #
-          # The launcher built with the stub-driven opera-cdp and a fake chrome-devtools-mcp
-          # (modules/features/browser/packages/opera-devtools-mcp-test.sh): a closed port is never opened, an open one
-          # is joined under one lease that ends with the process.
-          opera-devtools-mcp =
-            let
-              # answers each tools/call with the live lease count; "slow" answers after $FAKE_SLOW s
-              fake = pkgs.writeShellScriptBin "chrome-devtools-mcp" ''
-                echo "argv=$*" >> "$FAKE_LOG"
-                while IFS= read -r line; do
-                  id=$(${lib.getExe pkgs.jq} -r 'select(.method == "tools/call") | .id' <<<"$line")
-                  [ -n "$id" ] || continue
-                  [ "$(${lib.getExe pkgs.jq} -r .params.name <<<"$line")" = slow ] && sleep "$FAKE_SLOW"
-                  n=$(find "$XDG_STATE_HOME/opera-cdp/leases" -type f 2>/dev/null | wc -l | tr -d ' ')
-                  printf '{"jsonrpc":"2.0","id":%s,"result":{"leases":%s}}\n' "$id" "$n"
-                done
-              '';
-              opera-cdp = pkgs.callPackage ../features/browser/packages/opera-cdp.nix { };
-              launcher = pkgs.callPackage ../features/browser/packages/opera-devtools-mcp.nix {
-                inherit opera-cdp;
-                chrome-devtools-mcp = fake;
-              };
-            in
-            pkgs.runCommand "opera-devtools-mcp-check" { nativeBuildInputs = [ pkgs.shellcheck ]; } ''
-              shellcheck ${../features/browser/packages/opera-devtools-mcp-test.sh}
-              bash ${../features/browser/packages/opera-devtools-mcp-test.sh} ${lib.getExe launcher} ${lib.getExe opera-cdp} > "$out" 2>&1 \
-                || { cat "$out"; exit 1; }
-              cat "$out"
-            '';
+          # opera-cdp and opera-devtools-mcp (the stub-driven lease tests and the real-probe test)
+          # moved to the nix-browser lego with their packages (lego-flakes Phase 2 T7); its CI runs them.
 
           # ---- git-tidy: works off GitHub, never switches onto a held default branch --------
           #
@@ -6827,7 +6752,7 @@ in
           # added over there turns this RED at the next kattakath-skills bump, not sooner.
           # ---- opera-bookmarks: options GENERATED from the plugin's schema, still 1:1 --------
           #
-          # modules/features/browser/opera-bookmarks.nix builds programs.browser.opera.bookmarks.settings from the
+          # nix-browser's opera-bookmarks module builds programs.browser.opera.bookmarks.settings from the
           # pinned kattakath-skills plugin's config.schema.json. Read at EVAL time, like
           # mcp-launcher-parity: the schema parses; every schema leaf has type/default/
           # description/x-env; the generated option leaves and the schema leaves are the SAME
@@ -6867,7 +6792,7 @@ in
                     inherit (inputs) kattakath-skills;
                   };
                   modules = [
-                    ../features/browser/opera-bookmarks.nix
+                    inputs.nix-browser.homeModules.opera-bookmarks
                     # What glue (modules/home/browser.nix) sets on a real host.
                     {
                       programs.browser.opera.pluginDirs = lib.genAttrs [ "opera-bookmarks" "opera-pinboards" ] (
@@ -7017,7 +6942,7 @@ in
                 ];
                 advice = [
                   "programs.browser.opera.bookmarks.settings is generated from the kattakath-skills plugin's"
-                  "config.schema.json (modules/features/browser/opera-bookmarks.nix). A RED leg after a pin bump"
+                  "config.schema.json (nix-browser's modules/home/opera-bookmarks.nix). A RED leg after a pin bump"
                   "means the schema changed shape: map the new type in typeOf, or fix the plugin."
                 ];
               };

@@ -48,9 +48,6 @@ let
     media-cli
     local-rag
     cloud-cli
-    browser-pinned-chrome
-    browser-opera
-    browser-opera-bookmarks
     ;
   # tart-vms (wave 5) — through the RAW seam too, and for a SECOND reason on top
   # of the home.packages one: the runner module and base-images.nix both
@@ -180,11 +177,12 @@ let
           # imported where modules/home/torrent-{stack,ops}.nix sat, so the module order is unchanged.
           torrentServerModule = inputs.nix-torrent.homeModules.server;
           torrentClientModule = inputs.nix-torrent.homeModules.client;
-          # The browser capsule (lego-flakes Phase 2 T4). RAW seam for the home.packages reason;
-          # imported where modules/home/{pinned-chrome,opera,opera-bookmarks}.nix sat.
-          browserPinnedChromeModule = browser-pinned-chrome;
-          browserOperaModule = browser-opera;
-          browserOperaBookmarksModule = browser-opera-bookmarks;
+          # The nix-browser lego's three modules (lego-flakes Phase 2 T7), plain paths, imported
+          # where modules/home/{pinned-chrome,opera,opera-bookmarks}.nix sat, so the module order
+          # is unchanged.
+          browserPinnedChromeModule = inputs.nix-browser.homeModules.pinned-chrome;
+          browserOperaModule = inputs.nix-browser.homeModules.opera;
+          browserOperaBookmarksModule = inputs.nix-browser.homeModules.opera-bookmarks;
         };
         users.${idArgs.loginName} = {
           # `../home` is a DIRECTORY literal — Nix resolves it to

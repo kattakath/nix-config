@@ -119,7 +119,7 @@ in
         && torrent.local.torrentStack.pingKeyWrapper == "shim-probe"
         && lib.length torrentWarnings == 1;
 
-      # browser (lego-flakes Phase 2 T4): the capsule's real modules, one alias each. Opera's
+      # browser (lego-flakes Phase 2 T4; the nix-browser lego since T7): its real modules, one alias each. Opera's
       # `preferences` is a free-form attrset and pinnedChrome's pageToolsMarketplace has no default,
       # so each probe value can only arrive through its alias. Both modules load in both probes:
       # the shim file aliases both names, and an alias to an undeclared option fails the eval.
@@ -128,8 +128,8 @@ in
         (inputs.home-manager.lib.homeManagerConfiguration {
           inherit pkgs;
           modules = [
-            ../features/browser/opera.nix
-            ../features/browser/pinned-chrome.nix
+            inputs.nix-browser.homeModules.opera
+            inputs.nix-browser.homeModules.pinned-chrome
             ../home/browser-shim.nix
             {
               home.username = "tester";

@@ -1,4 +1,4 @@
-# Glue for the browser capsule (modules/features/browser/, lego-flakes Phase 2 T4): what the
+# Glue for the nix-browser lego (lego-flakes Phase 2 T4 in-tree, T7 lifted): what the
 # capsule needs from nix-config and may not reach for itself (a capsule may not read outside its
 # directory; ast-grep capsule-must-not-reach-out).
 #

@@ -225,6 +225,17 @@
     nix-torrent.inputs.home-manager.follows = "home-manager";
     nix-torrent.inputs.trash-guides.follows = "trash-guides";
 
+    # nix-browser, the browser lego (lego-flakes Phase 2 T7; was the in-tree browser capsule): its
+    # homeModules.{opera,opera-bookmarks,pinned-chrome} are imported by modules/home/default.nix,
+    # set by the glue in modules/home/browser.nix. opera-bookmarks reads the kattakath-skills
+    # module argument (extraSpecialArgs) until the plugins move into the lego (T9). D4's follows
+    # dedupe its repo-kit, nixpkgs, flake-parts and home-manager (checks only) onto ours.
+    nix-browser.url = "github:kattakath/nix-browser/stable";
+    nix-browser.inputs.nixpkgs.follows = "nixpkgs";
+    nix-browser.inputs.flake-parts.follows = "flake-parts";
+    nix-browser.inputs.repo-kit.follows = "repo-kit";
+    nix-browser.inputs.home-manager.follows = "home-manager";
+
     # repo-kit, the fleet repo shape (ADR-016): read for its pure `lib.dependabot`
     # generator (modules/parts/dependabot.nix). The flakeModule is NOT imported: this
     # repo's other generated files have their own owners. Its own inputs dedupe onto ours.

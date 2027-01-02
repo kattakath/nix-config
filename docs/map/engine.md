@@ -359,6 +359,16 @@ README: [kattakath/nix-torrent](https://github.com/kattakath/nix-torrent).
 - **Checks:** the lego's own (`torrent-module`, `torrent-off-switch`, the two script tests); the host
   ones (`torrent-off-switch`, `torrent-stack-check`, the agent and schema checks) stay here.
 
+### The `nix-browser` lego (lifted 2027-01-01) — Opera, opera-bookmarks and the pinned Chrome
+
+README: [kattakath/nix-browser](https://github.com/kattakath/nix-browser).
+
+- **Seam:** its three `homeModules`, plain paths, as `browser*Module` at the capsule's old slots;
+  `kattakath-skills` stays a module argument (schema-generated options) until T9.
+- **Glue:** `modules/home/browser.nix` sets `pluginDirs` and `pageToolsMarketplace`.
+- **Checks:** the lego's own (`opera-cdp`, `opera-devtools-mcp`, `browser-module`, `browser-off-switch`);
+  the host ones (CLIs on PATH, off switch, schema parity, shims) stay here.
+
 ## `modules/_lib/` — shared DATA, not modules
 
 The layer exists for its files' shape rather than their count:
@@ -399,7 +409,7 @@ The layer exists for its files' shape rather than their count:
 - **`modules/_lib/connector-ask-relaxed.nix`** — connector writes with no ask rule (2026-12-22):
   left out of `claude-guardrails.nix`, exempt in `mcp-portal-posture`.
 - **`modules/_lib/skills-marketplace.nix`** — the plugin marketplace URL, ONE value for Claude
-  Code, Grok and qwen's page-tools install (through `modules/home/browser.nix`, the browser capsule's glue).
+  Code, Grok and qwen's page-tools install (through `modules/home/browser.nix`, the nix-browser lego's glue).
 - **`modules/_lib/terranix-stacks.nix`** — the terranix stack names and each one's state-dir name,
   ONE list: every wrapper's `state_dir` in `terranix.nix` (an unlisted stack throws at eval) and
   the tofu state-dir `permissions.ask` rules in `modules/home/claude-guardrails.nix`. Also the

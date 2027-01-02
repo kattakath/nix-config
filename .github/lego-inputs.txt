@@ -3,3 +3,4 @@ nix-secrets
 nix-apify
 scrape-harness
 nix-torrent
+nix-browser

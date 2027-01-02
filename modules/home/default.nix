@@ -61,7 +61,7 @@
   # Threaded in by modules/parts/compose.nix.
   torrentServerModule,
   torrentClientModule,
-  # The browser capsule's modules (modules/features/browser/, lego-flakes Phase 2 T4) — MODULES.
+  # The nix-browser lego's modules (lego-flakes Phase 2 T4 in-tree, T7 lifted) — MODULES.
   # Threaded in by modules/parts/compose.nix.
   browserPinnedChromeModule,
   browserOperaModule,
@@ -308,16 +308,16 @@ in
     ./jobseek-career-sites.nix # agentic-jobseek's weekly career-site pull (macos only)
     ./jobseek-posting-watch.nix # agentic-jobseek's daily posting watch (macos only)
     ./drive-organize-audit.nix # weekly report-only Drive filing audit, organize sim (macos only)
-    browserPinnedChromeModule # the browser capsule's pinned-chrome.nix: pinned Chrome for Testing + the page-tools browser-rail launchers (macos only)
+    browserPinnedChromeModule # nix-browser's pinned-chrome module: pinned Chrome for Testing + the page-tools browser-rail launchers (macos only)
     ./claude-otel.nix # local OTel Collector for Claude Code's routing-decision telemetry (macos only)
     # LAYERED ~/.claude/settings.json: a writable file with Nix's keys merged back in on every
     # rebuild. It disables upstream's home.file entry, so it must be imported at all.
     ./claude-code-settings.nix
     ./grok-sandbox.nix # Grok's `fleet-guard` sandbox deny profile from secret-read-paths.nix (macos + local.grokManagedConfig)
     ./default-browser.nix # local.defaultBrowser — the macOS LaunchServices http/https claim
-    browserOperaModule # the browser capsule's opera.nix: programs.browser.opera — merges declared appearance prefs into Opera's Default/Preferences
-    browserOperaBookmarksModule # the browser capsule's opera-bookmarks.nix: programs.browser.opera.bookmarks — the plugin's config.json (options from its schema) and Node runtime
-    ./browser.nix # glue for the browser capsule: the plugin trees and qwen's page-tools marketplace
+    browserOperaModule # nix-browser's opera module: programs.browser.opera — merges declared appearance prefs into Opera's Default/Preferences
+    browserOperaBookmarksModule # nix-browser's opera-bookmarks module: programs.browser.opera.bookmarks — the plugin's config.json (options from its schema) and Node runtime
+    ./browser.nix # glue for the nix-browser lego: the plugin trees and qwen's page-tools marketplace
     ./browser-shim.nix # local.{opera,pinnedChrome} -> programs.browser.*, one warning each (removed 2027-01-31)
     ./agent-sandbox.nix # local.agentSandbox — `asb-<name>`: Claude Code in bypass mode inside agent-sandbox.nix, per fleet repo
     ./kdeconnect.nix # local.kdeConnect — merges declared keys into the kde-connect cask's INI files
@@ -504,14 +504,14 @@ in
   # comes from the OS AuthenticationServices API the browser itself calls.
   local.defaultBrowser = lib.mkIf isMacosHost "chrome";
 
-  # Opera's appearance, the part Opera sync does not carry (modules/features/browser/opera.nix says why and how).
+  # Opera's appearance, the part Opera sync does not carry (nix-browser's opera module says why and how).
   # Captured from the live profile 2026-12-08. The wallpaper is an Opera Mod, which sync
   # reinstalls; this only re-selects it. Sidebar `visibility` lists deviations from
   # Opera's defaults (an extension id is a public store id, not data).
   programs.browser.opera = lib.mkIf isMacosHost {
     enable = true;
     # CDP ON DEMAND (operator decision 2026-12-09), 127.0.0.1:9222: a tool opens it for
-    # its run with `opera-cdp exec -- CMD`. Why not always on: modules/features/browser/opera.nix header.
+    # its run with `opera-cdp exec -- CMD`. Why not always on: nix-browser's opera module header.
     # The last lease out leaves the port OPEN (closeOnLastLease = false, the default) and
     # autoClose closes it once no lease is live, the port has gone unused 15 min and the
     # user has been idle 15 min (operator decision 2026-12-09), so a run never pays a
@@ -520,10 +520,10 @@ in
     remoteDebugging.enable = true;
     # Re-enabled 2026-12-09 (operator decision) after a pause: a relaunch on this profile
     # lost its tabs. Every relaunch now carries --restore-last-session, a tab snapshot
-    # that reopens anything missing, and the "Quit Opera?" gate (modules/features/browser/packages/opera-cdp.nix),
+    # that reopens anything missing, and the "Quit Opera?" gate (nix-browser's packages/opera-cdp.nix),
     # proven live on this profile in three test windows.
     remoteDebugging.autoClose.enable = true;
-    # The opera-bookmarks PLUGIN's settings and Node runtime (modules/features/browser/opera-bookmarks.nix): options
+    # The opera-bookmarks PLUGIN's settings and Node runtime (nix-browser's opera-bookmarks module): options
     # generated from its schema; every setting stays at its default, so no config.json is written.
     bookmarks.enable = true;
     preferences = {
@@ -551,7 +551,7 @@ in
         };
       };
     };
-    # Opera's User CSS (modules/features/browser/opera.nix `userStyles` says how it lands). The Pinboard thumbwall turns a
+    # Opera's User CSS (nix-browser's opera module: `userStyles` says how it lands). The Pinboard thumbwall turns a
     # board's Default layout into a view-only thumbnail wall; generic layout code, no boards or titles.
     # `matches` is Opera's own product origin, not a site of the user's.
     userStyles = [
@@ -669,7 +669,7 @@ in
     #
     # The `kattakath-skills` flake input is pinned for Nix-side reads only: the
     # checks (grep `inputs.kattakath-skills` in modules/parts/checks.nix), markup-lsp's
-    # servers.nix below, modules/features/browser/opera-bookmarks.nix (its settings schema), and, through
+    # servers.nix below, nix-browser's opera-bookmarks module (its settings schema), and, through
     # `programs.browser.opera.pluginDirs`, the plugin trees the `opera-bookmarks` and `opera-pinboards`
     # PATH wrappers run, until the nix-browser lift.
     # Plugins themselves still install from the marketplace, not from this pin.
@@ -956,7 +956,7 @@ in
     # whose bundled browser auto-download is flaky (its chrome-headless-shell fetch
     # corrupts, failing the `npm i`). So any `npm i` that pulls puppeteer skips the
     # browser fetch, and puppeteer launches the Nix-pinned Chrome for Testing instead:
-    # PUPPETEER_EXECUTABLE_PATH is set once, in modules/features/browser/pinned-chrome.nix (macos only).
+    # PUPPETEER_EXECUTABLE_PATH is set once, in nix-browser's pinned-chrome module (macos only).
     # Remotion is unaffected — it resolves its own browser, not these vars. The resume
     # THEME still installs per-project (local node_modules), e.g. `npm i jsonresume-theme-macchiato`.
     PUPPETEER_SKIP_DOWNLOAD = "true";

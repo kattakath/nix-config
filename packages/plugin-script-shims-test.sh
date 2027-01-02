@@ -44,7 +44,7 @@ plugin x "$S/ps2" scripts project-session
 installed project-sessions@kattakath "$S/ps2"
 ok "scripts:ghostty-split --type-only -- ls" "$("$B/ghostty-split" --type-only -- ls)" "ghostty-split runs scripts/ and passes args"
 ok "scripts:project-session a b" "$("$B/project-session" a b)" "project-session runs scripts/"
-ok no "$([ -e "$B/opera-bookmarks" ] && echo yes || echo no)" "no opera-bookmarks shim (modules/features/browser/packages/opera-bookmarks.nix owns it)"
+ok no "$([ -e "$B/opera-bookmarks" ] && echo yes || echo no)" "no opera-bookmarks shim (nix-browser's packages/opera-bookmarks.nix owns it)"
 
 echo "== bin/ fallback (the layout before 2.0.0) =="
 plugin x "$S/ps1" bin ghostty-split

@@ -118,7 +118,7 @@ in the repo can catch that; see that fixture file's header for the measurement.
     cask with pinned CRXes and recommended policies (`local.ungoogledChromium`); its measured
     dead ends (search-engine and new-tab policies are mandatory-only) are in git history —
     `git log -S ungoogledChromium -- docs/map/modules-home.md`.
-- **`modules/features/browser/pinned-chrome.nix`** (the browser capsule) — `programs.browser.pinnedChrome`, darwin only: a content-hash-pinned Chrome for
+- **nix-browser's `modules/home/pinned-chrome.nix`** (the nix-browser lego) — `programs.browser.pinnedChrome`, darwin only: a content-hash-pinned Chrome for
   Testing (nixpkgs `playwright-driver.browsers-chromium`) exported as
   `PUPPETEER_EXECUTABLE_PATH`, so a résumé PDF render never changes because the daily Chrome
   auto-updated. It also ships the two `page-tools` launchers (`playwright-chrome-mcp`,
@@ -175,12 +175,12 @@ in the repo can catch that; see that fixture file's header for the measurement.
   go to every device in `trusted_devices`, so no device ID is in the repo. home-manager's
   `services.kdeconnect` is Linux-only. The phone half (the Android 10+ clipboard grants) is
   `android-phone kdeconnect-grants`.
-- **`modules/features/browser/opera.nix`** (the browser capsule) — `programs.browser.opera`, macOS-only. It merges Opera's NON-synced appearance keys
+- **nix-browser's `modules/home/opera.nix`** (the nix-browser lego) — `programs.browser.opera`, macOS-only. It merges Opera's NON-synced appearance keys
   into `Default/Preferences` with HM's `mkImpureConfigMerger`, only while Opera is closed.
   `opera-prefs-drift` compares them read-only. `remoteDebugging` opens CDP on 127.0.0.1:9222
   on demand (`opera-cdp exec`; closed by an idle tick after 15 min unused + user idle;
-  modules/features/browser/packages/opera-cdp.nix); the header says why.
-- **`modules/features/browser/opera-bookmarks.nix`** (the browser capsule) — `programs.browser.opera.bookmarks`: settings for the `opera-bookmarks`
+  nix-browser's packages/opera-cdp.nix); the header says why.
+- **nix-browser's `modules/home/opera-bookmarks.nix`** (the nix-browser lego) — `programs.browser.opera.bookmarks`: settings for the `opera-bookmarks`
   PLUGIN (enabled in `claude-plugins.nix`; its CLI is the plugin's `scripts/`, run on
   `OPERA_BOOKMARKS_NODE` = Nix Node 22). `settings` options are GENERATED from the plugin's
   `config.schema.json`; a schema-validated `config.json` is written only for non-default

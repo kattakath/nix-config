@@ -36,7 +36,7 @@ let
 in
 symlinkJoin {
   name = "plugin-script-shims";
-  # opera-bookmarks is NOT here: modules/features/browser/packages/opera-bookmarks.nix wraps it, with its Node runtime,
+  # opera-bookmarks is NOT here: nix-browser's packages/opera-bookmarks.nix wraps it, with its Node runtime,
   # at a build-time plugin tree (programs.browser.opera.pluginDirs) rather than the installed copy.
   paths = [
     (shim "ghostty-split" "project-sessions@kattakath")
