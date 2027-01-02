@@ -532,6 +532,10 @@ As Phase 1 T8, with:
   runs: at its hourly run, or after the operator's yes to `launchctl kickstart` of `torrent-policy` (it acts
   on qBittorrent, so it needs a live yes). Expected: files=0, ps_argv=0. ps_env is the scanner's own tree
   plus exactly the wrapped heartbeat child or children, named by comm.
+  As executed (2027-01-01), at two hourly runs (9 ps samples each): files=0 and ps_argv=0 both times.
+  The first scan found `PING_KEY` also in the wrapped job under runitor (a `/nix/store/…` comm, in 6 of
+  9 samples), not only in runitor, which sends the ping (8 of 9). nix-torrent then stripped it from the
+  wrapped job (`env -u`, with a check); the next hourly scan saw only the scanner's tree and runitor.
 - [ ] **Step 5 (G3a):** the fresh-session probe (Review Focus 2), with a raw-curl case the guard must deny.
   `claude plugin list` shows the new id installed and enabled, and the `activate` log has no "claude
   plugin install failed" line (#57). T9 and T10's probes carry the same two checks.
@@ -550,9 +554,25 @@ As T8, for three plugins in one swap. opera-pinboards needs opera-bookmarks, so 
 - [ ] **Steps 1-5:** as T8, without the leak proof. nix-browser gains a plugin-lib input, so its bump
   lands by hand and the automatic bump PR is closed (Global Constraints). The probe denies one ad-hoc CDP case and one raw
   pinboard API case. It reads Opera only through CDP background targets (D9).
+  As executed (2027-01-02), the probe changed by O's decision: this session's own `@kattakath` guards
+  refuse to write any file holding a deny case, test scripts included. So it is two proofs instead:
+  a fresh `claude -p --debug` registers each plugin exactly once, as `@nix-browser` (the `@kattakath`
+  hooks are read with enabled=false and never registered; claude.ai's synced opera-bookmarks copy has
+  its hooks read with enabled=true but no registration, and the log shows one hook load for the name,
+  while `claude plugin list` shows `opera-bookmarks@synced` disabled), and the installed store guards pass their
+  own `guard-cases.tsv`: opera-bookmarks 61/61, opera-pinboards 40/40, page-tools 11/11. Nothing
+  launched Opera. `claude plugin list`: the three `@nix-browser` ids enabled, the three `@kattakath`
+  disabled; `activate` had no install-failed line.
+  Also found at G3a: qwen's page-tools was still the install made from skills (the guard installed
+  only when missing). nix-browser's `qwen-page-tools` now re-points a git install from another
+  marketplace. Grok's page-tools source switch moves to G3b by O's decision: a nix-browser source beside
+  skills' would load page-tools twice, so it lands right after skills drops the plugin.
 - [ ] **Step 6a, where the data lives:** list opera-bookmarks' 7 `CLAUDE_PLUGIN_DATA` uses and confirm none
   writes outside the data dir. Expected: all under `$CLAUDE_PLUGIN_DATA/sessions/`. The copy (6b) runs
   after T11's restart, so no pre-swap session writes the old dir afterwards.
+  As executed (2027-01-02): 7 mentions, one write path: `scripts/guard.js`' `sessionsDir()`,
+  `$CLAUDE_PLUGIN_DATA/sessions/` (the XDG state dir when unset). The rest are two comments, the README
+  and tests. The audit log follows the `audit.path` setting, not the plugin id.
 - [ ] **Step 6b, the data copy (D6):** `cp -Rpn plugins/data/opera-bookmarks-kattakath/.
   plugins/data/opera-bookmarks-nix-browser/` (no clobber: the new id may already have written its own
   files). Expected: every old file is present in the new dir and identical (`cmp` per file, 5 of 5); the
@@ -562,7 +582,10 @@ As T8, for three plugins in one swap. opera-pinboards needs opera-bookmarks, so 
   immediately before the question (re-copy with `cp -Rpn` plus a fresh copy of any changed file) and quote that run with Steps 4-6. On a yes, NH
   first runs `claude plugin uninstall --keep-data opera-bookmarks@kattakath` (§9a.4), then SH removes the
   entries. After the next session start, NH checks the new dir still holds 5 files and removes the old dir
-  (prompt to O), so the census exits clean. **Step 8:** as T8.
+  (prompt to O), so the census exits clean. In the same G3b, after skills drops page-tools: Grok's
+  marketplace source and allowlist entry for nix-browser, with the URL given one home. G3b does not
+  reach claude.ai's synced opera-bookmarks copy: removing it from sync is O's step (agents never touch
+  claude.ai state). **Step 8:** as T8.
 
 ## Task 10: the joins (scrape-harness, nix-apify)
 
