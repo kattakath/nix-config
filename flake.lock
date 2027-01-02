@@ -371,11 +371,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798835706,
-        "narHash": "sha256-zpWdC2666Zs7HPomJwjnPolqM/dx20rtYrnthBEKVlM=",
+        "lastModified": 1798879298,
+        "narHash": "sha256-kKnb+rDaA63153xKsEqO0EDcihDnXDLWA2e2QTwt6aQ=",
         "owner": "kattakath",
         "repo": "nix-apify",
-        "rev": "d9876e42276c01653ca2973c6689ca4fae747dc7",
+        "rev": "7750f06015a14be75a357846d7d92929a06bbd7d",
         "type": "github"
       },
       "original": {
@@ -402,11 +402,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798872271,
-        "narHash": "sha256-QBV7QgpBn9D/vIxyupolwPcxgp70jQUyrZs2Sb49PBU=",
+        "lastModified": 1798879291,
+        "narHash": "sha256-g4oGVOsAyM5BnEtxt3Sbxr7f++9PaRSG5LokxNXgXxI=",
         "owner": "kattakath",
         "repo": "nix-browser",
-        "rev": "945325fc9a729c559f1eefc3e7a2fa01fef7dce5",
+        "rev": "101e029e71811e7e3d568ea4eee7d86d70af63e3",
         "type": "github"
       },
       "original": {
@@ -449,11 +449,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798761737,
-        "narHash": "sha256-qykeDQFpSoXS8W9/CB1sUBORGBQPtuOnLZQWV4R8viU=",
+        "lastModified": 1798879293,
+        "narHash": "sha256-tRx0/ywstqWjn59tl8L5ZCQrpXXaHq8plmdYAUqSHjQ=",
         "owner": "kattakath",
         "repo": "nix-egress",
-        "rev": "12c7bcba9b8f18299c1dd811aa2fe0b7f1deaf82",
+        "rev": "2a603950725c9cf56f65d6dd4ffaadc1273fef07",
         "type": "github"
       },
       "original": {
@@ -517,11 +517,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798771166,
-        "narHash": "sha256-5wf2YiLQjMdpppN9OVFvNGiUjBibKLCZPE0Ayy9frWo=",
+        "lastModified": 1798879288,
+        "narHash": "sha256-ivH51rABwl06ybZZzuN3CJ0uP7yavcYDl9L7wo2GhDU=",
         "owner": "kattakath",
         "repo": "nix-secrets",
-        "rev": "c8276bd7c627d98b6571b6950dffd3cc16c9d24f",
+        "rev": "2745e29485826e2685ee5934e7ae1a5f8ff85991",
         "type": "github"
       },
       "original": {
@@ -551,11 +551,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798872280,
-        "narHash": "sha256-cNxmDPs2c+cM/vMHvaOqaBqxwoFIaf2R+BcbYsaubFE=",
+        "lastModified": 1798879922,
+        "narHash": "sha256-QIdGOr83qS2hvWaVs3iIeqZtWpIMTBy5orzYvFOgnH0=",
         "owner": "kattakath",
         "repo": "nix-torrent",
-        "rev": "de9c7c802d3d76f3ec1a7a745a4c184950cb753d",
+        "rev": "224b862b7643a7f57436449242048a502eb2b738",
         "type": "github"
       },
       "original": {
@@ -835,11 +835,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798873746,
-        "narHash": "sha256-O79bDJi6kphhXEk370FB5UjKCUcs/h/G740ZjM5w0E4=",
+        "lastModified": 1798879294,
+        "narHash": "sha256-u4uaCh+IfQlObm7BzIiSLahLfpfBdoCnyA/FxERcJxg=",
         "owner": "kattakath",
         "repo": "scrape-harness",
-        "rev": "99e28d2d4de8180eec285ea62bc54741fa641fd7",
+        "rev": "31c6164b30badf4f95a965eaac0003efeba00fb4",
         "type": "github"
       },
       "original": {
