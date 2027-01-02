@@ -402,11 +402,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798869490,
-        "narHash": "sha256-tr7aMwwUGqLny2TxC0Ff7zXdEWxlN377ck+VcTwq1X0=",
+        "lastModified": 1798872271,
+        "narHash": "sha256-QBV7QgpBn9D/vIxyupolwPcxgp70jQUyrZs2Sb49PBU=",
         "owner": "kattakath",
         "repo": "nix-browser",
-        "rev": "227c0778ccff9fa17cb0e27dece09629dbf1a4cd",
+        "rev": "945325fc9a729c559f1eefc3e7a2fa01fef7dce5",
         "type": "github"
       },
       "original": {
@@ -672,11 +672,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798761173,
-        "narHash": "sha256-cdJpieR886ugUDA9aKzQpTQ80XHB3Ms5ModiJQEmwRU=",
+        "lastModified": 1798871051,
+        "narHash": "sha256-cY6uwL+AVi5PicbYZyjgw44uXfS72MkEpg2ZAZ4t+zg=",
         "owner": "kattakath",
         "repo": "plugin-lib",
-        "rev": "aaaf75a2248a1866e44e5a41c8c3ce30950d0773",
+        "rev": "183f335b1819bed325d80366eee57ae562ee4a28",
         "type": "github"
       },
       "original": {
