@@ -63,6 +63,7 @@
   gh,
   jq,
   coreutils,
+  gnused,
   # The Home Manager profile whose `bin/claude` to call. null = from PATH.
   homeProfileDir ? null,
   # The fleet's repo list (`<host>/<owner>/<repo>` per line): the one list the steward reads.
@@ -87,6 +88,7 @@ let
       gh
       jq
       coreutils
+      gnused
     ];
     text = ''
       gh=''${PR_FIX_WATCH_GH:-gh}
@@ -213,15 +215,18 @@ let
             else
               [ -z "$session" ] || "$claude" stop "$session" </dev/null >/dev/null 2>&1 || true
               # An ambient PING_KEY (a launchd env, a runitor-wrapped caller) never reaches a session.
-              got=$(cd "$dev/$host/$repo" && env -u PING_KEY "$claude" --bg \
-                --name "fix:$key" "$(brief "$repo" "$n" "$sha" "$checks" "$branch" "$who")" </dev/null 2>/dev/null | tail -n 1) || got=""
-              # `claude --bg` prints the id `claude stop` takes; anything else is a failed start.
+              out=$(cd "$dev/$host/$repo" && env -u PING_KEY "$claude" --bg \
+                --name "fix:$key" "$(brief "$repo" "$n" "$sha" "$checks" "$branch" "$who")" </dev/null 2>&1) || true
+              # `claude --bg` prints `backgrounded · <id> · <name>`, then four hint lines (measured
+              # 2027-01-02); the id is what `claude stop` takes. Match it on any line: a stderr notice
+              # ahead of it must not read as a failed start, which would respawn every hour uncapped.
+              got=$(sed -n 's/^backgrounded · \([A-Za-z0-9-]*\) · .*/\1/p' <<<"$out" | head -n 1)
               if [[ $got =~ ^[A-Za-z0-9-]{6,64}$ ]]; then
                 session=$got
                 attempts=$((attempts + 1))
                 handed=$((handed + 1))
               else
-                echo "ERROR: could not start a fix session for $key" >&2
+                echo "ERROR: could not start a fix session for $key: $(head -n 1 <<<"$out" | cut -c1-200)" >&2
                 errors=$((errors + 1))
                 session=""
                 sha=$(jq -r '.sha // ""' <<<"$old")

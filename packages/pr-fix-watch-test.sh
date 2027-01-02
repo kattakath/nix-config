@@ -25,7 +25,12 @@ case $1 in
   stop) echo "stop $2" >>"$LOG" ;;
   --bg) printf 'bg %s ping=%s cwd=%s\n' "$3" "${PING_KEY:-unset}" "$PWD" >>"$LOG"
         printf '%s\n' "$4" >"$LOG.brief.$n"
-        echo "Started background session"; echo "${CLAUDE_ID:-sess-$n}" ;;
+        # The real output (claude --bg, measured 2027-01-02): the id on line 1, then four hints.
+        id=${CLAUDE_ID:-sess-$n}
+        [ -z "${CLAUDE_PRELUDE:-}" ] || echo "$CLAUDE_PRELUDE" >&2
+        printf 'backgrounded · %s · %s\n' "$id" "$3"
+        printf '  claude %-17s %s\n' agents "list sessions" "attach $id" "open in this terminal" \
+          "logs $id" "show recent output" "stop $id" "stop this session" ;;
 esac
 EOF
 chmod +x "$T/gh" "$T/claude"
@@ -153,6 +158,17 @@ grep -qF 'Never check out dependabot/github_actions/actions/checkout-4.2.0' "$b"
 [ "$(bgs)" = 6 ] || fail "case 11: a held Dependabot or superseding PR started a session ($(bgs))"
 [ "$(sum .held)" = 3 ] && [ "$(sum .red)" = 4 ] || fail "case 11: red $(sum .red), held $(sum .held)"
 
+# 12: a notice on stderr ahead of the `backgrounded` line still counts as a started session.
+{
+  pr 14 "$(sha 14)" app/dependabot false false FAILURE build dependabot/github_actions/actions/checkout-4.2.0
+  pr 18 "$(sha 18)" "$me" false false FAILURE
+} | fixture o_b
+CLAUDE_PRELUDE='Update available: run claude update' "$run" >/dev/null || fail "case 12: exit"
+[ "$(bgs)" = 7 ] || fail "case 12: expected a 7th start, got $(bgs)"
+[ "$(st '."o/b#18".attempts')" = 1 ] && [ "$(st '."o/b#18".session')" = sess-7 ] ||
+  fail "case 12: a start behind a stderr notice read as failed: $(st '."o/b#18"')"
+[ "$(sum .errors)" = 0 ] || fail "case 12: errors $(sum .errors)"
+
 # No stdout line or state file ever carries the ping key.
 ! grep -rq sentinel-ping-key "$PR_FIX_WATCH_STATE" "$T/out" || fail "the ping key leaked"
-echo "pr-fix-watch: 11 cases pass"
+echo "pr-fix-watch: 12 cases pass"
