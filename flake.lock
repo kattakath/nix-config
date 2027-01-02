@@ -551,11 +551,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798881211,
-        "narHash": "sha256-M41U2YWE19III92S28y59T+iiAJphjBGuA9WSNSJiKM=",
+        "lastModified": 1798893936,
+        "narHash": "sha256-Al2rauh2qChDfESOejIbX75Bm8ArJTWrraPIAcldxto=",
         "owner": "kattakath",
         "repo": "nix-torrent",
-        "rev": "3fdc21f57ba3adba00d21d8f1f66084814521388",
+        "rev": "0d941ec330a12cbe2f624e911a56b1443f32c468",
         "type": "github"
       },
       "original": {
