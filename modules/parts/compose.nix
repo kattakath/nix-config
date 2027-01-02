@@ -185,6 +185,8 @@ let
           browserPinnedChromeModule = inputs.nix-browser.homeModules.pinned-chrome;
           browserOperaModule = inputs.nix-browser.homeModules.opera;
           browserOperaBookmarksModule = inputs.nix-browser.homeModules.opera-bookmarks;
+          # The nix-browser lego's packages, for its marketplace (home/default.nix).
+          browserPackages = inputs.nix-browser.packages;
         };
         users.${idArgs.loginName} = {
           # `../home` is a DIRECTORY literal — Nix resolves it to

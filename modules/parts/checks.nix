@@ -1313,6 +1313,14 @@ in
               } { };
               kinds = s: lib.attrValues s;
               total = s: lib.length (lib.concatLists (kinds s));
+              hmOn = user.config.home-manager.users.${loginName};
+              onIds = hmOn.programs.claude-code.settings.enabledPlugins;
+              onMarketplace = hmOn.local.claudePlugins.marketplaces.nix-browser.source or null;
+              browserPluginNames = [
+                "page-tools"
+                "opera-bookmarks"
+                "opera-pinboards"
+              ];
               # The bookmarks config.json is written only when a setting differs from the plugin's
               # defaults (none on macos), so the plain ON config cannot require it; `overridden` does.
             in
@@ -1321,6 +1329,28 @@ in
             assert lib.assertMsg (
               total off == 0
             ) "browser-off-switch: every browser flag off still contributes ${builtins.toJSON off}";
+            # macos itself (T9): every bookmarks value at its default, so no config.json; the three
+            # plugins on from nix-browser and their kattakath copies forced off; and both CLIs run the
+            # trees of the marketplace Claude Code registers, one store path (D7).
+            assert lib.assertMsg
+              (
+                on.configs == [ ]
+                && lib.all (
+                  p: (onIds."${p}@nix-browser" or null) == true && (onIds."${p}@kattakath" or null) == false
+                ) browserPluginNames
+                && onMarketplace != null
+                && lib.all (p: hmOn.programs.browser.opera.pluginDirs.${p} == "${onMarketplace}/plugins/${p}") [
+                  "opera-bookmarks"
+                  "opera-pinboards"
+                ]
+              )
+              "browser-off-switch: macos should seed no bookmarks config.json, enable the three browser plugins @nix-browser with @kattakath off, and run the registered marketplace's trees: ${
+                builtins.toJSON {
+                  inherit (on) configs;
+                  ids = lib.filterAttrs (n: _: lib.any (p: lib.hasPrefix "${p}@" n) browserPluginNames) onIds;
+                  marketplace = onMarketplace;
+                }
+              }";
             assert lib.assertMsg
               (
                 chromeOnly.agents == [ ]
@@ -2507,61 +2537,6 @@ in
           # (packages/skills-cli-contracts.py). gif-meme's contract with media-gif lives in
           # the media-cli capsule (media-cli-gif-meme-contract), whose script is also the one
           # skill-flag extractor this check loads.
-          # ---- opera-bookmarks-on-path: the CLI is on the USER PATH, not only in sessions ----
-          #
-          # c7dde179 left it only on the plugin's bin/ (PATH inside Claude sessions), which
-          # broke a LaunchAgent service that calls `opera-bookmarks` (2026-12-09). This
-          # asserts macos's home.packages carries the wrapper (eval), and that the wrapper
-          # actually runs the pinned plugin (`version` prints a semver).
-          opera-bookmarks-on-path =
-            let
-              hm = config.flake.darwinConfigurations.macos.config.home-manager.users.${loginName};
-              wrappers = builtins.filter (p: (p.name or "") == "opera-bookmarks") hm.home.packages;
-              wrapper = builtins.head wrappers;
-            in
-            assert lib.assertMsg (wrappers != [ ])
-              "opera-bookmarks is not in macos's home.packages: LaunchAgents and shells lose the CLI (see nix-browser's packages/opera-bookmarks.nix).";
-            pkgs.runCommand "opera-bookmarks-on-path" { } ''
-              export HOME="$TMPDIR"
-              v="$(${
-                pkgs.callPackage "${inputs.nix-browser}/packages/opera-bookmarks.nix" {
-                  src = "${inputs.kattakath-skills}/plugins/opera-bookmarks";
-                }
-              }/bin/opera-bookmarks version)"
-              echo "$v" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+' || { echo "opera-bookmarks version printed: $v"; exit 1; }
-              echo "ok opera-bookmarks $v on macos's PATH (${wrapper.name})" > "$out"
-              cat "$out"
-            '';
-
-          # ---- opera-pinboards-on-path: the sibling CLI is on the USER PATH too -------------
-          #
-          # Same contract as opera-bookmarks-on-path, for nix-browser's packages/opera-pinboards.nix: in
-          # macos's home.packages (eval), and the wrapper runs the pinned plugin (`version`).
-          opera-pinboards-on-path =
-            let
-              hm = config.flake.darwinConfigurations.macos.config.home-manager.users.${loginName};
-              wrappers = builtins.filter (p: (p.name or "") == "opera-pinboards") hm.home.packages;
-              wrapper = builtins.head wrappers;
-              plugins = "${inputs.kattakath-skills}/plugins";
-            in
-            assert lib.assertMsg (wrappers != [ ])
-              "opera-pinboards is not in macos's home.packages (see nix-browser's packages/opera-pinboards.nix).";
-            pkgs.runCommand "opera-pinboards-on-path" { } ''
-              export HOME="$TMPDIR"
-              v="$(${
-                pkgs.callPackage "${inputs.nix-browser}/packages/opera-pinboards.nix" {
-                  opera-bookmarks = pkgs.callPackage "${inputs.nix-browser}/packages/opera-bookmarks.nix" {
-                    src = "${plugins}/opera-bookmarks";
-                  };
-                  src = "${plugins}/opera-pinboards";
-                  bookmarksSrc = "${plugins}/opera-bookmarks";
-                }
-              }/bin/opera-pinboards version)"
-              echo "$v" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+' || { echo "opera-pinboards version printed: $v"; exit 1; }
-              echo "ok opera-pinboards $v on macos's PATH (${wrapper.name})" > "$out"
-              cat "$out"
-            '';
-
           skills-cli-contracts =
             pkgs.runCommand "skills-cli-contracts" { nativeBuildInputs = [ pkgs.python3 ]; }
               ''
@@ -2574,50 +2549,11 @@ in
                 cat "$out"
               '';
 
-          # ---- opera-bookmarks, as PACKAGED here, against the plugin's own tests ---------
-          #
-          # The code and its tests live in the kattakath/skills plugin (packages/
-          # opera-bookmarks.nix says why). This runs the plugin's three synthetic suites
-          # (*.example.invalid only) against THIS packaging, so a pin bump that breaks the
-          # launcher or the Node pin turns RED here: tests/file-mode.sh (roots by key, ls/
-          # tree/find/export, dedupe preview, every write exiting 3 with no Opera, usage
-          # codes), tests/doctor-audit.sh (doctor, config precedence, audit log) and
-          # tests/pipe-drain.sh (a piped `export` is never cut at one pipe buffer).
-          opera-bookmarks =
-            let
-              src = "${inputs.kattakath-skills}/plugins/opera-bookmarks";
-              # The plugin's OWN launcher, as Claude Code runs it, on the Node that
-              # nix-browser's opera-bookmarks module exports as OPERA_BOOKMARKS_NODE. Since
-              # 1.2.2 it uses shell builtins only, so it also runs in a linux sandbox.
-              # scripts/ since plugin 2.0.0 (claude.ai's marketplace sync skips a plugin with bin/).
-              bin = "${src}/scripts/opera-bookmarks";
-            in
-            # node: doctor-audit.sh and pipe-drain.sh run it directly, beside the launcher.
-            pkgs.runCommand "opera-bookmarks-check"
-              {
-                nativeBuildInputs = [
-                  pkgs.jq
-                  pkgs.nodejs_22
-                ];
-                # live-cdp.mjs serves a stub CDP endpoint on 127.0.0.1 (loopback only).
-                __darwinAllowLocalNetworking = true;
-              }
-              ''
-                export HOME="$TMPDIR"
-                export OPERA_BOOKMARKS_NODE=${pkgs.nodejs_22}/bin/node
-                {
-                  bash ${src}/tests/file-mode.sh ${bin} \
-                    && bash ${src}/tests/doctor-audit.sh ${bin} \
-                    && bash ${src}/tests/pipe-drain.sh ${bin} \
-                    && bash ${src}/tests/launcher-node.sh ${bin} \
-                    && node ${src}/tests/live-cdp.mjs ${bin}
-                } > "$out" 2>&1 \
-                  || { cat "$out"; exit 1; }
-                cat "$out"
-              '';
-
           # opera-cdp and opera-devtools-mcp (the stub-driven lease tests and the real-probe test)
           # moved to the nix-browser lego with their packages (lego-flakes Phase 2 T7); its CI runs them.
+          # So did the opera-bookmarks suites, both CLIs' on-path runs and the schema parity, with
+          # the plugins (T9): browser-plugin-cases, browser-plugins-on-path,
+          # opera-bookmarks-schema-parity. browser-off-switch keeps the host facts.
 
           # ---- git-tidy: works off GitHub, never switches onto a held default branch --------
           #
@@ -6695,214 +6631,6 @@ in
           #       pkgs (a buildEnv — the packages substitute from cache.nixos.org).
           # Same cost as mcp-launcher-parity: the pinned tree is what is read, so a server
           # added over there turns this RED at the next kattakath-skills bump, not sooner.
-          # ---- opera-bookmarks: options GENERATED from the plugin's schema, still 1:1 --------
-          #
-          # nix-browser's opera-bookmarks module builds programs.browser.opera.bookmarks.settings from the
-          # pinned kattakath-skills plugin's config.schema.json. Read at EVAL time, like
-          # mcp-launcher-parity: the schema parses; every schema leaf has type/default/
-          # description/x-env; the generated option leaves and the schema leaves are the SAME
-          # set with the same defaults; the two assertions fire on a non-loopback bind and a
-          # port that disagrees with programs.browser.opera.remoteDebugging.port, and stay quiet with
-          # allowRemote; macos itself writes no config.json (every value at its default).
-          # Then, at BUILD time, one non-default value renders a config.json that passes
-          # check-jsonschema and holds ONLY that value. A schema change in kattakath/skills
-          # turns this RED at the pin bump, not in the operator's shell.
-          opera-bookmarks-schema-parity =
-            let
-              src = "${inputs.kattakath-skills}/plugins/opera-bookmarks";
-              schema = builtins.fromJSON (builtins.readFile "${src}/config.schema.json");
-              leaves =
-                prefix: node:
-                lib.concatLists (
-                  lib.mapAttrsToList (
-                    k: v: if v.type == "object" then leaves (prefix ++ [ k ]) v else [ (prefix ++ [ k ]) ]
-                  ) node.properties
-                );
-              schemaLeaves = leaves [ ] schema;
-              leafAt =
-                p:
-                lib.attrByPath (lib.concatMap (k: [
-                  "properties"
-                  k
-                ]) p) null schema;
-              key = lib.concatStringsSep ".";
-              # The REAL module under plain lib.evalModules, with stubs for the four options it
-              # writes or reads from outside. Not homeManagerConfiguration: that throws on
-              # the first failed assertion, and these legs must READ the assertions.
-              hmWith =
-                extra:
-                lib.evalModules {
-                  specialArgs = {
-                    inherit pkgs;
-                    inherit (inputs) kattakath-skills;
-                  };
-                  modules = [
-                    inputs.nix-browser.homeModules.opera-bookmarks
-                    # What glue (modules/home/browser.nix) sets on a real host.
-                    {
-                      programs.browser.opera.pluginDirs = lib.genAttrs [ "opera-bookmarks" "opera-pinboards" ] (
-                        p: "${inputs.kattakath-skills}/plugins/${p}"
-                      );
-                    }
-                    {
-                      options = {
-                        programs.browser.opera.remoteDebugging = {
-                          enable = lib.mkEnableOption "stub";
-                          port = lib.mkOption {
-                            type = lib.types.port;
-                            default = 9222;
-                          };
-                        };
-                        home.sessionVariables = lib.mkOption {
-                          type = lib.types.attrsOf lib.types.str;
-                          default = { };
-                        };
-                        home.packages = lib.mkOption {
-                          type = lib.types.listOf lib.types.package;
-                          default = [ ];
-                        };
-                        xdg.configFile = lib.mkOption {
-                          type = lib.types.attrsOf (
-                            lib.types.submodule { options.source = lib.mkOption { type = lib.types.path; }; }
-                          );
-                          default = { };
-                        };
-                        assertions = lib.mkOption {
-                          type = lib.types.listOf lib.types.unspecified;
-                          default = [ ];
-                        };
-                      };
-                      config.programs.browser.opera.bookmarks.enable = true;
-                    }
-                    extra
-                  ];
-                };
-              opts = (hmWith { }).options.programs.browser.opera.bookmarks.settings;
-              optLeaves = map (lib.splitString ".") (
-                lib.collect builtins.isString (lib.mapAttrsRecursiveCond (a: !(lib.isOption a)) (p: _: key p) opts)
-              );
-              failing =
-                extra: map (a: a.message) (builtins.filter (a: !a.assertion) (hmWith extra).config.assertions);
-              mentions = needle: extra: lib.any (lib.hasInfix needle) (failing extra);
-              hmMacos = config.flake.darwinConfigurations.macos.config.home-manager.users.${loginName};
-              contract = mkHostContract {
-                inherit pkgs;
-                name = "opera-bookmarks-schema-parity-eval";
-                subject = "programs.browser.opera.bookmarks.settings is generated 1:1 from the pinned plugin schema";
-                expect = [
-                  {
-                    name = "the schema parses at the pin and has leaves (${toString (builtins.length schemaLeaves)})";
-                    ok = schemaLeaves != [ ];
-                  }
-                  {
-                    name = "every schema leaf carries type, default, description and x-env";
-                    ok = lib.all (
-                      p:
-                      let
-                        l = leafAt p;
-                      in
-                      l ? type && l ? default && l ? description && l ? x-env
-                    ) schemaLeaves;
-                  }
-                  {
-                    name = "generated option leaves == schema leaves (both directions)";
-                    ok = lib.sort lib.lessThan (map key optLeaves) == lib.sort lib.lessThan (map key schemaLeaves);
-                  }
-                  {
-                    name = "every generated option default == its schema default";
-                    ok = lib.all (p: (lib.getAttrFromPath p opts).default == (leafAt p).default) schemaLeaves;
-                  }
-                  {
-                    name = "assertion fires: cdp.bind 0.0.0.0 without allowRemote";
-                    ok = mentions "is not loopback" { programs.browser.opera.bookmarks.settings.cdp.bind = "0.0.0.0"; };
-                  }
-                  {
-                    name = "assertion quiet: cdp.bind 0.0.0.0 WITH allowRemote";
-                    ok =
-                      !mentions "is not loopback" {
-                        programs.browser.opera.bookmarks.settings.cdp = {
-                          bind = "0.0.0.0";
-                          allowRemote = true;
-                        };
-                      };
-                  }
-                  # cdp.url overrides bind, so its host gets the same rule. The legs read
-                  # the pinned schema: they only run while it still has a url leaf.
-                  {
-                    name = "assertion fires: cdp.url host 0.0.0.0 (url overrides bind)";
-                    ok =
-                      !(opts.cdp ? url)
-                      || mentions "points at host" {
-                        programs.browser.opera.bookmarks.settings.cdp.url = "http://0.0.0.0:9222";
-                      };
-                  }
-                  {
-                    name = "assertion quiet: cdp.url http://127.0.0.1:9222 and http://[::1]:9222";
-                    ok =
-                      !(opts.cdp ? url)
-                      || (
-                        !mentions "points at host" {
-                          programs.browser.opera.bookmarks.settings.cdp.url = "http://127.0.0.1:9222";
-                        }
-                        && !mentions "points at host" {
-                          programs.browser.opera.bookmarks.settings.cdp.url = "http://[::1]:9222";
-                        }
-                      );
-                  }
-                  {
-                    name = "assertion fires: cdp.url that does not parse (treated as its own host)";
-                    ok =
-                      !(opts.cdp ? url)
-                      || mentions "points at host" { programs.browser.opera.bookmarks.settings.cdp.url = "not a url"; };
-                  }
-                  {
-                    name = "assertion fires: cdp.port disagrees with remoteDebugging.port";
-                    ok = mentions "disagrees with programs.browser.opera.remoteDebugging.port" {
-                      programs.browser.opera.remoteDebugging = {
-                        enable = true;
-                        port = 9333;
-                      };
-                      programs.browser.opera.bookmarks.settings.cdp.port = 9444;
-                    };
-                  }
-                  {
-                    name = "cdp.port FOLLOWS remoteDebugging.port when not set by hand";
-                    ok =
-                      (hmWith {
-                        programs.browser.opera.remoteDebugging = {
-                          enable = true;
-                          port = 9333;
-                        };
-                      }).config.programs.browser.opera.bookmarks.settings.cdp.port == 9333;
-                  }
-                  {
-                    name = "macos: enabled, port 9222 from remoteDebugging, and NO config.json (all defaults)";
-                    ok =
-                      hmMacos.programs.browser.opera.bookmarks.enable
-                      &&
-                        hmMacos.programs.browser.opera.bookmarks.settings.cdp.port
-                        == hmMacos.programs.browser.opera.remoteDebugging.port
-                      && !(hmMacos.xdg.configFile ? "opera-bookmarks/config.json");
-                  }
-                ];
-                advice = [
-                  "programs.browser.opera.bookmarks.settings is generated from the kattakath-skills plugin's"
-                  "config.schema.json (nix-browser's modules/home/opera-bookmarks.nix). A RED leg after a pin bump"
-                  "means the schema changed shape: map the new type in typeOf, or fix the plugin."
-                ];
-              };
-              rendered =
-                (hmWith { programs.browser.opera.bookmarks.settings.guard.previewThreshold = 9; })
-                .config.xdg.configFile."opera-bookmarks/config.json".source;
-            in
-            pkgs.runCommand "opera-bookmarks-schema-parity" { nativeBuildInputs = [ pkgs.jq ]; } ''
-              cat ${contract}
-              # check-jsonschema already ran when `rendered` was built; this pins its content.
-              [ "$(jq -cS . ${rendered})" = '{"guard":{"previewThreshold":9}}' ] \
-                || { echo "rendered config.json is not exactly the one non-default value:" >&2; cat ${rendered} >&2; exit 1; }
-              echo "rendered config.json: only the non-default value, schema-valid" | tee "$out"
-            '';
-
           markup-lsp-parity =
             let
               hm = config.flake.darwinConfigurations.macos.config.home-manager.users.${loginName};

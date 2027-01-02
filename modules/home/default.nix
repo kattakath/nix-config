@@ -67,6 +67,7 @@
   browserPinnedChromeModule,
   browserOperaModule,
   browserOperaBookmarksModule,
+  browserPackages,
   # Raw resume.json URL (single-sourced in modules/parts/identity.nix as jsonResumeUrl; null to
   # disable) — baked into the jsonresume package below as its default --url.
   jsonResumeUrl,
@@ -318,7 +319,7 @@ in
     ./default-browser.nix # local.defaultBrowser — the macOS LaunchServices http/https claim
     browserOperaModule # nix-browser's opera module: programs.browser.opera — merges declared appearance prefs into Opera's Default/Preferences
     browserOperaBookmarksModule # nix-browser's opera-bookmarks module: programs.browser.opera.bookmarks — the plugin's config.json (options from its schema) and Node runtime
-    ./browser.nix # glue for the nix-browser lego: the plugin trees and qwen's page-tools marketplace
+    ./browser.nix # glue for the nix-browser lego: qwen's page-tools marketplace
     ./browser-shim.nix # local.{opera,pinnedChrome} -> programs.browser.*, one warning each (removed 2027-01-31)
     ./agent-sandbox.nix # local.agentSandbox — `asb-<name>`: Claude Code in bypass mode inside agent-sandbox.nix, per fleet repo
     ./kdeconnect.nix # local.kdeConnect — merges declared keys into the kde-connect cask's INI files
@@ -661,6 +662,13 @@ in
       source = lib.mkDefault "${torrentPackages.${pkgs.stdenv.hostPlatform.system}.marketplace}";
     };
 
+    # The nix-browser lego's marketplace (opera-bookmarks, opera-pinboards, page-tools), the same
+    # way, on the operator host their ids are on: the opera-* CLIs on PATH run the same store path
+    # (the lego's pluginDirs default; checks.<system>.browser-off-switch holds the two equal).
+    nix-browser = lib.mkIf isMacosHost {
+      source = lib.mkDefault "${browserPackages.${pkgs.stdenv.hostPlatform.system}.marketplace}";
+    };
+
     # This operator's OWN published marketplace, github:kattakath/skills, as a
     # GIT source with auto-update, not a pinned store path. Content ships from that repo alone:
     # each plugin's semver `version` is bumped on every change, and Claude Code's background
@@ -676,9 +684,8 @@ in
     #
     # The `kattakath-skills` flake input is pinned for Nix-side reads only: the
     # checks (grep `inputs.kattakath-skills` in modules/parts/checks.nix), markup-lsp's
-    # servers.nix below, nix-browser's opera-bookmarks module (its settings schema), and, through
-    # `programs.browser.opera.pluginDirs`, the plugin trees the `opera-bookmarks` and `opera-pinboards`
-    # PATH wrappers run, until the nix-browser lift.
+    # servers.nix below, and agent-sandbox.nix's plugin trees. The opera-* plugins and their
+    # schema come from the nix-browser lego's marketplace since lego-flakes P2 T9.
     # Plugins themselves still install from the marketplace, not from this pin.
     #
     # Adding or changing a plugin = a merge IN THAT REPO; nothing to list here.

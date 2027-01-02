@@ -69,7 +69,7 @@ let
     lib.optionals isMacosHost [
       "ci-watch@kattakath"
       "slack-etiquette@kattakath"
-      "page-tools@kattakath"
+      "page-tools@nix-browser"
       "project-sessions@kattakath"
       "markup-lsp@kattakath"
       "nixd@kattakath"
@@ -79,10 +79,12 @@ let
       "house-style@kattakath"
       # Operator decision 2026-12-09. disk-cleanup carries its own guard hook;
       # opera-bookmarks' CLI runs on OPERA_BOOKMARKS_NODE (nix-browser's opera-bookmarks module).
-      "opera-bookmarks@kattakath"
+      # page-tools, opera-bookmarks and opera-pinboards come from the nix-browser lego's
+      # marketplace since lego-flakes P2 T9 (./default.nix registers it on the same host gate).
+      "opera-bookmarks@nix-browser"
       # Operator decision 2026-12-22: its guard routes Pinboards API/CDP work through the CLI
       # (nix-browser's packages/opera-pinboards.nix puts the same CLI on the user PATH).
-      "opera-pinboards@kattakath"
+      "opera-pinboards@nix-browser"
       "disk-cleanup@kattakath"
       # NOT kattakath-workspace: operator decision 2026-12-23 (reversing the same day's
       # local-copy choice) runs it from claude.ai's @synced copy, accepting that a guard fix
@@ -317,7 +319,15 @@ in
       # is switched OFF explicitly: two copies of the same guard would both fire.
       // lib.optionalAttrs config.services.torrent.client.enable {
         "torrent-ops@kattakath" = lib.mkForce false;
-      };
+      }
+      # The same for the three browser plugins (T9 G3b): two copies of each guard would both fire.
+      // lib.optionalAttrs isMacosHost (
+        lib.genAttrs [
+          "page-tools@kattakath"
+          "opera-bookmarks@kattakath"
+          "opera-pinboards@kattakath"
+        ] (_: lib.mkForce false)
+      );
 
     # ONE `marketplace add` per store-path marketplace, and nothing else. It
     # buys exactly one thing: the FIRST session after a fresh install or a
