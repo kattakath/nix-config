@@ -541,6 +541,7 @@
         "nixpkgs": [
           "nixpkgs"
         ],
+        "plugin-lib": "plugin-lib_2",
         "repo-kit": [
           "repo-kit"
         ],
@@ -549,11 +550,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798839030,
-        "narHash": "sha256-hM2INDrYICE2C4DSSIL3I7745bx5bz9W4pPHgpBlIrY=",
+        "lastModified": 1798851513,
+        "narHash": "sha256-tT+StjpFObXML43xoRUq4MQhwLkAo7Q7X94iVC0g9eQ=",
         "owner": "kattakath",
         "repo": "nix-torrent",
-        "rev": "3b8d397ddc090ba0ac8efdef4ec3bb87b067dd87",
+        "rev": "26b00b09199e2da7eaedc3c91bb2ccb3d32a75d0",
         "type": "github"
       },
       "original": {
@@ -651,6 +652,39 @@
       }
     },
     "plugin-lib_2": {
+      "inputs": {
+        "flake-parts": [
+          "nix-torrent",
+          "plugin-lib",
+          "repo-kit",
+          "flake-parts"
+        ],
+        "nixpkgs": [
+          "nix-torrent",
+          "plugin-lib",
+          "repo-kit",
+          "nixpkgs"
+        ],
+        "repo-kit": [
+          "nix-torrent",
+          "repo-kit"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798761173,
+        "narHash": "sha256-cdJpieR886ugUDA9aKzQpTQ80XHB3Ms5ModiJQEmwRU=",
+        "owner": "kattakath",
+        "repo": "plugin-lib",
+        "rev": "aaaf75a2248a1866e44e5a41c8c3ce30950d0773",
+        "type": "github"
+      },
+      "original": {
+        "owner": "kattakath",
+        "repo": "plugin-lib",
+        "type": "github"
+      }
+    },
+    "plugin-lib_3": {
       "inputs": {
         "flake-parts": [
           "scrape-harness",
@@ -756,7 +790,7 @@
         "nixpkgs": [
           "nixpkgs"
         ],
-        "plugin-lib": "plugin-lib_2",
+        "plugin-lib": "plugin-lib_3",
         "repo-kit": [
           "repo-kit"
         ],
