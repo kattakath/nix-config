@@ -210,3 +210,37 @@ jobs:
             echo "::error::Could not arm auto-merge. 'Resource not accessible by integration (enablePullRequestAutoMerge)' means the App token is scoped too tightly: enablePullRequestAutoMerge needs contents:write as well as pull-requests:write. See the permission-* inputs above."
             exit 1
           fi
+
+  # ---- The steward's second clock ---------------------------------------------
+  # kattakath/.github's pr-steward arms every green fleet PR, but its own schedule never fired
+  # (0 schedule runs, 2027-01-02). The shared auto-merge.yml's `kick` job dispatches it on every
+  # same-repo PR event; this file is kept local, so it carries the same job. Not on a fork or a
+  # Dependabot event (neither reads the App key). Never red where it matters: `gate` is the one
+  # required check, and the dispatch steps are continue-on-error. The staleness issue that
+  # arm-dependabot.yml's `clock` keeps is the alarm.
+  kick:
+    name: kick the PR steward
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions: {}
+    steps:
+      - name: Fail closed on a missing App key
+        env:
+          HAS_KEY: ${{ secrets.CI_BOT_APP_PRIVATE_KEY != '' }}
+        run: '[ "$HAS_KEY" = true ] || { echo "::error::CI_BOT_APP_PRIVATE_KEY is empty, so no App token is minted"; exit 1; }'
+      - id: clock-token
+        continue-on-error: true
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.CI_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.CI_BOT_APP_PRIVATE_KEY }}
+          owner: kattakath
+          repositories: .github
+          permission-actions: write
+      - if: steps.clock-token.outputs.token != ''
+        continue-on-error: true
+        uses: kattakath/.github/actions/steward-clock@759026ea10eb3ad4f6c111833561bc477d5d0c39 # v1.12.0
+        with:
+          mode: kick
+          token: ${{ steps.clock-token.outputs.token }}

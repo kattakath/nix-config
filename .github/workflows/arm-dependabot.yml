@@ -59,9 +59,11 @@ jobs:
   # The steps are kattakath/.github's shared arm-dependabot (one source; this file used
   # to be its own copy). From v1.4.3 it runs pin-guard per PR, so a Dependabot PR that
   # bumps a non-fleet `uses:` ref or flake input is refused and waits for a human merge
-  # (operator decision 2026-12-29), and it fails closed on an empty App key.
+  # (operator decision 2026-12-29), and it fails closed on an empty App key. From v1.12.0 its
+  # `clock` job also dispatches kattakath/.github's pr-steward when that has not run for an hour,
+  # and keeps one "PR steward has not run" issue open there after 3 h without a green run.
   arm:
-    uses: kattakath/.github/.github/workflows/arm-dependabot.yml@babb91de1264dbeb47906db67f8fc7879632645c # v1.6.0
+    uses: kattakath/.github/.github/workflows/arm-dependabot.yml@759026ea10eb3ad4f6c111833561bc477d5d0c39 # v1.12.0
     with:
       client-id: ${{ vars.CI_BOT_CLIENT_ID }}
     secrets:
