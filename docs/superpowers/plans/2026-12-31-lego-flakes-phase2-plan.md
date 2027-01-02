@@ -626,7 +626,8 @@ As T8, for three plugins in one swap. opera-pinboards needs opera-bookmarks, so 
   - **G3a must probe a same-name clash** (the coordinator's finding, unproven): the user-scope marketplace
     `scrape-harness` is this store path, and a consumer project's rendered settings declare the SAME name
     with a github source at ref `stable`. In a fresh session with a consumer project open, record which
-    source the plugin loads from. nix-apify has the same shape, so probe it first.
+    source the plugin loads from. nix-apify has the same shape, so probe it first. Measured in
+    T8's G3a, with scrape-harness: see Step 3a's "As executed".
 - [ ] **Step 3a, the consumer-side swap:** the ids are enabled in consumer repos' `.claude/settings.json`,
   not in nix-config. NH lists every repo on the Mac whose project settings name `scrape-harness@kattakath`
   or `apify-harness@kattakath` (a local `grep`, printed in the session only, never written to a file). In
@@ -634,6 +635,18 @@ As T8, for three plugins in one swap. opera-pinboards needs opera-bookmarks, so 
   works without Nix, §5.4). Fleet repos land by `ci-land`. For others, the operator gets the list in the
   session and lands each by that repo's own process. All must land before G3b. The residue gate cannot
   scan non-fleet repos, so this list is the only check; G3b quotes its count.
+
+  As executed (2027-01-01, pulled forward during T8's G3a): 2 consumers, each re-rendered by its
+  own session with its own `claude-settings --write`. scrape-harness's committed settings already
+  carried the new id; the other consumer re-pointed its input from the retired owner to
+  `github:kattakath/scrape-harness/stable` and needed the harness's repo-kit. **The census is a
+  filesystem grep** of every `.claude/settings*.json` under `~/Developer`, worktrees included, never
+  `git worktree list`: the first count skipped `.claude/worktrees/` and missed 3 stale copies, one
+  of them a standalone clone that `git worktree list` cannot see. After the tidies: 95 files, 0 name an
+  `@kattakath` harness or torrent-ops id.
+  - **The same-name clash, measured in T8's G3a:** a scratch project declaring `scrape-harness` as a
+    github source at ref `stable` loads the user-scope `/nix/store` copy. The user entry is not
+    re-pointed; the project gains only an install entry with the same cache path.
 - [ ] **Steps 4-5 (G3a):** `activate`, then a fresh-session probe denying one guard case of each.
 - [ ] **Step 6:** census; neither plugin has a `-kattakath` data dir (the `scrape-harness-inline` dir is a
   different marketplace, untouched).
