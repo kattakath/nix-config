@@ -545,6 +545,48 @@ in
           ];
           uid = "dg353sam3ckxse";
         }
+        # The escalation half of the red-PR fix lane (operator, 2027-01-02: 24 h, a Grafana
+        # alert). pr-fix-watch starts a fix session per red PR head; this fires only when the
+        # fleet's oldest red PR has stayed red for 24 h anyway (capped, no checkout, a fork or
+        # a held pin). An age, not a count: PRs taking turns at red never add up to 24 h. The
+        # hold rides a Mac sleep; a dead watcher is fleet-pr-fix-watch-stale's job.
+        (mkRule {
+          uid = "fleet-pr-red-24h";
+          name = "A fleet PR has been red for 24 h";
+          summary = "The oldest red fleet PR has been red for {{ $values.A }} h";
+          description = "pr_red_oldest_hours (pr-fix-watch via fleet-gauges): the age of the oldest PR whose checks are red. Its fix sessions did not turn it green: look at ~/.local/state/pr-fix-watch/state.json and `claude agents` for fix:<repo>#<PR>.";
+          expr = "max(last_over_time(pr_red_oldest_hours[${h.macHold}]))";
+          op = "gt";
+          threshold = 24;
+          for = "30m0s";
+          labels = {
+            area = "jobs";
+            domain = "infra";
+            host = "macos";
+            severity = "warning";
+          };
+        })
+        # The watcher's own liveness, in place of a heartbeat (healthchecks.io's free plan is at
+        # its 20 checks). Its `finished` arrives through fleet-gauges, so the bound is
+        # fleetGaugesStaleHours, the same as "fleet-gauges stopped reporting". A never-run
+        # watcher reads 999 and fires.
+        (mkRule {
+          uid = "fleet-pr-fix-watch-stale";
+          name = "pr-fix-watch stopped running";
+          summary = "No pr-fix-watch run for {{ $values.A }} h (it runs hourly at :40 while the Mac is awake)";
+          description = "pr_fix_watch_last_run_timestamp_seconds (the watcher's summary.json via fleet-gauges). Check ~/Library/Logs/pr-fix-watch.log and launchctl print gui/$UID/org.nix-community.home.pr-fix-watch.";
+          expr = "(time() - max(last_over_time(pr_fix_watch_last_run_timestamp_seconds[2d]))) / 3600 or vector(999)";
+          rangeSeconds = 172800;
+          op = "gt";
+          threshold = h.fleetGaugesStaleHours;
+          for = "30m0s";
+          labels = {
+            area = "jobs";
+            domain = "infra";
+            host = "macos";
+            severity = "warning";
+          };
+        })
         (mkRule (
           h.hcStatusRule { career = false; }
           // {
