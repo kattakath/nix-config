@@ -104,7 +104,7 @@ jobs:
 
   bump:
     needs: [validate, drain]
-    uses: kattakath/.github/.github/workflows/update-flake-lock.yml@bdc0066a13474d8e48ccf9d931179d5aec8aa3f9 # v1.8.0
+    uses: kattakath/.github/.github/workflows/update-flake-lock.yml@838bb413555068e6a2bd0c7156b5c73eaa3927b9 # v1.8.1
     with:
       client-id: ${{ vars.CI_BOT_CLIENT_ID }}
       # The branch's head, not the trigger commit (drain's comment). A branch name, never a sha.
