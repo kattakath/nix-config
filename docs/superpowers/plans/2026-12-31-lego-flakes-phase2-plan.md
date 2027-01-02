@@ -94,6 +94,15 @@ re-arm and one batched restart.
   nodes). If any are new: push, expect the bump PR to go RED on `lego-bump-scope`, land the same
   lock with ci-land (its blob equal to the PR's, hosts identical), close the PR with that reason,
   then land the glue. T8's #1184 went this way; T9's nix-browser gains plugin-lib too.
+- **Mutants run only in a throwaway clone; the gates run on the commit (T9 as executed, 2027-01-02).**
+  A mutant script never edits the tree a commit is made from: `git clone` the commit into a fresh
+  `mktemp -d`, mutate there, build, discard. Before any lego or nix-config commit is reported ✓ or
+  pushed, its suite runs in a clean clone of that commit (status empty), never in the working tree.
+  T9's first nix-browser commit (amended before its push) had `undefined variable 'marketplace'`: a
+  mutant script's `git checkout --` restored from an index it had staged the mutants into, a hand
+  restore missed one line, and the suite that had passed ran on an earlier tree. A moved plugin keeps a stated diff
+  against the freeze (the file list, checked by a diff against the pinned source), not a claim of
+  byte identity once anything in it changes.
 - **The torrent lane stays `socks5-udp`**, and the Prowlarr proxy stays set in both its environment and its
   database (§8).
 - **No non-fleet repo is named** in any file this plan lands. nix-apify has consumers outside the fleet, and
