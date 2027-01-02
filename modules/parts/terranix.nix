@@ -2571,6 +2571,10 @@ let
       rows ? ciBotKeyRows,
       rotatedAt ? (import ../../infra/github/ci-bot-key.nix).rotatedAt,
     }:
+    # `rows` must hold the key. On top of them, every other unarchived repo the user owns
+    # that ALREADY holds it is rotated too, found at run time (operator, 2027-01-02): a private
+    # consumer gets the key without its name ever entering a public file, and no second list
+    # exists to drift. A repo without the secret is not a holder and is never given one.
     assert builtins.elem mode [
       "apply"
       "check"
@@ -2608,6 +2612,19 @@ let
             ;;
         esac
       }
+      ck_rows=${escapeShellArg rows}
+      ck_owned=$(GH_TOKEN=$TF_VAR_github_user_token gh api "user/repos?affiliation=owner&per_page=100" --paginate |
+        jq -r '.[] | select(.archived | not) | .name') || ck_owned=""
+      if [ -z "$ck_owned" ]; then
+        echo "ERROR: the CI bot key step could not list ${userName}'s repos to find other holders." >&2
+        exit 1
+      fi
+      ck_nl=$'\n'
+      while IFS= read -r ck_repo; do
+        case "$ck_nl$ck_rows$ck_nl" in *"$ck_nl$ck_repo$ck_nl"*) continue ;; esac
+        ck_state "$ck_repo"
+        [ "$ck_s" = "MISSING -" ] || ck_rows="$ck_rows$ck_nl$ck_repo"
+      done <<<"$ck_owned"
       while IFS= read -r ck_repo; do
         [ -n "$ck_repo" ] || continue
         ck_state "$ck_repo"
@@ -2650,7 +2667,7 @@ let
               fi
             ''
         }
-      done <<<${escapeShellArg rows}
+      done <<<"$ck_rows"
       if [ "$ck_read" -eq 0 ]; then
         echo "ERROR: the CI bot key step read no repos." >&2
         exit 1
@@ -3307,6 +3324,9 @@ in
             sec() { echo "{\"total_count\":2,\"secrets\":[{\"name\":\"OTHER\",\"updated_at\":\"2026-12-20T00:00:00Z\"},{\"name\":\"CI_BOT_APP_PRIVATE_KEY\",\"updated_at\":\"$1\"}]}"; }
             rc() { rm -f log slog; touch log slog; r=0; bash -euo pipefail "$1" >stdout 2>err || r=$?; echo "$r"; }
             fail() { echo "FAIL: $*"; cat err log slog; exit 1; }
+            # The owned-repo listing discovery reads; by default it adds nothing beyond `rows`.
+            own() { echo "$1" > "$PWD/fix/user_repos_affiliation_owner&per_page_100"; }
+            own '[{"name":"free-rag","archived":false},{"name":"repo-kit","archived":false},{"name":"userscripts","archived":false}]'
             expect() { got=$(rc "$2"); [ "$got" = "$1" ] || fail "$3 (exit $got, want $1)"; }
             no_leak() {
               b64=$(printf %s "$SENTINEL" | base64 -w0)
@@ -3364,7 +3384,30 @@ in
             expect 1 ${step "apply" null} "no secret binary: apply must exit 1"
             ! grep -q "secret set" log || fail "no secret binary: no write"
 
-            echo "github-ci-bot-key: 5 cases pass" > "$out"
+            # 6 discovery: an owned repo outside `rows` that already holds the key is rotated;
+            # one without the secret, or archived, never is
+            sec 2026-12-10T00:00:01Z > "$(fx free-rag)"
+            own '[{"name":"free-rag","archived":false},{"name":"repo-kit","archived":false},{"name":"userscripts","archived":false},{"name":"holder","archived":false},{"name":"bare","archived":false},{"name":"frozen","archived":true}]'
+            sec 2026-11-02T20:16:22Z > "$(fx holder)"
+            echo '{"total_count":0,"secrets":[]}' > "$(fx bare)"
+            sec 2026-11-02T20:16:22Z > "$(fx frozen)"
+            expect 2 ${step "check" stubSecret} "discovered stale holder: check must exit 2"
+            grep -q "${userName}/holder .*STALE" err || fail "check must name the discovered holder"
+            ! grep -q -e "/bare " -e "/frozen " err || fail "a non-holder or archived repo is never named"
+            grep -q "api user/repos?affiliation=owner&per_page=100 --paginate usertok" log || fail "discovery lists with the user token"
+            expect 0 ${step "apply" stubSecret} "discovered holder: apply must succeed"
+            grep -qx "secret set CI_BOT_APP_PRIVATE_KEY -R ${userName}/holder usertok" log || fail "the discovered holder is re-set"
+            ! grep -q -e "-R ${userName}/bare " -e "-R ${userName}/frozen " log || fail "a non-holder or archived repo is never given the key"
+            no_leak "discovery apply"
+            expect 0 ${step "check" stubSecret} "after discovery apply: a re-plan must pass"
+
+            # 7 the listing fails or is empty: an error, never a silent rows-only pass
+            rm "$PWD/fix/user_repos_affiliation_owner&per_page_100"
+            expect 1 ${step "check" stubSecret} "unlistable: check must exit 1"
+            own '[]'
+            expect 1 ${step "check" stubSecret} "empty listing: check must exit 1"
+
+            echo "github-ci-bot-key: 7 cases pass" > "$out"
           '';
 
       # TRIGGER GUARD, local half: each registered caller in THIS repo must trigger on
