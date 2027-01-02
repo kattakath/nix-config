@@ -517,11 +517,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798879288,
-        "narHash": "sha256-ivH51rABwl06ybZZzuN3CJ0uP7yavcYDl9L7wo2GhDU=",
+        "lastModified": 1798881211,
+        "narHash": "sha256-rc0MKl277eN4h0Sp8k5N/AlqStQ/CfrdgWgLV78nv4w=",
         "owner": "kattakath",
         "repo": "nix-secrets",
-        "rev": "2745e29485826e2685ee5934e7ae1a5f8ff85991",
+        "rev": "a1692b706ccc553634d04c457c4d78e0337f53d6",
         "type": "github"
       },
       "original": {
