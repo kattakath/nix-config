@@ -289,7 +289,7 @@ the only human, and a PR adds a wait plus noise in the career evidence store.
 
 | Repo class | Small fix | Heavy work (unsure = heavy) |
 |---|---|---|
-| Fleet, `asb-<repo>` wrapper | hub: `ci-land` | `--job` workers; host opens the PR; Ismail merges |
+| Fleet, `asb-<repo>` wrapper | hub: `ci-land` | `--job` workers; host opens the PR; Ismail merges. Nix work: hub, on the host (ADR-019 § 8) |
 | Fleet, no wrapper | hub: `ci-land` | hub, on the host |
 | GitLab | its MR lane (its `CLAUDE.md`) | the same |
 | Client or employer | its own process; never `ci-land` | the same |

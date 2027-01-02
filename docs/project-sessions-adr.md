@@ -171,7 +171,7 @@ sandboxed job; it now names only the second.
 | Host change (activate, GC, the Pi, `sudo`) | The nix-config hub, on the host (pre-sudo rule: conduct.md) |
 | Trust clicks, prompts needing a visible terminal | The coordinator |
 | Small fix in one repo | That repo's hub |
-| Heavy work in one repo (unsure counts as heavy) | That repo's hub, through workers |
+| Heavy work in one repo (unsure counts as heavy) | That repo's hub, through workers; **Nix work: the hub, on the host** (limit below) |
 | Work across repos | The coordinator orders it; the hubs land it |
 
 **The worker contract (after W1 and W4).** Code: `modules/home/agent-sandbox.nix`,
@@ -186,3 +186,9 @@ sandboxed job; it now names only the second.
   the checked-out branch, if it moved, as `asb/<job id>`, never forced. It opens or finds the
   PR and prints `asb-<name>: pr_url=<url>` on stderr.
 - **Merging** stays the operator's; a hub never runs `gh pr merge` (conduct.md).
+- **Limit: no Nix inside (measured 2027-01-02).** A worker has no `nix`, cannot read
+  `/nix/store` and cannot run `python3`; only node, git and gh work. A Nix job therefore
+  cannot test its own change, and a clean exit still pushes and opens a PR (kattakath/plugin-lib#2,
+  a copy-only commit, closed as superseded). Until the sandbox exposes a read-only store and the
+  nix daemon (nix-config#1188), the hub does Nix work on the host. It reads both the worker's
+  report and the wrapper's `pr_url` line before trusting a PR: here the report said "no PR".
