@@ -77,6 +77,14 @@ re-arm and one batched restart.
   locally beforehand.
 - **Fix-first:** a pre-existing defect that a lift exposes (a lint, a test) gets its own stated-diff commit
   and a new baseline before the drv-identical lift (Phase 1 T10). Fix rounds stay capped at 2.
+- **A lego's eval must read nothing it would have to build (T7 as executed, 2027-01-01).** A fixture a
+  module reads at evaluation is a **committed tree** named by `toString ./…` inside the flake's own
+  source, never a derivation (`linkFarm`, `writeText`: import from derivation) and never a bare path
+  value (`"${./dir}"` copies it to a new store path that `--no-build` never adds). Every lego's local
+  check before its push runs `nix flake check --all-systems --no-build --option
+  allow-import-from-derivation false`, because a warm store hides both: nix-browser 8e74354 passed
+  locally and went RED on both linux legs ("…-kattakath-skills-fixture.drv is not valid"). After every
+  push, a background watcher that ends on GREEN, RED or TIMEOUT is armed in the same turn.
 - **The torrent lane stays `socks5-udp`**, and the Prowlarr proxy stays set in both its environment and its
   database (§8).
 - **No non-fleet repo is named** in any file this plan lands. nix-apify has consumers outside the fleet, and

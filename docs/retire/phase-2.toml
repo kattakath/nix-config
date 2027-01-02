@@ -17,6 +17,13 @@ kind = "path"
 replacement = "kattakath/nix-torrent"
 phase = "phase-2"
 
+# T7: the browser capsule's directory, lifted to the nix-browser lego.
+[[retired]]
+identifier = "modules/features/browser"
+kind = "path"
+replacement = "kattakath/nix-browser"
+phase = "phase-2"
+
 # T3a: the torrent server role's old option path. The shim keeps it working until 2027-01-31.
 [[retired]]
 identifier = "local.torrentStack"
