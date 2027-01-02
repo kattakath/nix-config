@@ -28,6 +28,17 @@ on:
 permissions:
   contents: read
 
+# One run per input at a time, for the WHOLE run (drain + bump), plus one pending run that a
+# newer dispatch replaces (it locks the same or a later `stable`). It has to be the workflow's,
+# not the bump job's: a bump run ends when its PR is ARMED, not merged, so a job-level group let
+# the next run push to lego-bump-<input> while the PR sat in the merge queue, whose head branch
+# takes no push ("protected branch hook declined": run 53196385890 lost a nix-apify bump). The
+# raw name is only a group key here; validate still gates it. No group shared with
+# update-flake-lock.
+concurrency:
+  group: lego-bump-${{ github.event.client_payload.input || inputs.input }}
+  cancel-in-progress: false
+
 jobs:
   validate:
     runs-on: ubuntu-24.04
@@ -55,13 +66,40 @@ jobs:
           echo "lego-bump: bumping $IN"
           echo "input=$IN" >>"$GITHUB_OUTPUT"
 
-  bump:
+  # Queue, don't drop: wait until the previous lego-bump-<input> PR has left (merged or closed),
+  # so this run's bump re-reads `stable` and opens a fresh PR instead of pushing over a queued
+  # one. A PR still open after 40 min fails this run RED (never a silent skip): it is stuck, and
+  # a person looks.
+  drain:
     needs: validate
-    # One run per input, plus one pending run that a newer dispatch replaces; the newer one
-    # locks the same or a later `stable`. No group shared with update-flake-lock.
-    concurrency:
-      group: lego-bump-${{ needs.validate.outputs.input }}
-      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      pull-requests: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          IN: ${{ needs.validate.outputs.input }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          deadline=$((SECONDS + 2400))
+          while :; do
+            n=$(gh pr list -R "$REPO" --head "lego-bump-$IN" --state open --json number --jq '.[0].number // empty')
+            if [ -z "$n" ]; then
+              echo "lego-bump: no open lego-bump-$IN PR; bumping"
+              break
+            fi
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "::error::lego-bump: #$n (lego-bump-$IN) is still open after 40 min; not pushing over it"
+              exit 1
+            fi
+            echo "lego-bump: waiting for #$n (lego-bump-$IN) to merge or close"
+            sleep 30
+          done
+
+  bump:
+    needs: [validate, drain]
     uses: kattakath/.github/.github/workflows/update-flake-lock.yml@babb91de1264dbeb47906db67f8fc7879632645c # v1.6.0
     with:
       client-id: ${{ vars.CI_BOT_CLIENT_ID }}
