@@ -310,6 +310,7 @@ in
     ./jobseek-career-sites.nix # agentic-jobseek's weekly career-site pull (macos only)
     ./jobseek-posting-watch.nix # agentic-jobseek's daily posting watch (macos only)
     ./drive-organize-audit.nix # weekly report-only Drive filing audit, organize sim (macos only)
+    ./pr-fix-watch.nix # hourly red-PR watcher: one fix session per red fleet PR head (macos only)
     browserPinnedChromeModule # nix-browser's pinned-chrome module: pinned Chrome for Testing + the page-tools browser-rail launchers (macos only)
     ./claude-otel.nix # local OTel Collector for Claude Code's routing-decision telemetry (macos only)
     # LAYERED ~/.claude/settings.json: a writable file with Nix's keys merged back in on every
@@ -490,6 +491,7 @@ in
   local.jobseekCareerSites.enable = isMacosHost;
   local.jobseekPostingWatch.enable = isMacosHost;
   local.driveOrganizeAudit.enable = isMacosHost;
+  local.prFixWatch.enable = isMacosHost;
 
   # puppeteer's browser: Chrome for Testing pinned by nixpkgs, never the daily Chrome.
   # Operator Mac only: the closure is ~370 MiB. See pinned-chrome.nix.

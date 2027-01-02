@@ -53,6 +53,11 @@ let
         (import ../_lib/terranix-stacks.nix).claudeArchiveStateDirName
       else
         null;
+    prFixWatchStateDirName =
+      if config.local.prFixWatch.enable then
+        (import ../_lib/pr-fix-watch.nix { inherit (config.local.prFixWatch) userName; }).stateDirName
+      else
+        null;
     driveOrganizeStateDirName =
       if config.local.driveOrganizeAudit.enable then
         (import ../_lib/terranix-stacks.nix).driveOrganizeStateDirName

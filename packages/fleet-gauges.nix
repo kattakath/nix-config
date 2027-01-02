@@ -43,6 +43,9 @@
   # The weekly Drive audit's state dir name (same file), where its counts-only summary.json
   # is; null = the audit is not enabled on this host (the flake-check build).
   driveOrganizeStateDirName ? null,
+  # The red-PR watcher's state dir name (modules/_lib/pr-fix-watch.nix), where its counts-only
+  # summary.json is; null = the watcher is not enabled on this host.
+  prFixWatchStateDirName ? null,
   # The Grafana stack URL (config.fleet); null = public dashboards are not probed.
   grafanaUrl ? null,
   # Egress probes: wireproxy instance name -> { mode; config = a hand-placed conf PATH
@@ -141,6 +144,9 @@ writeShellApplication {
     ''}
     ${lib.optionalString (driveOrganizeStateDirName != null) ''
       export DRIVE_ORGANIZE_SUMMARY="''${XDG_STATE_HOME:-$HOME/.local/state}/${driveOrganizeStateDirName}/summary.json"
+    ''}
+    ${lib.optionalString (prFixWatchStateDirName != null) ''
+      export PR_FIX_WATCH_SUMMARY="''${XDG_STATE_HOME:-$HOME/.local/state}/${prFixWatchStateDirName}/summary.json"
     ''}
     export CURL=${curl}/bin/curl
     export EGRESS_WIREPROXY=${lib.escapeShellArg (builtins.toJSON egressWireproxy)}

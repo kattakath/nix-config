@@ -252,6 +252,10 @@ Smaller, single-purpose CLIs:
   report-only `organize sim` over the synced Drive: counts per rule label only, CONTROL must be 1,
   echo-only rules enforced. Reads two hand-placed links in `~/.config/nix-config/`
   (`drive-filing-map.yaml`, `drive-organize-root`). Gated by `checks.<system>.drive-organize-audit-fixture`.
+- **`pr-fix-watch.nix`** (+ `-test.sh`; args in `modules/_lib/pr-fix-watch.nix`) — the red-PR fix
+  lane: for each red, same-repo PR head by the operator or the flake-bump App, off a held-pin
+  branch, it starts `claude --bg --name fix:<repo>#<PR>` with a brief of validated fields only.
+  State keyed per PR: one session per head, 3 at most. Gated by `checks.<system>.pr-fix-watch`.
 - **`claude-state-gc.nix`** — reports, and with `--prune` removes, the Claude Code runtime state
   no rebuild touches (orphaned plugin cache versions, interrupted-update clones), and reports
   enabled plugins whose marketplace Nix does not register (a fresh Mac could not re-enable them;

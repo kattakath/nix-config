@@ -25,6 +25,7 @@ let
   inherit (config.fleet)
     darwinSystems
     orgName
+    userName
     repoName
     jsonResumeUrl
     logoUrl
@@ -132,6 +133,11 @@ in
           pingKeyItem = (import ../_lib/keychain-items.nix).healthchecksPingKey;
           stateDirName = (import ../_lib/terranix-stacks.nix).driveOrganizeStateDirName;
         };
+        # The red-PR fix lane's watcher, unscheduled and ping-less, so checks.<system>.pr-fix-
+        # watch runs on every system; the scheduled copy is modules/home/pr-fix-watch.nix.
+        pr-fix-watch = pkgs.callPackage ../../packages/pr-fix-watch.nix (
+          import ../_lib/pr-fix-watch.nix { inherit userName; }
+        );
         # Fleet residue gate: fails while an identifier retired in docs/retire/*.toml survives on
         # any fleet repo's default branch. Pure Python + git, so every system; self-test:
         # checks.<system>.residue-gate.

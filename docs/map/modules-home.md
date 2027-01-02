@@ -2,7 +2,7 @@ Part of the [repo map](../repo-map.md) — the full fleet architecture.
 
 ## `modules/home/`
 
-`modules/home/{default.nix,agent-sandbox.nix,plugin-mcp.nix,default-browser.nix,kdeconnect.nix,terminal-theme.nix,house-style.nix,terminal-app.nix,launchd-launcher.nix,containers.nix,beancount.nix,metube.nix,yt-dlp-web-ui.nix,torrent.nix,browser.nix,browser-shim.nix,torrent-shim.nix,url-router.nix,macos-user-agents.nix,claude-otel.nix,fleet-gauges.nix,terranix-drift.nix,jobseek-weekly.nix,jobseek-career-sites.nix,drive-organize-audit.nix,claude-bedrock-gate.nix,claude-brain.nix,claude-code-settings.nix,grok-sandbox.nix,claude-plugins.nix,claude-guardrails.nix,claude-profiles.nix,tor-browser-backup-exclusion.nix}`
+`modules/home/{default.nix,agent-sandbox.nix,plugin-mcp.nix,default-browser.nix,kdeconnect.nix,terminal-theme.nix,house-style.nix,terminal-app.nix,launchd-launcher.nix,containers.nix,beancount.nix,metube.nix,yt-dlp-web-ui.nix,torrent.nix,browser.nix,browser-shim.nix,torrent-shim.nix,url-router.nix,macos-user-agents.nix,claude-otel.nix,fleet-gauges.nix,terranix-drift.nix,jobseek-weekly.nix,jobseek-career-sites.nix,drive-organize-audit.nix,pr-fix-watch.nix,claude-bedrock-gate.nix,claude-brain.nix,claude-code-settings.nix,grok-sandbox.nix,claude-plugins.nix,claude-guardrails.nix,claude-profiles.nix,tor-browser-backup-exclusion.nix}`
 — the Home Manager profile loaded on every host, and **nothing else**: it is the `.nix` files,
 all home-manager, since `nix-cache.nix` and `nix-ld-libraries.nix` left on 2026-10-02
 (ADR-009 §9b) and `macos-user-agents.nix` arrived from `modules/darwin/core.nix` the
@@ -338,6 +338,10 @@ in the repo can catch that; see that fixture file's header for the measurement.
   Claude token via `secret exec`.
 - **`drive-organize-audit.nix`** — `local.driveOrganizeAudit`: the `nix-drive-organize-audit`
   user agent, Monday 08:00, no RunAtLoad, pinging heartbeat `nix-config-drive-organize-audit`.
+- **`pr-fix-watch.nix`** — `local.prFixWatch`: `nix-pr-fix-watch`, hourly at :40 (after the PR
+  steward's :23), no RunAtLoad, no heartbeat (the free plan's 20 are used; Grafana's
+  `fleet-pr-fix-watch-stale` and agent-failed alerts). Starts one fix session per red fleet PR
+  head (ADR-019 § 8's named exception); fleet-gauges sends `pr_red_oldest_hours`.
 - **`claude-bedrock-gate.nix`** — **Bedrock routing's governance**: a `nix-bedrock-gate` shell
   hook that makes Claude Code's Bedrock routing conditional on an AWS identity actually
   resolving, instead of on `CLAUDE_CODE_USE_BEDROCK` merely existing.

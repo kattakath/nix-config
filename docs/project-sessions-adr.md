@@ -162,6 +162,7 @@ sandboxed job; it now names only the second.
 | **Coordinator** | The attended main session: orders and dispatches cross-repo work, holds trust clicks | Hubs, by SendMessage |
 | **Hub** | A repo's project session (`<host>:<owner>/<repo>`), its ONE task list | Its requesters; its workers; the operator, by AskUserQuestion |
 | **Worker** | An `asb-<repo> --job <id> -p` run: sandboxed, one clone per job, no push | Its hub only, through its exit status and PR |
+| **Fix session** | `fix:<owner>/<repo>#<PR>`: started by the Mac's hourly red-PR watcher, one per red PR head, in its own worktree | That repo's hub, by one SendMessage line if one is live; the operator |
 
 **Routing.** By kind of work. Landing lanes per repo class are global `claude/CLAUDE.md`
 § Landing on the fleet (the one table).
@@ -185,10 +186,28 @@ sandboxed job; it now names only the second.
   bot-authored and leak-gated (gitleaks, client literals, branch name and PR text). It pushes
   the checked-out branch, if it moved, as `asb/<job id>`, never forced. It opens or finds the
   PR and prints `asb-<name>: pr_url=<url>` on stderr.
-- **Merging** stays the operator's; a hub never runs `gh pr merge` (conduct.md).
+- **Merging:** a hub never runs `gh pr merge` (conduct.md). kattakath/.github's PR steward
+  arms auto-merge on green PRs, so no PR waits for a manual merge (operator, 2027-01-02).
 - **Limit: no Nix inside (measured 2027-01-02).** A worker has no `nix`, cannot read
   `/nix/store` and cannot run `python3`; only node, git and gh work. A Nix job therefore
   cannot test its own change, and a clean exit still pushes and opens a PR (kattakath/plugin-lib#2,
   a copy-only commit, closed as superseded). Until the sandbox exposes a read-only store and the
   nix daemon (nix-config#1188), the hub does Nix work on the host. It reads both the worker's
   report and the wrapper's `pr_url` line before trusting a PR: here the report said "no PR".
+
+**The named exception to one session per repo: fix sessions (operator, 2027-01-02).** The red
+half of that rule is `packages/pr-fix-watch.nix`, run hourly by `modules/home/pr-fix-watch.nix`.
+For each red, same-repo PR head by an allowlisted author, it starts `claude --bg --name
+fix:<owner>/<repo>#<PR>` in that repo, with a brief built only from validated fields.
+
+- **Why not the hub:** a launchd job cannot message a running session. The claude CLI has no
+  inject, and `project-session ensure --prompt` passes the prompt only on create.
+- **No collision:** the brief makes the fix session EnterWorktree first, and tell the repo's
+  hub, if one is live, that it exists.
+- **One per head:** a new head stops the previous fix session; at most 3 per PR.
+- **Held, not handed:** a red fork, another author's PR or a held third-party pin never starts
+  one, but it is tracked, so the 24 h red-PR alert sees it; held pins move to the steward's
+  pin vet once it lands. Drafts are ignored.
+- **Prompt-level limits:** the brief pins the push to the PR's own branch, over the repo's
+  direct-to-main lane, and bans test, workflow and agent-config edits. The session's own hooks
+  and deny rules are the mechanical floor.

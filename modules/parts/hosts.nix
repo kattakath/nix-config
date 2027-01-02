@@ -152,6 +152,12 @@ in
         # heartbeat-watched agents, read from config.fleet so each keeps one spelling. Operator-only, like the rest of this
         # list; the home profile gates `enable` and ships no owner of its own.
         (
+          { loginName, ... }:
+          {
+            home-manager.users.${loginName}.local.prFixWatch.userName = userName;
+          }
+        )
+        (
           { lib, loginName, ... }:
           {
             home-manager.users.${loginName}.local.fleetGauges = {

@@ -91,6 +91,10 @@ source that errors is skipped and counted in fleet_gauges_source_errors, never f
       The weekly Drive filing audit's counts per rule label (R1..Rn, never a name) and its
       0/1/2 = clean/findings/error class, from its summary.json
       (packages/drive-organize-audit.nix). Same re-send reason as terranix-drift.
+  pr_fix_watch_prs{kind}, pr_red_oldest_hours, pr_fix_watch_last_run_timestamp_seconds
+      The hourly red-PR watcher's counts (red, handed, held, capped, no_checkout, errors) and
+      the age of the fleet's oldest red PR, from its summary.json (packages/pr-fix-watch.nix).
+      The 24 h red-PR alert reads pr_red_oldest_hours. Same re-send reason.
   egress_proxy_up{instance}, egress_proxy_probe_seconds{instance}
       1/0 = an HTTPS request THROUGH the instance's local proxy to EGRESS_PROBE_URL
       (a fixed 204 endpoint) returned exactly 204, and its total time when it did. One
@@ -1055,6 +1059,23 @@ def drive_organize():
         fail("drive-organize", e)
 
 
+def pr_fix_watch():
+    # The hourly red-PR watcher's summary (packages/pr-fix-watch.nix): counts only. Absent
+    # until the first run, and absent where the watcher is off.
+    path = os.environ.get("PR_FIX_WATCH_SUMMARY", "")
+    if not path or not os.path.exists(path):
+        return
+    try:
+        with open(path) as f:
+            summary = json.load(f)
+        for key in ("red", "handed", "held", "capped", "no_checkout", "errors"):
+            gauge("pr_fix_watch_prs", summary[key], kind=key)
+        gauge("pr_red_oldest_hours", summary["oldest_red_hours"])
+        gauge("pr_fix_watch_last_run_timestamp_seconds", summary["finished"])
+    except Exception as e:  # noqa: BLE001
+        fail("pr-fix-watch", e)
+
+
 def push():
     now = str(time.time_ns())
     metrics = {}
@@ -1217,6 +1238,7 @@ def main():
     time_machine()
     terranix_drift()
     drive_organize()
+    pr_fix_watch()
     healthchecks()
     launchd_doctor()
     orphans()

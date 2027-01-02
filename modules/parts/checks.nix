@@ -2759,6 +2759,26 @@ in
                 cat "$out"
               '';
 
+          # ---- pr-fix-watch, against stubbed gh and claude --------------------------------
+          #
+          # One fix session per red, same-repo, allowlisted PR head: forks, drafts, strangers
+          # and green PRs ignored; a new head stops the old session; the attempt cap; a fixed PR
+          # drops out; no checkout counted; a hostile check name replaced; an unlistable repo
+          # exits 1 after the rest; the PR title and the ping key never reach a session.
+          pr-fix-watch =
+            pkgs.runCommand "pr-fix-watch-check"
+              {
+                nativeBuildInputs = [
+                  pkgs.bash
+                  pkgs.jq
+                ];
+              }
+              ''
+                bash ${../../packages/pr-fix-watch-test.sh} \
+                  ${lib.getExe self'.packages.pr-fix-watch} > "$out" || { cat "$out"; exit 1; }
+                cat "$out"
+              '';
+
           # ---- fleet-gauges' pure parsers, on synthetic fixtures -------------------------
           #
           # The script is otherwise only exercised live, hourly, on the Mac. This imports it
@@ -3307,6 +3327,8 @@ in
                   jobseek-posting-watch = failRule;
                   media-queue-power = failRule;
                   opera-cdp-idle = failRule;
+                  # No heartbeat: the plan is at its 20 (2027-01-02).
+                  pr-fix-watch = "${failRule}; fleet-pr-fix-watch-stale alerts on a missed run";
                   tart-base-images = failRule;
                 };
               scheduledAgents = lib.attrNames (
