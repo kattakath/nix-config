@@ -551,11 +551,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798860155,
-        "narHash": "sha256-LXqNu7zRdnGC1RmIkmNmgA66Q3vF4fBQqZ7khkFZI+k=",
+        "lastModified": 1798872280,
+        "narHash": "sha256-cNxmDPs2c+cM/vMHvaOqaBqxwoFIaf2R+BcbYsaubFE=",
         "owner": "kattakath",
         "repo": "nix-torrent",
-        "rev": "eaa3f48b276619fcefa1e82cc21b7c90709c4dc3",
+        "rev": "de9c7c802d3d76f3ec1a7a745a4c184950cb753d",
         "type": "github"
       },
       "original": {
@@ -705,11 +705,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798761173,
-        "narHash": "sha256-cdJpieR886ugUDA9aKzQpTQ80XHB3Ms5ModiJQEmwRU=",
+        "lastModified": 1798871732,
+        "narHash": "sha256-zV7jNUBRhx37yPXhCMKhZtFVdjjwt+LO9+S7n7ssG7c=",
         "owner": "kattakath",
         "repo": "plugin-lib",
-        "rev": "aaaf75a2248a1866e44e5a41c8c3ce30950d0773",
+        "rev": "30d307e06aaad8ff802f223473d691057849a7c5",
         "type": "github"
       },
       "original": {
