@@ -24,10 +24,6 @@ on:
         description: The lego's flake-input name (a line of .github/lego-inputs.txt).
         type: string
         required: true
-      redispatched:
-        description: Set only by this workflow's own re-dispatch; a second mismatch then fails RED.
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -73,13 +69,9 @@ jobs:
   # Queue, don't drop. First wait until the previous lego-bump-<input> PR has left (merged or
   # closed): its head branch takes no push while it sits in the merge queue. A PR still open
   # after 40 min fails this run RED (never a silent skip): it is stuck, and a person looks.
-  # Then check the checkout is still current: the reusable checks out this run's TRIGGER commit,
-  # so a run that started before the previous bump merged would bump from the old flake.lock
-  # (measured: #1183 re-proposed #1182's bump). If flake.lock on the branch is no longer the one
-  # at the trigger commit, this run does not bump; it dispatches a fresh run, whose trigger
-  # commit is the current head, and ends. The loop is bounded: a run that was itself re-dispatched
-  # (input `redispatched`) and still sees a moved lock fails RED instead of dispatching again.
-  # The re-dispatch keeps this run's ref (main in production; a test branch stays on its branch).
+  # The bump then checks out the branch's CURRENT head (the reusable's `ref`), never this run's
+  # trigger commit: a run that started before the previous bump merged would otherwise bump from
+  # the old flake.lock (measured: #1183 re-proposed #1182's bump).
   drain:
     needs: validate
     runs-on: ubuntu-24.04
@@ -87,17 +79,12 @@ jobs:
     permissions:
       pull-requests: read
       contents: read
-    outputs:
-      fresh: ${{ steps.wait.outputs.fresh }}
     steps:
       - id: wait
         env:
           GH_TOKEN: ${{ github.token }}
           IN: ${{ needs.validate.outputs.input }}
           REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
-          REF: ${{ github.ref_name }}
-          REDISPATCHED: ${{ inputs.redispatched == true }}
         run: |
           set -euo pipefail
           deadline=$((SECONDS + 2400))
@@ -114,42 +101,14 @@ jobs:
             echo "lego-bump: waiting for #$n (lego-bump-$IN) to merge or close"
             sleep 30
           done
-          at_trigger=$(gh api "repos/$REPO/contents/flake.lock?ref=$SHA" --jq .sha)
-          at_head=$(gh api "repos/$REPO/contents/flake.lock?ref=$REF" --jq .sha)
-          if [ "$at_trigger" = "$at_head" ]; then
-            echo "lego-bump: flake.lock unchanged since the trigger commit; bumping"
-            echo "fresh=true" >>"$GITHUB_OUTPUT"
-          elif [ "$REDISPATCHED" = true ]; then
-            echo "::error::lego-bump: flake.lock moved again after a re-dispatch; not dispatching a third run"
-            exit 1
-          else
-            echo "lego-bump: flake.lock moved since the trigger commit; dispatching a fresh run"
-            echo "fresh=false" >>"$GITHUB_OUTPUT"
-          fi
-
-  # A GITHUB_TOKEN workflow_dispatch does start a run (GitHub's one exception to its no-recursion
-  # rule); it joins this workflow's concurrency group behind this run.
-  redispatch:
-    needs: [validate, drain]
-    if: needs.drain.outputs.fresh == 'false'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 2
-    permissions:
-      actions: write
-    steps:
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          IN: ${{ needs.validate.outputs.input }}
-          REPO: ${{ github.repository }}
-          REF: ${{ github.ref_name }}
-        run: gh workflow run lego-bump.yml -R "$REPO" --ref "$REF" -f input="$IN" -f redispatched=true
 
   bump:
     needs: [validate, drain]
-    if: needs.drain.outputs.fresh == 'true'
-    uses: kattakath/.github/.github/workflows/update-flake-lock.yml@babb91de1264dbeb47906db67f8fc7879632645c # v1.6.0
+    uses: kattakath/.github/.github/workflows/update-flake-lock.yml@bdc0066a13474d8e48ccf9d931179d5aec8aa3f9 # v1.8.0
     with:
       client-id: ${{ vars.CI_BOT_CLIENT_ID }}
+      # The branch's head, not the trigger commit (drain's comment). A branch name, never a sha.
+      ref: ${{ github.ref_name }}
       inputs-include: ${{ needs.validate.outputs.input }}
       branch: lego-bump-${{ needs.validate.outputs.input }}
       land: true
