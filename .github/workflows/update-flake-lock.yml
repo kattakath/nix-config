@@ -60,7 +60,7 @@ jobs:
   marketplaces:
     needs: scan
     if: needs.scan.outputs.marketplaces != ''
-    uses: kattakath/.github/.github/workflows/update-flake-lock.yml@babb91de1264dbeb47906db67f8fc7879632645c # v1.6.0
+    uses: kattakath/.github/.github/workflows/update-flake-lock.yml@838bb413555068e6a2bd0c7156b5c73eaa3927b9 # v1.8.1
     with:
       client-id: ${{ vars.CI_BOT_CLIENT_ID }}
       inputs-include: "${{ needs.scan.outputs.marketplaces }}"
@@ -185,7 +185,7 @@ jobs:
 
   lockfile:
     needs: scan
-    uses: kattakath/.github/.github/workflows/update-flake-lock.yml@babb91de1264dbeb47906db67f8fc7879632645c # v1.6.0
+    uses: kattakath/.github/.github/workflows/update-flake-lock.yml@838bb413555068e6a2bd0c7156b5c73eaa3927b9 # v1.8.1
     with:
       client-id: ${{ vars.CI_BOT_CLIENT_ID }}
       # Held back: scan's list (the `marketplaces` job's human-review PR). nixos-hardware
