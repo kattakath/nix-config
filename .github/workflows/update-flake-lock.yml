@@ -65,7 +65,7 @@ jobs:
       client-id: ${{ vars.CI_BOT_CLIENT_ID }}
       inputs-include: "${{ needs.scan.outputs.marketplaces }}"
       # Its own branch: the default one is the `lockfile` job's PR.
-      branch: update-flake-lock-marketplaces
+      branch: t146-mkt
       land: false
       pr-title: "darwinConfigurations: bump third-party marketplace pins (human review, not auto-merged)"
       commit-msg: "darwinConfigurations: bump third-party marketplace pins"
@@ -209,6 +209,7 @@ jobs:
       # dependabot-generate re-renders .github/dependabot.yml from the bumped repo-kit, or
       # dependabot-drift goes red on the bump (repo-kit v1.3.0 template does the same).
       pre-land-run: nix run .#hook-types-sdk-sync && nix run .#dependabot-generate
+      branch: t146-lock
       pre-land-commit-msg: "packages, github: hook-types pins the claude-agent-sdk for the bumped claude-code; dependabot.yml re-rendered from repo-kit"
     secrets:
       app-private-key: ${{ secrets.CI_BOT_APP_PRIVATE_KEY }}
