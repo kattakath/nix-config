@@ -69,7 +69,8 @@ re-arm and one batched restart.
   1. the lego push, green, with `stable` at the pushed SHA
   2. the fleet residue gate (`nix run .#residue-gate`) over the pushed remotes
   3. the automatic lego-bump PR merged by the queue (never a hand-bump), unless the lego commit adds a
-     lock node: then the bump lands by hand (the constraint "A lego commit that adds a lock node", below)
+     lock node or moves a second one: then the bump lands by hand (the constraint "A lego commit that
+     adds a lock node or moves a second one", below)
   4. then the nix-config glue push
 - **The commit that adds an input** (T6, T7, T10 Step 3) cannot wait for a bump: the receiver only accepts
   names already in `lego-inputs.txt`. It follows Phase 1 T7 Steps 2-3 instead: the lego push with
@@ -87,13 +88,17 @@ re-arm and one batched restart.
   locally and went RED on both linux legs ("…-kattakath-skills-fixture.drv is not valid"). After every
   push, a background watcher that ends on GREEN, RED or TIMEOUT is armed in the same turn. A PR's
   watcher also ends RED on its first failed required check: an armed auto-merge never reports red.
-- **A lego commit that adds a lock node lands its bump by hand (T8 as executed, 2027-01-01).**
-  `lego-bump-scope` refuses any added or removed node by design, and the hand lock cannot come
-  first: it needs the lego rev on GitHub, and the push starts the automatic bump. So, before the
-  lego push, diff the lego's `flake.lock` inputs against the locked rev's (a new input means new
-  nodes). If any are new: push, expect the bump PR to go RED on `lego-bump-scope`, land the same
-  lock with ci-land (its blob equal to the PR's, hosts identical), close the PR with that reason,
-  then land the glue. T8's #1184 went this way; T9's nix-browser gains plugin-lib too.
+- **A lego commit that adds a lock node or moves a second one lands its bump by hand (T8 as
+  executed, 2027-01-01; widened in #131, 2027-01-02).** `lego-bump-scope` refuses any added or
+  removed node, and any change to a node other than the lego's own, by design. The hand lock cannot
+  come first: it needs the lego rev on GitHub, and the push starts the automatic bump. So, before
+  the lego push, diff the lego's `flake.lock` against the locked rev's. A new input means new nodes,
+  and a bumped input of the lego's own (its plugin-lib) moves a second node in nix-config. If
+  either: push, expect the bump PR to go RED on `lego-bump-scope`, and land the same lock with
+  ci-land, with hosts identical. The lock's blob equals the PR's, or the lock carries the same lego
+  change when the PR predates another land. Close the PR with that reason (operator's yes), then land the glue.
+  T8's #1184 went this way, as did #131's #1189 (node plugin-lib_3, nix-torrent's plugin-lib) and
+  #1190 (node plugin-lib_2, nix-browser's), landed by hand as e6cf67a4 and 05e45839.
 - **Mutants run only in a throwaway clone; the gates run on the commit (T9 as executed, 2027-01-02).**
   A mutant script never edits the tree a commit is made from: `git clone` the commit into a fresh
   `mktemp -d`, mutate there, build, discard. Before any lego or nix-config commit is reported ✓ or
