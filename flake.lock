@@ -449,11 +449,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798755887,
+        "lastModified": 1798761737,
         "narHash": "sha256-qykeDQFpSoXS8W9/CB1sUBORGBQPtuOnLZQWV4R8viU=",
         "owner": "kattakath",
         "repo": "nix-egress",
-        "rev": "5ed51bb2a2e6f40458cb20489804e332d417b2ea",
+        "rev": "12c7bcba9b8f18299c1dd811aa2fe0b7f1deaf82",
         "type": "github"
       },
       "original": {
