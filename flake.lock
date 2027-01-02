@@ -371,11 +371,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798835375,
-        "narHash": "sha256-5nhBYPglXiUGE2sOZ2fTffJaAUKtH7U67x8fR1IEgCs=",
+        "lastModified": 1798835706,
+        "narHash": "sha256-zpWdC2666Zs7HPomJwjnPolqM/dx20rtYrnthBEKVlM=",
         "owner": "kattakath",
         "repo": "nix-apify",
-        "rev": "89af5d629667c3baa1002c58fda08f4078316dc0",
+        "rev": "d9876e42276c01653ca2973c6689ca4fae747dc7",
         "type": "github"
       },
       "original": {
