@@ -61,6 +61,7 @@
   # Threaded in by modules/parts/compose.nix.
   torrentServerModule,
   torrentClientModule,
+  torrentPackages,
   # The nix-browser lego's modules (lego-flakes Phase 2 T4 in-tree, T7 lifted) — MODULES.
   # Threaded in by modules/parts/compose.nix.
   browserPinnedChromeModule,
@@ -329,7 +330,7 @@ in
     ./yt-dlp-web-ui.nix # local.ytDlpWebUi — yt-dlp-web-ui on 127.0.0.1 (local.ytDlpWebUi.port)
     torrentServerModule # nix-torrent's server role: services.torrent.server — qbittorrent-nox + Prowlarr on 127.0.0.1, behind the egress torrent lane
     torrentClientModule # nix-torrent's client role: the torrent-ops PATH wrapper and schema-seeded config.json
-    ./torrent.nix # glue for nix-torrent: the plugin tree, the ping-key wrapper and the TRaSH guides pin
+    ./torrent.nix # glue for nix-torrent: the ping-key wrapper, the TRaSH guides pin and the lane
     ./torrent-shim.nix # the retired torrent option name -> services.torrent.server, one warning (removed 2027-01-31)
     ./url-router.nix # local.urlRouter — scheme/file -> handler map (magnet, .torrent, mailto, tel, sms) via a Nix-built .app + duti
     # The two inbox Trash sweeps; their Labels are pinned to the live ones (BTM toggle
@@ -652,6 +653,12 @@ in
     # The scrape-harness lego's marketplace (the scrape-harness plugin), the same way and gate.
     scrape-harness = lib.mkIf isMacosHost {
       source = lib.mkDefault "${scrapeHarnessPackages.${pkgs.stdenv.hostPlatform.system}.marketplace}";
+    };
+
+    # The nix-torrent lego's marketplace (torrent-ops), the same way, under the lego's client
+    # switch: the CLI on PATH runs the same store path (the client role's pluginDir default).
+    nix-torrent = lib.mkIf config.services.torrent.client.enable {
+      source = lib.mkDefault "${torrentPackages.${pkgs.stdenv.hostPlatform.system}.marketplace}";
     };
 
     # This operator's OWN published marketplace, github:kattakath/skills, as a

@@ -90,10 +90,11 @@ let
       # `stable` moves. Re-add "kattakath-workspace@kattakath" here if that lag ever bites.
     ]
     # torrent-ops (operator decision 2026-12-30): its CLI runs on TORRENT_OPS_NODE via the PATH
-    # wrapper (nix-torrent's packages/torrent-ops.nix); settings seeded by
-    # nix-torrent's client role. Under nix-torrent's client switch, in the same
-    # list position (checks.<system>.torrent-off-switch).
-    ++ lib.optional (isMacosHost && config.services.torrent.client.enable) "torrent-ops@kattakath"
+    # wrapper (nix-torrent's packages/torrent-ops.nix); settings seeded by nix-torrent's client
+    # role. From the nix-torrent lego's marketplace since lego-flakes P2 T8, under the lego's
+    # client switch; ./default.nix registers that marketplace under the same switch
+    # (checks.<system>.torrent-off-switch).
+    ++ lib.optional (isMacosHost && config.services.torrent.client.enable) "torrent-ops@nix-torrent"
     # mail-cloak (operator decision 2026-12-09): the human-approval PreToolUse gate for the mail
     # CLIs on PATH. From the nix-egress lego's marketplace since lego-flakes P1 T8, under the
     # lego's client switch; ./default.nix registers that marketplace under the same switch.
@@ -310,7 +311,13 @@ in
     # declined, as it would make their toggles non-durable again. The remaining as-code
     # gap — a plugin whose MARKETPLACE Nix does not register — is reported by
     # `claude-state-gc`, a report not a check: the enabled set is runtime state.
-    programs.claude-code.settings.enabledPlugins = lib.genAttrs (alwaysOnIds ++ operatorIds) (_: true);
+    programs.claude-code.settings.enabledPlugins =
+      lib.genAttrs (alwaysOnIds ++ operatorIds) (_: true)
+      # The kattakath copy of torrent-ops stays installed until skills drops it (T8 G3b), so it
+      # is switched OFF explicitly: two copies of the same guard would both fire.
+      // lib.optionalAttrs config.services.torrent.client.enable {
+        "torrent-ops@kattakath" = lib.mkForce false;
+      };
 
     # ONE `marketplace add` per store-path marketplace, and nothing else. It
     # buys exactly one thing: the FIRST session after a fresh install or a

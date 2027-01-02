@@ -575,10 +575,10 @@ in the repo can catch that; see that fixture file's header for the measurement.
   under it. It runs under runitor (`fleet.heartbeats.torrent-policy`, `-no-output-in-ping`: torrent names stay off healthchecks.io); with `library.enable` it also probes the apps' health and fails the heartbeat on an unreachable app or a health error (live rulings: the spec's § Rulings from live testing). `prowlarrDataDir` is the one source of Prowlarr's data path. `library.enable` adds loopback Radarr, Sonarr and Jackett agents on the same lane (Jackett behind a start gate; `torrent-library-agents`). It renders Recyclarr's `settings.yml` (both providers local: the pinned `trash-guides` input and an empty config-templates dir) and `configs/library.yml` (API keys as `!env_var` only; `torrent-library-recyclarr-offline`).
 
 - **nix-torrent's `modules/home/client.nix`** (the lego's client role; macos only, `services.torrent.client`) — the `torrent-ops` PLUGIN's Nix side
-  (enabled in `claude-plugins.nix`): the PATH wrapper (nix-torrent's `packages/torrent-ops.nix`, Node 22 via
-  `TORRENT_OPS_NODE`) and `~/.config/torrent-ops/config.json`, seeded from `services.torrent.server`'s
-  ports and paths plus the policy symlink, schema-validated, relinked each activation (opera-bookmarks
-  pattern). `torrent-ops-on-path` and `torrent-ops-schema-parity` gate it.
+  (`torrent-ops@nix-torrent`, from the lego's marketplace since T8): the PATH wrapper (nix-torrent's
+  `packages/torrent-ops.nix`, Node 22 via `TORRENT_OPS_NODE`) and `~/.config/torrent-ops/config.json`,
+  seeded from `services.torrent.server`'s ports and paths plus the policy symlink, schema-validated,
+  relinked each activation (opera-bookmarks pattern). The lego's own checks gate it.
 
 - **`url-router.nix`** (macos only, since 2026-12-30) — `local.urlRouter`: a scheme/extension
   → handler map. A Nix-built background `.app` (`packages/url-router.nix`) ferries each URL to

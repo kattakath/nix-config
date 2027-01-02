@@ -1,8 +1,7 @@
 # Glue for the nix-torrent lego (lego-flakes Phase 2 T6; the torrent capsule until then): the
 # options its roles leave without a default, which only nix-config knows.
 #
-# - client.pluginDir: the torrent-ops plugin tree. The skills pin until T8 moves the plugin into
-#   nix-torrent's marketplace.
+# (client.pluginDir is not set here: since lego-flakes P2 T8 it defaults to the lego's own plugin.)
 # - server.pingKeyWrapper: this Mac's `secret exec`, binding the Keychain item NAME for the policy
 #   agent's heartbeat as PING_KEY (a handle, never a value; modules/_lib/keychain-items.nix is the
 #   one spelling). G1b chose this wrapper over a key file.
@@ -15,7 +14,6 @@
   lib,
   pkgs,
   osConfig ? { },
-  kattakath-skills,
   trash-guides,
   ...
 }:
@@ -24,8 +22,6 @@ let
   server = config.services.torrent.server;
 in
 {
-  services.torrent.client.pluginDir = lib.mkDefault "${kattakath-skills}/plugins/torrent-ops";
-
   services.torrent.server = {
     pingKeyWrapper = "${config.home.profileDirectory}/bin/secret exec PING_KEY=${(import ../_lib/keychain-items.nix).healthchecksPingKey} --";
     library.trashGuides = "${trash-guides}";

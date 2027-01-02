@@ -1144,8 +1144,25 @@ in
                   packages = lib.filter (n: lib.any (p: lib.hasPrefix p n) pkgPrefixes) (
                     map (p: p.pname or p.name or "") h.home.packages
                   );
-                  plugins = lib.filter (n: n == "torrent-ops@kattakath") (
-                    lib.attrNames h.programs.claude-code.settings.enabledPlugins
+                  # ENABLED ids only: the kattakath copy stays as a forced `false` until G3b.
+                  plugins = lib.filter (n: lib.hasPrefix "torrent-ops@" n) (
+                    lib.attrNames (lib.filterAttrs (_: v: v) h.programs.claude-code.settings.enabledPlugins)
+                  );
+                  # Three states, never `or false`: a MISSING key leaves the runtime `true` that the
+                  # old registration wrote (only declared ids get a key), so absent is not off.
+                  oldCopy =
+                    let
+                      e = h.programs.claude-code.settings.enabledPlugins;
+                      id = "torrent-ops@kattakath";
+                    in
+                    if !(e ? ${id}) then
+                      "absent"
+                    else if e.${id} then
+                      "on"
+                    else
+                      "off";
+                  marketplaces = lib.filter (n: n == "nix-torrent") (
+                    lib.attrNames h.local.claudePlugins.marketplaces
                   );
                   # The torrent-ops seed and Recyclarr's rendered app data.
                   configs = lib.filter (n: lib.hasPrefix "torrent-ops/" n || lib.hasInfix "recyclarr" n) (
@@ -1175,8 +1192,14 @@ in
                 server = false;
                 client = true;
               };
-              nonEmpty = s: s.agents != [ ] && s.packages != [ ] && s.plugins != [ ] && s.configs != [ ];
-              total = s: lib.length (s.agents ++ s.packages ++ s.plugins ++ s.configs);
+              nonEmpty =
+                s:
+                s.agents != [ ]
+                && s.packages != [ ]
+                && s.plugins != [ ]
+                && s.marketplaces != [ ]
+                && s.configs != [ ];
+              total = s: lib.length (s.agents ++ s.packages ++ s.plugins ++ s.marketplaces ++ s.configs);
             in
             assert lib.assertMsg (nonEmpty on)
               "torrent-off-switch: the ON config lacks a torrent contribution, so the check would pass vacuously: ${builtins.toJSON on}";
@@ -1187,12 +1210,19 @@ in
               (
                 clientOnly.agents == [ ]
                 && clientOnly.packages == [ "torrent-ops" ]
-                && clientOnly.plugins == [ "torrent-ops@kattakath" ]
+                && clientOnly.plugins == [ "torrent-ops@nix-torrent" ]
+                && clientOnly.marketplaces == [ "nix-torrent" ]
                 && clientOnly.configs == [ "torrent-ops/config.json" ]
               )
-              "torrent-off-switch: the client role alone should give only the CLI, its config and the plugin: ${builtins.toJSON clientOnly}";
+              "torrent-off-switch: the client role alone should give only the CLI, its config, the plugin and its marketplace: ${builtins.toJSON clientOnly}";
+            # Two copies of the same guard must never both fire (T8 until G3b): with the client on,
+            # the old id must be an explicit `false`; with it off, the key is not written at all.
+            assert lib.assertMsg (on.oldCopy == "off" && clientOnly.oldCopy == "off")
+              "torrent-off-switch: torrent-ops@kattakath must be forced false beside torrent-ops@nix-torrent (on: ${on.oldCopy}, client only: ${clientOnly.oldCopy})";
+            assert lib.assertMsg (off.oldCopy == "absent")
+              "torrent-off-switch: with the client off, torrent-ops@kattakath should have no enabledPlugins key (is ${off.oldCopy})";
             pkgs.runCommand "torrent-off-switch" { }
-              "echo 'torrent off: 0 agents, 0 packages, 0 plugin registrations, 0 seeded configs' > $out";
+              "echo 'torrent off: 0 agents, 0 packages, 0 plugin registrations, 0 marketplaces, 0 seeded configs; torrent-ops@kattakath off' > $out";
 
           # The nix-browser lego's off switches on the real host (lego-flakes P2 T4 Step 4): with
           # programs.browser.{opera,opera.bookmarks,pinnedChrome}.enable off, the capsule contributes no
@@ -1407,93 +1437,8 @@ in
               cat "$out"
             '';
 
-          # ---- torrent-ops-on-path: the plugin's CLI is on the USER PATH, not only in sessions ----
-          #
-          # Same contract as opera-bookmarks-on-path (nix-torrent's packages/torrent-ops.nix says why): the
-          # wrapper is in macos's home.packages (eval), it runs the pinned plugin on the Nix Node
-          # (`--help` prints the usage and exits 0; the build sandbox has no `node` on PATH, so
-          # that only works because the wrapper sets TORRENT_OPS_NODE), and with no launcher
-          # anywhere it exits 127 instead of guessing.
-          torrent-ops-on-path =
-            let
-              hm = config.flake.darwinConfigurations.macos.config.home-manager.users.${loginName};
-              wrappers = builtins.filter (p: (p.name or "") == "torrent-ops") hm.home.packages;
-              wrapper = builtins.head wrappers;
-              pinned = pkgs.callPackage "${inputs.nix-torrent}/packages/torrent-ops.nix" {
-                src = "${inputs.kattakath-skills}/plugins/torrent-ops";
-              };
-              absent = pkgs.callPackage "${inputs.nix-torrent}/packages/torrent-ops.nix" {
-                src = "/nonexistent-torrent-ops";
-              };
-            in
-            assert lib.assertMsg (wrappers != [ ])
-              "torrent-ops is not in macos's home.packages: shells lose the CLI (see nix-torrent's packages/torrent-ops.nix).";
-            pkgs.runCommand "torrent-ops-on-path" { } ''
-              export HOME="$TMPDIR"
-              ${pinned}/bin/torrent-ops --help | grep -q '^usage: torrent-ops <verb>' \
-                || { echo "torrent-ops --help did not print the usage"; exit 1; }
-              rc=0; ${absent}/bin/torrent-ops --help > out 2>&1 || rc=$?
-              [ "$rc" = 127 ] || { echo "no launcher: exited $rc, want 127"; cat out; exit 1; }
-              echo "ok torrent-ops runs the pinned plugin on Node 22, exits 127 with no launcher (${wrapper.name} on macos's PATH)" > "$out"
-              cat "$out"
-            '';
-
-          # ---- torrent-ops-schema-parity: the seeded config.json only holds real schema leaves ----
-          #
-          # nix-torrent's client role seeds ~/.config/torrent-ops/config.json with what
-          # nix-config knows. Every seeded key must be a leaf of the pinned plugin's
-          # config.schema.json (a renamed or removed leaf turns this RED at the pin bump, not in
-          # the operator's shell), nothing else may be in the file, the URLs and paths must
-          # follow services.torrent.server's options (one source), and output.maxRows stays unseeded.
-          torrent-ops-schema-parity =
-            let
-              hm = config.flake.darwinConfigurations.macos.config.home-manager.users.${loginName};
-              ts = hm.services.torrent.server;
-              schema = builtins.fromJSON (
-                builtins.readFile "${inputs.kattakath-skills}/plugins/torrent-ops/config.schema.json"
-              );
-              leaves =
-                prefix: node:
-                lib.concatLists (
-                  lib.mapAttrsToList (
-                    k: v:
-                    if v.type == "object" then
-                      leaves (prefix ++ [ k ]) v
-                    else
-                      [ (lib.concatStringsSep "." (prefix ++ [ k ])) ]
-                  ) node.properties
-                );
-              expected = {
-                "qbittorrent.url" = "http://127.0.0.1:${toString ts.webuiPort}";
-                "qbittorrent.ini" = "~/.config/qBittorrent/qBittorrent.ini";
-                "prowlarr.url" = "http://127.0.0.1:${toString ts.prowlarrPort}";
-                "prowlarr.configPath" = "~/${ts.prowlarrDataDir}/config.xml";
-                "radarr.url" = "http://127.0.0.1:${toString ts.library.radarrPort}";
-                "radarr.configPath" = "~/${ts.library.radarrDataDir}/config.xml";
-                "sonarr.url" = "http://127.0.0.1:${toString ts.library.sonarrPort}";
-                "sonarr.configPath" = "~/${ts.library.sonarrDataDir}/config.xml";
-                "jackett.url" = "http://127.0.0.1:${toString ts.library.jackettPort}";
-                "jackett.configPath" = "~/${ts.library.jackettDataDir}/ServerConfig.json";
-                "policy.path" = "~/.config/nix-config/torrent-policy.json";
-              };
-              seeded = hm.xdg.configFile."torrent-ops/config.json".source;
-            in
-            pkgs.runCommand "torrent-ops-schema-parity" { nativeBuildInputs = [ pkgs.jq ]; } ''
-              printf '%s\n' ${lib.escapeShellArgs (leaves [ ] schema)} | sort > schema-leaves
-              jq -r '[paths(scalars) | join(".")] | .[]' ${seeded} | sort > seeded-keys
-              [ -s seeded-keys ] || { echo "seeded config.json is empty"; exit 1; }
-              unknown="$(comm -13 schema-leaves seeded-keys)"
-              [ -z "$unknown" ] || { echo "seeded keys that are not schema leaves at the pin:"; echo "$unknown"; exit 1; }
-              want="$(printf '%s\n' ${lib.escapeShellArgs (builtins.attrNames expected)} | sort)"
-              [ "$want" = "$(cat seeded-keys)" ] || { echo "seeded keys differ from the expected set:"; cat seeded-keys; exit 1; }
-              ${lib.concatStringsSep "\n" (
-                lib.mapAttrsToList (k: v: ''
-                  [ "$(jq -r '.${k}' ${seeded})" = ${lib.escapeShellArg v} ] || { echo "${k}: want ${v}, got $(jq -r '.${k}' ${seeded})"; exit 1; }
-                '') expected
-              )}
-              echo "ok: ${toString (builtins.length (builtins.attrNames expected))} seeded keys, all schema leaves at the pin; output.maxRows unseeded" > "$out"
-              cat "$out"
-            '';
+          # torrent-ops-on-path and torrent-ops-schema-parity moved into the nix-torrent lego with the
+          # plugin (lego-flakes P2 T8): its checks run them on every lego commit, against its own tree.
 
           # ---- The managed floor is not silently empty -------------------------
           #

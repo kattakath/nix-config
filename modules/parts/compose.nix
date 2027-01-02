@@ -177,6 +177,8 @@ let
           # imported where modules/home/torrent-{stack,ops}.nix sat, so the module order is unchanged.
           torrentServerModule = inputs.nix-torrent.homeModules.server;
           torrentClientModule = inputs.nix-torrent.homeModules.client;
+          # The nix-torrent lego's packages, for its marketplace (home/default.nix).
+          torrentPackages = inputs.nix-torrent.packages;
           # The nix-browser lego's three modules (lego-flakes Phase 2 T7), plain paths, imported
           # where modules/home/{pinned-chrome,opera,opera-bookmarks}.nix sat, so the module order
           # is unchanged.

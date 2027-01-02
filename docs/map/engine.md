@@ -355,9 +355,9 @@ README: [kattakath/nix-torrent](https://github.com/kattakath/nix-torrent).
 - **Seam:** `homeModules.server` / `homeModules.client`, plain paths, passed by `compose.nix` as
   `torrentServerModule` / `torrentClientModule` at the capsule's old slot (module order unchanged).
 - **Glue:** `modules/home/torrent.nix` sets the no-default options: `pingKeyWrapper` (this Mac's
-  `secret exec`, G1b), `library.trashGuides` (our `trash-guides` pin), `client.pluginDir` (skills, until T8).
-- **Checks:** the lego's own (`torrent-module`, `torrent-off-switch`, the two script tests); the host
-  ones (`torrent-off-switch`, `torrent-stack-check`, the agent and schema checks) stay here.
+  `secret exec`, G1b), `library.trashGuides` (our `trash-guides` pin). T8: `torrent-ops@nix-torrent`.
+- **Checks:** the lego's own (roles, scripts, the plugin's); the host ones (`torrent-off-switch`,
+  `torrent-stack-check`, the agent checks) stay here.
 
 ### The `nix-browser` lego (lifted 2027-01-01) — Opera, opera-bookmarks and the pinned Chrome
 
