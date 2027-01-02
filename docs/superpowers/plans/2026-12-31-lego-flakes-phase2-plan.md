@@ -68,7 +68,8 @@ re-arm and one batched restart.
 - **The landing order for every change after an input exists (Phase 1 as executed):**
   1. the lego push, green, with `stable` at the pushed SHA
   2. the fleet residue gate (`nix run .#residue-gate`) over the pushed remotes
-  3. the automatic lego-bump PR merged by the queue (never a hand-bump)
+  3. the automatic lego-bump PR merged by the queue (never a hand-bump), unless the lego commit adds a
+     lock node: then the bump lands by hand (the constraint "A lego commit that adds a lock node", below)
   4. then the nix-config glue push
 - **The commit that adds an input** (T6, T7, T10 Step 3) cannot wait for a bump: the receiver only accepts
   names already in `lego-inputs.txt`. It follows Phase 1 T7 Steps 2-3 instead: the lego push with
@@ -84,7 +85,15 @@ re-arm and one batched restart.
   check before its push runs `nix flake check --all-systems --no-build --option
   allow-import-from-derivation false`, because a warm store hides both: nix-browser 8e74354 passed
   locally and went RED on both linux legs ("…-kattakath-skills-fixture.drv is not valid"). After every
-  push, a background watcher that ends on GREEN, RED or TIMEOUT is armed in the same turn.
+  push, a background watcher that ends on GREEN, RED or TIMEOUT is armed in the same turn. A PR's
+  watcher also ends RED on its first failed required check: an armed auto-merge never reports red.
+- **A lego commit that adds a lock node lands its bump by hand (T8 as executed, 2027-01-01).**
+  `lego-bump-scope` refuses any added or removed node by design, and the hand lock cannot come
+  first: it needs the lego rev on GitHub, and the push starts the automatic bump. So, before the
+  lego push, diff the lego's `flake.lock` inputs against the locked rev's (a new input means new
+  nodes). If any are new: push, expect the bump PR to go RED on `lego-bump-scope`, land the same
+  lock with ci-land (its blob equal to the PR's, hosts identical), close the PR with that reason,
+  then land the glue. T8's #1184 went this way; T9's nix-browser gains plugin-lib too.
 - **The torrent lane stays `socks5-udp`**, and the Prowlarr proxy stays set in both its environment and its
   database (§8).
 - **No non-fleet repo is named** in any file this plan lands. nix-apify has consumers outside the fleet, and
@@ -502,6 +511,7 @@ As Phase 1 T8, with:
   `services.torrent.client.enable`; `mkForce false` on the old id; glue stops setting `pluginDir`, and the
   two schema checks leave `checks.nix`. After this no torrent read touches the skills pin.
 - **Order:** the lego push, the fleet residue gate, the automatic lego-bump merged, then the glue.
+  As executed: the lego gained a plugin-lib input, so the bump landed by hand (Global Constraints).
 
 - [ ] **Steps 1-3:** the lego side, the residue gate, the bump, the glue with the floor check.
 - [ ] **Step 3a (§10-G1):** in nix-torrent, change `config.schema.json` without the seeded config.
@@ -528,7 +538,8 @@ As T8, for three plugins in one swap. opera-pinboards needs opera-bookmarks, so 
   lego's own plugin trees; the three checks in `checks.nix` that read the opera-bookmarks skills pin move
   into nix-browser. The two `@kattakath` lookups were already replaced in T4 (D7, done early).
 
-- [ ] **Steps 1-5:** as T8, without the leak proof. The probe denies one ad-hoc CDP case and one raw
+- [ ] **Steps 1-5:** as T8, without the leak proof. nix-browser gains a plugin-lib input, so its bump
+  lands by hand and the automatic bump PR is closed (Global Constraints). The probe denies one ad-hoc CDP case and one raw
   pinboard API case. It reads Opera only through CDP background targets (D9).
 - [ ] **Step 6a, where the data lives:** list opera-bookmarks' 7 `CLAUDE_PLUGIN_DATA` uses and confirm none
   writes outside the data dir. Expected: all under `$CLAUDE_PLUGIN_DATA/sessions/`. The copy (6b) runs
