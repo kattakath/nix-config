@@ -402,11 +402,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798872271,
-        "narHash": "sha256-QBV7QgpBn9D/vIxyupolwPcxgp70jQUyrZs2Sb49PBU=",
+        "lastModified": 1798879291,
+        "narHash": "sha256-g4oGVOsAyM5BnEtxt3Sbxr7f++9PaRSG5LokxNXgXxI=",
         "owner": "kattakath",
         "repo": "nix-browser",
-        "rev": "945325fc9a729c559f1eefc3e7a2fa01fef7dce5",
+        "rev": "101e029e71811e7e3d568ea4eee7d86d70af63e3",
         "type": "github"
       },
       "original": {
