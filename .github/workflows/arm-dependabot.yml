@@ -63,7 +63,7 @@ jobs:
   # `clock` job also dispatches kattakath/.github's pr-steward when that has not run for an hour,
   # and keeps one "PR steward has not run" issue open there after 3 h without a green run.
   arm:
-    uses: kattakath/.github/.github/workflows/arm-dependabot.yml@759026ea10eb3ad4f6c111833561bc477d5d0c39 # v1.12.0
+    uses: kattakath/.github/.github/workflows/arm-dependabot.yml@3fa0dc9fcade28738720c49c368daef1ebd907fe # v1.13.0
     with:
       client-id: ${{ vars.CI_BOT_CLIENT_ID }}
     secrets:

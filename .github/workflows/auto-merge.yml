@@ -181,17 +181,20 @@ jobs:
           # arming on its own PR.
           permission-contents: write
 
-      # A third-party pin bump is merged by a human, never auto-armed (global CLAUDE.md
-      # § Motto, look first). The operator-id gate alone let free-rag #7, a third-party
-      # action bump opened under the operator's account, merge itself. The shared
-      # kattakath/.github pin-guard (the same step its reusable auto-merge.yml runs)
-      # refuses a PR that changes a `uses:` ref or a flake.lock input outside the fleet
-      # owners, fails closed, and disarms a refused PR an earlier push armed.
+      # A third-party pin bump is never armed here (global CLAUDE.md § Motto, look first). The
+      # operator-id gate alone let free-rag #7, a third-party action bump opened under the
+      # operator's account, merge itself. The shared kattakath/.github pin-guard (the same step
+      # its reusable auto-merge.yml runs) refuses a PR that changes a `uses:` ref, a flake.lock
+      # input, an npm manifest or lock, or a Dockerfile FROM outside the fleet owners, fails
+      # closed, and disarms a refused PR an earlier push armed. vet-bot-id: a pin-vet CLEAN
+      # (the CI App's comment, for the current head) lifts the refusal, and then only
+      # pr-steward lands the PR, so this job neither arms nor disarms it (`vetted`).
       - id: pin-guard
-        uses: kattakath/.github/actions/pin-guard@babb91de1264dbeb47906db67f8fc7879632645c # v1.6.0
+        uses: kattakath/.github/actions/pin-guard@c4e355a76314ab87f9927908e278d77f486ee0b3 # v1.13.0
         with:
           pr-number: ${{ github.event.pull_request.number }}
           disarm: "true"
+          vet-bot-id: "325621243"
           token: ${{ steps.app-token.outputs.token }}
 
       # Idempotent — re-arming an already-armed PR is a no-op, which is what makes
@@ -201,7 +204,7 @@ jobs:
       # branch is mergeable again. Squash is the only merge method the `main`
       # ruleset allows.
       - name: Arm auto-merge
-        if: steps.pin-guard.outputs.allowed == 'true'
+        if: steps.pin-guard.outputs.allowed == 'true' && steps.pin-guard.outputs.vetted != 'true'
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           PR_URL: ${{ github.event.pull_request.html_url }}
@@ -240,7 +243,7 @@ jobs:
           permission-actions: write
       - if: steps.clock-token.outputs.token != ''
         continue-on-error: true
-        uses: kattakath/.github/actions/steward-clock@759026ea10eb3ad4f6c111833561bc477d5d0c39 # v1.12.0
+        uses: kattakath/.github/actions/steward-clock@3fa0dc9fcade28738720c49c368daef1ebd907fe # v1.13.0
         with:
           mode: kick
           token: ${{ steps.clock-token.outputs.token }}
