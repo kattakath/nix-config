@@ -138,7 +138,7 @@ The bullets below are the home of **look first** and **receipts**.
 - **Reuse is vetted, not blind.** Run it, read what it actually ships, and own its pin: an
   upstream can arrive broken, or gut itself later under the same name. **Our own**
   marketplaces auto-update on their `stable` ref; a **third-party** marketplace pins a
-  reviewed ref, bumped by PR — one a human merges, never auto-armed.
+  reviewed ref, bumped by PR that auto-merges on a CLEAN agent vet.
 - **One source of truth.** Extend the thing that already holds this rather than adding a
   parallel copy; two copies drift silently.
 - **Every non-trivial choice names its evidence**, one of three kinds:
@@ -282,14 +282,14 @@ the only human, and a PR adds a wait plus noise in the career evidence store.
 - **Clean up after landing:** `git-tidy` from the main checkout (`--dry-run` lists first).
 - **PR only when:** Ismail asks for one; the author is a bot, Dependabot or a fork; a
   third-party pin bump (§ Motto, **look first**); or the repo is outside the fleet. This bullet
-  is the one list of PR exceptions. **Auto-merge arms only Ismail's and Dependabot's PRs**
-  (kattakath/.github), never a sandbox App PR: Ismail merges those.
+  is the one list of PR exceptions. **No PR waits for a manual merge:** the PR steward
+  (kattakath/.github, in build: #151) arms green PRs, never a fork's, and sends red ones to a fix.
 
 **Landing lanes by repo class** (never by name; the one table):
 
 | Repo class | Small fix | Heavy work (unsure = heavy) |
 |---|---|---|
-| Fleet, `asb-<repo>` wrapper | hub: `ci-land` | `--job` workers; host opens the PR; Ismail merges. Nix work: hub, on the host (ADR-019 § 8) |
+| Fleet, `asb-<repo>` wrapper | hub: `ci-land` | `--job` workers; host opens the PR; the steward arms it. Nix work: hub, on the host (ADR-019 § 8) |
 | Fleet, no wrapper | hub: `ci-land` | hub, on the host |
 | GitLab | its MR lane (its `CLAUDE.md`) | the same |
 | Client or employer | its own process; never `ci-land` | the same |

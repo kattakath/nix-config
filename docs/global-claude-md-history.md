@@ -83,6 +83,12 @@ The full pre-trim text is `git show 53b31429:claude/CLAUDE.md`.
 - **Not pushed = doesn't exist** — Operator, 2026-12-03, for every repo under `~/Developer`.
 - **Step 6, cleanup** — added 2026-12-04 after the audit found 44 landed worktrees (264 MB) in
   nix-config: gh-poi keys on a merged PR, and a direct push has none.
+- **No manual merge, ever** — Operator, 2027-01-02: "DO NOT EVER leave any PRs on any repo left
+  to be manually merged at any point … all PRs MUST be fixed if they're red, and merged whenever
+  they're green, all automatically. NEVER expect a manual intervention at all." Trigger: a green
+  nixpkgs bump and a third-party marketplace-pin PR sat waiting for his merge. Confirmed live:
+  a scheduled steward workflow arms GitHub auto-merge, sessions still never merge by hand, and
+  an agent vet replaces his review of third-party pins; fork PRs are never armed.
 
 ## CI waits
 
