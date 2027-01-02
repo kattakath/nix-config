@@ -835,11 +835,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798873746,
-        "narHash": "sha256-O79bDJi6kphhXEk370FB5UjKCUcs/h/G740ZjM5w0E4=",
+        "lastModified": 1798879294,
+        "narHash": "sha256-u4uaCh+IfQlObm7BzIiSLahLfpfBdoCnyA/FxERcJxg=",
         "owner": "kattakath",
         "repo": "scrape-harness",
-        "rev": "99e28d2d4de8180eec285ea62bc54741fa641fd7",
+        "rev": "31c6164b30badf4f95a965eaac0003efeba00fb4",
         "type": "github"
       },
       "original": {
