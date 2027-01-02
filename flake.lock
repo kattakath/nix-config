@@ -396,16 +396,17 @@
         "nixpkgs": [
           "nixpkgs"
         ],
+        "plugin-lib": "plugin-lib_2",
         "repo-kit": [
           "repo-kit"
         ]
       },
       "locked": {
-        "lastModified": 1798849268,
-        "narHash": "sha256-QIqTKYC9eufN4Esu4DsCHHccupgTsd3VVATUJWp+Sp0=",
+        "lastModified": 1798865940,
+        "narHash": "sha256-U7f1l30AC4VkffNxd1aFGI3YHL6D6A+/TNMW0i9FTzc=",
         "owner": "kattakath",
         "repo": "nix-browser",
-        "rev": "bf42ad52e9846e19c5b97b28521af074c6cc5e7c",
+        "rev": "98bc3fe1f78356b727cfdc0e1530617f964d6ca6",
         "type": "github"
       },
       "original": {
@@ -541,7 +542,7 @@
         "nixpkgs": [
           "nixpkgs"
         ],
-        "plugin-lib": "plugin-lib_2",
+        "plugin-lib": "plugin-lib_3",
         "repo-kit": [
           "repo-kit"
         ],
@@ -654,6 +655,39 @@
     "plugin-lib_2": {
       "inputs": {
         "flake-parts": [
+          "nix-browser",
+          "plugin-lib",
+          "repo-kit",
+          "flake-parts"
+        ],
+        "nixpkgs": [
+          "nix-browser",
+          "plugin-lib",
+          "repo-kit",
+          "nixpkgs"
+        ],
+        "repo-kit": [
+          "nix-browser",
+          "repo-kit"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798761173,
+        "narHash": "sha256-cdJpieR886ugUDA9aKzQpTQ80XHB3Ms5ModiJQEmwRU=",
+        "owner": "kattakath",
+        "repo": "plugin-lib",
+        "rev": "aaaf75a2248a1866e44e5a41c8c3ce30950d0773",
+        "type": "github"
+      },
+      "original": {
+        "owner": "kattakath",
+        "repo": "plugin-lib",
+        "type": "github"
+      }
+    },
+    "plugin-lib_3": {
+      "inputs": {
+        "flake-parts": [
           "nix-torrent",
           "plugin-lib",
           "repo-kit",
@@ -684,7 +718,7 @@
         "type": "github"
       }
     },
-    "plugin-lib_3": {
+    "plugin-lib_4": {
       "inputs": {
         "flake-parts": [
           "scrape-harness",
@@ -790,7 +824,7 @@
         "nixpkgs": [
           "nixpkgs"
         ],
-        "plugin-lib": "plugin-lib_3",
+        "plugin-lib": "plugin-lib_4",
         "repo-kit": [
           "repo-kit"
         ],
